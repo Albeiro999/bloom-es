@@ -1,186 +1,104 @@
 <div align="center">
 
-<img 
-  src="https://github.com/user-attachments/assets/962887ec-636b-4e0f-90eb-0862c0feefca" 
-  width="72"
-/>
+<img src="https://github.com/user-attachments/assets/962887ec-636b-4e0f-90eb-0862c0feefca" width="72" />
 
-# Bloom
+# Bloom en español
+
+**Un Notch y un Dock para Windows, ahora completamente en español.**
+
+[![Descargar](https://img.shields.io/github/v/release/Albeiro999/bloom-es?label=Descargar%20instalador&style=for-the-badge&color=2ea043)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![Compilación](https://img.shields.io/github/actions/workflow/status/Albeiro999/bloom-es/build-es.yml?branch=main&label=Compilaci%C3%B3n&style=for-the-badge)](https://github.com/Albeiro999/bloom-es/actions)
+[![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
 <br/>
 
-<!-- HERO SHOWCASE — full-width cinematic shot or video -->
-<!-- ![Hero](your-hero-url) -->
-<img width="1920" height="1080" alt="Bloom Hero" src="https://github.com/user-attachments/assets/22041f25-a69e-457d-80d9-7dfbfbed2d29" />
-
-<video width="1920" height="1080" src="https://github.com/user-attachments/assets/fa7f949b-d9c3-4a92-b00d-e1132c0f3ff1">
+<img width="1920" alt="Bloom" src="https://github.com/user-attachments/assets/22041f25-a69e-457d-80d9-7dfbfbed2d29" />
 
 </div>
 
 ---
 
-Bloom makes your Windows desktop feel alive.
+## ¿Qué es esto?
 
-Every transition is a physics simulation.
-Every element responds to touch.
-Every pixel is in motion.
+**Bloom** reemplaza la barra de tareas de Windows por un **Dock** animado y agrega una **Isla (Notch)** arriba de la pantalla, al estilo Mac.
 
-Your desktop has been asleep for years.
-This wakes it up.
+Esta es mi versión personalizada de [Bloom](https://github.com/little-systems/bloom), con:
+
+- 🇪🇸 **Toda la interfaz en español**: ajustes, Dock, Notch, menús, avisos, bandeja del sistema y diálogos.
+- 🐛 **Errores corregidos** (ver la lista más abajo).
+- ⚙️ **Compilación automática**: cada cambio que subo genera un instalador nuevo en [Releases](https://github.com/Albeiro999/bloom-es/releases).
 
 ---
 
-## The Island
+## ⬇️ Descargar e instalar
 
-<!-- SHOWCASE: GIF or short clip — Island expanding, cycling through modes (3-5s) -->
-<!-- ![Island Demo](your-island-gif-url) -->
+1. Andá a **[Releases → la última versión](https://github.com/Albeiro999/bloom-es/releases/latest)**.
+2. En **Assets**, descargá **`bloom_3.10.2_x64-setup.exe`**.
+3. Abrilo y seguí los pasos. Si ya tenés Bloom instalado, se instala encima y **tus ajustes se mantienen**.
+4. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital.
+5. Si algo sale en inglés: **Ajustes → General → Idioma → Español**.
+
+> ⚠️ Dejá **Actualización automática** apagada (Ajustes → Acerca de). Si la activás, Bloom se actualiza a la versión oficial en inglés.
+
+---
+
+## ✨ Qué trae
+
+### La Isla (Notch)
+
+Una barra arriba de la pantalla que cambia según lo que estés haciendo. Deslizá o usá la rueda del mouse para cambiar de modo.
+
+- **Música**: carátula, canción, controles y un visualizador que reacciona al sonido.
+- **Centro de control**: Wi-Fi, Bluetooth, No molestar, volumen y brillo.
+- **Estado**: batería y clima.
+- **Calendario**: vista del mes con temporizador Pomodoro.
+- **Dispositivos conectados**: audífonos, USB y batería de la PC.
+
+### El Dock
 
 <p align="center">
-  <img width="430" height="70" alt="Bloom Island" src="https://github.com/user-attachments/assets/0d723558-9df4-4214-b20e-4a1f97eb1f22" />
+  <img width="576" alt="Dock de Bloom" src="https://github.com/user-attachments/assets/96229f0e-1246-4baf-b8ad-3e8f77142a12" />
 </p>
 
-A notch at the top of your screen that adapts to what you're doing.
-
-Scroll or swipe to switch modes.
-Watch it transform.
-
-**Music** — album art, track info, playback controls. A visualizer that reacts to five frequency bands with spring physics. It moves when the music plays.
-
-<!-- SHOWCASE: GIF — music mode reacting to a song -->
-<!-- ![Music Visualizer](your-music-gif-url) -->
-
-**Command Center** — WiFi, Bluetooth, Do Not Disturb, volume, brightness. Everything you usually dig through settings for.
-
-<!-- SHOWCASE: GIF — command center toggling controls -->
-<!-- ![Command Center](your-command-center-gif-url) -->
-
-**Status** — Battery, weather. Your desktop, summarized.
-
-**Calendar** — A month view with a Pomodoro timer. Focus without switching apps.
-
-Each transition is spring-loaded.
-Width, height, border-radius, position — all animate independently.
-It feels mechanical. In a good way.
+Reemplaza la barra de tareas. Arrastrá para reordenar, pasá el mouse para ver las ventanas y hacé clic derecho para ver más opciones. Puede mostrar unidades, carpetas y la Papelera de reciclaje.
 
 ---
 
-## The Dock
+## 🛠️ Cambios respecto al original
 
-<!-- SHOWCASE: GIF — dock appearing on hover, drag-reorder, window previews -->
-<!-- ![Dock Demo](your-dock-gif-url) -->
+**Traducción**
+- Catálogo `es.json` completo: 677 mensajes.
+- Textos que estaban fijos en inglés en el código ahora se pueden traducir: menú del botón Inicio, avisos de error, nombres de unidades y carpetas, modos de energía, dispositivos USB y diálogos de Exportar/Importar ajustes.
 
-<p align="center">
-  <img width="576" height="102" alt="Bloom Dock" src="https://github.com/user-attachments/assets/96229f0e-1246-4baf-b8ad-3e8f77142a12" />
-</p>
-
-A taskbar that actually moves.
-
-Bloom replaces your native Windows taskbar.
-It sits at the bottom of your screen, always there when you need it.
-
-Drag to reorder.
-Hover for window previews.
-Right-click for context menus.
-
-It's not an overlay.
-It _is_ your taskbar.
-
-<!-- SHOWCASE: GIF — dock hover previews in action -->
-<!-- ![Window Previews](your-preview-gif-url) -->
+**Errores corregidos**
+- Clima: el Notch no se enteraba al cambiar °C/°F o la ciudad desde Ajustes, y una temperatura de exactamente 0° se tomaba como error.
+- Ajustes: el buscador de ciudad se reabría solo y podía mostrar resultados viejos.
+- Notch: el aviso de actualización podía quedar trabado; se limpian bien los eventos de batería y de la pantalla de inicio.
+- Dock: si fallaba guardar un ancla, el menú quedaba abierto y la lista quedaba desincronizada.
+- Motor (Rust): un posible cierre inesperado al registrar la barra, re-registro de barras al cerrar, el visualizador leía mal el audio, una fuga de memoria del audio, un hilo que gastaba CPU al cerrar, y un recorte de rutas inseguro.
 
 ---
 
-## Under the Hood
+## 💻 Compilar vos mismo
 
-<!-- SHOWCASE: Optional — architecture diagram or visual of the 5-window system -->
-<!-- ![Architecture](your-arch-url) -->
-
-A Rust backend that speaks directly to the Windows shell.
-
-Global hooks intercepting keys before Windows sees them.
-WASAPI capturing system audio in real-time.
-COM controlling your media sessions.
-WMI monitoring your hardware.
-
-The whole thing sleeps when you don't need it.
-The audio visualizer pauses when nothing's playing.
-The cursor monitor hides when the dock is gone.
-Thumbnails only refresh on focus.
-
-It's fast because it has to be.
-
----
-
-<!-- SHOWCASE: Full-width cinematic video or GIF montage -->
-<!-- ![Bloom Montage](your-montage-url) -->
-
----
-
-## 🛡️ Microsoft Defender
-
-Some users may see a Microsoft Defender warning when installing Bloom.
-
-The executable was submitted directly to Microsoft for analysis. Microsoft reviewed the file and confirmed that it **does not meet their criteria for malware or potentially unwanted applications**, and **the detection has been removed**.
-
-<p align="center">
-  <img width="800" alt="Microsoft Security Intelligence" src="https://github.com/user-attachments/assets/67ddddde-9c68-4338-a0f2-c5645e416514" />
-</p>
-
-<details>
-<summary>Still seeing the detection?</summary>
-
-Your system may still have the previous Defender signature cached. Microsoft recommends updating your Defender security intelligence.
-
-Open **Command Prompt as Administrator** and run:
-
-```cmd
-cd "C:\Program Files\Windows Defender"
-MpCmdRun.exe -removedefinitions -dynamicsignatures
-MpCmdRun.exe -SignatureUpdate
-```
-
-</details>
-
-## Get It Running
-
-**Download** the latest build from [Releases](https://github.com/SehajveerSingh2005/bloom/releases/latest).
-
-Or build from source:
+Necesitás [Rust](https://rustup.rs/), [Bun](https://bun.sh/) y las herramientas de compilación de Visual Studio (C++).
 
 ```bash
-git clone https://github.com/SehajveerSingh2005/bloom.git
-cd bloom
+git clone https://github.com/Albeiro999/bloom-es.git
+cd bloom-es
 bun install
-bun run tauri dev
+bun run tauri dev      # probar
+bun run tauri build    # crear instalador
 ```
 
-You'll need [Rust](https://rustup.rs/) and [Bun](https://bun.sh/). That's it.
+O simplemente subí un cambio a `main`: GitHub Actions compila y publica el instalador en Releases solo.
 
 ---
 
-## Contributing
+## ❤️ Créditos
 
-Bloom is open source.
-Found a bug? Open an issue.
-Have an idea? Open a feature request first — we'll agree on the approach before you write code. See [CONTRIBUTING.md](CONTRIBUTING.md).
-Want to just say it's cool? A star goes a long way.
+Bloom fue creado por **[sehaz](https://github.com/SehajveerSingh2005)** y el equipo de [little-systems](https://github.com/little-systems/bloom). Esta versión solo agrega la traducción al español y correcciones. Si te gusta, apoyá al autor original: [Buy me a coffee ↗](https://buymeacoffee.com/sehaz).
 
-## Keep it blooming
+Personalizado por **[Albeiro999](https://github.com/Albeiro999)**.
 
-Bloom runs on spring physics. I run on coffee.
-
-[Buy me a coffee ↗](https://buymeacoffee.com/sehaz)
-
-Licensed under [GPLv3](LICENSE).
-
----
-
-<div align="center">
-
-**Your desktop is waiting.**
-
-</div>
-
-## Translations
-
-Help bring Bloom to your language—no coding needed. See [the translation guide](TRANSLATING.md). Partial translations are welcome; untranslated messages use English.
+Licencia: [GPL-3.0](LICENSE), la misma del proyecto original.

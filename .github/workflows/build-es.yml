@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -57,3 +57,19 @@ jobs:
           name: bloom-es-instalador
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+      - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.10.2-es.${{ github.run_number }}
+          name: Bloom 3.10.2 en español (compilación ${{ github.run_number }})
+          make_latest: true
+          files: src-tauri/target/release/bundle/nsis/*.exe
+          body: |
+            Instalador de Bloom traducido al español, con correcciones de errores.
+
+            **Cómo instalar:** descargá `bloom_3.10.2_x64-setup.exe` (abajo, en *Assets*), abrilo y seguí los pasos.
+            Si Windows muestra "Windows protegió tu PC", tocá **Más información → Ejecutar de todas formas** (el instalador no tiene firma digital).
+
+            Basado en [little-systems/bloom](https://github.com/little-systems/bloom) (GPL-3.0). Compilado automáticamente desde el commit ${{ github.sha }}.
