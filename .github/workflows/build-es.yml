@@ -1,0 +1,59 @@
+name: Compilar Bloom (español)
+
+on:
+  push:
+    branches: [espanol, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Revisar traducciones
+        run: |
+          bun run i18n:check
+          bun run i18n:reference --check
+          bun run i18n:test
+
+      - name: Compilar frontend
+        run: bun run build
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Revisar Rust (check, formato, clippy, tests)
+        working-directory: src-tauri
+        run: |
+          cargo check --locked
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Compilar instalador
+        shell: bash
+        run: bun run tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bloom-es-instalador
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
