@@ -1351,9 +1351,10 @@ const Dock = memo(function Dock() {
 		const poll = async () => {
 			const apps = dockItemsRef.current.filter((app) => app.is_running);
 			const hwnds = apps.flatMap((app) => (app.all_hwnds ?? []).map(([hwnd]) => hwnd));
-			if (hwnds.length === 0) return;
 			try {
-				const titles = new Map(await invoke<[number, string][]>("get_window_titles", { hwnds }));
+				const titles = new Map(
+					hwnds.length ? await invoke<[number, string][]>("get_window_titles", { hwnds }) : []
+				);
 				if (stopped) return;
 				const next: Record<string, number> = {};
 				for (const app of apps) {
@@ -1960,10 +1961,10 @@ const Dock = memo(function Dock() {
 															<div className="fallback-icon">{app.name[0]}</div>
 														);
 													})()}
+													{dockBadges && badgeCounts[itemKey(app)] > 0 && (
+														<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
+													)}
 												</motion.div>
-												{dockBadges && badgeCounts[itemKey(app)] > 0 && (
-													<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
-												)}
 												{app.is_running && (dockShowBackgroundApps || !app.is_background) && (
 													<WindowDots
 														count={app.all_hwnds?.length ?? 1}
@@ -2152,10 +2153,10 @@ const Dock = memo(function Dock() {
 													<div className="fallback-icon">{app.name[0]}</div>
 												);
 											})()}
+											{dockBadges && badgeCounts[itemKey(app)] > 0 && (
+												<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
+											)}
 										</motion.div>
-										{dockBadges && badgeCounts[itemKey(app)] > 0 && (
-											<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
-										)}
 										{app.is_running && (
 											<WindowDots
 												count={app.all_hwnds?.length ?? 1}

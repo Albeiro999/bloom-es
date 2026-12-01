@@ -31,6 +31,15 @@ describe("badgeFromTitle", () => {
 		expect(badgeFromTitle("Copia (2).txt")).toBeNull();
 		expect(badgeFromTitle("(2024) Informe anual - Word")).toBeNull();
 		expect(badgeFromTitle("Reinbox (3)")).toBeNull();
+		expect(badgeFromTitle("Teams (2).docx - Word")).toBeNull();
+		expect(badgeFromTitle("WhatsApp (2).txt - Bloc de notas")).toBeNull();
+		expect(badgeFromTitle("(2).txt - Bloc de notas")).toBeNull();
+	});
+	test("separador de miles", () => {
+		expect(badgeFromTitle("Inbox (1,234) - ana@gmail.com - Gmail")).toBe(1234);
+		expect(badgeFromTitle("Recibidos (1.234) - ana@gmail.com - Gmail")).toBe(1234);
+		expect(badgeFromTitle("(1.234) WhatsApp")).toBe(1234);
+		expect(formatBadge(badgeFromTitle("Recibidos (1.234) - Gmail") ?? 0)).toBe("99+");
 	});
 	test("cero o número ilegible: sin insignia", () => {
 		expect(badgeFromTitle("(0) WhatsApp")).toBeNull();
