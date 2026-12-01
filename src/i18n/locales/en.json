@@ -136,7 +136,9 @@
 			"weatherAuto": "Auto-detect location",
 			"cityPlaceholder": "Search city...",
 			"cityClear": "Clear city",
-			"lastPanel": "The notch needs at least one panel"
+			"lastPanel": "The notch needs at least one panel",
+			"notes": "Quick notes",
+			"notesDesc": "Show a notes panel in the island."
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -259,6 +261,10 @@
 			"clickToSetDuration": "Click to set a duration",
 			"timerDurationAria": "Set timer duration",
 			"presetMinutes": "{{count}}m"
+		},
+		"notes": {
+			"title": "Notes",
+			"placeholder": "Write something…"
 		},
 		"commandCenter": {
 			"toggleHint": "Left-click to toggle, Right-click for Settings",

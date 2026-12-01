@@ -31,10 +31,10 @@ function readBool(val: string | null): boolean {
 }
 
 /** The notch panels a click can open. */
-export type NotchPanelChoice = "calendar" | "command-center" | "devices";
+export type NotchPanelChoice = "calendar" | "command-center" | "devices" | "notes";
 
 function asPanelChoice(val: unknown): NotchPanelChoice {
-	return val === "command-center" || val === "devices" ? val : "calendar";
+	return val === "command-center" || val === "devices" || val === "notes" ? val : "calendar";
 }
 
 export function useSettings() {
@@ -67,6 +67,7 @@ export function useSettings() {
 	const [calendarEnabled, setCalendarEnabled] = useState(true);
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
+	const [notesPanelEnabled, setNotesPanelEnabled] = useState(false);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -252,6 +253,7 @@ export function useSettings() {
 			apply(getVal("bloom-calendar-monday-first"), setCalendarMondayFirst, readBool);
 			apply(getVal("bloom-notch-command-center-enabled"), setControlsPanelEnabled, readBool);
 			apply(getVal("bloom-notch-devices-enabled"), setDevicesPanelEnabled, readBool);
+			apply(getVal("bloom-notch-notes-enabled"), setNotesPanelEnabled, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
@@ -447,6 +449,7 @@ export function useSettings() {
 		"bloom-calendar-monday-first": setCalendarMondayFirst,
 		"bloom-notch-command-center-enabled": setControlsPanelEnabled,
 		"bloom-notch-devices-enabled": setDevicesPanelEnabled,
+		"bloom-notch-notes-enabled": setNotesPanelEnabled,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
@@ -623,7 +626,10 @@ export function useSettings() {
 
 	// The notch needs at least one panel, so the last one on can't be turned off.
 	const enabledPanelCount =
-		Number(calendarEnabled) + Number(controlsPanelEnabled) + Number(devicesPanelEnabled);
+		Number(calendarEnabled) +
+		Number(controlsPanelEnabled) +
+		Number(devicesPanelEnabled) +
+		Number(notesPanelEnabled);
 
 	const toggleCalendarMondayFirst = () => {
 		const next = !calendarMondayFirst;
@@ -650,6 +656,13 @@ export function useSettings() {
 		if (!next && enabledPanelCount <= 1) return;
 		setDevicesPanelEnabled(next);
 		saveSetting("bloom-notch-devices-enabled", String(next));
+	};
+
+	const toggleNotesPanel = () => {
+		const next = !notesPanelEnabled;
+		if (!next && enabledPanelCount <= 1) return;
+		setNotesPanelEnabled(next);
+		saveSetting("bloom-notch-notes-enabled", String(next));
 	};
 
 	const toggleTimerSound = () => {
@@ -1014,8 +1027,9 @@ export function useSettings() {
 			// in localStorage; drop them so the restart can't resurrect values.
 			// The first-run/version sentinels are lifecycle markers, not
 			// preferences — keeping them avoids replaying the splash, which
-			// would also re-trigger the first-run autostart enable.
-			const keep = new Set(["bloom-first-run", "bloom-app-version"]);
+			// would also re-trigger the first-run autostart enable. The quick
+			// notes are user content, not a preference, and stay too.
+			const keep = new Set(["bloom-first-run", "bloom-app-version", "bloom-notes-text"]);
 			for (const key of Object.keys(localStorage)) {
 				if (key.startsWith("bloom-") && !keep.has(key)) localStorage.removeItem(key);
 			}
@@ -1121,6 +1135,8 @@ export function useSettings() {
 		toggleControlsPanel,
 		devicesPanelEnabled,
 		toggleDevicesPanel,
+		notesPanelEnabled,
+		toggleNotesPanel,
 		enabledPanelCount,
 		timerSoundEnabled,
 		toggleTimerSound,

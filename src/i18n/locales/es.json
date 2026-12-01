@@ -136,7 +136,9 @@
 			"weatherAuto": "Detectar ubicación automáticamente",
 			"cityPlaceholder": "Buscar ciudad...",
 			"cityClear": "Borrar ciudad",
-			"lastPanel": "El Notch necesita al menos un panel"
+			"lastPanel": "El Notch necesita al menos un panel",
+			"notes": "Notas rápidas",
+			"notesDesc": "Muestra un panel de notas en la Island."
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -259,6 +261,10 @@
 			"clickToSetDuration": "Haz clic para definir una duración",
 			"timerDurationAria": "Definir duración del temporizador",
 			"presetMinutes": "{{count}} min"
+		},
+		"notes": {
+			"title": "Notas",
+			"placeholder": "Escribí algo…"
 		},
 		"commandCenter": {
 			"toggleHint": "Clic izquierdo para activar/desactivar, clic derecho para Ajustes",

@@ -12,6 +12,7 @@ import {
 	Timer,
 	Archive,
 	Headphones,
+	StickyNote,
 	SlidersHorizontal,
 	X
 } from "lucide-react";
@@ -25,7 +26,8 @@ import type { NotchPanelChoice } from "./useSettings";
 const PANEL_CHOICES: readonly (readonly [NotchPanelChoice, string])[] = [
 	["calendar", "preview.panels.calendar"],
 	["command-center", "preview.panels.command-center"],
-	["devices", "ui.connectedDevicesPanel.connectedDevices"]
+	["devices", "ui.connectedDevicesPanel.connectedDevices"],
+	["notes", "notch.notes.title"]
 ];
 
 interface NotchTabProps {
@@ -41,6 +43,8 @@ interface NotchTabProps {
 	toggleControlsPanel: () => void;
 	devicesPanelEnabled: boolean;
 	toggleDevicesPanel: () => void;
+	notesPanelEnabled: boolean;
+	toggleNotesPanel: () => void;
 	enabledPanelCount: number;
 	notchRememberPanel: boolean;
 	toggleNotchRememberPanel: () => void;
@@ -93,6 +97,8 @@ export function NotchTab({
 	toggleControlsPanel,
 	devicesPanelEnabled,
 	toggleDevicesPanel,
+	notesPanelEnabled,
+	toggleNotesPanel,
 	enabledPanelCount,
 	notchRememberPanel,
 	toggleNotchRememberPanel,
@@ -130,7 +136,8 @@ export function NotchTab({
 	const panelOn: Record<NotchPanelChoice, boolean> = {
 		calendar: calendarEnabled,
 		"command-center": controlsPanelEnabled,
-		devices: devicesPanelEnabled
+		devices: devicesPanelEnabled,
+		notes: notesPanelEnabled
 	};
 	const firstPanelOn = PANEL_CHOICES.find(([panel]) => panelOn[panel])?.[0] ?? "command-center";
 	// The notch needs at least one panel, so the last one on stays on.
@@ -265,6 +272,22 @@ export function NotchTab({
 							checked={devicesPanelEnabled}
 							disabled={isLastPanel(devicesPanelEnabled)}
 							onChange={toggleDevicesPanel}
+						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					icon={StickyNote}
+					label={t("settings.notch.notes")}
+					desc={t("settings.notch.notesDesc")}
+				>
+					<label className="toggle-switch" title={lastPanelTitle(notesPanelEnabled)}>
+						<input
+							type="checkbox"
+							checked={notesPanelEnabled}
+							disabled={isLastPanel(notesPanelEnabled)}
+							onChange={toggleNotesPanel}
 						/>
 						<span className="slider"></span>
 					</label>

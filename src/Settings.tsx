@@ -293,6 +293,8 @@ function SettingsApp() {
 							toggleControlsPanel={settings.toggleControlsPanel}
 							devicesPanelEnabled={settings.devicesPanelEnabled}
 							toggleDevicesPanel={settings.toggleDevicesPanel}
+							notesPanelEnabled={settings.notesPanelEnabled}
+							toggleNotesPanel={settings.toggleNotesPanel}
 							enabledPanelCount={settings.enabledPanelCount}
 							notchRememberPanel={settings.notchRememberPanel}
 							toggleNotchRememberPanel={settings.toggleNotchRememberPanel}

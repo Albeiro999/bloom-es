@@ -4026,6 +4026,11 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     Ok(())
 }
 
+/// Keys that survive "Reset settings": lifecycle sentinels and user content.
+fn is_reset_kept(key: &str) -> bool {
+    ["bloom-first-run", "bloom-app-version", "bloom-notes-text"].contains(&key)
+}
+
 #[tauri::command]
 pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     let path = app
@@ -4037,16 +4042,16 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    // Keep non-Bloom keys (the file is user-editable) and the first-run/version
+    // Keep non-Bloom keys (the file is user-editable), the first-run/version
     // sentinels (lifecycle markers, not preferences — keeping them avoids
-    // replaying the splash after a reset). Everything else falls back to
-    // defaults in both the backend and the frontends.
-    let keep = ["bloom-first-run", "bloom-app-version"];
+    // replaying the splash after a reset) and the quick notes (user content,
+    // not a preference). Everything else falls back to defaults in both the
+    // backend and the frontends.
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let mut settings = crate::utils::read_settings_file(&path)?;
     let removed: Vec<String> = settings
         .keys()
-        .filter(|key| key.starts_with("bloom-") && !keep.contains(&key.as_str()))
+        .filter(|key| key.starts_with("bloom-") && !is_reset_kept(key))
         .cloned()
         .collect();
     for key in &removed {
@@ -4226,6 +4231,24 @@ mod settings_import_tests {
         assert!(read_settings_import(FailedReader)
             .unwrap_err()
             .contains("read failed"));
+    }
+}
+
+#[cfg(test)]
+mod reset_kept_tests {
+    use super::is_reset_kept;
+
+    #[test]
+    fn keeps_lifecycle_sentinels_and_notes() {
+        assert!(is_reset_kept("bloom-first-run"));
+        assert!(is_reset_kept("bloom-app-version"));
+        assert!(is_reset_kept("bloom-notes-text"));
+    }
+
+    #[test]
+    fn drops_other_bloom_preferences() {
+        assert!(!is_reset_kept("bloom-theme-blur"));
+        assert!(!is_reset_kept("bloom-notch-notes-enabled"));
     }
 }
 

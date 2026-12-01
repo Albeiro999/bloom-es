@@ -36,6 +36,7 @@ import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
+import { NotesPanel } from "./components/NotesPanel";
 import { BluetoothPanel } from "./components/BluetoothPanel";
 import { DeviceArt, DeviceArtDefs } from "./devices/DeviceArt";
 import { deviceArtFor } from "./devices/deviceArtFor";
@@ -82,8 +83,8 @@ import {
  *   Dragging files onto the notch also opens the shelf. Wheel/swipe switches
  *   between tool panels, including when a live activity occupies the pill.
  */
-type NotchPanel = "calendar" | "command-center" | "devices";
-const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices"];
+type NotchPanel = "calendar" | "command-center" | "devices" | "notes";
+const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices", "notes"];
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
 
@@ -92,6 +93,8 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 const COMMAND_CENTER_WIDTH = 375;
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
+const NOTES_WIDTH = 360;
+const NOTES_HEIGHT = 190;
 
 // Pomodoro timer limit.
 const MAX_TIMER_SECONDS = 180 * 60;
@@ -453,6 +456,7 @@ type BloomMode =
 	| "wifi"
 	| "bluetooth"
 	| "devices"
+	| "notes"
 	| "device";
 
 // A device that just connected or disconnected, shown briefly in the pill.
@@ -1120,6 +1124,9 @@ function App() {
 	const [settingsDevicesPanelEnabled, setSettingsDevicesPanelEnabled] = useState(
 		() => localStorage.getItem("bloom-notch-devices-enabled") === "true"
 	);
+	const [settingsNotesPanelEnabled, setSettingsNotesPanelEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-notes-enabled") === "true"
+	);
 	const connectedDevices = useConnectedDevices(
 		windowLabel === "main" && settingsDevicesPanelEnabled
 	);
@@ -1206,6 +1213,7 @@ function App() {
 					getVal("bloom-notch-command-center-enabled", "true") !== "false"
 				);
 				setSettingsDevicesPanelEnabled(getVal("bloom-notch-devices-enabled", "false") === "true");
+				setSettingsNotesPanelEnabled(getVal("bloom-notch-notes-enabled", "false") === "true");
 				setSettingsTimerSoundEnabled(getVal("bloom-timer-sound-enabled", "true") !== "false");
 				setSettingsMusicModeEnabled(getVal("bloom-music-mode-enabled", "true") !== "false");
 				setRememberPanelEnabled(
@@ -1324,6 +1332,7 @@ function App() {
 			"bloom-calendar-monday-first": setCalendarMondayFirst,
 			"bloom-notch-command-center-enabled": setSettingsControlsPanelEnabled,
 			"bloom-notch-devices-enabled": setSettingsDevicesPanelEnabled,
+			"bloom-notch-notes-enabled": setSettingsNotesPanelEnabled,
 			"bloom-timer-sound-enabled": setSettingsTimerSoundEnabled,
 			"bloom-music-mode-enabled": setSettingsMusicModeEnabled,
 			"bloom-notch-remember-panel": setRememberPanelEnabled,
@@ -1719,7 +1728,8 @@ function App() {
 			prev === "shelf" ||
 			prev === "wifi" ||
 			prev === "bluetooth" ||
-			prev === "devices"
+			prev === "devices" ||
+			prev === "notes"
 				? restingModeRef.current
 				: prev
 		);
@@ -1980,6 +1990,7 @@ function App() {
 	function panelEnabled(panel: NotchPanel) {
 		if (panel === "calendar") return settingsCalendarEnabled;
 		if (panel === "command-center") return settingsControlsPanelEnabled;
+		if (panel === "notes") return settingsNotesPanelEnabled;
 		return settingsDevicesPanelEnabled;
 	}
 
@@ -2283,6 +2294,7 @@ function App() {
 		settingsCalendarEnabled,
 		settingsControlsPanelEnabled,
 		settingsDevicesPanelEnabled,
+		settingsNotesPanelEnabled,
 		bloomMode,
 		isOpen
 	]);
@@ -3181,6 +3193,7 @@ function App() {
 		if (bloomMode === "command-center" && isOpen) return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "devices") return 350;
+		if (bloomMode === "notes") return NOTES_WIDTH;
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -3225,6 +3238,7 @@ function App() {
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
+		if (bloomMode === "notes") return NOTES_HEIGHT;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
@@ -4017,6 +4031,21 @@ function App() {
 												lowThreshold={lowBatteryThreshold}
 												onContentHeight={setDevicesContentHeight}
 											/>
+										</motion.div>
+									)}
+								</AnimatePresence>
+
+								{/* Quick notes */}
+								<AnimatePresence>
+									{bloomMode === "notes" && (
+										<motion.div
+											key="notes-view"
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											transition={{ type: "spring", stiffness: 400, damping: 30 }}
+										>
+											<NotesPanel onPinChange={setNotchPinned} />
 										</motion.div>
 									)}
 								</AnimatePresence>

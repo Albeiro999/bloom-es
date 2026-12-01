@@ -178,6 +178,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.cityPlaceholder` | Search city... |
 | `settings.notch.cityClear` | Clear city |
 | `settings.notch.lastPanel` | The notch needs at least one panel |
+| `settings.notch.notes` | Quick notes |
+| `settings.notch.notesDesc` | Show a notes panel in the island. |
 
 ## Settings → Widgets
 
@@ -340,6 +342,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.calendar.clickToSetDuration` | Click to set a duration |
 | `notch.calendar.timerDurationAria` | Set timer duration |
 | `notch.calendar.presetMinutes` | {{count}}m |
+
+## Notch → Notes
+
+| Reference key | English text |
+| --- | --- |
+| `notch.notes.title` | Notes |
+| `notch.notes.placeholder` | Write something… |
 
 ## Notch → Command Center
 

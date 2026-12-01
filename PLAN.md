@@ -85,7 +85,7 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 
 **Cómo se verifica:** Ajustes → Apariencia → mover "Desenfoque del vidrio" a 0 y a 40 → pasar el mouse por un ícono abierto (vista previa) y hacer click derecho (menú): el fondo de esos popups pasa de nítido a muy borroso.
 
-### Tarea 3: Notas rápidas en la Island  (🔴 → 🟢)
+### Tarea 3: Notas rápidas en la Island  (🔴 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Crear: `src/components/NotesPanel.tsx`
@@ -96,9 +96,9 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 **Interfaces:**
 - Produce: ajustes `bloom-notch-notes-enabled` (default `"false"`) y `bloom-notes-text` (texto, máx. 5000 caracteres). `bloom-notch-default-panel` / `bloom-notch-last-panel` aceptan `"notes"`.
 
-- [ ] **Paso 1:** `NotesPanel` = `<textarea>` controlado; guarda con `saveSetting("bloom-notes-text", ...)` usando `useTrailingThrottle` (ya existe en `src/hooks/`) a 500 ms, y recorta a 5000.
-- [ ] **Paso 2:** sumar `"notes"` al tipo y a la lista; respetar la regla de "al menos un panel encendido".
-- [ ] **Paso 3:** puertas → PASAN. Commit `feat: panel de notas rápidas en la Island`.
+- [x] **Paso 1:** `NotesPanel` = `<textarea>` controlado; guarda con `saveSetting("bloom-notes-text", ...)` usando `useTrailingThrottle` (ya existe en `src/hooks/`) a 500 ms, y recorta a 5000.
+- [x] **Paso 2:** sumar `"notes"` al tipo y a la lista; respetar la regla de "al menos un panel encendido".
+- [x] **Paso 3:** puertas → PASAN. Commit `feat: panel de notas rápidas en la Island`.
 
 **Cómo se verifica:** activar en Ajustes → Island → Notas → abrir la Island → escribir → cerrar Bloom desde la bandeja → abrirlo de nuevo: el texto sigue ahí. Escribir en la Island no debe disparar atajos del Dock.
 
