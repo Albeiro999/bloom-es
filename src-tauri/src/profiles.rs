@@ -225,6 +225,10 @@ fn commit(
     changes: Vec<(String, Option<serde_json::Value>)>,
 ) -> Result<(), String> {
     let keys: Vec<String> = changes.iter().map(|(key, _)| key.clone()).collect();
+    // Same lock as save_setting, so events leave in the order files were written.
+    let _save_guard = crate::commands::SAVE_COMMAND_LOCK
+        .lock()
+        .map_err(|e| e.to_string())?;
     let settings = crate::utils::save_settings_batch_file(&settings_path(app)?, changes)?;
     for key in &keys {
         let _ = app.emit(
