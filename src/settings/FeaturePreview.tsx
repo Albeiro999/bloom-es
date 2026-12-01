@@ -627,6 +627,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 				"show-app-previews": "dock",
 				"show-background-apps": "dock",
 				"icon-only": "dock",
+					"icon-style": "dock",
 				"task-view": "dock",
 				"app-separator": "dock",
 				"win-number-shortcuts": "dock",

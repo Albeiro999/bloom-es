@@ -343,6 +343,8 @@ function SettingsApp() {
 							toggleDockShowBackgroundApps={settings.toggleDockShowBackgroundApps}
 							dockIconOnly={settings.dockIconOnly}
 							toggleDockIconOnly={settings.toggleDockIconOnly}
+							dockIconStyle={settings.dockIconStyle}
+							handleDockIconStyleChange={settings.handleDockIconStyleChange}
 							dockSeparatorEnabled={settings.dockSeparatorEnabled}
 							toggleDockSeparator={settings.toggleDockSeparator}
 							dockAdaptive={settings.dockAdaptive}

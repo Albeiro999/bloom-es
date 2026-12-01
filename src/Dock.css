@@ -307,6 +307,26 @@ body {
 	font-size: 16px;
 }
 
+/* Minimal black-and-white icons. Bloom's own icons (Start button, Settings) keep their color. */
+.dock-icons-mono .dock-icon img:not(.bloom-icon-img):not(.bloom-settings-icon) {
+	filter: grayscale(1) contrast(1.1) brightness(1.05);
+	opacity: 0.9;
+	transition:
+		filter 0.15s ease,
+		opacity 0.15s ease;
+}
+
+.dock-icons-mono .dock-icon-wrapper:hover .dock-icon img:not(.bloom-icon-img):not(.bloom-settings-icon) {
+	filter: none;
+	opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-icons-mono .dock-icon img:not(.bloom-icon-img):not(.bloom-settings-icon) {
+		transition: none;
+	}
+}
+
 /* Active application indicator */
 .active-indicator {
 	position: absolute;

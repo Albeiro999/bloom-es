@@ -6,6 +6,7 @@ import {
 	Eye,
 	EyeOff,
 	Circle,
+	Palette,
 	Layers,
 	Columns2,
 	Maximize2,
@@ -116,6 +117,8 @@ interface DockTabProps {
 	toggleDockShowBackgroundApps: () => void;
 	dockIconOnly: boolean;
 	toggleDockIconOnly: () => void;
+	dockIconStyle: string;
+	handleDockIconStyleChange: (style: string) => void;
 	dockSeparatorEnabled: boolean;
 	toggleDockSeparator: () => void;
 	dockAdaptive: boolean;
@@ -154,6 +157,8 @@ export function DockTab({
 	toggleDockShowBackgroundApps,
 	dockIconOnly,
 	toggleDockIconOnly,
+	dockIconStyle,
+	handleDockIconStyleChange,
 	dockSeparatorEnabled,
 	toggleDockSeparator,
 	dockAdaptive,
@@ -290,6 +295,22 @@ export function DockTab({
 								<input type="checkbox" checked={dockIconOnly} onChange={toggleDockIconOnly} />
 								<span className="slider"></span>
 							</label>
+						</SettingRow>
+
+						<SettingRow
+							previewId="icon-style"
+							icon={Palette}
+							label={t("settings.dock.iconStyle")}
+							desc={t("settings.dock.iconStyleDesc")}
+						>
+							<select
+								className="settings-select"
+								value={dockIconStyle}
+								onChange={(e) => handleDockIconStyleChange(e.target.value)}
+							>
+								<option value="system">{t("settings.dock.iconStyleSystem")}</option>
+								<option value="mono">{t("settings.dock.iconStyleMono")}</option>
+							</select>
 						</SettingRow>
 
 						<SettingRow

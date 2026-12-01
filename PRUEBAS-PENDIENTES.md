@@ -26,3 +26,9 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 ## Cosas que no se pudieron correr
 - [ ] **Escaneo de seguridad (`/claude-security`)**: necesita Python 3 y esta PC no lo tiene (`python` abre la Microsoft Store). No instalé nada. Si querés el escaneo, instalá Python 3 (python.org o `winget install Python.Python.3.12`) y pedile a Claude "/claude-security scan my branch". Mientras tanto, cada tarea pasó por `/code-review high`.
 - [ ] (Tarea 1, después de la auditoría) El diálogo de "Vaciar papelera" aparece **delante** de todo, no escondido detrás de otras ventanas.
+
+## Tarea 13 — Íconos en blanco y negro
+- [ ] Ajustes → Dock → "Estilo de íconos" → "Blanco y negro": los íconos de apps, discos, carpetas y papelera se ven grises. El botón Inicio y los de Bloom mantienen su color.
+- [ ] Pasá el mouse por un ícono: vuelve a color con una transición suave.
+- [ ] Probalo con tema claro y oscuro. ¿Te gusta cómo se ve? Si querés que las apps abiertas mantengan su color, avisá (es un cambio chico).
+- [ ] "Sistema" deja todo como antes.

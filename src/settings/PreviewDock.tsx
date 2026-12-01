@@ -136,6 +136,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				className={
 					"dock dock-impacted dock-expanded settings-preview-dock" +
 					(settings.dockIconOnly ? " dock-icon-only" : "") +
+						(settings.dockIconStyle === "mono" ? " dock-icons-mono" : "") +
 					(settings.dockAdaptive && settings.dockMode === "fixed" ? " dock-adaptive" : "")
 				}
 				initial={{ y: settings.dockMode === "fixed" ? 20 : 75, opacity: 0 }}

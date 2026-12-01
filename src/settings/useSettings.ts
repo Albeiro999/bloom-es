@@ -24,6 +24,7 @@ import {
 	toggleHiddenDrive,
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
+import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
 import type { WidgetConfig } from "./types";
 
 function readBool(val: string | null): boolean {
@@ -132,6 +133,9 @@ export function useSettings() {
 	const [dockPreviewEnabled, setDockPreviewEnabled] = useState(true);
 	const [dockIconOnly, setDockIconOnly] = useState(
 		() => localStorage.getItem("bloom-dock-icon-only") === "true"
+	);
+	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
+		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
@@ -279,6 +283,7 @@ export function useSettings() {
 			apply(getVal("bloom-dock-preview-enabled"), setDockPreviewEnabled, readBool);
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
+			apply(getVal("bloom-dock-icon-style"), setDockIconStyle, parseIconStyle);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
 			apply(getVal("bloom-start-icon"), setStartIcon, (v) => v);
 			apply(getVal("bloom-dock-adaptive"), setDockAdaptive, readBool);
@@ -431,6 +436,7 @@ export function useSettings() {
 		"bloom-notch-edge-delay": setNotchEdgeDelay,
 		"bloom-dock-enabled": setDockEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
+		"bloom-dock-icon-style": (v) => setDockIconStyle(parseIconStyle(String(v))),
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-start-icon": setStartIcon,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
@@ -792,6 +798,12 @@ export function useSettings() {
 		const next = !dockIconOnly;
 		setDockIconOnly(next);
 		saveSetting("bloom-dock-icon-only", String(next));
+	};
+
+	const handleDockIconStyleChange = (style: string) => {
+		const next = parseIconStyle(style);
+		setDockIconStyle(next);
+		saveSetting("bloom-dock-icon-style", next);
 	};
 
 	const toggleDockSeparator = () => {
@@ -1187,6 +1199,8 @@ export function useSettings() {
 		toggleDockShowBackgroundApps,
 		dockIconOnly,
 		toggleDockIconOnly,
+		dockIconStyle,
+		handleDockIconStyleChange,
 		dockSeparatorEnabled,
 		toggleDockSeparator,
 		startIcon,

@@ -135,6 +135,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.previewsDesc` | Show window thumbnails on hover |
 | `settings.dock.iconOnly` | Icon Only |
 | `settings.dock.iconOnlyDesc` | Remove icon background and padding |
+| `settings.dock.iconStyle` | Icon style |
+| `settings.dock.iconStyleDesc` | Show dock icons in their own colors or in minimal black and white. |
+| `settings.dock.iconStyleSystem` | System |
+| `settings.dock.iconStyleMono` | Black and white |
 | `settings.dock.winNumber` | Win+Number Shortcuts |
 | `settings.dock.winNumberDesc` | Open pinned apps with Win+1 through Win+9 |
 | `settings.dock.adaptive` | Adaptive Mode |
