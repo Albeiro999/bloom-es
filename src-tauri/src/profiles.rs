@@ -185,7 +185,16 @@ fn snapshot_settings() -> HashMap<String, String> {
 
 fn read_pinned(app: &AppHandle) -> Option<Vec<AppInfo>> {
     let content = std::fs::read_to_string(pinned_path(app)?).ok()?;
-    serde_json::from_str(&content).ok()
+    let mut apps: Vec<AppInfo> = serde_json::from_str(&content).ok()?;
+    // Only the pin identity is kept: window titles, handles and icons are
+    // runtime data (and titles may be private) that must not enter profiles.
+    for a in &mut apps {
+        a.hwnd = None;
+        a.all_hwnds = None;
+        a.is_running = false;
+        a.icon = None;
+    }
+    Some(apps)
 }
 
 fn setting_string(key: &str) -> Option<String> {
