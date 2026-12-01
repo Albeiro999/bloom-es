@@ -16,6 +16,7 @@ import type { UpdateCheckResult } from "../updater";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { reloadIfMirrorWasStale } from "../hooks/settingsMirror";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
+import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
 import {
 	addCustomFolder,
@@ -106,6 +107,15 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-brightness-edge-enabled") !== "false"
 	);
 	const [mediaAmbienceEnabled, setMediaAmbienceEnabled] = useState(true);
+	const [notchGlow, setNotchGlow] = useState<NotchGlow>(() =>
+		parseGlow(localStorage.getItem("bloom-notch-glow"))
+	);
+	const [notchGlowReactive, setNotchGlowReactive] = useState(
+		() => localStorage.getItem("bloom-notch-glow-reactive") === "true"
+	);
+	const [notchGlowAlways, setNotchGlowAlways] = useState(
+		() => localStorage.getItem("bloom-notch-glow-always") === "true"
+	);
 	const [mediaCompactGlowEnabled, setMediaCompactGlowEnabled] = useState(true);
 	const [mediaLayout, setMediaLayout] = useState<"classic" | "compact">(
 		() => (localStorage.getItem("bloom-media-layout") as "classic" | "compact") || "classic"
@@ -290,6 +300,9 @@ export function useSettings() {
 			apply(getVal("bloom-volume-overlay-enabled"), setVolumeOverlayEnabled, readBool);
 			apply(getVal("bloom-brightness-overlay-enabled"), setBrightnessOverlayEnabled, readBool);
 			apply(getVal("bloom-media-ambience-enabled"), setMediaAmbienceEnabled, readBool);
+			apply(getVal("bloom-notch-glow"), setNotchGlow, parseGlow);
+			apply(getVal("bloom-notch-glow-reactive"), setNotchGlowReactive, readBool);
+			apply(getVal("bloom-notch-glow-always"), setNotchGlowAlways, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
@@ -487,6 +500,9 @@ export function useSettings() {
 		"bloom-notch-default-panel": (v: unknown) => setNotchDefaultPanel(asPanelChoice(v)),
 		"bloom-music-compact-notch": setMusicCompactNotch,
 		"bloom-media-ambience-enabled": setMediaAmbienceEnabled,
+		"bloom-notch-glow": (v) => setNotchGlow(parseGlow(String(v))),
+		"bloom-notch-glow-reactive": setNotchGlowReactive,
+		"bloom-notch-glow-always": setNotchGlowAlways,
 		"bloom-media-compact-glow-enabled": setMediaCompactGlowEnabled,
 		"bloom-media-layout": setMediaLayout,
 		"bloom-corners-enabled": setCornersEnabled,
@@ -785,6 +801,24 @@ export function useSettings() {
 		const next = !mediaAmbienceEnabled;
 		setMediaAmbienceEnabled(next);
 		saveSetting("bloom-media-ambience-enabled", String(next));
+	};
+
+	const changeNotchGlow = (value: string) => {
+		const next = parseGlow(value);
+		setNotchGlow(next);
+		saveSetting("bloom-notch-glow", next);
+	};
+
+	const toggleNotchGlowReactive = () => {
+		const next = !notchGlowReactive;
+		setNotchGlowReactive(next);
+		saveSetting("bloom-notch-glow-reactive", String(next));
+	};
+
+	const toggleNotchGlowAlways = () => {
+		const next = !notchGlowAlways;
+		setNotchGlowAlways(next);
+		saveSetting("bloom-notch-glow-always", String(next));
 	};
 
 	const toggleCompactGlow = () => {
@@ -1239,6 +1273,12 @@ export function useSettings() {
 		toggleMediaLayout,
 		mediaAmbienceEnabled,
 		toggleAmbience,
+		notchGlow,
+		changeNotchGlow,
+		notchGlowReactive,
+		toggleNotchGlowReactive,
+		notchGlowAlways,
+		toggleNotchGlowAlways,
 		mediaCompactGlowEnabled,
 		toggleCompactGlow,
 

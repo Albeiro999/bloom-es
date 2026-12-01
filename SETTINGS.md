@@ -104,7 +104,10 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | Key                                | Type                      | Default     | Description                                                                                     |
 | ---------------------------------- | ------------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
 | `bloom-media-layout`               | `"classic"` / `"compact"` | `"classic"` | Expanded player style. **classic** = large album art. **compact** = small thumbnail + controls. |
-| `bloom-media-ambience-enabled`     | `"true"` / `"false"`      | `"true"`    | Colored ambient glow behind expanded album art.                                                 |
+| `bloom-media-ambience-enabled`     | `"true"` / `"false"`      | `"true"`    | Colored ambient glow behind expanded album art. Off hides every Island glow (see `bloom-notch-glow`). |
+| `bloom-notch-glow`                 | `"album"`, `"accent"`, `"wallpaper"`, `"red"`, `"orange"`, `"pink"`, `"purple"`, `"blue"`, `"green"`, `"white"`, `"off"` | `"album"` | Color of the Island glow. **album** = the album art (as before). **accent** = Windows accent color. **wallpaper** = average color of the desktop wallpaper. The others are fixed colors; **off** never shows it. Unknown values fall back to `album`. |
+| `bloom-notch-glow-reactive`        | `"true"` / `"false"`      | `"false"`   | The glow's brightness follows the music volume (audio visualizer levels). Disabled by `prefers-reduced-motion`. |
+| `bloom-notch-glow-always`          | `"true"` / `"false"`      | `"false"`   | Show the flat-color glow whenever the Island is open, not only with music. Has no effect with `album` (it needs artwork) or `off`. |
 | `bloom-media-compact-glow-enabled` | `"true"` / `"false"`      | `"true"`    | Glow effect around the collapsed compact thumbnail.                                             |
 | `bloom-media-visualizer-enabled`   | `"true"` / `"false"`      | `"true"`    | Audio visualizer bars in music mode. Also accepts `bloom-visualizer-enabled` (legacy alias).    |
 | `bloom-media-album-art-enabled`    | `"true"` / `"false"`      | `"true"`    | Show album artwork in the notch music display.                                                  |

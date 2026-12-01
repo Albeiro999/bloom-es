@@ -93,3 +93,15 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] La vista previa de Ajustes → Dock cambia a flores al elegir "Bloom", incluidos los extras.
 - [ ] Volvé a "Sistema" y "Blanco y negro": los íconos reales vuelven y el blanco y negro funciona como antes.
 - [ ] Un ícono con imagen personalizada conserva su imagen en el estilo Bloom.
+
+## Tarea 16
+- [ ] De fábrica (Ajustes → Island → "Brillo de la Island" en "Carátula"): con música sonando y la Island abierta, el brillo detrás de la carátula se ve igual que antes.
+- [ ] Elegí "Rojo", "Azul", etc.: con música, el brillo pasa a ser una luz suave de ese color (sin carátula) que se desvanece hacia los bordes. "Apagado": nunca hay brillo.
+- [ ] "Acento de Windows": el color coincide con tu acento (Configuración de Windows → Personalización → Colores). Cambialo con la Island abierta y el brillo debería cambiar solo.
+- [ ] "Fondo de pantalla": el brillo toma el color promedio de tu fondo. Cambiá el fondo de Windows y abrí la Island de nuevo: el color se actualiza. Con un fondo de color sólido usa ese color.
+- [ ] "Brillo siempre visible" encendido con un color elegido: abrí la Island sin música (calendario) y se ve el brillo. Apagado: solo aparece con música.
+- [ ] "Brillo siempre visible" con "Carátula": no aparece sin música (no hay carátula).
+- [ ] "Brillo con el ritmo de la música" encendido: con música fuerte el brillo late (más intenso en los golpes, más tenue en los silencios) y se ve fluido. Pausá la música: el brillo queda estable.
+- [ ] Con "Mostrar animaciones" desactivadas en Windows (Accesibilidad → Efectos visuales), el brillo no pulsa aunque el ajuste esté encendido.
+- [ ] Ajustes → Island → "Brillo ambiental" apagado: no se ve ningún brillo, tampoco con "siempre visible".
+- [ ] El selector y los dos interruptores aparecen en Ajustes → Island (sección Música) con los textos en español, y el cambio se aplica en la Island sin reiniciar.

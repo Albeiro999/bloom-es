@@ -191,6 +191,23 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.mediaLayoutDesc` | Choose expanded player style |
 | `settings.notch.ambience` | Ambient Glow |
 | `settings.notch.ambienceDesc` | Colored glow behind expanded album art |
+| `settings.notch.glow` | Island glow |
+| `settings.notch.glowDesc` | Color of the light behind the island. |
+| `settings.notch.glowAlbum` | Album art |
+| `settings.notch.glowAccent` | Windows accent |
+| `settings.notch.glowWallpaper` | Wallpaper |
+| `settings.notch.glowRed` | Red |
+| `settings.notch.glowOrange` | Orange |
+| `settings.notch.glowPink` | Pink |
+| `settings.notch.glowPurple` | Purple |
+| `settings.notch.glowBlue` | Blue |
+| `settings.notch.glowGreen` | Green |
+| `settings.notch.glowWhite` | White |
+| `settings.notch.glowOff` | Off |
+| `settings.notch.glowReactive` | Pulse with the music |
+| `settings.notch.glowReactiveDesc` | The glow follows the music's volume. |
+| `settings.notch.glowAlways` | Always show glow |
+| `settings.notch.glowAlwaysDesc` | Show the glow even when no music is playing. |
 | `settings.notch.compactGlow` | Compact Glow |
 | `settings.notch.compactGlowDesc` | Glow around collapsed thumbnail |
 | `settings.notch.weather` | Weather Status |

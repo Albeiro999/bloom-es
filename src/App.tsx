@@ -1,5 +1,14 @@
 import { motion, AnimatePresence, useAnimation } from "framer-motion";
-import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, memo } from "react";
+import {
+	useEffect,
+	useLayoutEffect,
+	useState,
+	useCallback,
+	useMemo,
+	useRef,
+	memo,
+	type CSSProperties
+} from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -10,6 +19,7 @@ import { createRegionSender, measureElements, notchPillBox, type RegionRect } fr
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
+import { glowColor, parseGlow, reactiveIntensity, type NotchGlow } from "./notchGlow";
 import {
 	advancePomodoro,
 	calendarPanelWidth,
@@ -1209,6 +1219,68 @@ function App() {
 	const [settingsAmbienceEnabled, setSettingsAmbienceEnabled] = useState(
 		() => localStorage.getItem("bloom-media-ambience-enabled") !== "false"
 	);
+	const [glowMode, setGlowMode] = useState<NotchGlow>(() =>
+		parseGlow(localStorage.getItem("bloom-notch-glow"))
+	);
+	const [glowReactive, setGlowReactive] = useState(
+		() => localStorage.getItem("bloom-notch-glow-reactive") === "true"
+	);
+	const [glowAlways, setGlowAlways] = useState(
+		() => localStorage.getItem("bloom-notch-glow-always") === "true"
+	);
+	const [glowAccent, setGlowAccent] = useState<string | null>(null);
+	const [glowWallpaper, setGlowWallpaper] = useState<string | null>(null);
+	const glowRef = useRef<HTMLDivElement>(null);
+
+	// Windows accent color for the "accent" glow.
+	useEffect(() => {
+		if (glowMode !== "accent") return;
+		let cancelled = false;
+		invoke<string>("get_system_accent_color")
+			.then((c) => !cancelled && setGlowAccent(c))
+			.catch(() => {});
+		const unlisten = listen<string>("system-accent-changed", (event) =>
+			setGlowAccent(event.payload)
+		);
+		return () => {
+			cancelled = true;
+			unlisten.then((fn) => fn());
+		};
+	}, [glowMode]);
+
+	// Average wallpaper color for the "wallpaper" glow. The backend caches it
+	// and notices a changed wallpaper, so asking whenever the island opens is cheap.
+	useEffect(() => {
+		if (glowMode !== "wallpaper" || !isOpen) return;
+		let cancelled = false;
+		invoke<string>("get_wallpaper_color")
+			.then((c) => !cancelled && setGlowWallpaper(c))
+			.catch(() => !cancelled && setGlowWallpaper(null));
+		return () => {
+			cancelled = true;
+		};
+	}, [glowMode, isOpen]);
+
+	// The glow pulses with the music: the visualizer levels go straight to a CSS
+	// variable (about 30 times a second, no React re-render).
+	useEffect(() => {
+		if (!glowReactive || !isPlaying || !isOpen || glowMode === "off") return;
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		let last = 0;
+		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) => {
+			const now = performance.now();
+			if (now - last < 33) return;
+			last = now;
+			glowRef.current?.style.setProperty(
+				"--notch-glow-level",
+				String(reactiveIntensity(event.payload.frequencies))
+			);
+		});
+		return () => {
+			unlisten.then((fn) => fn());
+			glowRef.current?.style.removeProperty("--notch-glow-level");
+		};
+	}, [glowReactive, isPlaying, isOpen, glowMode]);
 	const [settingsCompactGlowEnabled, setSettingsCompactGlowEnabled] = useState(
 		() => localStorage.getItem("bloom-media-compact-glow-enabled") !== "false"
 	);
@@ -1277,6 +1349,9 @@ function App() {
 				setSettingsVisualizerEnabled(viz !== "false");
 				setSettingsAlbumArtEnabled(getVal("bloom-media-album-art-enabled", "true") !== "false");
 				setSettingsAmbienceEnabled(getVal("bloom-media-ambience-enabled", "true") !== "false");
+				setGlowMode(parseGlow(getVal("bloom-notch-glow") ?? null));
+				setGlowReactive(getVal("bloom-notch-glow-reactive", "false") === "true");
+				setGlowAlways(getVal("bloom-notch-glow-always", "false") === "true");
 				setSettingsCompactGlowEnabled(
 					getVal("bloom-media-compact-glow-enabled", "true") !== "false"
 				);
@@ -1396,6 +1471,12 @@ function App() {
 			"bloom-visualizer-enabled": setSettingsVisualizerEnabled,
 			"bloom-media-album-art-enabled": setSettingsAlbumArtEnabled,
 			"bloom-media-ambience-enabled": setSettingsAmbienceEnabled,
+			"bloom-notch-glow": {
+				set: (v: unknown) => setGlowMode(parseGlow(String(v))),
+				defaultValue: "album"
+			},
+			"bloom-notch-glow-reactive": setGlowReactive,
+			"bloom-notch-glow-always": setGlowAlways,
 			"bloom-media-compact-glow-enabled": setSettingsCompactGlowEnabled,
 			"bloom-media-layout": setMediaLayout,
 			"bloom-corners-enabled": setSettingsCornersEnabled,
@@ -3413,6 +3494,16 @@ function App() {
 	};
 
 	const isCalendarMode = bloomMode === "calendar";
+	// Island glow: the album art, or a flat color (fixed, Windows accent or
+	// wallpaper). It follows the music unless "always" is on.
+	const glowCss = glowColor(glowMode, { accent: glowAccent, wallpaper: glowWallpaper });
+	const showGlow =
+		glowMode !== "off" &&
+		settingsAmbienceEnabled &&
+		isOpen &&
+		(glowMode === "album"
+			? isMusicMode && !!albumArtUrl && !isCalendarMode
+			: glowCss !== null && (glowAlways || (isMusicMode && !isCalendarMode)));
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
 	const showPanelArrows =
@@ -3549,26 +3640,35 @@ function App() {
 						resolutionScale={scale}
 					/>
 					<AnimatePresence>
-						{isMusicMode && settingsAmbienceEnabled && albumArtUrl && isOpen && !isCalendarMode && (
+						{showGlow && (
 							<motion.div
+								ref={glowRef}
 								className="notch-ambient-glow"
+								data-reactive={glowReactive || undefined}
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.15 }}
 							>
-								<AnimatePresence mode="wait">
-									<motion.img
-										key={albumArtUrl}
-										src={albumArtUrl}
-										alt=""
-										draggable={false}
-										initial={{ opacity: 0, scale: 1.1 }}
-										animate={{ opacity: 1, scale: 1.8 }}
-										exit={{ opacity: 0 }}
-										transition={{ duration: 0.3 }}
+								{glowMode === "album" ? (
+									<AnimatePresence mode="wait">
+										<motion.img
+											key={albumArtUrl}
+											src={albumArtUrl ?? undefined}
+											alt=""
+											draggable={false}
+											initial={{ opacity: 0, scale: 1.1 }}
+											animate={{ opacity: 1, scale: 1.8 }}
+											exit={{ opacity: 0 }}
+											transition={{ duration: 0.3 }}
+										/>
+									</AnimatePresence>
+								) : (
+									<div
+										className="notch-glow-color"
+										style={{ "--notch-glow-color": glowCss } as CSSProperties}
 									/>
-								</AnimatePresence>
+								)}
 							</motion.div>
 						)}
 					</AnimatePresence>

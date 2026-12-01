@@ -320,6 +320,12 @@ function SettingsApp() {
 							toggleMediaLayout={settings.toggleMediaLayout}
 							mediaAmbienceEnabled={settings.mediaAmbienceEnabled}
 							toggleAmbience={settings.toggleAmbience}
+							notchGlow={settings.notchGlow}
+							changeNotchGlow={settings.changeNotchGlow}
+							notchGlowReactive={settings.notchGlowReactive}
+							toggleNotchGlowReactive={settings.toggleNotchGlowReactive}
+							notchGlowAlways={settings.notchGlowAlways}
+							toggleNotchGlowAlways={settings.toggleNotchGlowAlways}
 							mediaCompactGlowEnabled={settings.mediaCompactGlowEnabled}
 							toggleCompactGlow={settings.toggleCompactGlow}
 							weatherEnabled={settings.weatherEnabled}

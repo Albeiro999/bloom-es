@@ -356,7 +356,7 @@ Principio rector, en palabras de Albeiro: **"me gusta mucho lo minimalista, pero
 - `"bloom"`: cada app se dibuja como una insignia con forma de flor ondulada, la misma silueta que los íconos de Bloom (`public/bloom-settings*.png`). Relleno gris pizarra con degradado suave y un símbolo blanco, grueso y redondeado (lucide) elegido según la app: navegador → globo, Discord/WhatsApp → globo de chat, música → nota, código → `</>`, carpetas → carpeta, juegos → control, etc. Una app desconocida lleva su inicial como monograma blanco.
 - Tabla de mapeo pura `glyphForApp(name, exe)` con tests.
 
-### Tarea 16: Brillo de la Island con colores
+### Tarea 16: Brillo de la Island con colores ✅ HECHA
 - `bloom-notch-glow` = `"album"` (default, el de hoy) | `"accent"` (color de Windows) | `"wallpaper"` (color promedio del fondo de pantalla, calculado en Rust con WIC) | `"red"` | `"orange"` | `"pink"` | `"purple"` | `"blue"` | `"green"` | `"white"` | `"off"`.
 - `bloom-notch-glow-reactive` (default `"false"`): la intensidad del brillo sigue el volumen de la música (datos del visualizador que ya existe).
 - `bloom-notch-glow-always` (default `"false"`): el brillo se ve también sin música, con la Island abierta.
