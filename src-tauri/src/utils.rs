@@ -1162,6 +1162,15 @@ pub fn get_now_ms() -> i64 {
         .as_millis() as i64
 }
 
+/// A file with nothing but a BOM, whitespace or NUL bytes holds no settings.
+/// Windows can leave one like that after a forced shutdown or an install that
+/// stops Bloom mid-write; treat it like a missing file instead of an error.
+pub fn settings_content_is_blank(content: &str) -> bool {
+    content
+        .trim_matches(|c: char| c == '\u{feff}' || c == '\0' || c.is_whitespace())
+        .is_empty()
+}
+
 /// Parse the editable settings file without discarding a UTF-8 BOM. A parse
 /// failure must reach the caller rather than turning into an empty map: the
 /// next save would otherwise overwrite all of the user's preferences.
@@ -1169,6 +1178,7 @@ pub fn read_settings_file(
     path: &std::path::Path,
 ) -> Result<std::collections::HashMap<String, serde_json::Value>, String> {
     match std::fs::read_to_string(path) {
+        Ok(content) if settings_content_is_blank(&content) => Ok(Default::default()),
         Ok(content) => serde_json::from_str(content.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("Invalid settings file: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
@@ -1189,7 +1199,14 @@ pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), S
         std::process::id(),
         NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
     ));
-    if let Err(e) = std::fs::write(&temp, content) {
+    // Flush to disk before the rename: without it a power cut can keep the new
+    // name but not the data, leaving a settings.json full of zero bytes.
+    let written = std::fs::File::create(&temp).and_then(|mut file| {
+        use std::io::Write;
+        file.write_all(content)?;
+        file.sync_all()
+    });
+    if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
         return Err(format!("Could not write {}: {e}", temp.display()));
     }
@@ -1683,6 +1700,16 @@ mod tests {
         std::fs::write(&path, "{invalid").unwrap();
         assert!(super::save_setting_file(&path, "bloom-another".into(), "true".into()).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{invalid");
+
+        for blank in ["", "  \r\n", "\u{feff}", "\0\0\0\0"] {
+            std::fs::write(&path, blank).unwrap();
+            assert!(super::read_settings_file(&path).unwrap().is_empty());
+        }
+        super::save_setting_file(&path, "bloom-after-blank".into(), "true".into()).unwrap();
+        assert_eq!(
+            super::read_settings_file(&path).unwrap()["bloom-after-blank"],
+            "true"
+        );
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(path.parent().unwrap()).unwrap();
     }

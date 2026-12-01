@@ -3358,7 +3358,9 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
 pub fn settings_file_readable(app: AppHandle) -> bool {
     app.path().app_config_dir().ok().is_some_and(|dir| {
         let path = dir.join("settings.json");
-        path.exists() && crate::utils::read_settings_file(&path).is_ok()
+        std::fs::read_to_string(&path)
+            .is_ok_and(|content| !crate::utils::settings_content_is_blank(&content))
+            && crate::utils::read_settings_file(&path).is_ok()
     })
 }
 
