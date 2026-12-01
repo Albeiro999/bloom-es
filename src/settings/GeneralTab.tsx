@@ -8,9 +8,12 @@ import {
 	RefreshCw,
 	RotateCcw,
 	LogOut,
-	Compass
+	Compass,
+	Layers
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { ProfilesSection } from "./ProfilesSection";
+import type { ProfileRule } from "../profiles";
 
 interface GeneralTabProps {
 	language: LanguageSetting;
@@ -27,6 +30,13 @@ interface GeneralTabProps {
 	resetToDefaults: () => void;
 	quitBloom: () => void;
 	openOnboarding: () => Promise<void>;
+	profilesEnabled: boolean;
+	toggleProfilesEnabled: () => void;
+	profiles: string;
+	profileActive: string;
+	handleSaveCurrentAsProfile: (name: string) => Promise<void>;
+	handleRemoveProfile: (id: string) => void;
+	handleProfileRules: (id: string, rules: ProfileRule[]) => void;
 }
 
 export function GeneralTab({
@@ -43,7 +53,14 @@ export function GeneralTab({
 	restartBloom,
 	resetToDefaults,
 	quitBloom,
-	openOnboarding
+	openOnboarding,
+	profilesEnabled,
+	toggleProfilesEnabled,
+	profiles,
+	profileActive,
+	handleSaveCurrentAsProfile,
+	handleRemoveProfile,
+	handleProfileRules
 }: GeneralTabProps) {
 	useTranslation();
 	const [setupError, setSetupError] = useState("");
@@ -124,6 +141,30 @@ export function GeneralTab({
 						className="settings-slider"
 					/>
 				</SettingRow>
+			</div>
+
+			<div className="setting-group">
+				<SettingRow
+					previewId="automatic-profiles"
+					icon={Layers}
+					label={t("settings.general.profiles")}
+					desc={t("settings.general.profilesDesc")}
+					divider={profilesEnabled}
+				>
+					<label className="toggle-switch">
+						<input type="checkbox" checked={profilesEnabled} onChange={toggleProfilesEnabled} />
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+				{profilesEnabled && (
+					<ProfilesSection
+						profiles={profiles}
+						active={profileActive}
+						onSave={handleSaveCurrentAsProfile}
+						onRemove={handleRemoveProfile}
+						onRules={handleProfileRules}
+					/>
+				)}
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.app")}</div>

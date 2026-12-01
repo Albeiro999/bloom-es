@@ -53,6 +53,16 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-extras-custom-folders` | JSON array                       | `"[]"`        | User-added folders, e.g. `[{"name":"Projects","path":"D:\\Projects"}]`. Folders that no longer exist are skipped until they return.                                              |
 | `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 12). Click opens them all. |
 
+### Profiles
+
+Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the foreground window's executable, any case). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks go back to their default. Never part of a profile: `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
+
+| Key                      | Type                 | Default   | Description |
+| ------------------------ | -------------------- | --------- | ----------- |
+| `bloom-profiles-enabled` | `"true"` / `"false"` | `"false"` | Apply profiles automatically. Off: nothing switches and the saved profiles stay as they are. |
+| `bloom-profiles`         | JSON array           | `"[]"`    | Profiles, e.g. `[{"id":"p1","name":"Games","settings":{"bloom-dock-mode":"fixed"},"pinned_apps":null,"rules":[{"kind":"app","exe":"steam.exe"}]}]`. `settings` holds the captured `bloom-*` values; `pinned_apps` is the pinned list to restore (`null` leaves the pins alone). |
+| `bloom-profile-active`   | profile id           | (unset)   | Written by Bloom: the profile in effect. Unset or `"normal"` = none. |
+
 ### Notch
 
 | Key                      | Type                             | Default   | Description                                                                                                                    |

@@ -3286,7 +3286,7 @@ pub async fn close_window(hwnd: isize) {
     .unwrap_or_default();
 }
 
-fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
+pub(crate) fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
     // Reconcile the notch from the live mode: a scale change alters the
     // reserved strip height, and peek/smart must never hold a reservation.
     crate::services::reconcile_main_appbar(app);

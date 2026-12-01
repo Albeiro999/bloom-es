@@ -11,6 +11,7 @@ mod dock_extras;
 mod i18n;
 mod jack;
 mod onboarding;
+mod profiles;
 mod services;
 mod settings_window;
 mod shelf;
@@ -226,6 +227,7 @@ fn main() {
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
             clipboard_history::paste_text,
+            profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
             wifi::wifi_list_networks,
@@ -408,6 +410,7 @@ fn main() {
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
             clipboard_history::start(app.handle().clone());
+            profiles::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
 
             // Listen for second-instance signal to open settings

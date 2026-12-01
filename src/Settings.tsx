@@ -249,6 +249,13 @@ function SettingsApp() {
 									throw new Error(t("settings.general.saveBeforeSetup"));
 								await invoke("open_onboarding");
 							}}
+							profilesEnabled={settings.profilesEnabled}
+							toggleProfilesEnabled={settings.toggleProfilesEnabled}
+							profiles={settings.profiles}
+							profileActive={settings.profileActive}
+							handleSaveCurrentAsProfile={settings.handleSaveCurrentAsProfile}
+							handleRemoveProfile={settings.handleRemoveProfile}
+							handleProfileRules={settings.handleProfileRules}
 						/>
 					)}
 					{activeTab === "integrations" && (
