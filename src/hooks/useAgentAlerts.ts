@@ -13,7 +13,7 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = fa
 	const [state, dispatch] = useReducer(agentAlertReducer, EMPTY_ALERTS);
 	const enabledRef = useRef(enabled);
 	enabledRef.current = enabled;
-	useSettingsSync({ "bloom-agent-alerts-enabled": setEnabled });
+	useSettingsSync({ "bloom-agent-alerts-enabled": { set: setEnabled, defaultValue: true } });
 	useEffect(() => {
 		if (!enabled) dispatch({ type: "clear" });
 	}, [enabled]);

@@ -1460,53 +1460,68 @@ function App() {
 	// Settings sync — consolidated dispatch for all settings events
 	useSettingsSync(
 		{
-			"bloom-weather-enabled": setSettingsWeatherEnabled,
-			"bloom-calendar-enabled": setSettingsCalendarEnabled,
-			"bloom-notch-timer-enabled": setSettingsTimerEnabled,
-			"bloom-calendar-monday-first": setCalendarMondayFirst,
-			"bloom-notch-command-center-enabled": setSettingsControlsPanelEnabled,
-			"bloom-notch-devices-enabled": setSettingsDevicesPanelEnabled,
-			"bloom-notch-notes-enabled": setSettingsNotesPanelEnabled,
+			"bloom-weather-enabled": { set: setSettingsWeatherEnabled, defaultValue: true },
+			"bloom-calendar-enabled": { set: setSettingsCalendarEnabled, defaultValue: true },
+			"bloom-notch-timer-enabled": { set: setSettingsTimerEnabled, defaultValue: true },
+			"bloom-calendar-monday-first": { set: setCalendarMondayFirst, defaultValue: false },
+			"bloom-notch-command-center-enabled": { set: setSettingsControlsPanelEnabled, defaultValue: true },
+			"bloom-notch-devices-enabled": { set: setSettingsDevicesPanelEnabled, defaultValue: false },
+			"bloom-notch-notes-enabled": { set: setSettingsNotesPanelEnabled, defaultValue: false },
 			"bloom-notch-clipboard-enabled": setSettingsClipboardPanelEnabled,
 			"bloom-clipboard-persist": setClipboardPersist,
-			"bloom-timer-sound-enabled": setSettingsTimerSoundEnabled,
-			"bloom-music-mode-enabled": setSettingsMusicModeEnabled,
-			"bloom-notch-remember-panel": setRememberPanelEnabled,
-			"bloom-notch-default-panel": (v: unknown) => setDefaultPanel(asNotchPanel(v) ?? "calendar"),
+			"bloom-timer-sound-enabled": { set: setSettingsTimerSoundEnabled, defaultValue: true },
+			"bloom-music-mode-enabled": { set: setSettingsMusicModeEnabled, defaultValue: true },
+			"bloom-notch-remember-panel": { set: setRememberPanelEnabled, defaultValue: true },
+			"bloom-notch-default-panel": {
+				set: (v: unknown) => setDefaultPanel(asNotchPanel(v) ?? "calendar"),
+				defaultValue: "calendar"
+			},
 			"bloom-shelf-persist": setShelfPersist,
-			"bloom-music-compact-notch": setSettingsMusicCompactNotch,
+			"bloom-music-compact-notch": { set: setSettingsMusicCompactNotch, defaultValue: true },
 			"bloom-notch-last-panel": (v: unknown) => setLastPanel(asNotchPanel(v)),
-			"bloom-media-visualizer-enabled": setSettingsVisualizerEnabled,
-			"bloom-visualizer-enabled": setSettingsVisualizerEnabled,
-			"bloom-media-album-art-enabled": setSettingsAlbumArtEnabled,
-			"bloom-media-ambience-enabled": setSettingsAmbienceEnabled,
+			"bloom-media-visualizer-enabled": { set: setSettingsVisualizerEnabled, defaultValue: true },
+			"bloom-visualizer-enabled": { set: setSettingsVisualizerEnabled, defaultValue: true },
+			"bloom-media-album-art-enabled": { set: setSettingsAlbumArtEnabled, defaultValue: true },
+			"bloom-media-ambience-enabled": { set: setSettingsAmbienceEnabled, defaultValue: true },
 			"bloom-notch-glow": {
 				set: (v: unknown) => setGlowMode(parseGlow(String(v))),
 				defaultValue: "album"
 			},
-			"bloom-notch-glow-reactive": setGlowReactive,
-			"bloom-notch-glow-always": setGlowAlways,
-			"bloom-media-compact-glow-enabled": setSettingsCompactGlowEnabled,
-			"bloom-media-layout": setMediaLayout,
-			"bloom-corners-enabled": setSettingsCornersEnabled,
-			"bloom-edge-shine-enabled": setEdgeShineEnabled,
-			"bloom-scale": setScale,
-			"bloom-low-battery-threshold": setLowBatteryThreshold,
+			"bloom-notch-glow-reactive": { set: setGlowReactive, defaultValue: false },
+			"bloom-notch-glow-always": { set: setGlowAlways, defaultValue: false },
+			"bloom-media-compact-glow-enabled": { set: setSettingsCompactGlowEnabled, defaultValue: true },
+			"bloom-media-layout": { set: setMediaLayout, defaultValue: "classic" },
+			"bloom-corners-enabled": { set: setSettingsCornersEnabled, defaultValue: false },
+			"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
+			"bloom-scale": { set: setScale, defaultValue: 1 },
+			"bloom-low-battery-threshold": { set: setLowBatteryThreshold, defaultValue: 20 },
 			"bloom-focus-mode": setFocusMode,
-			"bloom-notch-transfers-enabled": setTransfersEnabled,
-			"bloom-dock-enabled": setDockEnabled,
-			"bloom-dock-mode": (v) => setDockMode(v === "auto-hide" ? "smart" : v),
-			"bloom-notch-mode": (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
-			"bloom-status-widgets": (value) => {
-				try {
-					const parsed = JSON.parse(value);
-					if (parsed && Array.isArray(parsed.left) && Array.isArray(parsed.right)) {
-						setStatusWidgets(parsed);
-					}
-				} catch {}
+			"bloom-notch-transfers-enabled": { set: setTransfersEnabled, defaultValue: false },
+			"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
+			"bloom-dock-mode": {
+				set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
+				defaultValue: "smart"
 			},
-			"bloom-show-update-indicator": (value) => setShowUpdateIndicator(String(value) === "true"),
-			"bloom-time-format-24h": setTimeFormat24h,
+			"bloom-notch-mode": {
+				set: (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
+				defaultValue: "fixed"
+			},
+			"bloom-status-widgets": {
+				set: (value) => {
+					try {
+						const parsed = JSON.parse(value);
+						if (parsed && Array.isArray(parsed.left) && Array.isArray(parsed.right)) {
+							setStatusWidgets(parsed);
+						}
+					} catch {}
+				},
+				defaultValue: JSON.stringify({ left: ["weather"], right: ["battery"] })
+			},
+			"bloom-show-update-indicator": {
+				set: (value) => setShowUpdateIndicator(String(value) === "true"),
+				defaultValue: true
+			},
+			"bloom-time-format-24h": { set: setTimeFormat24h, defaultValue: false },
 			"bloom-language": {
 				set: (value) => setLocale(resolveLanguage(String(value))),
 				defaultValue: "system"

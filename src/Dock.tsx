@@ -559,30 +559,42 @@ const Dock = memo(function Dock() {
 	}, []);
 
 	useSettingsSync({
-		"bloom-dock-mode": (v) => setDockMode(v === "auto-hide" ? "smart" : v),
+		"bloom-dock-mode": {
+			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
+			defaultValue: "smart"
+		},
 		"bloom-focus-mode": setFocusMode,
-		"bloom-dock-preview-enabled": setDockPreviewEnabled,
+		"bloom-dock-preview-enabled": { set: setDockPreviewEnabled, defaultValue: true },
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
-		"bloom-edge-shine-enabled": setEdgeShineEnabled,
-		"bloom-dock-icon-only": setDockIconOnly,
-		"bloom-dock-icon-style": (v) => setDockIconStyle(parseIconStyle(String(v))),
-		"bloom-dock-badges": (v) => setDockBadges(parseBadges(String(v))),
-		"bloom-dock-groups": (v) => setDockGroups(parseGroups(String(v))),
-		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
-		"bloom-dock-adaptive": setDockAdaptive,
-		"bloom-dock-task-view": setDockTaskView,
-		"bloom-start-icon": setStartIcon,
-		"bloom-scale": setScale,
+		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
+		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
+		"bloom-dock-icon-style": {
+			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
+			defaultValue: "system"
+		},
+		"bloom-dock-badges": {
+			set: (v) => setDockBadges(parseBadges(String(v))),
+			defaultValue: false
+		},
+		"bloom-dock-groups": {
+			set: (v) => setDockGroups(parseGroups(String(v))),
+			defaultValue: "[]"
+		},
+		"bloom-dock-separator-enabled": { set: setDockSeparatorEnabled, defaultValue: true },
+		"bloom-dock-adaptive": { set: setDockAdaptive, defaultValue: false },
+		"bloom-dock-task-view": { set: setDockTaskView, defaultValue: false },
+		"bloom-start-icon": { set: setStartIcon, defaultValue: "default" },
+		"bloom-scale": { set: setScale, defaultValue: 1 },
 		"bloom-language": {
 			set: (value) => setLocale(resolveLanguage(String(value))),
 			defaultValue: "system"
 		},
-		"bloom-dock-extras-position": setDockExtrasPosition,
-		"bloom-dock-extras-drives": () => setDockExtrasRevision((r) => r + 1),
-		"bloom-dock-extras-recycle-bin": () => setDockExtrasRevision((r) => r + 1),
-		"bloom-dock-extras-hidden-drives": () => setDockExtrasRevision((r) => r + 1),
-		"bloom-dock-extras-folders": () => setDockExtrasRevision((r) => r + 1),
-		"bloom-dock-extras-custom-folders": () => setDockExtrasRevision((r) => r + 1)
+		"bloom-dock-extras-position": { set: setDockExtrasPosition, defaultValue: "off" },
+		"bloom-dock-extras-drives": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
+		"bloom-dock-extras-recycle-bin": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
+		"bloom-dock-extras-hidden-drives": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
+		"bloom-dock-extras-folders": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
+		"bloom-dock-extras-custom-folders": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" }
 	});
 
 	useEffect(() => {

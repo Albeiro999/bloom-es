@@ -867,11 +867,11 @@ function OverlayApp() {
 	]);
 
 	useSettingsSync({
-		"bloom-volume-overlay-enabled": setVolumeOverlayEnabled,
-		"bloom-volume-edge-enabled": setVolumeEdgeEnabled,
-		"bloom-brightness-overlay-enabled": setBrightnessOverlayEnabled,
-		"bloom-brightness-edge-enabled": setBrightnessEdgeEnabled,
-		"bloom-scale": setScale,
+		"bloom-volume-overlay-enabled": { set: setVolumeOverlayEnabled, defaultValue: true },
+		"bloom-volume-edge-enabled": { set: setVolumeEdgeEnabled, defaultValue: true },
+		"bloom-brightness-overlay-enabled": { set: setBrightnessOverlayEnabled, defaultValue: true },
+		"bloom-brightness-edge-enabled": { set: setBrightnessEdgeEnabled, defaultValue: true },
+		"bloom-scale": { set: setScale, defaultValue: 1 },
 		"bloom-language": {
 			set: (value) => setLocale(resolveLanguage(String(value))),
 			defaultValue: "system"

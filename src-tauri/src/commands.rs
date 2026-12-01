@@ -4012,6 +4012,14 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let previous = crate::utils::read_settings_file(&path)?;
     merge_kept_keys(&previous, &mut imported);
+    // Profiles can pin apps and run on their own; never take them from a
+    // foreign file. Keep the current ones.
+    for key in ["bloom-profiles", "bloom-profiles-enabled"] {
+        imported.remove(key);
+        if let Some(value) = previous.get(key) {
+            imported.insert(key.to_string(), value.clone());
+        }
+    }
     crate::utils::write_settings_file(&path, &imported)?;
     crate::utils::replace_settings_cache(imported.clone());
     drop(_guard);
