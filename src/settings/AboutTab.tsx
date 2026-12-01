@@ -1,6 +1,4 @@
-import { useEffect, useState } from "react";
 import { Download, FileDown, Upload } from "lucide-react";
-import { getName } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { GithubIcon } from "../icons";
 import { SettingRow } from "./SettingRow";
@@ -28,14 +26,6 @@ export function AboutTab({
 	handleImportSettings
 }: AboutTabProps) {
 	useTranslation();
-	// The Lite build is a separate app ("Bloom Lite") built from the same code.
-	const [appName, setAppName] = useState("Bloom");
-	useEffect(() => {
-		getName()
-			.then((name) => setAppName(/lite/i.test(name) ? "Bloom Lite" : "Bloom"))
-			.catch(() => {});
-	}, []);
-
 	const getExportLabel = () => {
 		if (exportStatus === "exporting") return t("settings.about.exporting");
 		if (exportStatus === "success") return t("settings.about.exported");
@@ -59,7 +49,7 @@ export function AboutTab({
 					alt={t("ui.aboutTab.bloomLogo")}
 					draggable={false}
 				/>
-				<h1 className="about-title">{appName}</h1>
+				<h1 className="about-title">Bloom</h1>
 				<p className="about-version">{t("settings.about.version", { version: appVersion })}</p>
 				<p className="about-credit">
 					{t("settings.about.madeWith")} <span className="about-heart">❤️</span>{" "}

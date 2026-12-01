@@ -55,22 +55,9 @@ jobs:
           mkdir -p instaladores
           cp src-tauri/target/release/bundle/nsis/*.exe instaladores/
 
-      # Bloom Lite: la misma app con efectos apagados de fábrica (ver
-      # src-tauri/tauri.lite.conf.json). Es una app aparte, con su propio nombre.
-      - name: Compilar instalador Lite
-        shell: bash
-        run: |
-          rm -f src-tauri/target/release/bundle/nsis/*.exe
-          bun run tauri build --bundles nsis --config src-tauri/tauri.lite.conf.json
-          # GitHub cambia los espacios de los assets por puntos: se copia sin espacios.
-          for f in src-tauri/target/release/bundle/nsis/*.exe; do
-            cp "$f" "instaladores/$(basename "$f" | tr ' ' '-')"
-          done
-          ls -l instaladores
-
       - uses: actions/upload-artifact@v4
         with:
-          name: bloom-es-instaladores
+          name: bloom-es-instalador
           path: instaladores/*.exe
           if-no-files-found: error
 
@@ -83,15 +70,9 @@ jobs:
           make_latest: true
           files: instaladores/*.exe
           body: |
-            Instaladores de Bloom traducido al español, con correcciones de errores y optimizaciones.
+            Instalador de Bloom traducido al español, con correcciones de errores y optimizaciones.
 
-            **¿Cuál bajo?**
-            - `bloom_3.10.2_x64-setup.exe`: Bloom normal, con todos los efectos.
-            - `Bloom-Lite_3.10.2_x64-setup.exe`: **Bloom Lite**, para PCs de pocos recursos. Viene con los efectos visuales apagados (visualizador, brillos, vistas previas del Dock), pero todo se puede volver a prender en Ajustes.
-
-            Instalá uno solo: los dos reemplazan la barra de tareas y no corren a la vez.
-
-            **Cómo instalar:** descargá el `.exe` (abajo, en *Assets*), abrilo y seguí los pasos.
+            **Cómo instalar:** descargá `bloom_3.10.2_x64-setup.exe` (abajo, en *Assets*), abrilo y seguí los pasos.
             Si Windows muestra "Windows protegió tu PC", tocá **Más información → Ejecutar de todas formas** (el instalador no tiene firma digital).
 
             Basado en [little-systems/bloom](https://github.com/little-systems/bloom) (GPL-3.0). Compilado automáticamente desde el commit ${{ github.sha }}.

@@ -246,7 +246,6 @@ fn main() {
             // Populate the settings cache before anything else: a webview can
             // invoke save_setting as soon as it loads, which happens before the
             // rest of this hook runs.
-            crate::utils::seed_lite_defaults(app.handle());
             crate::utils::init_settings_cache(app.handle());
             agent_alerts::setup(app.handle());
             // Crash-recovery: if a previous session was force-killed while the native

@@ -33,21 +33,12 @@ Esta es mi versión personalizada de [Bloom](https://github.com/little-systems/b
 ## ⬇️ Descargar e instalar
 
 1. Andá a **[Releases → la última versión](https://github.com/Albeiro999/bloom-es/releases/latest)**.
-2. En **Assets**, descargá uno de los dos:
-   - **`bloom_3.10.2_x64-setup.exe`**: Bloom normal, con todos los efectos.
-   - **`Bloom-Lite_3.10.2_x64-setup.exe`**: **Bloom Lite**, para PCs de pocos recursos (ver abajo).
+2. En **Assets**, descargá **`bloom_3.10.2_x64-setup.exe`**.
 3. Abrilo y seguí los pasos. Si ya tenés Bloom instalado, se instala encima y **tus ajustes se mantienen**.
 4. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital.
 5. Si algo sale en inglés: **Ajustes → General → Idioma → Español**.
 
 Las actualizaciones automáticas están apagadas, porque bajarían la versión oficial en inglés. Las nuevas versiones se descargan desde Releases (en Bloom: **Ajustes → Acerca de → Descargar nuevas versiones**).
-
-### 🪶 Bloom Lite (PCs de pocos recursos)
-
-Es la misma app, pero viene con los efectos visuales apagados de fábrica: visualizador de audio, ambiente y glow de la portada, brillo de bordes y vistas previas de ventanas en el Dock. **No le falta ninguna función**: todo se puede volver a prender en Ajustes.
-
-- Se instala como una app aparte ("Bloom Lite"), con sus propios ajustes.
-- Instalá **una sola** de las dos versiones: las dos reemplazan la barra de tareas y no corren a la vez.
 
 ---
 
@@ -79,7 +70,7 @@ Reemplaza la barra de tareas. Arrastrá para reordenar, pasá el mouse para ver 
 - Catálogo `es.json` completo: 677 mensajes.
 - Textos que estaban fijos en inglés en el código ahora se pueden traducir: menú del botón Inicio, avisos de error, nombres de unidades y carpetas, modos de energía, dispositivos USB y diálogos de Exportar/Importar ajustes.
 
-**Optimizaciones** (en las dos versiones)
+**Optimizaciones**
 - El visualizador de audio no procesa nada si está apagado, y cuando está prendido manda unas 30 actualizaciones por segundo (antes unas 90) y solo a la ventana que lo dibuja.
 - Las miniaturas de ventanas solo se capturan si las vistas previas del Dock están prendidas. Antes se sacaba una captura cada vez que cambiabas de ventana.
 - CPU, RAM, disco y red solo se consultan si tenés ese widget en el Notch. Antes se consultaban cada 3 segundos aunque no se mostraran.
@@ -114,7 +105,7 @@ O simplemente subí un cambio a `main`: GitHub Actions compila y publica el inst
 
 ## ❤️ Créditos
 
-Bloom fue creado por **[sehaz](https://github.com/SehajveerSingh2005)** y el equipo de [little-systems](https://github.com/little-systems/bloom). Esta versión agrega la traducción al español, correcciones, optimizaciones y Bloom Lite. Si te gusta, apoyá al autor original: [Buy me a coffee ↗](https://buymeacoffee.com/sehaz).
+Bloom fue creado por **[sehaz](https://github.com/SehajveerSingh2005)** y el equipo de [little-systems](https://github.com/little-systems/bloom). Esta versión agrega la traducción al español, correcciones y optimizaciones. Si te gusta, apoyá al autor original: [Buy me a coffee ↗](https://buymeacoffee.com/sehaz).
 
 Optimizado y mejorado en español por **[Albeiro999](https://github.com/Albeiro999/bloom-es)**.
 
