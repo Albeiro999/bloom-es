@@ -80,7 +80,7 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
 	const [notchTimerEnabled, setNotchTimerEnabled] = useState(
-		() => localStorage.getItem("bloom-notch-timer-enabled") === "true"
+		() => localStorage.getItem("bloom-notch-timer-enabled") !== "false"
 	);
 	const [musicModeEnabled, setMusicModeEnabled] = useState(true);
 	const [notchRememberPanel, setNotchRememberPanel] = useState(
@@ -552,9 +552,12 @@ export function useSettings() {
 		"bloom-theme-animated": (v) => setThemeAnimated(parseAnimated(String(v))),
 		"bloom-theme-saturation": setThemeSaturation,
 		"bloom-theme-brightness": setThemeBrightness,
-		"bloom-weather-city": (v) => {
-			citySearchArmedRef.current = false;
-			setCityName(v || "");
+		"bloom-weather-city": {
+			set: (v) => {
+				citySearchArmedRef.current = false;
+				setCityName(v ? String(v) : "");
+			},
+			defaultValue: ""
 		},
 		"bloom-language": {
 			set: (v) => {

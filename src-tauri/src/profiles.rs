@@ -138,6 +138,9 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-notch-last-panel",
         "bloom-timer-last-duration",
         "bloom-shelf-items",
+        "bloom-shelf-persist",
+        "bloom-notch-clipboard-enabled",
+        "bloom-clipboard-persist",
         "bloom-device-looks",
         "bloom-weather-city",
         "bloom-weather-lat",
@@ -635,6 +638,9 @@ mod tests {
             "bloom-weather-cached-temp",
             "bloom-shelf-items",
             "bloom-notch-last-panel",
+            "bloom-notch-clipboard-enabled",
+            "bloom-clipboard-persist",
+            "bloom-shelf-persist",
             "other-key",
         ] {
             assert!(!is_profile_key(key), "{key}");

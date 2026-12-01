@@ -88,7 +88,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | Key                         | Type                              | Default  | Description                                                                                              |
 | --------------------------- | --------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
 | `bloom-calendar-enabled`    | `"true"` / `"false"`              | `"true"` | Enable the calendar panel in the notch.                                                                 |
-| `bloom-notch-timer-enabled` | `"true"` / `"false"` | `"false"` | Show the timer and Pomodoro cycles next to the calendar in the notch. Off: the calendar panel is the calendar alone, the compact pill never shows a timer, and turning it off stops a running timer. |
+| `bloom-notch-timer-enabled` | `"true"` / `"false"` | `"true"` | Show the timer and Pomodoro cycles next to the calendar in the notch. Off: the calendar panel is the calendar alone, the compact pill never shows a timer, and turning it off stops a running timer. |
 | `bloom-calendar-monday-first` | `"true"` / `"false"` | `"false"` | Start calendar weeks on Monday; Sunday remains the default. Grid padding and notch height follow this setting. |
 | `bloom-notch-command-center-enabled` | `"true"` / `"false"` | `"true"` | Show the Command Center panel in the notch. |
 | `bloom-notch-devices-enabled` | `"true"` / `"false"` | `"false"` | Show the Connected devices panel in the notch. Settings keeps at least one of the panels (calendar, Command Center, Connected devices, Quick notes, Clipboard history) on; if all are off, the notch shows Command Center. |

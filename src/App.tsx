@@ -1170,7 +1170,7 @@ function App() {
 		() => localStorage.getItem("bloom-calendar-enabled") !== "false"
 	);
 	const [settingsTimerEnabled, setSettingsTimerEnabled] = useState(
-		() => localStorage.getItem("bloom-notch-timer-enabled") === "true"
+		() => localStorage.getItem("bloom-notch-timer-enabled") !== "false"
 	);
 	// Which panels the notch shows. Calendar and Controls are on by default;
 	// Connected devices (and panels added later) are opt-in.
@@ -1331,7 +1331,7 @@ function App() {
 				setLocale(resolveLanguage(getVal("bloom-language")));
 				setSettingsWeatherEnabled(getVal("bloom-weather-enabled", "true") !== "false");
 				setSettingsCalendarEnabled(getVal("bloom-calendar-enabled", "true") !== "false");
-				setSettingsTimerEnabled(getVal("bloom-notch-timer-enabled", "false") === "true");
+				setSettingsTimerEnabled(getVal("bloom-notch-timer-enabled", "true") !== "false");
 				setCalendarMondayFirst(getVal("bloom-calendar-monday-first", "false") === "true");
 				setSettingsControlsPanelEnabled(
 					getVal("bloom-notch-command-center-enabled", "true") !== "false"
