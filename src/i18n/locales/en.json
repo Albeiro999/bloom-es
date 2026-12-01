@@ -75,6 +75,8 @@
 			"customColorDesc": "Choose layout background color",
 			"opacity": "Background Opacity",
 			"opacityDesc": "Adjust theme transparency ({{percent}}%)",
+			"blur": "Glass blur",
+			"blurDesc": "How strongly dock menus and previews blur what's behind them.",
 			"saturation": "Color Saturation",
 			"saturationDesc": "Adjust theme color vibrancy ({{percent}}%)",
 			"brightness": "Background Brightness",

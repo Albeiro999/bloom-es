@@ -15,7 +15,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { reloadIfMirrorWasStale } from "../hooks/settingsMirror";
-import { hexToHsl } from "../theme";
+import { hexToHsl, parseBlur } from "../theme";
 import { waitForPendingSaves } from "./pendingSaves";
 import {
 	addCustomFolder,
@@ -206,6 +206,9 @@ export function useSettings() {
 		const val = localStorage.getItem("bloom-theme-opacity");
 		return val !== null ? parseFloat(val) : 0.8;
 	});
+	const [themeBlur, setThemeBlur] = useState(() =>
+		parseBlur(localStorage.getItem("bloom-theme-blur"))
+	);
 	const [themeSaturation, setThemeSaturation] = useState(() => {
 		const val = localStorage.getItem("bloom-theme-saturation");
 		return val !== null ? parseFloat(val) : 0.5;
@@ -305,6 +308,7 @@ export function useSettings() {
 			apply(getVal("bloom-theme-mode"), setThemeMode, (v) => v);
 			apply(getVal("bloom-theme-color"), setThemeColor, (v) => v);
 			apply(getVal("bloom-theme-opacity"), setThemeOpacity, parseFloat);
+			apply(getVal("bloom-theme-blur"), setThemeBlur, parseBlur);
 			apply(getVal("bloom-theme-saturation"), setThemeSaturation, parseFloat);
 			apply(getVal("bloom-theme-brightness"), setThemeBrightness, parseFloat);
 
@@ -466,6 +470,7 @@ export function useSettings() {
 		"bloom-theme-mode": setThemeMode,
 		"bloom-theme-color": setThemeColor,
 		"bloom-theme-opacity": setThemeOpacity,
+		"bloom-theme-blur": (v) => setThemeBlur(parseBlur(String(v))),
 		"bloom-theme-saturation": setThemeSaturation,
 		"bloom-theme-brightness": setThemeBrightness,
 		"bloom-weather-city": (v) => {
@@ -946,6 +951,11 @@ export function useSettings() {
 		saveSetting("bloom-theme-opacity", String(value));
 	};
 
+	const handleBlurChange = (value: number) => {
+		setThemeBlur(value);
+		saveSetting("bloom-theme-blur", String(value));
+	};
+
 	const handleSaturationChange = (value: number) => {
 		setThemeSaturation(value);
 		saveSetting("bloom-theme-saturation", String(value));
@@ -1091,6 +1101,8 @@ export function useSettings() {
 		handleThemeColorChange,
 		themeOpacity,
 		handleOpacityChange,
+		themeBlur,
+		handleBlurChange,
 		themeSaturation,
 		handleSaturationChange,
 		themeBrightness,

@@ -58,8 +58,8 @@ body {
 	left: 50%;
 	transform: translateX(-50%) !important;
 	background: rgba(30, 30, 30, 0.85);
-	backdrop-filter: blur(20px);
-	-webkit-backdrop-filter: blur(20px);
+	backdrop-filter: blur(var(--bloom-blur, 20px));
+	-webkit-backdrop-filter: blur(var(--bloom-blur, 20px));
 	border: 1px solid rgba(255, 255, 255, 0.15);
 	border-radius: 12px;
 	padding: 8px;
@@ -367,7 +367,7 @@ body {
 .context-menu {
 	position: fixed;
 	background: var(--bloom-bg-expanded, rgba(40, 40, 40, 0.95));
-	backdrop-filter: blur(20px);
+	backdrop-filter: blur(var(--bloom-blur, 20px));
 	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
 	border-radius: 12px;
 	padding: 6px;
@@ -422,7 +422,7 @@ body {
 	left: 100%;
 	bottom: -6px;
 	background: var(--bloom-bg-expanded, rgba(40, 40, 40, 0.98));
-	backdrop-filter: blur(25px);
+	backdrop-filter: blur(calc(var(--bloom-blur, 20px) * 1.25));
 	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
 	border-radius: 12px;
 	padding: 6px;
@@ -479,8 +479,8 @@ body {
 	width: 360px;
 	height: 440px;
 	background: var(--bloom-bg-expanded, rgba(30, 30, 30, 0.95));
-	backdrop-filter: blur(40px) saturate(1.6);
-	-webkit-backdrop-filter: blur(40px) saturate(1.6);
+	backdrop-filter: blur(calc(var(--bloom-blur, 20px) * 2)) saturate(1.6);
+	-webkit-backdrop-filter: blur(calc(var(--bloom-blur, 20px) * 2)) saturate(1.6);
 	border-radius: 18px;
 	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.12));
 	display: flex;
@@ -772,7 +772,7 @@ body {
 	left: 50%;
 	transform: translateX(-50%);
 	background: rgba(40, 40, 40, 0.95);
-	backdrop-filter: blur(20px);
+	backdrop-filter: blur(var(--bloom-blur, 20px));
 	border: 1px solid rgba(255, 255, 255, 0.1);
 	color: #f87171;
 	padding: 8px 16px;

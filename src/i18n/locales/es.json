@@ -75,6 +75,8 @@
 			"customColorDesc": "Elige el color de fondo de la interfaz",
 			"opacity": "Opacidad del fondo",
 			"opacityDesc": "Ajusta la transparencia del tema ({{percent}} %)",
+			"blur": "Desenfoque del vidrio",
+			"blurDesc": "Cuánto desenfocan los menús y vistas previas del Dock lo que tienen detrás.",
 			"saturation": "Saturación del color",
 			"saturationDesc": "Ajusta la intensidad del color del tema ({{percent}} %)",
 			"brightness": "Brillo del fondo",

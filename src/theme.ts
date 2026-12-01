@@ -110,12 +110,20 @@ function hslToHex(h: number, s: number, l: number): string {
 	return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+// Glass blur in px (0-40). Anything unparsable falls back to 20.
+export function parseBlur(raw: string | null): number {
+	const n = parseFloat(raw ?? "");
+	if (Number.isNaN(n)) return 20;
+	return Math.min(40, Math.max(0, n));
+}
+
 export async function applyTheme(
 	mode: string,
 	customColor: string,
 	opacity?: number,
 	saturation?: number,
-	brightness?: number
+	brightness?: number,
+	blur?: number
 ) {
 	const revision = ++themeRevision;
 	const root = document.documentElement;
@@ -134,6 +142,11 @@ export async function applyTheme(
 		const cachedBrightness = localStorage.getItem("bloom-theme-brightness");
 		brightness = cachedBrightness !== null ? parseFloat(cachedBrightness) : 0.15;
 	}
+
+	if (blur === undefined || blur === null) {
+		blur = parseBlur(localStorage.getItem("bloom-theme-blur"));
+	}
+	root.style.setProperty("--bloom-blur", `${blur}px`);
 
 	const op = opacity;
 	const opExpanded = Math.min(1.0, opacity + 0.12);
@@ -229,7 +242,7 @@ export async function applyTheme(
 		} catch (e) {
 			if (revision !== themeRevision) return;
 			console.error("Failed to apply adaptive theme:", e);
-			applyTheme("dark", customColor, op, saturation, brightness);
+			applyTheme("dark", customColor, op, saturation, brightness, blur);
 		}
 	} else {
 		// default/dark
@@ -253,7 +266,8 @@ const THEME_DEFAULTS: Record<string, string> = {
 	"bloom-theme-color": "#007aff",
 	"bloom-theme-opacity": "0.8",
 	"bloom-theme-saturation": "0.5",
-	"bloom-theme-brightness": "0.15"
+	"bloom-theme-brightness": "0.15",
+	"bloom-theme-blur": "20"
 };
 
 export function initTheme() {
@@ -271,7 +285,8 @@ export function initTheme() {
 			values["bloom-theme-color"],
 			parseFloat(values["bloom-theme-opacity"]),
 			parseFloat(values["bloom-theme-saturation"]),
-			parseFloat(values["bloom-theme-brightness"])
+			parseFloat(values["bloom-theme-brightness"]),
+			parseBlur(values["bloom-theme-blur"])
 		);
 
 	// Paint the startup mirror, then use committed values in memory. Painting

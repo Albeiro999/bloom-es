@@ -3,6 +3,7 @@ import {
 	Palette,
 	Droplet,
 	Contrast,
+	Blend,
 	Droplets,
 	Sun,
 	Square,
@@ -18,6 +19,8 @@ interface AppearanceTabProps {
 	handleThemeColorChange: (color: string) => void;
 	themeOpacity: number;
 	handleOpacityChange: (val: number) => void;
+	themeBlur: number;
+	handleBlurChange: (val: number) => void;
 	themeSaturation: number;
 	handleSaturationChange: (val: number) => void;
 	themeBrightness: number;
@@ -37,6 +40,8 @@ export function AppearanceTab({
 	handleThemeColorChange,
 	themeOpacity,
 	handleOpacityChange,
+	themeBlur,
+	handleBlurChange,
 	themeSaturation,
 	handleSaturationChange,
 	themeBrightness,
@@ -109,6 +114,25 @@ export function AppearanceTab({
 						onChange={(e) => handleOpacityChange(parseFloat(e.target.value))}
 						className="settings-slider"
 					/>
+				</SettingRow>
+
+				<SettingRow
+					previewId="background-blur"
+					icon={Blend}
+					label={t("settings.appearance.blur")}
+					desc={t("settings.appearance.blurDesc")}
+					divider={showAdvancedSliders}
+				>
+					<input
+						type="range"
+						min="0"
+						max="40"
+						step="1"
+						value={themeBlur}
+						onChange={(e) => handleBlurChange(parseInt(e.target.value, 10))}
+						className="settings-slider"
+					/>
+					<span className="scale-display-value">{themeBlur} px</span>
 				</SettingRow>
 
 				{showAdvancedSliders && (

@@ -46,5 +46,12 @@ En la PC de Albeiro también se pueden correr las puertas de Rust (en `src-tauri
 - El proxy del sandbox bloquea crear forks/repos y escribir ajustes del repo vía API (403); eso se hizo desde la UI de GitHub.
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
+## Funciones nuevas (PLAN.md), desde 2026-12-01
+- Se trabaja en la rama `espanol`, que el CI compila sin publicar Release. Cada push a `main` crea un Release "latest" (`v3.10.2-es.N`), así que a `main` se pasa una sola vez al terminar.
+- El remoto se llama `origin` (no `es`). La identidad de git es local del repo (Albeiro).
+- Los tests de TS van en `tests/` (raíz): `tsconfig` incluye solo `src` y no conoce `bun:test`.
+- Avance: el ✅ de cada tarea en PLAN.md. Lo que solo Albeiro puede probar a mano va en `PRUEBAS-PENDIENTES.md`.
+
 ## Próxima acción exacta
-1. Pedirle a Albeiro una captura de Bloom ya instalado (Ajustes → General → Idioma → Español) y corregir lo que quede en inglés.
+1. Seguir PLAN.md con la primera tarea sin ✅.
+2. Pedirle a Albeiro una captura de Bloom ya instalado (Ajustes → General → Idioma → Español) y corregir lo que quede en inglés.

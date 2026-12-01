@@ -29,7 +29,7 @@ bun run i18n:test
 ```powershell
 cd src-tauri; cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked; cd ..
 ```
-Tests de TS puros: `bun test src/<archivo>.test.ts` (Bun trae test runner; no hay script general).
+Tests de TS puros: `bun test tests/<archivo>.test.ts` (Bun trae test runner; no hay script general). Van en `tests/` (raíz), no en `src/`: `tsconfig.json` incluye `src` y `tsc` no conoce `bun:test`. Si el módulo lee `localStorage` al cargarse, el test define un `localStorage` falso en `globalThis` y hace `await import("../src/<modulo>")`.
 Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea, con Ajustes → General → Idioma → Español.
 
 ## Foco de revisión (fallos probables que ningún test cubre solo)
@@ -44,7 +44,7 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 
 # FASE 1 — Lo simple (una tarde cada una)
 
-### Tarea 1: Vaciar papelera desde el Dock  (🟡 → 🟢)
+### Tarea 1: Vaciar papelera desde el Dock  (🟡 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Modificar: `src-tauri/src/dock_extras.rs` (comando nuevo + test)
@@ -55,33 +55,35 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 **Interfaces:**
 - Produce: `#[tauri::command] pub async fn empty_recycle_bin() -> Result<(), String>`
 
-- [ ] **Paso 1:** test en `dock_extras.rs`: `fn empty_bin_result_ignores_already_empty()` que verifica que `map_empty_bin_hresult(S_OK)` y `map_empty_bin_hresult(E_UNEXPECTED)` (papelera ya vacía) y `HRESULT_FROM_WIN32(ERROR_CANCELLED)` devuelven `Ok(())`, y otro HRESULT devuelve `Err`.
-- [ ] **Paso 2:** `cargo test --locked empty_bin` → FALLA (no existe la función).
-- [ ] **Paso 3:** implementar `fn map_empty_bin_hresult(hr: HRESULT) -> Result<(), String>` y `empty_recycle_bin()` con `SHEmptyRecycleBinW(None, None, 0)` (flags 0 = Windows muestra su propio diálogo de confirmación; no hace falta uno nuestro). Al terminar, el Dock refresca extras con `setDockExtrasRevision`.
-- [ ] **Paso 4:** en `Dock.tsx`, si `contextMenu.extra.kind === "recycle-bin"`, ítem "Vaciar papelera" que llama `invoke("empty_recycle_bin")` y luego refresca.
-- [ ] **Paso 5:** puertas de verificación → PASAN. Commit `feat: vaciar papelera desde el Dock`.
+- [x] **Paso 1:** test en `dock_extras.rs`: `fn empty_bin_result_ignores_already_empty()` que verifica que `map_empty_bin_hresult(S_OK)` y `map_empty_bin_hresult(E_UNEXPECTED)` (papelera ya vacía) y `HRESULT_FROM_WIN32(ERROR_CANCELLED)` devuelven `Ok(())`, y otro HRESULT devuelve `Err`.
+- [x] **Paso 2:** `cargo test --locked empty_bin` → FALLA (no existe la función).
+- [x] **Paso 3:** implementar `fn map_empty_bin_hresult(hr: HRESULT) -> Result<(), String>` y `empty_recycle_bin()` con `SHEmptyRecycleBinW(None, None, 0)` (flags 0 = Windows muestra su propio diálogo de confirmación; no hace falta uno nuestro). Al terminar, el Dock refresca extras con `setDockExtrasRevision`.
+- [x] **Paso 4:** en `Dock.tsx`, si `contextMenu.extra.kind === "recycle-bin"`, ítem "Vaciar papelera" que llama `invoke("empty_recycle_bin")` y luego refresca.
+- [x] **Paso 5:** puertas de verificación → PASAN. Commit `feat: vaciar papelera desde el Dock`.
 
 **Cómo se verifica:** tirá un archivo a la papelera → click derecho en la papelera del Dock → "Vaciar papelera" → aparece el diálogo de Windows → aceptar → el ícono pasa a vacío. Repetí con la papelera vacía: no aparece ningún error.
 
-### Tarea 2: Efecto vidrio ajustable  (🟡 parcial, primera mitad)
+### Tarea 2: Efecto vidrio ajustable  (🟡 parcial, primera mitad) ✅ HECHA
 
 **Archivos:**
 - Modificar: `src/theme.ts` (leer `bloom-theme-blur`, escribir variable CSS `--bloom-blur`)
 - Modificar: `src/Dock.css` (líneas 61, 370, 425, 482), `src/App.css` (cada `backdrop-filter: blur(...)`)
 - Modificar: `src/settings/useSettings.ts`, `src/settings/AppearanceTab.tsx` (slider 0–40)
 - Modificar: `SETTINGS.md`, `en.json`, `es.json` (`settings.appearance.blur`, `settings.appearance.blurDesc`)
-- Test: `src/theme.test.ts`
+- Test: `tests/theme.test.ts`
 
 **Interfaces:**
 - Produce: `export function parseBlur(raw: string | null): number` en `theme.ts` (default 20, recorta a 0–40, basura → 20). Ajuste `bloom-theme-blur`, string de px, default `"20"`.
 
-- [ ] **Paso 1:** `src/theme.test.ts`: `parseBlur(null) === 20`, `parseBlur("35") === 35`, `parseBlur("99") === 40`, `parseBlur("-3") === 0`, `parseBlur("abc") === 20`.
-- [ ] **Paso 2:** `bun test src/theme.test.ts` → FALLA.
-- [ ] **Paso 3:** implementar `parseBlur`; al aplicar el tema, `document.documentElement.style.setProperty("--bloom-blur", `${px}px`)`. En el CSS: `blur(20px)` → `blur(var(--bloom-blur, 20px))`. Los blur que hoy son 25/40px se dejan proporcionales: `calc(var(--bloom-blur, 20px) * 1.25)` y `* 2`.
-- [ ] **Paso 4:** slider en Apariencia con el patrón de `bloom-theme-opacity`.
-- [ ] **Paso 5:** `bun test src/theme.test.ts` + puertas → PASAN. Commit `feat: intensidad de vidrio ajustable`.
+- [x] **Paso 1:** `tests/theme.test.ts`: `parseBlur(null) === 20`, `parseBlur("35") === 35`, `parseBlur("99") === 40`, `parseBlur("-3") === 0`, `parseBlur("abc") === 20`.
+- [x] **Paso 2:** `bun test tests/theme.test.ts` → FALLA.
+- [x] **Paso 3:** implementar `parseBlur`; al aplicar el tema, `document.documentElement.style.setProperty("--bloom-blur", `${px}px`)`. En el CSS: `blur(20px)` → `blur(var(--bloom-blur, 20px))`. Los blur que hoy son 25/40px se dejan proporcionales: `calc(var(--bloom-blur, 20px) * 1.25)` y `* 2`.
+- [x] **Paso 4:** slider en Apariencia con el patrón de `bloom-theme-opacity`.
+- [x] **Paso 5:** `bun test tests/theme.test.ts` + puertas → PASAN. Commit `feat: intensidad de vidrio ajustable`.
 
-**Cómo se verifica:** Ajustes → Apariencia → mover "Desenfoque" a 0 y a 40, con una ventana colorida detrás del Dock y de la Island. Cambia al instante en las dos.
+**Alcance real (descubierto al implementar):** las barras del Dock y de la Island no usan `backdrop-filter`; su "vidrio" es solo transparencia (`--bloom-bg`). Un `backdrop-filter` dentro de un webview no puede desenfocar el escritorio que está detrás de la ventana. Para eso haría falta el acrílico de Windows (DWM), que es otro cambio y queda fuera. El slider afecta los popups del Dock: vista previa, menú contextual, submenú, "agregar app" y aviso.
+
+**Cómo se verifica:** Ajustes → Apariencia → mover "Desenfoque del vidrio" a 0 y a 40 → pasar el mouse por un ícono abierto (vista previa) y hacer click derecho (menú): el fondo de esos popups pasa de nítido a muy borroso.
 
 ### Tarea 3: Notas rápidas en la Island  (🔴 → 🟢)
 
@@ -109,7 +111,7 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 Supuesto: el aviso actual (sonido + la Island se asoma) ya cumple "aviso al terminar". Lo que falta son los ciclos. Valores fijos: 25 min trabajo, 5 min descanso, 15 min descanso largo cada 4 pomodoros (sin ajustes nuevos, YAGNI).
 
 **Archivos:**
-- Crear: `src/pomodoro.ts`, `src/pomodoro.test.ts`
+- Crear: `src/pomodoro.ts`, `tests/pomodoro.test.ts`
 - Modificar: `src/App.tsx` (bloque del timer, líneas ~2018–2180 y botones ~4489–4542)
 - Modificar: `en.json`, `es.json` (`notch.pomodoro.start`, `.work`, `.shortBreak`, `.longBreak`, `.round` con `{{n}}`)
 
@@ -121,7 +123,7 @@ Supuesto: el aviso actual (sonido + la Island se asoma) ya cumple "aviso al term
   - `export function nextPhase(s: PomodoroState): PomodoroState`
 
 - [ ] **Paso 1:** tests: `{work,1}`→`{short-break,1}`; `{short-break,1}`→`{work,2}`; `{work,4}`→`{long-break,4}`; `{long-break,4}`→`{work,1}`.
-- [ ] **Paso 2:** `bun test src/pomodoro.test.ts` → FALLA.
+- [ ] **Paso 2:** `bun test tests/pomodoro.test.ts` → FALLA.
 - [ ] **Paso 3:** implementar `nextPhase`.
 - [ ] **Paso 4:** en `App.tsx`: botón "Pomodoro" junto al timer. Al llegar a 0 en modo Pomodoro, se mantiene el sonido + asomarse, y luego se carga `PHASE_SECONDS[next.phase]` sin arrancar solo (el usuario toca ▶). Se muestra la etiqueta de fase y "Ronda n/4". El timer manual queda igual.
 - [ ] **Paso 5:** `bun test` + puertas → PASAN. Commit `feat: ciclos Pomodoro en el temporizador`.
@@ -170,7 +172,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 ### Tarea 7: Grupos de apps  (🔴 → 🟢)
 
 **Archivos:**
-- Crear: `src/dockGroups.ts`, `src/dockGroups.test.ts`
+- Crear: `src/dockGroups.ts`, `tests/dockGroups.test.ts`
 - Modificar: `src/Dock.tsx` (renderizar los grupos después de las apps fijadas; click = abrir todas; menú: "Abrir grupo", "Quitar grupo")
 - Modificar: `src/settings/DockTab.tsx` (crear y editar grupos: nombre + elegir entre las apps fijadas)
 - Modificar: `src/settings/useSettings.ts`, `SETTINGS.md`, `en.json`, `es.json` (`ui.dock.openGroup`, `ui.dock.removeGroup`, `ui.dock.groupAppMissing` con `{{name}}`, `settings.dock.groups*`)
@@ -184,7 +186,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 - Consume: `invoke("open_app", { appName: path })` (ya existe, `Dock.tsx:759`).
 
 - [ ] **Paso 1:** tests: JSON válido → grupos; `"basura"` → `[]`; un grupo con `apps: []` se descarta; ida y vuelta parse/serialize da lo mismo.
-- [ ] **Paso 2:** `bun test src/dockGroups.test.ts` → FALLA.
+- [ ] **Paso 2:** `bun test tests/dockGroups.test.ts` → FALLA.
 - [ ] **Paso 3:** implementar.
 - [ ] **Paso 4:** UI en el Dock: ícono = mosaico 2×2 con los íconos de las primeras 4 apps. Al hacer click se abre cada app en orden. Si alguna falla, se juntan los nombres y se muestra un solo aviso `groupAppMissing`.
 - [ ] **Paso 5:** UI en Ajustes → Dock → Grupos.
@@ -201,7 +203,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 **Archivos:**
 - Crear: `src-tauri/src/clipboard_history.rs` (listener + pegar)
 - Modificar: `src-tauri/src/main.rs` (`mod`, arrancar el listener, registrar comandos)
-- Crear: `src/clipboardHistory.ts`, `src/clipboardHistory.test.ts`, `src/components/ClipboardPanel.tsx`
+- Crear: `src/clipboardHistory.ts`, `tests/clipboardHistory.test.ts`, `src/components/ClipboardPanel.tsx`
 - Modificar: `src/App.tsx` (panel `"clipboard"` igual que `"notes"` en la Tarea 3)
 - Modificar: `src/settings/NotchTab.tsx`, `useSettings.ts`, `SETTINGS.md`, `en.json`, `es.json`
 
@@ -213,7 +215,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 - Ajustes: `bloom-notch-clipboard-enabled` (default `"false"`), `bloom-clipboard-persist` (default `"false"`; si es `"true"`, la lista se guarda en `localStorage`).
 
 - [ ] **Paso 1:** tests TS de `pushEntry`: agrega arriba, deduplica, ignora `"   "`, máximo 20, recorta a 2000.
-- [ ] **Paso 2:** `bun test src/clipboardHistory.test.ts` → FALLA. Implementar. → PASA.
+- [ ] **Paso 2:** `bun test tests/clipboardHistory.test.ts` → FALLA. Implementar. → PASA.
 - [ ] **Paso 3:** Rust: un hilo con ventana message-only (`HWND_MESSAGE`) + `AddClipboardFormatListener`; en `WM_CLIPBOARDUPDATE` lee `CF_UNICODETEXT` y emite el evento. Ignora el cambio que produce el propio `paste_text` (flag atómico). Agregar en Cargo.toml la feature `Win32_System_DataExchange` (hoy falta); `Win32_System_Memory` ya está.
 - [ ] **Paso 4:** test Rust de la parte pura: `fn should_emit(text: &str, self_write: bool) -> bool`.
 - [ ] **Paso 5:** `ClipboardPanel`: lista; click → `invoke("paste_text", { text })`; botón "Borrar historial".
@@ -230,7 +232,7 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
 - Modificar: `src/settings/AppearanceTab.tsx`, `useSettings.ts`, `SETTINGS.md`, `en.json`, `es.json`
 
 **Interfaces:**
-- Produce: ajuste `bloom-theme-animated` = `"off"` | `"aurora"` | `"pulse"`, default `"off"`. `parseAnimated(raw): "off" | "aurora" | "pulse"` (desconocido → `"off"`), test en `src/theme.test.ts`.
+- Produce: ajuste `bloom-theme-animated` = `"off"` | `"aurora"` | `"pulse"`, default `"off"`. `parseAnimated(raw): "off" | "aurora" | "pulse"` (desconocido → `"off"`), test en `tests/theme.test.ts`.
 
 - [ ] **Paso 1:** test de `parseAnimated` → FALLA → implementar → PASA.
 - [ ] **Paso 2:** CSS: solo animar `background-position`/`opacity` (no `filter`), para no gastar GPU. Respetar `@media (prefers-reduced-motion: reduce)` → sin animación.
@@ -272,7 +274,7 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 **Enfoque:** WhatsApp, Discord y Outlook/Gmail en el navegador ponen el contador en el título de la ventana: "(3) WhatsApp", "Discord | (2)", "Inbox (5) - …". Bloom ya tiene los títulos (`AppInfo.all_hwnds: Vec<(isize, String)>`, `types.rs:65`). Se lee el número del título. La API de Windows que lee los íconos superpuestos de la barra (`SetOverlayIcon`) no es accesible para otras apps, y `UserNotificationListener` pide que la app esté empaquetada (MSIX), cosa que Bloom no es.
 
 **Archivos:**
-- Crear: `src/dockBadges.ts`, `src/dockBadges.test.ts`
+- Crear: `src/dockBadges.ts`, `tests/dockBadges.test.ts`
 - Modificar: `src/Dock.tsx` (insignia roja sobre el ícono), `src/Dock.css`, `useSettings.ts`, `DockTab.tsx`, `SETTINGS.md`, `en.json`, `es.json`
 
 **Interfaces:**

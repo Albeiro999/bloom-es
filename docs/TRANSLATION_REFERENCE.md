@@ -110,6 +110,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.appearance.customColorDesc` | Choose layout background color |
 | `settings.appearance.opacity` | Background Opacity |
 | `settings.appearance.opacityDesc` | Adjust theme transparency ({{percent}}%) |
+| `settings.appearance.blur` | Glass blur |
+| `settings.appearance.blurDesc` | How strongly dock menus and previews blur what's behind them. |
 | `settings.appearance.saturation` | Color Saturation |
 | `settings.appearance.saturationDesc` | Adjust theme color vibrancy ({{percent}}%) |
 | `settings.appearance.brightness` | Background Brightness |
