@@ -15,7 +15,7 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - NO VERIFICADO: que la UI instalada se vea toda en español en runtime (nadie lo probó en Windows; el sandbox es Linux y no compila Rust/Windows). (Corrección: el Release SÍ existe, "Bloom 3.10.2 en español (compilación 2)", verificado 2026-12-01 con `gh api repos/Albeiro999/bloom-es/releases`; `gh release list` no sirve porque GraphQL está bloqueado.)
 
 ## Decisiones
-- Compilar solo con GitHub Actions (windows-latest): la PC de Albeiro no tiene Rust/Bun/VS Build Tools.
+- ~~Compilar solo con GitHub Actions~~ (superado 2026-12-01, ver "Entorno local"). El CI `build-es.yml` sigue siendo el que genera el instalador del Release.
 - Se quitaron todos los workflows y dependabot de upstream, para que el repo solo ejecute `build-es.yml`.
 - Fallback de idioma: inglés. Texto nativo (bandeja, diálogos) vía `src-tauri/src/i18n.rs` (`native_text`).
 - Windows Defender marca el zip como `Trojan:Script/Wacatac.B!ml`: falso positivo heurístico (instalador NSIS sin firmar). Se le explicó; usar el `.exe` ya extraído.
@@ -35,7 +35,12 @@ bun run i18n:reference --check
 bun run i18n:test
 bun run build          # frontend
 ```
-Rust y el instalador solo se validan en CI (Windows). No intentes `cargo build` en Linux.
+En la PC de Albeiro también se pueden correr las puertas de Rust (en `src-tauri`): `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`.
+
+## Entorno local (desde 2026-12-01)
+- La PC de Albeiro (Windows 11) ya compila: tiene Rust, Bun y Build Tools de C++ instalados.
+- Repo local en `C:\dev\bloom-es`. `bun run tauri dev` funciona ahí (Vite en puerto 1420; no correr `bun run dev` aparte).
+- Ya no hace falta depender del CI para probar cambios: se prueban en local con `bun run tauri dev`.
 
 ## Restricciones del entorno (sesión anterior)
 - El proxy del sandbox bloquea crear forks/repos y escribir ajustes del repo vía API (403); eso se hizo desde la UI de GitHub.
