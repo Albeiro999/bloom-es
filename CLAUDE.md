@@ -20,6 +20,10 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - "Acerca de" muestra "Optimizado y mejorado en español por Albeiro999" (enlace al repo) debajo del crédito original, que se mantiene por GPL.
 - Optimizaciones (sin quitar opciones): visualizador no procesa si está apagado y emite ~30/s solo a "main"; miniaturas solo si `dock_previews_enabled()`; métricas solo de widgets activos; tick de la música solo mientras suena. Interruptor "Visualizador de audio" en Notch.
 
+## Limpieza del repo (2026-12-01)
+- A pedido de Albeiro, se sacaron 103 archivos que no hacen falta para compilar ni para que Bloom funcione (sitio web, docs y automatizaciones del upstream, plantillas de issues, FUNDING, pruebas unitarias salvo i18n, imágenes sin uso). Están guardados en el repo **privado** https://github.com/Albeiro999/bloom-es-archivo con las mismas rutas; su README explica cada cosa.
+- Se quedan: `src/`, `src-tauri/`, `integrations/` (el backend las incluye con `include_str!`), `public/` usado, los HTML, configs, `scripts/i18n-*`, `scripts/i18n.test.ts`, `scripts/bump-version.mjs`, `docs/TRANSLATION_REFERENCE.md` (lo revisa el CI), `TRANSLATING.md`, `SETTINGS.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `LICENSE`.
+
 ## Decisiones
 - Compilar solo con GitHub Actions (windows-latest): la PC de Albeiro no tiene Rust/Bun/VS Build Tools.
 - Se quitaron todos los workflows y dependabot de upstream, para que el repo solo ejecute `build-es.yml`.
@@ -30,7 +34,7 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - `src/**/opencodeAlerts.test.ts` falla por una expectativa de ruta de Windows: **ya fallaba en upstream**, no se tocó.
 - Quedan algunos errores crudos en inglés en el backend Rust (mensajes de error de bajo nivel): prioridad baja.
 - Opcional: manejar `WM_ENDSESSION`, balance de `CoUninitialize`.
-- 2 PRs de Dependabot abiertos (rama `dependabot/npm_and_yarn/website/...`): Albeiro puede cerrarlos.
+- 2 PRs de Dependabot abiertos (rama `dependabot/npm_and_yarn/website/...`): ya no aplican porque `website/` se sacó; Albeiro puede cerrarlos.
 - Si Albeiro manda capturas con texto en inglés: buscar la cadena en `src/` y pasarla a `t("...")` agregando la clave en `en.json` y `es.json`.
 
 ## Comandos de verificación
