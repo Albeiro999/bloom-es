@@ -137,6 +137,8 @@
 			"peekDelayed": "Rest on the top edge for {{ms}}ms to reveal",
 			"calendar": "Calendar & Timer",
 			"calendarDesc": "Enable productivity split-view",
+			"timer": "Timer and Pomodoro",
+			"timerDesc": "Show a timer with Pomodoro cycles under the calendar.",
 			"timerSound": "Timer Sound",
 			"timerSoundDesc": "Play a chime when the timer finishes",
 			"music": "Music Mode",
@@ -273,7 +275,8 @@
 			"work": "Focus",
 			"shortBreak": "Short break",
 			"longBreak": "Long break",
-			"round": "Round {{n}}/{{total}}"
+			"round": "Round {{n}}/{{total}}",
+			"next": "Next phase"
 		},
 		"calendar": {
 			"start": "Start",

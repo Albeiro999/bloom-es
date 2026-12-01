@@ -10,7 +10,14 @@ import { createRegionSender, measureElements, notchPillBox, type RegionRect } fr
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
-import { advancePomodoro, PHASE_SECONDS, POMODORO_ROUNDS, type PomodoroState } from "./pomodoro";
+import {
+	advancePomodoro,
+	calendarPanelWidth,
+	PHASE_SECONDS,
+	POMODORO_ROUNDS,
+	timerButtonLabelKey,
+	type PomodoroState
+} from "./pomodoro";
 import {
 	PlayIcon,
 	PauseIcon,
@@ -865,7 +872,7 @@ function App() {
 		[]
 	);
 	const announcementShownRef = useRef<string | null>(null);
-	const announcementOpen = !!announcement && !announcementDismissed;
+	const announcementOpen = !!announcement && !announcementDismissed && !focusMode;
 	const announcementOpenRef = useRef(false);
 	announcementOpenRef.current = announcementOpen;
 
@@ -1143,6 +1150,9 @@ function App() {
 	const [settingsCalendarEnabled, setSettingsCalendarEnabled] = useState(
 		() => localStorage.getItem("bloom-calendar-enabled") !== "false"
 	);
+	const [settingsTimerEnabled, setSettingsTimerEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-timer-enabled") === "true"
+	);
 	// Which panels the notch shows. Calendar and Controls are on by default;
 	// Connected devices (and panels added later) are opt-in.
 	const [settingsControlsPanelEnabled, setSettingsControlsPanelEnabled] = useState(
@@ -1241,6 +1251,7 @@ function App() {
 				setLocale(resolveLanguage(getVal("bloom-language")));
 				setSettingsWeatherEnabled(getVal("bloom-weather-enabled", "true") !== "false");
 				setSettingsCalendarEnabled(getVal("bloom-calendar-enabled", "true") !== "false");
+				setSettingsTimerEnabled(getVal("bloom-notch-timer-enabled", "false") === "true");
 				setCalendarMondayFirst(getVal("bloom-calendar-monday-first", "false") === "true");
 				setSettingsControlsPanelEnabled(
 					getVal("bloom-notch-command-center-enabled", "true") !== "false"
@@ -1367,6 +1378,7 @@ function App() {
 		{
 			"bloom-weather-enabled": setSettingsWeatherEnabled,
 			"bloom-calendar-enabled": setSettingsCalendarEnabled,
+			"bloom-notch-timer-enabled": setSettingsTimerEnabled,
 			"bloom-calendar-monday-first": setCalendarMondayFirst,
 			"bloom-notch-command-center-enabled": setSettingsControlsPanelEnabled,
 			"bloom-notch-devices-enabled": setSettingsDevicesPanelEnabled,
@@ -2170,6 +2182,11 @@ function App() {
 		setIsTimerFinished(false);
 	};
 
+	// Turning the timer off stops it and clears its state.
+	useEffect(() => {
+		if (!settingsTimerEnabled) resetTimer();
+	}, [settingsTimerEnabled]);
+
 	// Idle/finished play restarts the last duration; paused play resumes.
 	const handlePrimaryTimerAction = () => {
 		if (isEditingTimer) {
@@ -2255,13 +2272,14 @@ function App() {
 					: "idle";
 	const timerDisplaySeconds =
 		timerSeconds > 0 || isTimerFinished ? timerSeconds : lastDurationSeconds;
-	const primaryTimerLabel = isTimerRunning
-		? t("notch.calendar.pause")
-		: timerSeconds > 0
-			? t("notch.calendar.resume")
-			: isTimerFinished
-				? t("notch.calendar.restart")
-				: t("notch.calendar.start");
+	const primaryTimerLabel = t(
+		timerButtonLabelKey({
+			running: isTimerRunning,
+			seconds: timerSeconds,
+			finished: isTimerFinished,
+			pomodoro: !!pomodoro
+		})
+	);
 	const timerEndTime =
 		timerSeconds > 0 && !isTimerFinished
 			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getLocale(), {
@@ -2303,12 +2321,19 @@ function App() {
 
 	// Completion moment: chime once and reveal the notch in peek mode.
 	useEffect(() => {
-		if (isTimerFinished && !prevTimerFinishedRef.current) {
+		const finished = settingsTimerEnabled && isTimerFinished;
+		if (finished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
 			if (notchMode === "peek") triggerEventPeek(6000, true);
 		}
-		prevTimerFinishedRef.current = isTimerFinished;
-	}, [isTimerFinished, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
+		prevTimerFinishedRef.current = finished;
+	}, [
+		isTimerFinished,
+		settingsTimerEnabled,
+		settingsTimerSoundEnabled,
+		notchMode,
+		triggerEventPeek
+	]);
 
 	const lastTrackRef = useRef<string | null>(null);
 	const lastPlayingRef = useRef<boolean>(false);
@@ -2331,7 +2356,7 @@ function App() {
 	// time. Music fades a few seconds after playback stops. A set timer
 	// (running, paused or just finished) takes the pill, and music then moves to
 	// its own bubble beside it.
-	const timerActive = timerSeconds > 0 || isTimerFinished;
+	const timerActive = settingsTimerEnabled && (timerSeconds > 0 || isTimerFinished);
 	const musicActivity =
 		settingsMusicModeEnabled &&
 		settingsMusicCompactNotch &&
@@ -3143,7 +3168,8 @@ function App() {
 
 	const toggleCalendarMode = (e: React.MouseEvent) => {
 		e.stopPropagation();
-		if (isTimerFinished) {
+		// A finished Pomodoro keeps its cycle: the tap just opens the Island.
+		if (settingsTimerEnabled && isTimerFinished && !pomodoro) {
 			resetTimer();
 			return;
 		}
@@ -3317,7 +3343,7 @@ function App() {
 			return agentActivityFitWidth + 24;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
-		if (isCalendarMode) return 480;
+		if (isCalendarMode) return calendarPanelWidth(settingsTimerEnabled);
 		if (bloomMode === "shelf") return 380;
 		if (bloomMode === "command-center" && isOpen) return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
@@ -3354,7 +3380,7 @@ function App() {
 		}
 		// Device alert: the drawing, with room for its motion.
 		if (bloomMode === "device" && deviceAlert) return 76;
-		// Sized to the calendar's week-row count plus the timer's fixed content.
+		// Sized to the calendar's week-row count; the timer column fits in the same height.
 		if (bloomMode === "calendar")
 			return 112 + calendarRows(calendarMonth, calendarMondayFirst) * 30;
 		// Shelf expands on mode alone (no hover needed: there is no cursor
@@ -3953,7 +3979,7 @@ function App() {
 																</AnimatePresence>
 																<div className="time-flip-container" onClick={toggleCalendarMode}>
 																	<AnimatePresence initial={false}>
-																		{timerSeconds > 0 || isTimerFinished ? (
+																		{timerActive ? (
 																			<motion.span
 																				key="timer"
 																				className={`time compact-timer ${isTimerFinished ? "timer-finished" : ""}`}
@@ -4651,126 +4677,128 @@ function App() {
 												/>
 											</div>
 
-											<div className="timer-column">
-												<div className={`timer-section-new state-${timerState}`}>
-													<div className="timer-main">
-														<div className="timer-status">
-															{isEditingTimer
-																? t("ui.app.typeToSetDuration")
-																: pomodoro
-																	? `${t(
-																			pomodoro.phase === "work"
-																				? "notch.pomodoro.work"
-																				: pomodoro.phase === "short-break"
-																					? "notch.pomodoro.shortBreak"
-																					: "notch.pomodoro.longBreak"
-																		)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
-																	: isTimerFinished
-																	? t("notch.calendar.timesUp")
-																	: timerEndTime
-																		? t(
-																				timerState === "paused"
-																					? "notch.calendar.pausedEndsAt"
-																					: "notch.calendar.endsAt",
-																				{ time: timerEndTime }
-																			)
-																		: t("notch.calendar.clickToEdit")}
-														</div>
-
-														<div className={`timer-clock-row ${isEditingTimer ? "editing" : ""}`}>
-															<div
-																className={`timer-clock ${isEditingTimer && !timerEditValid ? "invalid" : ""}`}
-																onClick={beginTimerEdit}
-																title={
-																	isTimerRunning
-																		? undefined
-																		: t("notch.calendar.clickToSetDuration")
-																}
-															>
-																{minuteDigitItems.map(({ digit, key }) => (
-																	<RollDigit key={key} value={digit} compact={clockCompact} />
-																))}
-																<span className="timer-colon">:</span>
-																{secondDigitItems.map(({ digit, key }) => (
-																	<RollDigit key={key} value={digit} compact={clockCompact} />
-																))}
+											{settingsTimerEnabled && (
+												<div className="timer-column">
+													<div className={`timer-section-new state-${timerState}`}>
+														<div className="timer-main">
+															<div className="timer-status">
+																{isEditingTimer
+																	? t("ui.app.typeToSetDuration")
+																	: pomodoro
+																		? `${t(
+																				pomodoro.phase === "work"
+																					? "notch.pomodoro.work"
+																					: pomodoro.phase === "short-break"
+																						? "notch.pomodoro.shortBreak"
+																						: "notch.pomodoro.longBreak"
+																			)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
+																		: isTimerFinished
+																		? t("notch.calendar.timesUp")
+																		: timerEndTime
+																			? t(
+																					timerState === "paused"
+																						? "notch.calendar.pausedEndsAt"
+																						: "notch.calendar.endsAt",
+																					{ time: timerEndTime }
+																				)
+																			: t("notch.calendar.clickToEdit")}
 															</div>
-															<span className="timer-edit-underline" aria-hidden="true" />
-															{isEditingTimer && (
-																<input
-																	ref={timerInputRef}
-																	className="timer-edit-input"
-																	type="text"
-																	inputMode="numeric"
-																	aria-label={t(
-																		"ui.app.setTimerDurationAsMinutesAndSecondsForExample1230"
-																	)}
-																	maxLength={5}
-																	aria-invalid={!timerEditValid}
-																	value={timerEditDigits}
-																	onChange={(e) =>
-																		setTimerEditDigits(
-																			e.target.value.replace(/\D/g, "").slice(0, 5)
-																		)
+	
+															<div className={`timer-clock-row ${isEditingTimer ? "editing" : ""}`}>
+																<div
+																	className={`timer-clock ${isEditingTimer && !timerEditValid ? "invalid" : ""}`}
+																	onClick={beginTimerEdit}
+																	title={
+																		isTimerRunning
+																			? undefined
+																			: t("notch.calendar.clickToSetDuration")
 																	}
-																	onKeyDown={(e) => {
-																		if (e.key === "Enter") commitTimerEdit(true);
-																		if (e.key === "Escape") {
-																			timerEditActiveRef.current = false;
-																			setIsEditingTimer(false);
+																>
+																	{minuteDigitItems.map(({ digit, key }) => (
+																		<RollDigit key={key} value={digit} compact={clockCompact} />
+																	))}
+																	<span className="timer-colon">:</span>
+																	{secondDigitItems.map(({ digit, key }) => (
+																		<RollDigit key={key} value={digit} compact={clockCompact} />
+																	))}
+																</div>
+																<span className="timer-edit-underline" aria-hidden="true" />
+																{isEditingTimer && (
+																	<input
+																		ref={timerInputRef}
+																		className="timer-edit-input"
+																		type="text"
+																		inputMode="numeric"
+																		aria-label={t(
+																			"ui.app.setTimerDurationAsMinutesAndSecondsForExample1230"
+																		)}
+																		maxLength={5}
+																		aria-invalid={!timerEditValid}
+																		value={timerEditDigits}
+																		onChange={(e) =>
+																			setTimerEditDigits(
+																				e.target.value.replace(/\D/g, "").slice(0, 5)
+																			)
 																		}
-																	}}
-																	onBlur={() => commitTimerEdit(false)}
-																	onWheel={(e) => e.stopPropagation()}
-																/>
-															)}
+																		onKeyDown={(e) => {
+																			if (e.key === "Enter") commitTimerEdit(true);
+																			if (e.key === "Escape") {
+																				timerEditActiveRef.current = false;
+																				setIsEditingTimer(false);
+																			}
+																		}}
+																		onBlur={() => commitTimerEdit(false)}
+																		onWheel={(e) => e.stopPropagation()}
+																	/>
+																)}
+															</div>
 														</div>
-													</div>
-
-													<div className="timer-controls-row">
-														<span className="timer-controls-spacer" aria-hidden="true" />
-														<button
-															onClick={handlePrimaryTimerAction}
-															onMouseDown={(e) => e.preventDefault()}
-															className="timer-btn-play"
-															title={primaryTimerLabel}
-														>
-															{isTimerRunning ? (
-																<Pause size={14} strokeWidth={2} fill="currentColor" />
-															) : (
-																<Play size={14} strokeWidth={2} fill="currentColor" />
-															)}
-															<span>{primaryTimerLabel}</span>
-														</button>
-														<button
-															onClick={resetTimer}
-															className="timer-btn-reset"
-															disabled={timerSeconds === 0 && !isTimerFinished}
-															title={t("notch.calendar.reset")}
-														>
-															<RotateCcw size={14} strokeWidth={2.5} />
-														</button>
-													</div>
-
-													<div className="timer-preset-group">
-														{[5, 15, 25, 50].map((mins) => (
+	
+														<div className="timer-controls-row">
+															<span className="timer-controls-spacer" aria-hidden="true" />
 															<button
-																key={mins}
-																onClick={() => startTimer(mins * 60)}
-																className={`timer-preset-segment ${lastDurationSeconds === mins * 60 && !isTimerFinished ? "active" : ""}`}
+																onClick={handlePrimaryTimerAction}
+																onMouseDown={(e) => e.preventDefault()}
+																className="timer-btn-play"
+																title={primaryTimerLabel}
 															>
-																{t("notch.calendar.presetMinutes", { count: mins })}
+																{isTimerRunning ? (
+																	<Pause size={14} strokeWidth={2} fill="currentColor" />
+																) : (
+																	<Play size={14} strokeWidth={2} fill="currentColor" />
+																)}
+																<span>{primaryTimerLabel}</span>
 															</button>
-														))}
-														<button
-															onClick={startPomodoro}
-															className={`timer-preset-segment timer-pomodoro-btn ${pomodoro ? "active" : ""}`}
-														>
-															{t("notch.pomodoro.start")}
-														</button>
+															<button
+																onClick={resetTimer}
+																className="timer-btn-reset"
+																disabled={timerSeconds === 0 && !isTimerFinished}
+																title={t("notch.calendar.reset")}
+															>
+																<RotateCcw size={14} strokeWidth={2.5} />
+															</button>
+														</div>
+	
+														<div className="timer-preset-group">
+															{[5, 15, 25, 50].map((mins) => (
+																<button
+																	key={mins}
+																	onClick={() => startTimer(mins * 60)}
+																	className={`timer-preset-segment ${lastDurationSeconds === mins * 60 && !isTimerFinished ? "active" : ""}`}
+																>
+																	{t("notch.calendar.presetMinutes", { count: mins })}
+																</button>
+															))}
+															<button
+																onClick={startPomodoro}
+																className={`timer-preset-segment timer-pomodoro-btn ${pomodoro ? "active" : ""}`}
+															>
+																{t("notch.pomodoro.start")}
+															</button>
+														</div>
 													</div>
 												</div>
-											</div>
+											)}
 										</motion.div>
 									)}
 								</AnimatePresence>

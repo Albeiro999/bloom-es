@@ -345,7 +345,7 @@ Dependencias reales: la 8 reusa el patrón de panel de la 3. La 9 extiende `them
 
 Principio rector, en palabras de Albeiro: **"me gusta mucho lo minimalista, pero para las personas que les gusta tener varias funciones útiles, que puedan activarlo desde la configuración"**. Todo lo nuevo viene **apagado de fábrica** y se enciende en Ajustes.
 
-### Tarea 14: Island solo con calendario; temporizador y Pomodoro opcionales
+### Tarea 14: Island solo con calendario; temporizador y Pomodoro opcionales ✅ HECHA
 - Ajuste `bloom-notch-timer-enabled` (default `"false"`). Apagado: el panel calendario muestra solo el calendario. No hay controles de temporizador ni Pomodoro, ni temporizador en la pastilla compacta, y el tamaño de la Island se ajusta. Encendido: todo como hoy.
 - Toggle en Ajustes → Island ("Temporizador y Pomodoro").
 - Si el ajuste se apaga con un temporizador corriendo, el temporizador se detiene.

@@ -74,3 +74,12 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 ## Arreglos de la re-auditoría
 - [ ] Abrir un grupo con una de sus apps ya en primer plano: no se minimiza.
 - [ ] Una app fijada que pide administrador: si cancelás el UAC, no sale ningún error.
+
+## Tarea 14
+- [ ] De fábrica (ajuste apagado): abrí la Island en el calendario → se ve solo el calendario, más angosto, sin botones de temporizador, presets ni Pomodoro, y sin espacio vacío abajo.
+- [ ] Ajustes → Island → "Temporizador y Pomodoro" aparece apagado. Al encenderlo, el calendario vuelve a tener el temporizador al lado y el "Sonido del temporizador" aparece debajo.
+- [ ] Con el ajuste apagado, la hora de la pastilla compacta nunca se reemplaza por una cuenta regresiva.
+- [ ] Encendé el ajuste, arrancá un temporizador y apagá el ajuste desde Ajustes → el temporizador se detiene, la pastilla vuelve a mostrar la hora y al reencender está en reposo.
+- [ ] Con el ajuste encendido, dejá terminar un Pomodoro y tocá la pastilla compacta → abre la Island sin borrar el ciclo; el botón principal dice "Siguiente fase" y arranca la fase siguiente.
+- [ ] Con el ajuste encendido, dejá terminar un temporizador común y tocá la pastilla → se borra el aviso de "terminado" (como antes); el botón dice "Reiniciar".
+- [ ] Modo concentración encendido con un anuncio pendiente → la pastilla compacta no queda trabada y responde a clicks.

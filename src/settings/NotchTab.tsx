@@ -57,6 +57,8 @@ interface NotchTabProps {
 	toggleNotchRememberPanel: () => void;
 	notchDefaultPanel: NotchPanelChoice;
 	changeNotchDefaultPanel: (panel: NotchPanelChoice) => void;
+	notchTimerEnabled: boolean;
+	toggleNotchTimer: () => void;
 	timerSoundEnabled: boolean;
 	toggleTimerSound: () => void;
 	musicModeEnabled: boolean;
@@ -115,6 +117,8 @@ export function NotchTab({
 	toggleNotchRememberPanel,
 	notchDefaultPanel,
 	changeNotchDefaultPanel,
+	notchTimerEnabled,
+	toggleNotchTimer,
 	timerSoundEnabled,
 	toggleTimerSound,
 	musicModeEnabled,
@@ -242,6 +246,20 @@ export function NotchTab({
 				)}
 
 				{calendarEnabled && (
+					<SettingRow
+						previewId="notch-timer"
+						icon={Timer}
+						label={t("settings.notch.timer")}
+						desc={t("settings.notch.timerDesc")}
+					>
+						<label className="toggle-switch">
+							<input type="checkbox" checked={notchTimerEnabled} onChange={toggleNotchTimer} />
+							<span className="slider"></span>
+						</label>
+					</SettingRow>
+				)}
+
+				{calendarEnabled && notchTimerEnabled && (
 					<SettingRow
 						previewId="timer-sound"
 						icon={BellRing}

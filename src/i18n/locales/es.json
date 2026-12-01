@@ -137,6 +137,8 @@
 			"peekDelayed": "Mantén el cursor en el borde superior {{ms}} ms para mostrarlo",
 			"calendar": "Calendario y temporizador",
 			"calendarDesc": "Activa la vista dividida de productividad",
+			"timer": "Temporizador y Pomodoro",
+			"timerDesc": "Muestra un temporizador con ciclos Pomodoro debajo del calendario.",
 			"timerSound": "Sonido del temporizador",
 			"timerSoundDesc": "Reproduce un aviso cuando termina el temporizador",
 			"music": "Modo música",
@@ -273,7 +275,8 @@
 			"work": "Concentración",
 			"shortBreak": "Descanso corto",
 			"longBreak": "Descanso largo",
-			"round": "Ronda {{n}}/{{total}}"
+			"round": "Ronda {{n}}/{{total}}",
+			"next": "Siguiente fase"
 		},
 		"calendar": {
 			"start": "Iniciar",

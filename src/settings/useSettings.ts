@@ -76,6 +76,9 @@ export function useSettings() {
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
+	const [notchTimerEnabled, setNotchTimerEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-timer-enabled") === "true"
+	);
 	const [musicModeEnabled, setMusicModeEnabled] = useState(true);
 	const [notchRememberPanel, setNotchRememberPanel] = useState(
 		() =>
@@ -274,6 +277,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-clipboard-enabled"), setClipboardPanelEnabled, readBool);
 			apply(getVal("bloom-clipboard-persist"), setClipboardPersist, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
+			apply(getVal("bloom-notch-timer-enabled"), setNotchTimerEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
 				getVal("bloom-notch-remember-panel") ?? getVal("bloom-notch-click-to-open"),
@@ -477,6 +481,7 @@ export function useSettings() {
 		"bloom-notch-clipboard-enabled": setClipboardPanelEnabled,
 		"bloom-clipboard-persist": setClipboardPersist,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
+		"bloom-notch-timer-enabled": setNotchTimerEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
 		"bloom-notch-default-panel": (v: unknown) => setNotchDefaultPanel(asPanelChoice(v)),
@@ -704,6 +709,12 @@ export function useSettings() {
 		const next = !clipboardPersist;
 		setClipboardPersist(next);
 		saveSetting("bloom-clipboard-persist", String(next));
+	};
+
+	const toggleNotchTimer = () => {
+		const next = !notchTimerEnabled;
+		setNotchTimerEnabled(next);
+		saveSetting("bloom-notch-timer-enabled", String(next));
 	};
 
 	const toggleTimerSound = () => {
@@ -1210,6 +1221,8 @@ export function useSettings() {
 		clipboardPersist,
 		toggleClipboardPersist,
 		enabledPanelCount,
+		notchTimerEnabled,
+		toggleNotchTimer,
 		timerSoundEnabled,
 		toggleTimerSound,
 		musicModeEnabled,

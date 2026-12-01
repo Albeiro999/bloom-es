@@ -306,6 +306,8 @@ function SettingsApp() {
 							toggleNotchRememberPanel={settings.toggleNotchRememberPanel}
 							notchDefaultPanel={settings.notchDefaultPanel}
 							changeNotchDefaultPanel={settings.changeNotchDefaultPanel}
+							notchTimerEnabled={settings.notchTimerEnabled}
+							toggleNotchTimer={settings.toggleNotchTimer}
 							timerSoundEnabled={settings.timerSoundEnabled}
 							toggleTimerSound={settings.toggleTimerSound}
 							musicModeEnabled={settings.musicModeEnabled}

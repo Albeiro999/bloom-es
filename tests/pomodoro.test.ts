@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { advancePomodoro, nextPhase, PHASE_SECONDS, type PomodoroState } from "../src/pomodoro";
+import {
+	advancePomodoro,
+	calendarPanelWidth,
+	nextPhase,
+	PHASE_SECONDS,
+	timerButtonLabelKey,
+	type PomodoroState
+} from "../src/pomodoro";
 
 describe("advancePomodoro", () => {
 	test("pasa a la fase siguiente y carga sus segundos", () => {
@@ -42,5 +49,35 @@ describe("nextPhase", () => {
 describe("PHASE_SECONDS", () => {
 	test("25 min, 5 min y 15 min", () => {
 		expect(PHASE_SECONDS).toEqual({ work: 1500, "short-break": 300, "long-break": 900 });
+	});
+});
+
+describe("calendarPanelWidth", () => {
+	test("con temporizador usa el ancho de dos columnas", () => {
+		expect(calendarPanelWidth(true)).toBe(480);
+	});
+	test("sin temporizador usa el ancho del calendario solo", () => {
+		expect(calendarPanelWidth(false)).toBe(260);
+	});
+});
+
+describe("timerButtonLabelKey", () => {
+	const base = { running: false, seconds: 0, finished: false, pomodoro: false };
+	test("corriendo pausa", () => {
+		expect(timerButtonLabelKey({ ...base, running: true, seconds: 5 })).toBe("notch.calendar.pause");
+	});
+	test("pausado reanuda", () => {
+		expect(timerButtonLabelKey({ ...base, seconds: 5 })).toBe("notch.calendar.resume");
+	});
+	test("terminado sin Pomodoro reinicia", () => {
+		expect(timerButtonLabelKey({ ...base, finished: true })).toBe("notch.calendar.restart");
+	});
+	test("terminado con Pomodoro dice siguiente fase", () => {
+		expect(timerButtonLabelKey({ ...base, finished: true, pomodoro: true })).toBe(
+			"notch.pomodoro.next"
+		);
+	});
+	test("en reposo inicia", () => {
+		expect(timerButtonLabelKey(base)).toBe("notch.calendar.start");
 	});
 });

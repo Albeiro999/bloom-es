@@ -26,3 +26,21 @@ export function advancePomodoro(s: PomodoroState): { state: PomodoroState; secon
 	const state = nextPhase(s);
 	return { state, seconds: PHASE_SECONDS[state.phase] };
 }
+
+/** Ancho del panel calendario: dos columnas con temporizador, una sola sin él. */
+export function calendarPanelWidth(timerEnabled: boolean): number {
+	return timerEnabled ? 480 : 260;
+}
+
+/** Clave i18n de la etiqueta del botón principal del temporizador. */
+export function timerButtonLabelKey(s: {
+	running: boolean;
+	seconds: number;
+	finished: boolean;
+	pomodoro: boolean;
+}): string {
+	if (s.running) return "notch.calendar.pause";
+	if (s.seconds > 0) return "notch.calendar.resume";
+	if (s.finished) return s.pomodoro ? "notch.pomodoro.next" : "notch.calendar.restart";
+	return "notch.calendar.start";
+}

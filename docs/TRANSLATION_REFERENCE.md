@@ -178,6 +178,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.peekDelayed` | Rest on the top edge for {{ms}}ms to reveal |
 | `settings.notch.calendar` | Calendar &amp; Timer |
 | `settings.notch.calendarDesc` | Enable productivity split-view |
+| `settings.notch.timer` | Timer and Pomodoro |
+| `settings.notch.timerDesc` | Show a timer with Pomodoro cycles under the calendar. |
 | `settings.notch.timerSound` | Timer Sound |
 | `settings.notch.timerSoundDesc` | Play a chime when the timer finishes |
 | `settings.notch.music` | Music Mode |
@@ -355,6 +357,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.pomodoro.shortBreak` | Short break |
 | `notch.pomodoro.longBreak` | Long break |
 | `notch.pomodoro.round` | Round {{n}}/{{total}} |
+| `notch.pomodoro.next` | Next phase |
 
 ## Notch → Calendar and timer
 
