@@ -13,6 +13,18 @@ function convertSettingValue(value: any): any {
 	return value;
 }
 
+let removedKeyReloadTimer: number | undefined;
+
+/**
+ * A removed key (value null) means "back to the default", but a plain handler
+ * does not know its default. Reload the window once, after the burst of
+ * events, so it starts again from the defaults (like reloadIfMirrorWasStale).
+ */
+function scheduleReloadForRemovedKey() {
+	window.clearTimeout(removedKeyReloadTimer);
+	removedKeyReloadTimer = window.setTimeout(() => location.reload(), 300);
+}
+
 /**
  * Centralized settings sync hook. Listens to:
  * - `settings-changed` — emitted by save_setting (bloom keys, native values)
@@ -42,6 +54,7 @@ export function useSettingsSync(
 			const handler = handlersRef.current[key];
 			if (typeof handler === "function") {
 				if (value != null) handler(convertSettingValue(value));
+				else scheduleReloadForRemovedKey();
 			} else if (handler) {
 				handler.set(convertSettingValue(value ?? handler.defaultValue));
 			}

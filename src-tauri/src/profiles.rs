@@ -298,6 +298,21 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
             crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
             let _ = app.emit("pinned-apps-changed", ());
         }
+    } else if target.id == NORMAL_ID {
+        // "Normal" was captured without a pinned_apps.json: the Dock used its
+        // default pins. Deleting the file brings those back.
+        if let Some(path) = pinned_path(app) {
+            let _guard = crate::state::PINNED_FILE_LOCK
+                .lock()
+                .map_err(|e| e.to_string())?;
+            match std::fs::remove_file(&path) {
+                Ok(()) => {
+                    let _ = app.emit("pinned-apps-changed", ());
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
     }
     Ok(())
 }

@@ -3910,6 +3910,12 @@ pub async fn export_settings_to_file(
     let content = std::fs::read_to_string(&source).map_err(|e| e.to_string())?;
     // Validate it's valid JSON before offering it for export.
     crate::utils::read_settings_file(&source)?;
+    // The notes are the user's own text, not a preference to share. Import keeps
+    // the notes already on the machine (see `is_reset_kept`).
+    let mut exported: std::collections::HashMap<String, serde_json::Value> =
+        serde_json::from_str(&content).map_err(|e| e.to_string())?;
+    exported.remove("bloom-notes-text");
+    let content = serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?;
 
     let picked = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::DialogExt;
