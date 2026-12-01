@@ -105,3 +105,18 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Con "Mostrar animaciones" desactivadas en Windows (Accesibilidad → Efectos visuales), el brillo no pulsa aunque el ajuste esté encendido.
 - [ ] Ajustes → Island → "Brillo ambiental" apagado: no se ve ningún brillo, tampoco con "siempre visible".
 - [ ] El selector y los dos interruptores aparecen en Ajustes → Island (sección Música) con los textos en español, y el cambio se aplica en la Island sin reiniciar.
+
+## Tarea 10
+- [ ] De fábrica: Ajustes → General → "Perfiles automáticos" está apagado y no cambia nada solo.
+- [ ] Encendelo: aparece la lista (vacía), el campo de nombre y "Guardar actual como perfil".
+- [ ] Dejá Bloom con el aspecto que querés para "Juegos" (por ejemplo otro tema y otras apps fijadas, como Calculadora), poné el nombre "Juegos" y tocá "Guardar actual como perfil": aparece en la lista. Después volvé a dejar Bloom como lo usás normalmente. Ojo: un ajuste que nunca tocaste no se guarda en el perfil y queda con el valor de "Normal"; cambiá a propósito lo que quieras que cambie.
+- [ ] En "Juegos" tocá "Agregar regla de app", escribí notepad.exe y apretá Enter.
+- [ ] Abrí el Bloc de notas y ponelo al frente: en 15 segundos o menos el Dock cambia a las apps fijadas de "Juegos" y los ajustes del perfil se aplican en el Dock y la Island sin reiniciar. En Ajustes aparece "Normal" en la lista y "Juegos" marcado como "Activo".
+- [ ] Cerrá el Bloc de notas con la X (aunque el foco pase a Ajustes de Bloom) o pasá a otra ventana: a los ~10 segundos el Dock y los ajustes vuelven a como estaban antes (perfil "Normal").
+- [ ] Alt+Tab rápido entre el Bloc de notas y otra app (menos de 10 s): no hay parpadeo, el perfil se mantiene.
+- [ ] Regla de hora: agregá "Agregar regla de hora" a otro perfil con un rango que incluya la hora actual: en ≤ 15 s se aplica. Cambiá el rango para que no la incluya: vuelve a "Normal".
+- [ ] Rango que cruza la medianoche (22:00 a 06:00): se aplica de noche y no de día.
+- [ ] Dos perfiles con la misma regla de app o de hora: gana el primero de la lista, sin parpadeo entre ambos. Una regla de app le gana a una de hora.
+- [ ] Apagá "Perfiles automáticos" con un perfil activo: Bloom vuelve una vez a "Normal" y después no cambia nada solo. Volvé a encenderlo y vuelve a evaluar.
+- [ ] Eliminar un perfil lo saca de la lista; "Normal" no tiene botón de eliminar.
+- [ ] Los textos de la sección están en español y los cambios de perfil no tocan tu idioma, tus notas rápidas ni tu historial del portapapeles.

@@ -517,6 +517,15 @@ const Dock = memo(function Dock() {
 			} catch (_) {}
 		});
 
+		// A profile switch replaces the pinned apps from the backend.
+		const unlistenPinnedApps = listen("pinned-apps-changed", async () => {
+			try {
+				const pinned = await invoke<AppInfo[]>("load_pinned_apps");
+				setPinnedApps(pinned.map((a) => ({ ...a, is_pinned: true })));
+				pinned.forEach((app) => fetchIcon(app.path, app.name));
+			} catch (_) {}
+		});
+
 		const unlistenOverlap = listen<boolean>("dock-overlap", (event) => {
 			setIsOverlapped(event.payload);
 		});
@@ -536,6 +545,7 @@ const Dock = memo(function Dock() {
 		return () => {
 			unlistenOverlap.then((f) => f());
 			unlistenInstalledApps.then((f) => f());
+			unlistenPinnedApps.then((f) => f());
 			unlistenEdgeHover.then((f) => f());
 			unlistenVisibility.then((f) => f());
 			unlistenMaximized.then((f) => f());

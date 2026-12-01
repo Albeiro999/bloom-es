@@ -27,6 +27,7 @@ import {
 } from "../dockExtras";
 import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
 import { addGroupRaw, removeGroupRaw } from "../dockGroups";
+import { addProfileRaw, removeProfileRaw, setRulesRaw, type Profile, type ProfileRule } from "../profiles";
 import type { WidgetConfig } from "./types";
 
 function readBool(val: string | null): boolean {
@@ -197,6 +198,16 @@ export function useSettings() {
 	const [dockGroups, setDockGroups] = useState(
 		() => localStorage.getItem("bloom-dock-groups") || "[]"
 	);
+	const [profilesEnabled, setProfilesEnabled] = useState(
+		() => localStorage.getItem("bloom-profiles-enabled") === "true"
+	);
+	const [profiles, setProfiles] = useState(() => localStorage.getItem("bloom-profiles") || "[]");
+	// The newest raw JSON, for handlers that await: the backend can change it meanwhile.
+	const profilesRef = useRef(profiles);
+	profilesRef.current = profiles;
+	const [profileActive, setProfileActive] = useState(
+		() => localStorage.getItem("bloom-profile-active") || ""
+	);
 	const [dockMode, setDockMode] = useState(() => {
 		// "smart" is the fresh-install default — keep in step with App.tsx,
 		// Dock.tsx, and the backend fallback in commands.rs.
@@ -328,6 +339,9 @@ export function useSettings() {
 			apply(getVal("bloom-dock-extras-folders"), setDockExtrasFolders, (v) => v);
 			apply(getVal("bloom-dock-extras-custom-folders"), setDockExtrasCustomFolders, (v) => v);
 			apply(getVal("bloom-dock-groups"), setDockGroups, (v) => v || "[]");
+			apply(getVal("bloom-profiles-enabled"), setProfilesEnabled, readBool);
+			apply(getVal("bloom-profiles"), setProfiles, (v) => v || "[]");
+			apply(getVal("bloom-profile-active"), setProfileActive, (v) => v);
 
 			apply(getVal("bloom-temp-unit"), setTempUnitFahrenheit, (v) => v === "fahrenheit");
 			apply(getVal("bloom-scale"), setScale, parseFloat);
@@ -485,6 +499,9 @@ export function useSettings() {
 		"bloom-dock-extras-folders": setDockExtrasFolders,
 		"bloom-dock-extras-custom-folders": setDockExtrasCustomFolders,
 		"bloom-dock-groups": setDockGroups,
+		"bloom-profiles-enabled": setProfilesEnabled,
+		"bloom-profiles": (v: unknown) => setProfiles(String(v || "[]")),
+		"bloom-profile-active": { set: (v: unknown) => setProfileActive(String(v ?? "")), defaultValue: "" },
 		"bloom-weather-enabled": setWeatherEnabled,
 		"bloom-calendar-enabled": setCalendarEnabled,
 		"bloom-calendar-monday-first": setCalendarMondayFirst,
@@ -981,6 +998,31 @@ export function useSettings() {
 		saveSetting("bloom-dock-groups", next);
 	};
 
+	const toggleProfilesEnabled = () => {
+		const next = !profilesEnabled;
+		setProfilesEnabled(next);
+		saveSetting("bloom-profiles-enabled", String(next));
+	};
+
+	const handleSaveCurrentAsProfile = async (name: string) => {
+		const profile = await invoke<Profile>("save_profile_from_current", { name });
+		const next = addProfileRaw(profilesRef.current, profile);
+		setProfiles(next);
+		saveSetting("bloom-profiles", next);
+	};
+
+	const handleRemoveProfile = (id: string) => {
+		const next = removeProfileRaw(profiles, id);
+		setProfiles(next);
+		saveSetting("bloom-profiles", next);
+	};
+
+	const handleProfileRules = (id: string, rules: ProfileRule[]) => {
+		const next = setRulesRaw(profiles, id, rules);
+		setProfiles(next);
+		saveSetting("bloom-profiles", next);
+	};
+
 	const toggleAutoUpdate = () => {
 		const next = !autoUpdate;
 		setAutoUpdate(next);
@@ -1340,6 +1382,15 @@ export function useSettings() {
 		dockGroups,
 		handleCreateDockGroup,
 		handleRemoveDockGroup,
+
+		// Profiles
+		profilesEnabled,
+		toggleProfilesEnabled,
+		profiles,
+		profileActive,
+		handleSaveCurrentAsProfile,
+		handleRemoveProfile,
+		handleProfileRules,
 
 		// Overlays
 		volumeOverlayEnabled,

@@ -240,7 +240,7 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
 
 **Cómo se verifica:** Ajustes → Apariencia → "Aurora" → el Dock y la Island se mueven suave. Abrí el Administrador de tareas: el uso de GPU de Bloom no debería pasar de ~2% en reposo. Con "Mostrar animaciones" apagado en Windows, no se mueve.
 
-### Tarea 10: Perfiles automáticos  (🔴 → 🟢)
+### Tarea 10: Perfiles automáticos  (🔴 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Crear: `src-tauri/src/profiles.rs` (reglas + worker), `src/settings/ProfilesSection.tsx`
@@ -255,11 +255,11 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
   - `#[tauri::command] fn save_profile_from_current(name: String) -> Result<Profile, String>` (captura las claves `bloom-dock-*`, `bloom-theme-*` y las apps fijadas actuales).
 - Consume: `save_pinned_apps` (`commands.rs:2021`), la detección de ventana en primer plano (`services.rs:1414`).
 
-- [ ] **Paso 1:** tests Rust de `pick_profile`: hora dentro y fuera del rango; rango 22:00–06:00 a las 23:30 y a las 05:00; regla de app gana a la de hora; dos perfiles que coinciden → el primero; sin coincidencia → `None`; comparación de exe sin distinguir mayúsculas.
-- [ ] **Paso 2:** `cargo test --locked pick_profile` → FALLA. Implementar → PASA.
-- [ ] **Paso 3:** worker cada 15 s (y cuando cambia la ventana en primer plano): si `pick_profile` cambia respecto de `bloom-profile-active`, aplica los ajustes del perfil. Sin coincidencia → vuelve al perfil "Normal", que se guarda solo la primera vez que se activa otro perfil. Antirrebote: un perfil por app se suelta recién 10 s después de cerrar la app.
-- [ ] **Paso 4:** UI: lista de perfiles, "Guardar actual como perfil", editar reglas.
-- [ ] **Paso 5:** `cargo test` + puertas → PASAN. Commit `feat: perfiles automáticos por hora o app`.
+- [x] **Paso 1:** tests Rust de `pick_profile`: hora dentro y fuera del rango; rango 22:00–06:00 a las 23:30 y a las 05:00; regla de app gana a la de hora; dos perfiles que coinciden → el primero; sin coincidencia → `None`; comparación de exe sin distinguir mayúsculas.
+- [x] **Paso 2:** `cargo test --locked pick_profile` → FALLA. Implementar → PASA.
+- [x] **Paso 3:** worker cada 15 s (y cuando cambia la ventana en primer plano): si `pick_profile` cambia respecto de `bloom-profile-active`, aplica los ajustes del perfil. Sin coincidencia → vuelve al perfil "Normal", que se guarda solo la primera vez que se activa otro perfil. Antirrebote: un perfil por app se suelta recién 10 s después de cerrar la app.
+- [x] **Paso 4:** UI: lista de perfiles, "Guardar actual como perfil", editar reglas.
+- [x] **Paso 5:** `cargo test` + puertas → PASAN. Commit `feat: perfiles automáticos por hora o app`.
 
 **Cómo se verifica:** guardar el perfil "Juegos" con otras apps fijadas y regla `app: notepad.exe` (fácil de probar) → abrir el Bloc de notas → en ≤ 15 s el Dock cambia → cerrarlo → a los ~10 s vuelve. Regla de hora: poné un rango que incluya la hora actual.
 

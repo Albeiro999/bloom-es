@@ -1239,6 +1239,28 @@ pub fn save_setting_file(
     Ok(settings)
 }
 
+/// Several changes in one read/modify/write: `Some` sets the key, `None`
+/// removes it (back to its default). Same lock and cache update as
+/// `save_setting_file`, so a profile switch lands whole.
+pub fn save_settings_batch_file(
+    path: &std::path::Path,
+    changes: Vec<(String, Option<serde_json::Value>)>,
+) -> Result<std::collections::HashMap<String, serde_json::Value>, String> {
+    let _guard = crate::state::SETTINGS_FILE_LOCK
+        .lock()
+        .map_err(|e| e.to_string())?;
+    let mut settings = read_settings_file(path)?;
+    for (key, value) in changes {
+        match value {
+            Some(value) => settings.insert(key, value),
+            None => settings.remove(&key),
+        };
+    }
+    write_settings_file(path, &settings)?;
+    replace_settings_cache(settings.clone());
+    Ok(settings)
+}
+
 /// Load settings.json into the in-memory cache. Call once at startup.
 pub fn init_settings_cache(app: &tauri::AppHandle) {
     use crate::state::SETTINGS_CACHE;

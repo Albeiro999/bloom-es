@@ -3286,7 +3286,7 @@ pub async fn close_window(hwnd: isize) {
     .unwrap_or_default();
 }
 
-fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
+pub(crate) fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
     // Reconcile the notch from the live mode: a scale change alters the
     // reserved strip height, and peek/smart must never hold a reservation.
     crate::services::reconcile_main_appbar(app);
@@ -3302,11 +3302,12 @@ fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::V
     }
 }
 
+/// Async command workers must emit in commit order: a later save must not
+/// broadcast before an earlier one and leave windows on an older value.
+pub(crate) static SAVE_COMMAND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[tauri::command(async)]
 pub fn save_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<(), String> {
-    // Async command workers must emit in commit order: a later save must not
-    // broadcast before an earlier one and leave windows on an older value.
-    static SAVE_COMMAND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _save_guard = SAVE_COMMAND_LOCK.lock().map_err(|e| e.to_string())?;
     let path = app
         .path()
