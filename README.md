@@ -35,7 +35,7 @@ Esta es mi versión personalizada de [Bloom](https://github.com/little-systems/b
 1. Andá a **[Releases → la última versión](https://github.com/Albeiro999/bloom-es/releases/latest)**.
 2. En **Assets**, descargá uno de los dos:
    - **`bloom_3.10.2_x64-setup.exe`**: Bloom normal, con todos los efectos.
-   - **`Bloom Lite_3.10.2_x64-setup.exe`**: **Bloom Lite**, para PCs de pocos recursos (ver abajo).
+   - **`Bloom-Lite_3.10.2_x64-setup.exe`**: **Bloom Lite**, para PCs de pocos recursos (ver abajo).
 3. Abrilo y seguí los pasos. Si ya tenés Bloom instalado, se instala encima y **tus ajustes se mantienen**.
 4. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital.
 5. Si algo sale en inglés: **Ajustes → General → Idioma → Español**.

@@ -150,9 +150,12 @@ export function CompactMediaPlayer({
 			backendTimeRef.current = positionUpdatedAt || Date.now();
 			// The tick below only runs while playing; a paused track still
 			// shows positions that arrive from the backend (e.g. a seek).
+			// isPlaying/durationMs are read from this render on purpose and are
+			// not dependencies: re-running when playback starts would replace
+			// a position set by a seek with the stale backend one.
 			if (!isPlaying) setDisplayPosition(Math.min(positionMs, durationMs || Infinity));
 		}
-	}, [positionMs, positionUpdatedAt, isPlaying, durationMs]);
+	}, [positionMs, positionUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// displayPosition is the live, extrapolated position
 	const [displayPosition, setDisplayPosition] = useState(() => {
