@@ -366,6 +366,8 @@ function SettingsApp() {
 							toggleDockIconOnly={settings.toggleDockIconOnly}
 							dockIconStyle={settings.dockIconStyle}
 							handleDockIconStyleChange={settings.handleDockIconStyleChange}
+							dockBadges={settings.dockBadges}
+							toggleDockBadges={settings.toggleDockBadges}
 							dockSeparatorEnabled={settings.dockSeparatorEnabled}
 							toggleDockSeparator={settings.toggleDockSeparator}
 							dockAdaptive={settings.dockAdaptive}

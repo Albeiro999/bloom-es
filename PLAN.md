@@ -269,7 +269,7 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
 
 Las dos dependen de datos que Windows no le da a otras apps de forma directa. Cada tarea arranca con una **investigación de 1 tarea** con criterio de corte: si no se logra, se para y se te consulta antes de seguir.
 
-### Tarea 11: Insignias de notificación  (🔴)
+### Tarea 11: Insignias de notificación  (🔴) ✅ HECHA
 
 **Enfoque:** WhatsApp, Discord y Outlook/Gmail en el navegador ponen el contador en el título de la ventana: "(3) WhatsApp", "Discord | (2)", "Inbox (5) - …". Bloom ya tiene los títulos (`AppInfo.all_hwnds: Vec<(isize, String)>`, `types.rs:65`). Se lee el número del título. La API de Windows que lee los íconos superpuestos de la barra (`SetOverlayIcon`) no es accesible para otras apps, y `UserNotificationListener` pide que la app esté empaquetada (MSIX), cosa que Bloom no es.
 
@@ -278,11 +278,12 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 - Modificar: `src/Dock.tsx` (insignia roja sobre el ícono), `src/Dock.css`, `useSettings.ts`, `DockTab.tsx`, `SETTINGS.md`, `en.json`, `es.json`
 
 **Interfaces:**
-- Produce: `export function badgeFromTitle(title: string): number | null` y `badgeForApp(titles: string[]): number | null` (suma los títulos de todas las ventanas, tope `99+`). Ajuste `bloom-dock-badges` (default `"true"`).
+- Produce: `export function badgeFromTitle(title: string): number | null` y `badgeForApp(titles: string[]): number | null` (suma los títulos de todas las ventanas, tope `99+`). Ajuste `bloom-dock-badges` (default `"false"`, apagado de fábrica). Nota: `all_hwnds` lleva el nombre de la app, no el título de la ventana; por eso se agregó el comando `get_window_titles(hwnds)` que lee los títulos reales (sondeo cada 3 s solo si el ajuste está encendido).
 
-- [ ] **Paso 1 (investigación):** con `bun run tauri dev`, abrir WhatsApp, Discord y Gmail/Outlook con mensajes sin leer y anotar los títulos reales (console.log de `all_hwnds`). **Corte:** si ninguna de las 3 pone el número en el título, parar y consultarte.
-- [ ] **Paso 2:** tests con los títulos reales anotados + falsos positivos: `"Factura (2024).pdf - Adobe"` → `null`, `"Capítulo (3) - Word"` → `null`. Regla: el número tiene que estar al principio `^\((\d+)\)` o justo después de un nombre conocido de la lista de apps de mensajería.
-- [ ] **Paso 3:** implementar → PASA. UI de la insignia. Puertas → PASAN. Commit `feat: insignias de no leídos en el Dock`.
+- [x] **Paso 1 (investigación):** con `bun run tauri dev`, abrir WhatsApp, Discord y Gmail/Outlook con mensajes sin leer y anotar los títulos reales (console.log de `all_hwnds`). **Corte:** si ninguna de las 3 pone el número en el título, parar y consultarte.
+  - **Nota:** NO verificado con títulos reales con contador. WhatsApp.Root sin leídos = "WhatsApp" (sin número). Los formatos de los tests ("(N) ...", "Recibidos (N) - ...") se tomaron de conocimiento general, no de capturas. Queda pendiente en PRUEBAS-PENDIENTES.md.
+- [x] **Paso 2:** tests con los títulos reales anotados + falsos positivos: `"Factura (2024).pdf - Adobe"` → `null`, `"Capítulo (3) - Word"` → `null`. Regla: el número tiene que estar al principio `^\((\d+)\)` o justo después de un nombre conocido de la lista de apps de mensajería.
+- [x] **Paso 3:** implementar → PASA. UI de la insignia. Puertas → PASAN. Commit `feat: insignias de no leídos en el Dock`.
 
 **Cómo se verifica:** que te manden un mensaje por WhatsApp → aparece "1" sobre su ícono → lo leés → desaparece. Un PDF con "(2024)" en el nombre no muestra insignia.
 

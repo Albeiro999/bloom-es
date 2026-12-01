@@ -26,6 +26,7 @@ import {
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
 import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
+import { parseBadges } from "../dockBadges";
 import { addGroupRaw, removeGroupRaw } from "../dockGroups";
 import { addProfileRaw, removeProfileRaw, setRulesRaw, type Profile, type ProfileRule } from "../profiles";
 import type { WidgetConfig } from "./types";
@@ -157,6 +158,9 @@ export function useSettings() {
 	);
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
+	);
+	const [dockBadges, setDockBadges] = useState(() =>
+		parseBadges(localStorage.getItem("bloom-dock-badges"))
 	);
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
@@ -327,6 +331,7 @@ export function useSettings() {
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-icon-style"), setDockIconStyle, parseIconStyle);
+			apply(getVal("bloom-dock-badges"), setDockBadges, parseBadges);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
 			apply(getVal("bloom-start-icon"), setStartIcon, (v) => v);
 			apply(getVal("bloom-dock-adaptive"), setDockAdaptive, readBool);
@@ -485,6 +490,7 @@ export function useSettings() {
 		"bloom-dock-enabled": setDockEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-icon-style": (v) => setDockIconStyle(parseIconStyle(String(v))),
+		"bloom-dock-badges": (v) => setDockBadges(parseBadges(String(v))),
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-start-icon": setStartIcon,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
@@ -901,6 +907,12 @@ export function useSettings() {
 		const next = parseIconStyle(style);
 		setDockIconStyle(next);
 		saveSetting("bloom-dock-icon-style", next);
+	};
+
+	const toggleDockBadges = () => {
+		const next = !dockBadges;
+		setDockBadges(next);
+		saveSetting("bloom-dock-badges", String(next));
 	};
 
 	const toggleDockSeparator = () => {
@@ -1356,6 +1368,8 @@ export function useSettings() {
 		toggleDockIconOnly,
 		dockIconStyle,
 		handleDockIconStyleChange,
+		dockBadges,
+		toggleDockBadges,
 		dockSeparatorEnabled,
 		toggleDockSeparator,
 		startIcon,

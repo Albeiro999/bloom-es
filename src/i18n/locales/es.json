@@ -126,6 +126,8 @@
 			"iconStyleSystem": "Sistema",
 			"iconStyleMono": "Blanco y negro",
 			"iconStyleBloom": "Bloom",
+			"badges": "Insignias de no leídos",
+			"badgesDesc": "Mostrá una insignia roja con la cantidad de no leídos en las apps que la ponen en el título de su ventana, como WhatsApp o Discord.",
 			"winNumber": "Atajos Win+número",
 			"winNumberDesc": "Abre las apps ancladas con Win+1 a Win+9",
 			"adaptive": "Modo adaptable",

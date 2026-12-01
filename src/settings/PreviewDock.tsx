@@ -96,7 +96,13 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("recycle-bin")} /> : <Trash2 size={22} />
 		});
 	const showExtras = settings.dockExtrasPosition !== "off" && extras.length > 0;
-	const item = (name: string, icon: React.ReactNode, running = false, key = name) => (
+	const item = (
+		name: string,
+		icon: React.ReactNode,
+		running = false,
+		key = name,
+		badge = false
+	) => (
 		<div className="dock-icon-wrapper settings-preview-dock-item" key={key}>
 			<button
 				type="button"
@@ -106,6 +112,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				onClick={() => setSelected((current) => (current === key ? null : key))}
 			>
 				{icon}
+				{badge && <span className="dock-badge">3</span>}
 			</button>
 			{running && (
 				<div className="window-dots">
@@ -117,6 +124,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	const extraItems = extras
 		.slice(0, 3)
 		.map((extra) => item(extra.name, extra.icon, false, extra.name));
+	const firstRunningPath = apps.find((app) => app.is_running)?.path;
 	const renderApp = (app: AppInfo & { hasCustomIcon?: boolean }) =>
 		item(
 			app.name,
@@ -133,7 +141,8 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				<span className="fallback-icon">{app.name.charAt(0)}</span>
 			),
 			app.is_running,
-			app.path
+			app.path,
+			settings.dockBadges && app.path === firstRunningPath
 		);
 	const pinnedApps = apps.filter((app) => app.is_pinned);
 	const runningApps = apps.filter((app) => !app.is_pinned);

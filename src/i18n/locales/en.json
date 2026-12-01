@@ -126,6 +126,8 @@
 			"iconStyleSystem": "System",
 			"iconStyleMono": "Black and white",
 			"iconStyleBloom": "Bloom",
+			"badges": "Unread badges",
+			"badgesDesc": "Show a red badge with the unread count on apps that put it in their window title, like WhatsApp or Discord.",
 			"winNumber": "Win+Number Shortcuts",
 			"winNumberDesc": "Open pinned apps with Win+1 through Win+9",
 			"adaptive": "Adaptive Mode",

@@ -1130,6 +1130,29 @@ pub async fn focus_window(app: AppHandle, hwnd: isize, toggle: Option<bool>) -> 
     .unwrap_or(false)
 }
 
+/// Current titles of the given windows, for the unread badges in the dock.
+/// Windows that no longer exist or have no title are left out.
+#[tauri::command]
+pub async fn get_window_titles(hwnds: Vec<isize>) -> Vec<(isize, String)> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextW, IsWindow};
+        hwnds
+            .into_iter()
+            .filter_map(|raw| {
+                let hwnd = HWND(raw as *mut _);
+                if !IsWindow(Some(hwnd)).as_bool() {
+                    return None;
+                }
+                let mut text = [0u16; 512];
+                let len = GetWindowTextW(hwnd, &mut text);
+                (len > 0).then(|| (raw, String::from_utf16_lossy(&text[..len as usize])))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Brings one window of a multi-window dock item forward, like the taskbar's
 /// Win+number button. `hwnds` comes most-recently-focused first: when none of
 /// them is in front, that one is activated.

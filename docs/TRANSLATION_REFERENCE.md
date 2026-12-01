@@ -164,6 +164,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.iconStyleSystem` | System |
 | `settings.dock.iconStyleMono` | Black and white |
 | `settings.dock.iconStyleBloom` | Bloom |
+| `settings.dock.badges` | Unread badges |
+| `settings.dock.badgesDesc` | Show a red badge with the unread count on apps that put it in their window title, like WhatsApp or Discord. |
 | `settings.dock.winNumber` | Win+Number Shortcuts |
 | `settings.dock.winNumberDesc` | Open pinned apps with Win+1 through Win+9 |
 | `settings.dock.adaptive` | Adaptive Mode |

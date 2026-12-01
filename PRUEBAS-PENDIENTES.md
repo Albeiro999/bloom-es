@@ -120,3 +120,15 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Apagá "Perfiles automáticos" con un perfil activo: Bloom vuelve una vez a "Normal" y después no cambia nada solo. Volvé a encenderlo y vuelve a evaluar.
 - [ ] Eliminar un perfil lo saca de la lista; "Normal" no tiene botón de eliminar.
 - [ ] Los textos de la sección están en español y los cambios de perfil no tocan tu idioma, tus notas rápidas ni tu historial del portapapeles.
+
+## Tarea 11
+- [ ] De fábrica (Ajustes → Dock → "Insignias de no leídos" apagado): nada cambia en el Dock aunque WhatsApp tenga mensajes sin leer.
+- [ ] Encendé "Insignias de no leídos". Con WhatsApp de escritorio abierto, pedile a alguien (o a otro teléfono) que te mande un mensaje: en unos 3 segundos aparece una insignia roja con "1" arriba a la derecha del ícono. Leelo: la insignia desaparece.
+- [ ] Con mensajes sin leer en WhatsApp de escritorio, anotá el título exacto de su ventana (PowerShell: `Get-Process | ? MainWindowTitle`). Si no muestra "(N)", avisá: la insignia solo va a funcionar con apps web (por ejemplo Gmail en el navegador).
+- [ ] Mensajes de varios chats: el número sube (por ejemplo "3") y con más de 99 muestra "99+".
+- [ ] Discord con mensajes o menciones sin leer: ¿aparece el número? (Discord a veces solo pone un punto en el título; si no hay número, no debe haber insignia. Anotá lo que pase.)
+- [ ] Gmail abierto en el navegador con correos sin leer ("Recibidos (5) - ..."): el ícono del navegador muestra "5". Sin correos sin leer, sin insignia.
+- [ ] Abrí un PDF o archivo con "(2024)" o "(2)" en el nombre (por ejemplo "Factura (2024).pdf" o "Copia (2).txt"): no aparece ninguna insignia.
+- [ ] La insignia se ve bien con el estilo de íconos "Sistema", "Blanco y negro" y "Bloom" (queda roja y encima del ícono), y con "Solo íconos" encendido.
+- [ ] Apagá el ajuste con la insignia visible: desaparece sin reiniciar.
+- [ ] El interruptor aparece en Ajustes → Dock con los textos en español.
