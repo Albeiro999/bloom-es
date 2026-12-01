@@ -1670,6 +1670,9 @@ function App() {
 		};
 	}, [windowLabel]);
 	useEffect(() => {
+		if (!settingsClipboardPanelEnabled) setClipboardItems([]);
+	}, [settingsClipboardPanelEnabled]);
+	useEffect(() => {
 		try {
 			if (clipboardPersist && settingsClipboardPanelEnabled) {
 				localStorage.setItem("bloom-clipboard-history", JSON.stringify(clipboardItems));
