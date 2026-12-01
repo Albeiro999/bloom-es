@@ -119,7 +119,7 @@ function ProfileCard({
 					)}
 					{profile.rules.map((rule, index) => (
 						<RuleEditor
-							key={`${index}-${rule.kind}`}
+							key={`${index}-${rule.kind}-${rule.kind === "app" ? rule.exe : ""}`}
 							rule={rule}
 							onChange={(next) => setRule(index, next)}
 							onRemove={() => onRules(profile.rules.filter((_, i) => i !== index))}

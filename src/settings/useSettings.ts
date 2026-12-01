@@ -202,6 +202,9 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-profiles-enabled") === "true"
 	);
 	const [profiles, setProfiles] = useState(() => localStorage.getItem("bloom-profiles") || "[]");
+	// The newest raw JSON, for handlers that await: the backend can change it meanwhile.
+	const profilesRef = useRef(profiles);
+	profilesRef.current = profiles;
 	const [profileActive, setProfileActive] = useState(
 		() => localStorage.getItem("bloom-profile-active") || ""
 	);
@@ -1003,7 +1006,7 @@ export function useSettings() {
 
 	const handleSaveCurrentAsProfile = async (name: string) => {
 		const profile = await invoke<Profile>("save_profile_from_current", { name });
-		const next = addProfileRaw(profiles, profile);
+		const next = addProfileRaw(profilesRef.current, profile);
 		setProfiles(next);
 		saveSetting("bloom-profiles", next);
 	};

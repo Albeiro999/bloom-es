@@ -238,34 +238,72 @@ fn commit(
     Ok(())
 }
 
-/// Switches to `target`. Keys another profile sets that `target` lacks go back
-/// to their default, so nothing from the previous profile lingers.
-fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), String> {
-    let mut changes: Vec<(String, Option<serde_json::Value>)> = Vec::new();
-    for key in profiles
+/// The settings `target` needs written, as (key, value). Keys another profile
+/// sets that `target` lacks take the value from "Normal" (never a removal: open
+/// windows ignore a removed key). Values already in place are left out.
+fn plan_changes(
+    profiles: &[Profile],
+    target: &Profile,
+    current: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let mut wanted: Vec<(String, String)> = target
+        .settings
         .iter()
-        .flat_map(|p| p.settings.keys())
-        .filter(|key| is_profile_key(key) && !target.settings.contains_key(*key))
-    {
-        if !changes.iter().any(|(k, _)| k == key) {
-            changes.push((key.clone(), None));
+        .filter(|(key, _)| is_profile_key(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    if let Some(normal) = profiles.iter().find(|p| p.id == NORMAL_ID) {
+        for key in profiles
+            .iter()
+            .flat_map(|p| p.settings.keys())
+            .filter(|key| is_profile_key(key) && !target.settings.contains_key(*key))
+        {
+            if wanted.iter().any(|(k, _)| k == key) {
+                continue;
+            }
+            if let Some(value) = normal.settings.get(key) {
+                wanted.push((key.clone(), value.clone()));
+            }
         }
     }
-    for (key, value) in &target.settings {
-        if is_profile_key(key) {
-            changes.push((key.clone(), Some(serde_json::Value::String(value.clone()))));
-        }
-    }
+    wanted.retain(|(key, value)| current(key).as_deref() != Some(value.as_str()));
+    wanted
+}
+
+/// Switches to `target`, writing only what differs from the current settings.
+fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), String> {
+    let mut changes: Vec<(String, Option<serde_json::Value>)> =
+        plan_changes(profiles, target, setting_string)
+            .into_iter()
+            .map(|(key, value)| (key, Some(serde_json::Value::String(value))))
+            .collect();
     changes.push((
         ACTIVE_KEY.into(),
         Some(serde_json::Value::String(target.id.clone())),
     ));
     commit(app, changes)?;
     if let Some(apps) = &target.pinned_apps {
-        crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
-        let _ = app.emit("pinned-apps-changed", ());
+        let current = read_pinned(app).and_then(|pins| serde_json::to_value(pins).ok());
+        if current != serde_json::to_value(apps).ok() {
+            crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
+            let _ = app.emit("pinned-apps-changed", ());
+        }
     }
     Ok(())
+}
+
+/// Profiles were turned off with one in effect: go back to "Normal" (or just
+/// forget the active id when there is no "Normal" to return to).
+fn release_to_normal(app: &AppHandle) -> Result<(), String> {
+    match setting_string(ACTIVE_KEY) {
+        Some(active) if !active.is_empty() && active != NORMAL_ID => {}
+        _ => return Ok(()),
+    }
+    let profiles = read_profiles();
+    match profiles.iter().find(|p| p.id == NORMAL_ID) {
+        Some(normal) => apply(app, &profiles, normal),
+        None => commit(app, vec![(ACTIVE_KEY.into(), None)]),
+    }
 }
 
 fn now_minutes() -> u16 {
@@ -273,13 +311,9 @@ fn now_minutes() -> u16 {
     time.wHour * 60 + time.wMinute
 }
 
-/// File name of the foreground window's executable, if it isn't Bloom's own.
-fn foreground_exe() -> Option<(isize, Option<String>)> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION,
-    };
+/// The foreground window and its process id, unless it is Bloom's own.
+fn foreground_window() -> Option<(isize, u32)> {
+    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -288,13 +322,19 @@ fn foreground_exe() -> Option<(isize, Option<String>)> {
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == GetCurrentProcessId() {
-            return None;
-        }
-        let key = hwnd.0 as isize;
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return Some((key, None));
-        };
+        (pid != GetCurrentProcessId()).then_some((hwnd.0 as isize, pid))
+    }
+}
+
+/// File name of the executable of process `pid`.
+fn exe_name(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buffer = [0u16; 512];
         let mut length = buffer.len() as u32;
         let queried = QueryFullProcessImageNameW(
@@ -305,14 +345,13 @@ fn foreground_exe() -> Option<(isize, Option<String>)> {
         )
         .is_ok();
         let _ = CloseHandle(process);
-        let exe = queried
-            .then(|| String::from_utf16_lossy(&buffer[..length as usize]))
-            .and_then(|path| {
-                std::path::Path::new(&path)
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-            });
-        Some((key, exe))
+        if !queried {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        std::path::Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
     }
 }
 
@@ -368,6 +407,7 @@ pub fn start(app: AppHandle) {
         let mut last_exe: Option<String> = None;
         let mut last_check: Option<Instant> = None;
         let mut unmatched_since: Option<Instant> = None;
+        let mut released = false;
         loop {
             std::thread::sleep(Duration::from_secs(1));
             if crate::state::SHUTTING_DOWN.load(Ordering::Relaxed) {
@@ -376,13 +416,20 @@ pub fn start(app: AppHandle) {
             if setting_string(ENABLED_KEY).as_deref() != Some("true") {
                 last_check = None;
                 unmatched_since = None;
+                if !released {
+                    released = true;
+                    if let Err(error) = release_to_normal(&app) {
+                        crate::diagnostics::record("profiles_apply_failed", &error);
+                    }
+                }
                 continue;
             }
+            released = false;
             let mut changed = false;
-            if let Some((window, exe)) = foreground_exe() {
+            if let Some((window, pid)) = foreground_window() {
                 if window != last_window {
                     last_window = window;
-                    last_exe = exe;
+                    last_exe = exe_name(pid);
                     changed = true;
                 }
             }
@@ -563,6 +610,46 @@ mod tests {
         ] {
             assert!(is_profile_key(key), "{key}");
         }
+    }
+
+    fn with_settings(id: &str, pairs: &[(&str, &str)]) -> Profile {
+        let mut p = profile(id, vec![]);
+        for (k, v) in pairs {
+            p.settings.insert(k.to_string(), v.to_string());
+        }
+        p
+    }
+
+    #[test]
+    fn plan_changes_takes_missing_keys_from_normal_and_never_removes() {
+        let normal = with_settings(NORMAL_ID, &[("bloom-dock-mode", "smart")]);
+        let work = with_settings(
+            "work",
+            &[("bloom-dock-mode", "fixed"), ("bloom-scale", "2")],
+        );
+        let games = with_settings("games", &[]);
+        let profiles = [normal, work, games.clone()];
+        let planned = plan_changes(&profiles, &games, |_| None);
+        // bloom-dock-mode comes back from Normal; bloom-scale is not in Normal.
+        assert_eq!(
+            planned,
+            vec![("bloom-dock-mode".to_string(), "smart".to_string())]
+        );
+    }
+
+    #[test]
+    fn plan_changes_skips_values_already_in_place() {
+        let target = with_settings(
+            "work",
+            &[("bloom-dock-mode", "fixed"), ("bloom-scale", "2")],
+        );
+        let planned = plan_changes(std::slice::from_ref(&target), &target, |key| {
+            (key == "bloom-scale").then(|| "2".to_string())
+        });
+        assert_eq!(
+            planned,
+            vec![("bloom-dock-mode".to_string(), "fixed".to_string())]
+        );
     }
 
     #[test]
