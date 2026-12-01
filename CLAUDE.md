@@ -12,7 +12,7 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - HECHO: CI `.github/workflows/build-es.yml` (único workflow). Corrida 46520753559 sobre commit 4bc4413: **success**. Existe el tag `v3.10.2-es.2`. Verificación: `gh run list -R Albeiro999/bloom-es`.
 - HECHO: README en español.
 - INSTALADO en la PC de Albeiro: `bloom_3.10.2_x64-setup.exe` (SHA256 E2B5454E27CC0917410AD4519268FC8A7FAE27CF781071739BF9D24B4A674787) en `C:\Users\ALBEIRO\Downloads\bloom-es\`. Él estaba en la pantalla "Already Installed" del instalador; se le dijo "Add/Reinstall components".
-- NO VERIFICADO: que la UI instalada se vea toda en español en runtime (nadie lo probó en Windows; el sandbox es Linux y no compila Rust/Windows). Qué pasa con el Release publicado: confirmar en la pestaña Releases del repo (la API GraphQL de `gh release list` está bloqueada; usar `gh api repos/Albeiro999/bloom-es/releases`).
+- NO VERIFICADO: que la UI instalada se vea toda en español en runtime (nadie lo probó en Windows; el sandbox es Linux y no compila Rust/Windows). (Corrección: el Release SÍ existe, "Bloom 3.10.2 en español (compilación 2)", verificado 2026-12-01 con `gh api repos/Albeiro999/bloom-es/releases`; `gh release list` no sirve porque GraphQL está bloqueado.)
 
 ## Decisiones
 - Compilar solo con GitHub Actions (windows-latest): la PC de Albeiro no tiene Rust/Bun/VS Build Tools.
@@ -42,5 +42,4 @@ Rust y el instalador solo se validan en CI (Windows). No intentes `cargo build` 
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
 ## Próxima acción exacta
-1. `gh api repos/Albeiro999/bloom-es/releases --jq '.[].name'` y confirmar que existe "Bloom 3.10.2 en español".
-2. Pedirle a Albeiro una captura de Bloom ya instalado (Ajustes → General → Idioma → Español) y corregir lo que quede en inglés.
+1. Pedirle a Albeiro una captura de Bloom ya instalado (Ajustes → General → Idioma → Español) y corregir lo que quede en inglés.
