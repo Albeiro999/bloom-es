@@ -176,8 +176,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.peekDelay` | Peek Delay |
 | `settings.notch.peekInstant` | Reveal instantly on top-edge contact |
 | `settings.notch.peekDelayed` | Rest on the top edge for {{ms}}ms to reveal |
-| `settings.notch.calendar` | Calendar &amp; Timer |
-| `settings.notch.calendarDesc` | Enable productivity split-view |
+| `settings.notch.calendar` | Calendar |
+| `settings.notch.calendarDesc` | Show a month calendar in the Island. |
 | `settings.notch.timer` | Timer and Pomodoro |
 | `settings.notch.timerDesc` | Show a timer with Pomodoro cycles under the calendar. |
 | `settings.notch.timerSound` | Timer Sound |
