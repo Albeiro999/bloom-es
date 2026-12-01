@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { openGroupApps, parseGroups, serializeGroups } from "../src/dockGroups";
+import { addGroupRaw, openGroupApps, parseGroups, removeGroupRaw, serializeGroups } from "../src/dockGroups";
 
 describe("parseGroups", () => {
 	test("null o vacío da lista vacía", () => {
@@ -47,6 +47,27 @@ describe("serializeGroups", () => {
 	test("ida y vuelta", () => {
 		const groups = [{ id: "a", name: "Estudio", apps: ["x", "y"] }];
 		expect(parseGroups(serializeGroups(groups))).toEqual(groups);
+	});
+});
+
+describe("removeGroupRaw / addGroupRaw", () => {
+	const big = { id: "big", name: "Grande", apps: Array.from({ length: 14 }, (_, i) => `a${i}`) };
+	test("un grupo crudo con 14 apps sobrevive a borrar otro", () => {
+		const other = { id: "o", name: "Otro", apps: ["x"] };
+		const next = JSON.parse(removeGroupRaw(JSON.stringify([big, other]), "o"));
+		expect(next).toEqual([big]);
+		expect(next[0].apps).toHaveLength(14);
+	});
+	test("agregar deja los demas intactos", () => {
+		const added = { id: "n", name: "Nuevo", apps: ["y"] };
+		expect(JSON.parse(addGroupRaw(JSON.stringify([big]), added))).toEqual([big, added]);
+	});
+	test("JSON invalido o no array: empieza de cero", () => {
+		const g = { id: "n", name: "Nuevo", apps: ["y"] };
+		expect(JSON.parse(addGroupRaw("basura", g))).toEqual([g]);
+		expect(JSON.parse(addGroupRaw(null, g))).toEqual([g]);
+		expect(JSON.parse(addGroupRaw('{"a":1}', g))).toEqual([g]);
+		expect(removeGroupRaw("basura", "n")).toBe("[]");
 	});
 });
 

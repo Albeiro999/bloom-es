@@ -573,7 +573,8 @@ pub async fn list_folder_entries(
         // WIC (icon encoding) needs a COM apartment on this worker thread.
         let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
         for entry in &mut entries {
-            entry.icon = icon_for_path(&entry.path);
+            // Not cached: the folder's files change, and the cache has no limit.
+            entry.icon = unsafe { file_icon(&entry.path) };
         }
         if com_initialized {
             unsafe { CoUninitialize() };

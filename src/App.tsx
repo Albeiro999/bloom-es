@@ -10,7 +10,7 @@ import { createRegionSender, measureElements, notchPillBox, type RegionRect } fr
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
-import { nextPhase, PHASE_SECONDS, POMODORO_ROUNDS, type PomodoroState } from "./pomodoro";
+import { advancePomodoro, PHASE_SECONDS, POMODORO_ROUNDS, type PomodoroState } from "./pomodoro";
 import {
 	PlayIcon,
 	PauseIcon,
@@ -690,12 +690,14 @@ function App() {
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
-			setShowPowerPulse(true);
-			if (notchMode === "peek") triggerEventPeek(4000);
-			if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
-			powerPulseTimeoutRef.current = setTimeout(() => {
-				setShowPowerPulse(false);
-			}, 4000);
+			if (!focusModeRef.current) {
+				setShowPowerPulse(true);
+				if (notchMode === "peek") triggerEventPeek(4000);
+				if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
+				powerPulseTimeoutRef.current = setTimeout(() => {
+					setShowPowerPulse(false);
+				}, 4000);
+			}
 		}
 		prevChargingRef.current = isCharging;
 	}, [isCharging, isReady, notchMode, triggerEventPeek]);
@@ -1975,11 +1977,13 @@ function App() {
 	// Open the notch on an unseen announcement; stays open until dismissed.
 	useEffect(() => {
 		if (!announcement || announcementDismissed) return;
+		// Focus mode keeps it pending: it shows once the mode is turned off.
+		if (focusMode) return;
 		if (announcementShownRef.current === announcement.id) return;
 		announcementShownRef.current = announcement.id;
 		setBloomMode("announcement");
 		if (notchMode === "peek") triggerEventPeek(6000);
-	}, [announcement, announcementDismissed, notchMode, triggerEventPeek]);
+	}, [announcement, announcementDismissed, focusMode, notchMode, triggerEventPeek]);
 
 	// Leave the announcement view once it is dismissed (or gone).
 	useEffect(() => {
@@ -2114,6 +2118,14 @@ function App() {
 		} else if (timerSeconds > 0) {
 			getTimerChimeCtx();
 			setIsTimerRunning(true);
+		} else if (isTimerFinished && pomodoro) {
+			// Pomodoro phase done: the tap moves on to the next phase and starts it.
+			const next = advancePomodoro(pomodoro);
+			getTimerChimeCtx();
+			setPomodoro(next.state);
+			setTimerSeconds(next.seconds);
+			setIsTimerFinished(false);
+			setIsTimerRunning(true);
 		} else {
 			startTimer(lastDurationSeconds);
 		}
@@ -2233,13 +2245,6 @@ function App() {
 		if (isTimerFinished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
 			if (notchMode === "peek") triggerEventPeek(6000, true);
-			// Pomodoro: load the next phase paused; the user taps play to start it.
-			if (pomodoro) {
-				const next = nextPhase(pomodoro);
-				setPomodoro(next);
-				setTimerSeconds(PHASE_SECONDS[next.phase]);
-				setIsTimerFinished(false);
-			}
 		}
 		prevTimerFinishedRef.current = isTimerFinished;
 	}, [isTimerFinished, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
@@ -2367,6 +2372,7 @@ function App() {
 	const deviceAlertQueueRef = useRef<Omit<DeviceAlert, "runId">[]>([]);
 	const presentDeviceAlertRef = useRef<(alert: Omit<DeviceAlert, "runId">) => void>(() => {});
 	presentDeviceAlertRef.current = (alert) => {
+		if (focusModeRef.current) return;
 		const duration = alert.connected ? DEVICE_ALERT_MS.connected : DEVICE_ALERT_MS.disconnected;
 		setDeviceAlert({ ...alert, runId: Date.now() });
 		setDeviceAlertOnScreen(true);
@@ -2375,7 +2381,7 @@ function App() {
 		if (deviceAlertTimerRef.current) clearTimeout(deviceAlertTimerRef.current);
 		deviceAlertTimerRef.current = setTimeout(() => {
 			const next = deviceAlertQueueRef.current.shift();
-			if (next && !isOpenRef.current) presentDeviceAlertRef.current(next);
+			if (next && !isOpenRef.current && !focusModeRef.current) presentDeviceAlertRef.current(next);
 			else {
 				deviceAlertQueueRef.current = [];
 				setDeviceAlert(null);
@@ -4269,10 +4275,13 @@ function App() {
 															console.error
 														);
 													}}
-													title={t("notch.commandCenter.focusDnd", {
-														state: focusMode
-															? t("notch.commandCenter.on")
-															: t("notch.commandCenter.off")
+													aria-pressed={focusMode}
+													title={t("notch.commandCenter.focusHint", {
+														state: t("notch.commandCenter.focusDnd", {
+															state: focusMode
+																? t("notch.commandCenter.on")
+																: t("notch.commandCenter.off")
+														})
 													})}
 												>
 													<MoonIcon />

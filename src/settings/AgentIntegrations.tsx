@@ -62,7 +62,10 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 			setSetupAgent(installing ? integration.agent : null);
 			if (integration.agent === "codex" && installing) {
 				setMessage("");
-				await invoke("open_app", { appName: "codex://settings" });
+				await invoke("open_app", { appName: "codex://settings" }).catch((e) => {
+					console.error("Failed to open Codex settings:", e);
+					setError(t("dock.actionFailed"));
+				});
 				return;
 			}
 			setMessage(installing ? "" : integration.agent);
@@ -80,7 +83,8 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 		try {
 			await invoke("open_app", { appName: "codex://settings" });
 		} catch (e) {
-			setError(String(e));
+			console.error("Failed to open Codex settings:", e);
+			setError(t("dock.actionFailed"));
 		}
 	};
 	const test = async () => {

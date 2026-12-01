@@ -20,3 +20,9 @@ export function nextPhase(s: PomodoroState): PomodoroState {
 	if (s.phase === "short-break") return { phase: "work", round: s.round + 1 };
 	return { phase: "work", round: 1 };
 }
+
+/** Qué cargar en el temporizador cuando el usuario sigue después de que terminó una fase. */
+export function advancePomodoro(s: PomodoroState): { state: PomodoroState; seconds: number } {
+	const state = nextPhase(s);
+	return { state, seconds: PHASE_SECONDS[state.phase] };
+}

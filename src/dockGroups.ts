@@ -36,6 +36,28 @@ export function serializeGroups(groups: DockGroup[]): string {
 	return JSON.stringify(groups);
 }
 
+function rawArray(raw: string | null): unknown[] {
+	if (!raw) return [];
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Removes one group from the stored JSON without re-applying parseGroups' trimming. */
+export function removeGroupRaw(raw: string | null, id: string): string {
+	return JSON.stringify(
+		rawArray(raw).filter((item) => !(item && typeof item === "object" && (item as { id?: unknown }).id === id))
+	);
+}
+
+/** Appends a group to the stored JSON, leaving the other entries as they are. */
+export function addGroupRaw(raw: string | null, group: DockGroup): string {
+	return JSON.stringify([...rawArray(raw), group]);
+}
+
 /** Opens every app in order; returns the paths that failed to open. */
 export async function openGroupApps(
 	apps: string[],

@@ -388,6 +388,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.notchMode` | Notch Mode |
 | `notch.commandCenter.cycleNotchMode` | Cycle notch mode: {{fixed}} / {{smart}} / {{peek}} |
 | `notch.commandCenter.focusDnd` | Focus / DND: {{state}} |
+| `notch.commandCenter.focusHint` | {{state}} — Right-click for Windows notifications |
 | `notch.commandCenter.energySaver` | Energy Saver: {{state}} — Click to open Settings |
 | `notch.commandCenter.systemTray` | System Tray |
 | `notch.commandCenter.notificationCenter` | Notification Center |
@@ -662,6 +663,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.groupAppMissing` | Couldn't open: {{name}} |
 | `ui.dock.openInExplorer` | Open in File Explorer |
 | `ui.dock.folderEmpty` | This folder is empty |
+| `ui.dock.folderLoading` | Loading… |
 | `ui.dock.folderError` | Couldn't open this folder |
 | `ui.dock.removeFromDock` | Remove from Dock |
 | `ui.dock.openTaskView` | Open Task View |

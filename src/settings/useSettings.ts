@@ -25,7 +25,7 @@ import {
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
 import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
-import { parseGroups, serializeGroups } from "../dockGroups";
+import { addGroupRaw, removeGroupRaw } from "../dockGroups";
 import type { WidgetConfig } from "./types";
 
 function readBool(val: string | null): boolean {
@@ -896,13 +896,13 @@ export function useSettings() {
 
 	const handleCreateDockGroup = (name: string, apps: string[]) => {
 		const id = `group-${Date.now().toString(36)}`;
-		const next = serializeGroups([...parseGroups(dockGroups), { id, name, apps }]);
+		const next = addGroupRaw(dockGroups, { id, name, apps });
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);
 	};
 
 	const handleRemoveDockGroup = (id: string) => {
-		const next = serializeGroups(parseGroups(dockGroups).filter((group) => group.id !== id));
+		const next = removeGroupRaw(dockGroups, id);
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);
 	};

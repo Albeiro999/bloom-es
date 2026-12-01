@@ -12,7 +12,7 @@ import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
 import { parseIconStyle, type DockIconStyle } from "./dockIconStyle";
-import { openGroupApps, parseGroups, serializeGroups, type DockGroup } from "./dockGroups";
+import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
 
 import {
 	canMatchByProgram,
@@ -260,7 +260,7 @@ const Dock = memo(function Dock() {
 		anchorX: number;
 		bottom: number;
 	} | null>(null);
-	const [, setFolderStackLayout] = useState(0);
+	const [folderStackLayout, setFolderStackLayout] = useState(0);
 	const [activeOrder, setActiveOrder] = useState<string[]>([]);
 	const observedTrayPathsRef = useRef(new Set<string>());
 	const [isDragging, setIsDragging] = useState(false);
@@ -789,7 +789,7 @@ const Dock = memo(function Dock() {
 			}
 		} catch (e) {
 			console.error(`Failed to interact with ${app.name}:`, e);
-			showActionError(e);
+			showActionError(null);
 		}
 	};
 
@@ -920,9 +920,15 @@ const Dock = memo(function Dock() {
 	// Opens every app in the group; one toast lists the ones that failed.
 	const openGroup = async (group: DockGroup) => {
 		closeMenu();
-		const failed = await openGroupApps(group.apps, (path) =>
-			invoke("open_app", { appName: path })
-		);
+		const failed = await openGroupApps(group.apps, async (path) => {
+			// Already running: focus/restore it like a click on its icon.
+			const pinned = findGroupApp(path);
+			const running = activeApps.find(
+				(a) => a.path.toLowerCase() === path.toLowerCase() || (pinned && isSameApp(pinned, a))
+			);
+			if (running) return handleAppClick(running);
+			return invoke("open_app", { appName: path });
+		});
 		if (failed.length === 0) return;
 		const names = failed.map(
 			(path) => findGroupApp(path)?.name ?? path.split(/[\\/]/).pop() ?? path
@@ -931,7 +937,7 @@ const Dock = memo(function Dock() {
 	};
 
 	const removeGroup = (group: DockGroup) => {
-		const next = serializeGroups(dockGroups.filter((g) => g.id !== group.id));
+		const next = removeGroupRaw(localStorage.getItem("bloom-dock-groups"), group.id);
 		setDockGroups(parseGroups(next));
 		localStorage.setItem("bloom-dock-groups", next);
 		invoke("save_setting", { key: "bloom-dock-groups", value: next }).catch(showActionError);
@@ -1129,7 +1135,17 @@ const Dock = memo(function Dock() {
 		}
 
 		invoke("set_menu_open", { open, rect }).catch(() => {});
-	}, [contextMenu, menuPos, showAddPopup, folderStack, pinnedApps, activeApps, activeSubmenu, scale]);
+	}, [
+		contextMenu,
+		menuPos,
+		showAddPopup,
+		folderStack,
+		folderStackLayout,
+		pinnedApps,
+		activeApps,
+		activeSubmenu,
+		scale
+	]);
 
 	// Another menu, the Add App popup or a native tray menu replaces the stack.
 	useEffect(() => {

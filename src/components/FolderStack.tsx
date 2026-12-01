@@ -69,7 +69,7 @@ export function FolderStack({
 	// scales left/bottom, so visual pixels are divided by the scale below.
 	useLayoutEffect(() => {
 		const el = containerRef.current;
-		if (!el || (!entries && !failed)) return;
+		if (!el) return;
 		const width = el.getBoundingClientRect().width;
 		setLeft(Math.max(MARGIN, Math.min(anchorX - width / 2, window.innerWidth - width - MARGIN)));
 		onLayoutRef.current();
@@ -94,8 +94,6 @@ export function FolderStack({
 		};
 	}, []);
 
-	if (!entries && !failed) return null;
-
 	const openPath = (path: string) => {
 		onClose();
 		invoke("open_dock_extra", { kind: "custom", path }).catch(onError);
@@ -119,12 +117,15 @@ export function FolderStack({
 		>
 			{failed ? (
 				<div className="folder-stack-message">{t("ui.dock.folderError")}</div>
-			) : entries && entries.length === 0 ? (
+			) : !entries ? (
+				<div className="folder-stack-message">{t("ui.dock.folderLoading")}</div>
+			) : entries.length === 0 ? (
 				<div className="folder-stack-message">{t("ui.dock.folderEmpty")}</div>
 			) : (
 				<div className={fan ? "folder-stack-fan" : "folder-stack-grid"}>
-					{entries!.map((entry, index) => (
-						<div
+					{entries.map((entry, index) => (
+						<button
+							type="button"
 							key={entry.path}
 							className="folder-stack-item"
 							title={entry.name}
@@ -144,14 +145,14 @@ export function FolderStack({
 								</div>
 							)}
 							<span className="folder-stack-name">{entry.name}</span>
-						</div>
+						</button>
 					))}
 				</div>
 			)}
 			<div className="folder-stack-divider" />
-			<div className="folder-stack-footer" onClick={() => openPath(folderPath)}>
+			<button type="button" className="folder-stack-footer" onClick={() => openPath(folderPath)}>
 				{t("ui.dock.openInExplorer")}
-			</div>
+			</button>
 		</div>
 	);
 }

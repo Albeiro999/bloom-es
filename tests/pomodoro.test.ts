@@ -1,5 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { nextPhase, PHASE_SECONDS, type PomodoroState } from "../src/pomodoro";
+import { advancePomodoro, nextPhase, PHASE_SECONDS, type PomodoroState } from "../src/pomodoro";
+
+describe("advancePomodoro", () => {
+	test("pasa a la fase siguiente y carga sus segundos", () => {
+		expect(advancePomodoro({ phase: "work", round: 1 })).toEqual({
+			state: { phase: "short-break", round: 1 },
+			seconds: 300
+		});
+	});
+	test("el descanso largo vuelve a trabajo en la ronda 1 con 25 min", () => {
+		expect(advancePomodoro({ phase: "long-break", round: 4 })).toEqual({
+			state: { phase: "work", round: 1 },
+			seconds: 1500
+		});
+	});
+});
 
 describe("nextPhase", () => {
 	test("trabajo pasa a descanso corto en la misma ronda", () => {

@@ -2930,7 +2930,8 @@ fn update_dock_interaction(
     // not.
     let in_dock_hover = DOCK_IS_HOVERED.load(Ordering::Relaxed);
     let scale = dock_win.scale_factor().unwrap_or(1.0);
-    let edge_armed = dock_edge_armed_for(app_handle, cursor, now, scale);
+    let edge_armed = dock_edge_armed_for(app_handle, cursor, now, scale)
+        && dock_edge_reveals(get_setting_str(app_handle, "bloom-focus-mode").as_deref());
     let at_bottom_edge = cursor.y >= (mon_y + mon_h - (BOTTOM_EDGE_BAND_PX * scale) as i32)
         && cursor.x >= mon_x
         && cursor.x <= (mon_x + mon_w);
@@ -3781,6 +3782,12 @@ fn set_main_appbar_reservation(main_win: tauri::WebviewWindow, reserve: bool) {
 /// An unset mode defaults to fixed, matching SETTINGS.md and `re_register_appbars`.
 fn notch_mode_reserves_work_area(mode: Option<&str>) -> bool {
     mode.map(|m| m == "fixed").unwrap_or(true)
+}
+
+/// With focus mode on the Dock is hidden, so the bottom edge must not reveal it
+/// nor grab clicks (it would swallow them with nothing visible).
+fn dock_edge_reveals(focus_mode: Option<&str>) -> bool {
+    focus_mode != Some("true")
 }
 
 /// Dock mode the backend should apply. With focus mode on (`bloom-focus-mode`
@@ -4809,6 +4816,14 @@ mod tests {
         assert_eq!(effective_dock_mode("fixed", Some("false")), "fixed");
         assert_eq!(effective_dock_mode("fixed", None), "fixed");
         assert_eq!(effective_dock_mode("smart", None), "smart");
+    }
+
+    #[test]
+    fn focus_mode_disables_the_dock_bottom_edge() {
+        use super::dock_edge_reveals;
+        assert!(!dock_edge_reveals(Some("true")));
+        assert!(dock_edge_reveals(Some("false")));
+        assert!(dock_edge_reveals(None));
     }
 
     #[test]

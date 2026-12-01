@@ -55,3 +55,9 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Ajustes → Dock → Grupos de apps → nombre "Estudio" + elegir Word, navegador y Calculadora (tienen que estar fijadas) → Crear grupo.
 - [ ] En el Dock aparece un ícono con un mosaico de 4 → click → abren las 3 apps.
 - [ ] Click derecho en el grupo → "Quitar grupo" lo borra.
+
+## Después de la auditoría de la Fase 2
+- [ ] Pomodoro: al terminar una fase la Island muestra la campana de "terminado". Tocar el botón principal arranca la fase siguiente.
+- [ ] Carpetas: mientras carga dice "Cargando…" y los archivos se pueden clickear (no pasan a la ventana de atrás).
+- [ ] Grupos: si una app del grupo ya está abierta, la enfoca en vez de abrir otra ventana.
+- [ ] Modo concentración: enchufar un USB no expande la Island. Con el Dock oculto, los clicks en el borde inferior llegan a la app de abajo.

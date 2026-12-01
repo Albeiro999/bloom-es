@@ -691,18 +691,20 @@ fn toggle_start_menu() {
 }
 
 #[tauri::command]
-pub async fn open_app(app: AppHandle, app_name: String) {
+pub async fn open_app(app: AppHandle, app_name: String) -> Result<(), String> {
     if app_name == "start" {
         toggle_start_menu();
-        return;
+        return Ok(());
     }
 
     if is_bloom_launch_target(&app_name, &app.config().identifier) {
         open_settings_window(app);
-        return;
+        return Ok(());
     }
 
-    tauri::async_runtime::spawn_blocking(move || launch_path(&app_name));
+    tauri::async_runtime::spawn_blocking(move || launch_path(&app_name))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 fn is_bloom_launch_target(target: &str, identifier: &str) -> bool {
@@ -723,7 +725,9 @@ pub async fn launch_new_instance(app_path: String, app_name: Option<String>) {
             return;
         }
         let target = pwa_launch_target(&app_path, app_name.as_deref()).unwrap_or(app_path);
-        launch_path(&target);
+        if let Err(error) = launch_path(&target) {
+            eprintln!("{error}");
+        }
     });
 }
 
@@ -752,8 +756,17 @@ fn is_pwa_shortcut_for(app: &AppInfo, name: &str, host_exe: &str) -> bool {
             .is_some_and(|exe| exe.eq_ignore_ascii_case(host_exe))
 }
 
+/// ShellExecuteW reports failure with a value up to 32 instead of an HRESULT.
+fn launch_result(code: usize, target: &str) -> Result<(), String> {
+    if code <= 32 {
+        Err(format!("Failed to open {target}: error code {code}"))
+    } else {
+        Ok(())
+    }
+}
+
 /// Opens a file path, shortcut, or shell application id through the shell.
-fn launch_path(path: &str) {
+fn launch_path(path: &str) -> Result<(), String> {
     unsafe {
         use windows::Win32::UI::Shell::ShellExecuteW;
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -780,10 +793,7 @@ fn launch_path(path: &str) {
                 None,
                 SW_SHOWNORMAL,
             );
-            if res.0 as usize <= 32 {
-                eprintln!("Failed to open {}: error code {}", target, res.0 as usize);
-            }
-            return;
+            return launch_result(res.0 as usize, &target);
         }
 
         if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
@@ -798,13 +808,7 @@ fn launch_path(path: &str) {
                 SW_SHOWNORMAL,
             );
 
-            if res.0 as usize <= 32 {
-                eprintln!(
-                    "Failed to open UWP app {}: error code {}",
-                    uwp_cmd, res.0 as usize
-                );
-            }
-            return;
+            return launch_result(res.0 as usize, &uwp_cmd);
         }
 
         use std::path::Path;
@@ -840,12 +844,7 @@ fn launch_path(path: &str) {
             SW_SHOWNORMAL,
         );
 
-        if res.0 as usize <= 32 {
-            eprintln!(
-                "Failed to open app {}: error code {}",
-                final_path, res.0 as usize
-            );
-        }
+        launch_result(res.0 as usize, &final_path)
     }
 }
 
@@ -4722,4 +4721,25 @@ pub async fn activate_tray_icon(tray_id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::tray::interact(&tray_id, false))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod launch_result_tests {
+    use super::launch_result;
+
+    #[test]
+    fn shell_execute_codes_up_to_32_are_errors() {
+        // 2 = ERROR_FILE_NOT_FOUND, 31 = SE_ERR_NOASSOC, 32 = SE_ERR_DLLNOTFOUND.
+        for code in [0, 2, 31, 32] {
+            let error = launch_result(code, "gone.exe").unwrap_err();
+            assert!(error.contains("gone.exe"));
+            assert!(error.contains(&code.to_string()));
+        }
+    }
+
+    #[test]
+    fn shell_execute_codes_above_32_are_ok() {
+        assert!(launch_result(33, "app.exe").is_ok());
+        assert!(launch_result(42, "app.exe").is_ok());
+    }
 }
