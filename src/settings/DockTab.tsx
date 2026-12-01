@@ -436,6 +436,7 @@ export function DockTab({
 							>
 								<option value="system">{t("settings.dock.iconStyleSystem")}</option>
 								<option value="mono">{t("settings.dock.iconStyleMono")}</option>
+								<option value="bloom">{t("settings.dock.iconStyleBloom")}</option>
 							</select>
 						</SettingRow>
 

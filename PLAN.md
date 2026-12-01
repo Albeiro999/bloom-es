@@ -351,7 +351,7 @@ Principio rector, en palabras de Albeiro: **"me gusta mucho lo minimalista, pero
 - Si el ajuste se apaga con un temporizador corriendo, el temporizador se detiene.
 - Incluye los arreglos pendientes de la re-auditoría: tocar la pastilla con un Pomodoro terminado no borra el ciclo; la etiqueta del botón principal dice "Siguiente fase"; un anuncio pendiente en modo concentración no traba la pastilla.
 
-### Tarea 15: Íconos estilo Bloom
+### Tarea 15: Íconos estilo Bloom ✅ HECHA
 - `bloom-dock-icon-style` pasa a `"system" | "mono" | "bloom"`.
 - `"bloom"`: cada app se dibuja como una insignia con forma de flor ondulada, la misma silueta que los íconos de Bloom (`public/bloom-settings*.png`). Relleno gris pizarra con degradado suave y un símbolo blanco, grueso y redondeado (lucide) elegido según la app: navegador → globo, Discord/WhatsApp → globo de chat, música → nota, código → `</>`, carpetas → carpeta, juegos → control, etc. Una app desconocida lleva su inicial como monograma blanco.
 - Tabla de mapeo pura `glyphForApp(name, exe)` con tests.

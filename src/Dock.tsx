@@ -12,6 +12,8 @@ import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
 import { parseIconStyle, type DockIconStyle } from "./dockIconStyle";
+import { extraGlyph, glyphForApp } from "./bloomGlyphs";
+import { BloomBadge } from "./components/BloomBadge";
 import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
 
 import {
@@ -1482,7 +1484,13 @@ const Dock = memo(function Dock() {
 				onPointerUp={() => setPressedApp(null)}
 				onPointerCancel={() => setPressedApp(null)}
 			>
-				{extra.icon ? (
+				{dockIconStyle === "bloom" ? (
+					<BloomBadge
+						glyph={extraGlyph(extra.kind)}
+						label={dockExtraDisplayName(extra)}
+						dot={extra.kind === "recycle-bin" && extra.full}
+					/>
+				) : extra.icon ? (
 					<img src={extra.icon} alt={dockExtraDisplayName(extra)} draggable={false} />
 				) : (
 					<div className="fallback-icon">{dockExtraDisplayName(extra)[0]}</div>
@@ -1523,6 +1531,10 @@ const Dock = memo(function Dock() {
 				>
 					<div className="dock-group-mosaic">
 						{group.apps.slice(0, 4).map((path) => {
+							if (dockIconStyle === "bloom") {
+								const name = findGroupApp(path)?.name ?? "";
+								return <BloomBadge key={path} glyph={glyphForApp(name, path)} />;
+							}
 							const icon = groupAppIcon(path);
 							return icon ? (
 								<img key={path} src={icon} alt="" draggable={false} />
@@ -1868,6 +1880,18 @@ const Dock = memo(function Dock() {
 															app.name.toLowerCase() === "bloom" ||
 															app.path.toLowerCase().includes("bloom.exe");
 
+															if (
+																dockIconStyle === "bloom" &&
+																!isBloomOrSettings &&
+																app.path !== "bloom-settings" &&
+																!customIcons[cacheKey] &&
+																!(allowPathFallback && customIcons[app.path])
+															) {
+																return (
+																	<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} label={app.name} />
+																);
+															}
+
 														return icon ? (
 															<img
 																src={icon}
@@ -2043,6 +2067,18 @@ const Dock = memo(function Dock() {
 													app.name.toLowerCase() === "settings" ||
 													app.name.toLowerCase() === "bloom" ||
 													app.path.toLowerCase().includes("bloom.exe");
+
+													if (
+														dockIconStyle === "bloom" &&
+														!isBloomOrSettings &&
+														app.path !== "bloom-settings" &&
+														!customIcons[cacheKey] &&
+														!(allowPathFallback && customIcons[app.path])
+													) {
+														return (
+															<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} label={app.name} />
+														);
+													}
 												return icon ? (
 													<img
 														src={icon}

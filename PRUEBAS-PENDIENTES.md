@@ -83,3 +83,13 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Con el ajuste encendido, dejá terminar un Pomodoro y tocá la pastilla compacta → abre la Island sin borrar el ciclo; el botón principal dice "Siguiente fase" y arranca la fase siguiente.
 - [ ] Con el ajuste encendido, dejá terminar un temporizador común y tocá la pastilla → se borra el aviso de "terminado" (como antes); el botón dice "Reiniciar".
 - [ ] Modo concentración encendido con un anuncio pendiente → la pastilla compacta no queda trabada y responde a clicks.
+
+## Tarea 15
+- [ ] Ajustes → Dock → "Estilo de íconos" → "Bloom": el Dock muestra cada app como una flor ondulada gris pizarra con un símbolo blanco (Chrome → globo, Discord → burbuja de chat, Spotify → nota, Code → </>, etc.). Una app desconocida lleva su inicial en blanco.
+- [ ] El botón Inicio y el ícono de Ajustes de Bloom se ven igual que antes (no se convierten en flor).
+- [ ] Un grupo de apps muestra el mosaico 2x2 con flores chicas; se distinguen los símbolos.
+- [ ] Con carpetas, discos y papelera activados en el Dock: carpeta → carpeta, disco → disco duro, papelera → tacho. Con la papelera llena aparece un puntito rojo en la esquina; vacía, no.
+- [ ] Con "Solo íconos" encendido, la flor ocupa el tamaño del ícono sin el recuadro redondeado de atrás. Probá también con el Dock en tema claro: el degradado se ve más claro y el símbolo sigue blanco.
+- [ ] La vista previa de Ajustes → Dock cambia a flores al elegir "Bloom", incluidos los extras.
+- [ ] Volvé a "Sistema" y "Blanco y negro": los íconos reales vuelven y el blanco y negro funciona como antes.
+- [ ] Un ícono con imagen personalizada conserva su imagen en el estilo Bloom.

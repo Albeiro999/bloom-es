@@ -12,6 +12,9 @@ describe("parseIconStyle", () => {
 	test("system es system", () => {
 		expect(parseIconStyle("system")).toBe("system");
 	});
+	test("bloom es bloom", () => {
+		expect(parseIconStyle("bloom")).toBe("bloom");
+	});
 	test("MONO en mayúsculas cae en system", () => {
 		expect(parseIconStyle("MONO")).toBe("system");
 	});

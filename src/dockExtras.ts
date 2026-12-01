@@ -6,6 +6,7 @@ export interface DockExtra {
 	path: string;
 	icon: string | null;
 	removable: boolean;
+	full?: boolean;
 }
 
 export interface CustomFolder {

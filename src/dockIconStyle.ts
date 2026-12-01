@@ -1,5 +1,5 @@
-export type DockIconStyle = "system" | "mono";
+export type DockIconStyle = "system" | "mono" | "bloom";
 
 export function parseIconStyle(raw: string | null): DockIconStyle {
-	return raw === "mono" ? "mono" : "system";
+	return raw === "mono" || raw === "bloom" ? raw : "system";
 }

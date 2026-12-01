@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
 import { Folder, HardDrive, Trash2 } from "lucide-react";
+import { BloomBadge } from "../components/BloomBadge";
 import { EdgeSurface } from "../components/EdgeSurface";
+import { extraGlyph, glyphForApp } from "../bloomGlyphs";
 import type { AppInfo } from "../dockApps";
 import { parseCustomFolders, parseEnabledFolders } from "../dockExtras";
 import type { useSettings } from "./useSettings";
@@ -70,15 +72,28 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	if (!settings.dockEnabled)
 		return <div className="settings-preview-empty">{t("ui.previewDock.dockIsOff")}</div>;
 
+	const bloomStyle = settings.dockIconStyle === "bloom";
 	const extras: { name: string; icon: React.ReactNode }[] = [];
 	if (settings.dockExtrasDrives && !settings.dockExtrasHiddenDrives.split(",").includes("D"))
-		extras.push({ name: t("ui.dockTab.drives"), icon: <HardDrive size={22} /> });
+		extras.push({
+			name: t("ui.dockTab.drives"),
+			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("drive")} /> : <HardDrive size={22} />
+		});
 	if (parseEnabledFolders(settings.dockExtrasFolders).length > 0)
-		extras.push({ name: t("ui.previewDock.folders"), icon: <Folder size={22} /> });
+		extras.push({
+			name: t("ui.previewDock.folders"),
+			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("folder")} /> : <Folder size={22} />
+		});
 	if (parseCustomFolders(settings.dockExtrasCustomFolders).length > 0)
-		extras.push({ name: t("ui.previewDock.customFolder"), icon: <Folder size={22} /> });
+		extras.push({
+			name: t("ui.previewDock.customFolder"),
+			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("custom")} /> : <Folder size={22} />
+		});
 	if (settings.dockExtrasRecycleBin)
-		extras.push({ name: t("ui.dockTab.recycleBin"), icon: <Trash2 size={22} /> });
+		extras.push({
+			name: t("ui.dockTab.recycleBin"),
+			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("recycle-bin")} /> : <Trash2 size={22} />
+		});
 	const showExtras = settings.dockExtrasPosition !== "off" && extras.length > 0;
 	const item = (name: string, icon: React.ReactNode, running = false, key = name) => (
 		<div className="dock-icon-wrapper settings-preview-dock-item" key={key}>
@@ -104,7 +119,9 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	const renderApp = (app: AppInfo) =>
 		item(
 			app.name,
-			app.icon ? (
+			bloomStyle ? (
+				<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} />
+			) : app.icon ? (
 				<img src={app.icon} alt="" />
 			) : (
 				<span className="fallback-icon">{app.name.charAt(0)}</span>

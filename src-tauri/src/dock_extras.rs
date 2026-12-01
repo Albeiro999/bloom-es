@@ -38,6 +38,7 @@ pub struct DockExtra {
     pub path: String,
     pub icon: Option<String>,
     pub removable: bool,
+    pub full: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -241,6 +242,7 @@ fn list_drives() -> Vec<DockExtra> {
             path: root.clone(),
             icon: icon_for_path(&root),
             removable: drive_type == DRIVE_REMOVABLE || drive_type == DRIVE_CDROM,
+            full: false,
         });
     }
     drives
@@ -267,6 +269,7 @@ fn list_known_folders(enabled: &[String]) -> Vec<DockExtra> {
                 icon: icon_for_path(&path),
                 path,
                 removable: false,
+                full: false,
             })
         })
         .collect()
@@ -291,6 +294,7 @@ fn list_custom_folders(raw: &str) -> Vec<DockExtra> {
             icon: icon_for_path(&folder.path),
             path: folder.path,
             removable: false,
+            full: false,
         })
         .collect()
 }
@@ -368,6 +372,7 @@ fn recycle_bin_extra() -> DockExtra {
         path: "shell:RecycleBinFolder".into(),
         icon: recycle_bin_icon(full),
         removable: false,
+        full,
     }
 }
 
