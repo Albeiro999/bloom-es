@@ -112,6 +112,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.appearance.opacityDesc` | Adjust theme transparency ({{percent}}%) |
 | `settings.appearance.blur` | Glass blur |
 | `settings.appearance.blurDesc` | How strongly dock menus and previews blur what's behind them. |
+| `settings.appearance.animated` | Animated background |
+| `settings.appearance.animatedDesc` | A slow, subtle motion behind the dock and island. |
+| `settings.appearance.animatedOff` | Off |
+| `settings.appearance.animatedAurora` | Aurora |
+| `settings.appearance.animatedPulse` | Pulse |
 | `settings.appearance.saturation` | Color Saturation |
 | `settings.appearance.saturationDesc` | Adjust theme color vibrancy ({{percent}}%) |
 | `settings.appearance.brightness` | Background Brightness |
@@ -192,6 +197,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.lastPanel` | The notch needs at least one panel |
 | `settings.notch.notes` | Quick notes |
 | `settings.notch.notesDesc` | Show a notes panel in the island. |
+| `settings.notch.clipboard` | Clipboard history |
+| `settings.notch.clipboardDesc` | Keep the last 20 texts you copied and paste them with a click. |
+| `settings.notch.clipboardPersist` | Remember after restart |
+| `settings.notch.clipboardPersistDesc` | Off keeps the history only in memory. |
 
 ## Settings → Widgets
 
@@ -371,6 +380,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `notch.notes.title` | Notes |
 | `notch.notes.placeholder` | Write something… |
+
+## Notch → Clipboard
+
+| Reference key | English text |
+| --- | --- |
+| `notch.clipboard.title` | Clipboard |
+| `notch.clipboard.empty` | Copy some text and it shows up here. |
+| `notch.clipboard.clear` | Clear history |
 
 ## Notch → Command Center
 

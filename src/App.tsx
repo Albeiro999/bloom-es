@@ -39,6 +39,8 @@ import { EdgeSurface } from "./components/EdgeSurface";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { NotesPanel } from "./components/NotesPanel";
+import { ClipboardPanel } from "./components/ClipboardPanel";
+import { parseHistory, pushEntry } from "./clipboardHistory";
 import { BluetoothPanel } from "./components/BluetoothPanel";
 import { DeviceArt, DeviceArtDefs } from "./devices/DeviceArt";
 import { deviceArtFor } from "./devices/deviceArtFor";
@@ -85,8 +87,14 @@ import {
  *   Dragging files onto the notch also opens the shelf. Wheel/swipe switches
  *   between tool panels, including when a live activity occupies the pill.
  */
-type NotchPanel = "calendar" | "command-center" | "devices" | "notes";
-const NOTCH_PANELS: readonly NotchPanel[] = ["calendar", "command-center", "devices", "notes"];
+type NotchPanel = "calendar" | "command-center" | "devices" | "notes" | "clipboard";
+const NOTCH_PANELS: readonly NotchPanel[] = [
+	"calendar",
+	"command-center",
+	"devices",
+	"notes",
+	"clipboard"
+];
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
 
@@ -97,6 +105,8 @@ const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
 const NOTES_WIDTH = 360;
 const NOTES_HEIGHT = 190;
+const CLIPBOARD_WIDTH = 360;
+const CLIPBOARD_HEIGHT = 220;
 
 // Pomodoro timer limit.
 const MAX_TIMER_SECONDS = 180 * 60;
@@ -459,6 +469,7 @@ type BloomMode =
 	| "bluetooth"
 	| "devices"
 	| "notes"
+	| "clipboard"
 	| "device";
 
 // A device that just connected or disconnected, shown briefly in the pill.
@@ -1143,6 +1154,12 @@ function App() {
 	const [settingsNotesPanelEnabled, setSettingsNotesPanelEnabled] = useState(
 		() => localStorage.getItem("bloom-notch-notes-enabled") === "true"
 	);
+	const [settingsClipboardPanelEnabled, setSettingsClipboardPanelEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-clipboard-enabled") === "true"
+	);
+	const [clipboardPersist, setClipboardPersist] = useState(
+		() => localStorage.getItem("bloom-clipboard-persist") === "true"
+	);
 	const connectedDevices = useConnectedDevices(
 		windowLabel === "main" && settingsDevicesPanelEnabled
 	);
@@ -1230,6 +1247,10 @@ function App() {
 				);
 				setSettingsDevicesPanelEnabled(getVal("bloom-notch-devices-enabled", "false") === "true");
 				setSettingsNotesPanelEnabled(getVal("bloom-notch-notes-enabled", "false") === "true");
+				setSettingsClipboardPanelEnabled(
+					getVal("bloom-notch-clipboard-enabled", "false") === "true"
+				);
+				setClipboardPersist(getVal("bloom-clipboard-persist", "false") === "true");
 				setSettingsTimerSoundEnabled(getVal("bloom-timer-sound-enabled", "true") !== "false");
 				setSettingsMusicModeEnabled(getVal("bloom-music-mode-enabled", "true") !== "false");
 				setRememberPanelEnabled(
@@ -1350,6 +1371,8 @@ function App() {
 			"bloom-notch-command-center-enabled": setSettingsControlsPanelEnabled,
 			"bloom-notch-devices-enabled": setSettingsDevicesPanelEnabled,
 			"bloom-notch-notes-enabled": setSettingsNotesPanelEnabled,
+			"bloom-notch-clipboard-enabled": setSettingsClipboardPanelEnabled,
+			"bloom-clipboard-persist": setClipboardPersist,
 			"bloom-timer-sound-enabled": setSettingsTimerSoundEnabled,
 			"bloom-music-mode-enabled": setSettingsMusicModeEnabled,
 			"bloom-notch-remember-panel": setRememberPanelEnabled,
@@ -1522,6 +1545,42 @@ function App() {
 			/* storage full or unavailable — shelf just won't persist */
 		}
 	}, [shelfItems, shelfPersist]);
+
+	// Clipboard history. The backend reports every copy, so the list fills up even
+	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
+	// is on. Nothing is collected while the panel is off.
+	const [clipboardItems, setClipboardItems] = useState<string[]>(() =>
+		localStorage.getItem("bloom-clipboard-persist") === "true"
+			? parseHistory(localStorage.getItem("bloom-clipboard-history"))
+			: []
+	);
+	const clipboardEnabledRef = useRef(settingsClipboardPanelEnabled);
+	clipboardEnabledRef.current = settingsClipboardPanelEnabled;
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		const unlisten = listen<{ text: string }>("clipboard-changed", ({ payload }) => {
+			if (!clipboardEnabledRef.current) return;
+			setClipboardItems((prev) => pushEntry(prev, payload.text));
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [windowLabel]);
+	useEffect(() => {
+		try {
+			if (clipboardPersist && settingsClipboardPanelEnabled) {
+				localStorage.setItem("bloom-clipboard-history", JSON.stringify(clipboardItems));
+			} else {
+				localStorage.removeItem("bloom-clipboard-history");
+			}
+		} catch {
+			/* storage full or unavailable — history just won't persist */
+		}
+	}, [clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
+	const pasteClipboardEntry = (text: string) => {
+		releaseNotchHover();
+		invoke("paste_text", { text }).catch(console.error);
+	};
 
 	// Drop file references whose files are gone (moved/deleted/drive unplugged)
 	// once at startup, so a persisted shelf does not accumulate dead entries.
@@ -1756,7 +1815,8 @@ function App() {
 			prev === "wifi" ||
 			prev === "bluetooth" ||
 			prev === "devices" ||
-			prev === "notes"
+			prev === "notes" ||
+			prev === "clipboard"
 				? restingModeRef.current
 				: prev
 		);
@@ -2020,6 +2080,7 @@ function App() {
 		if (panel === "calendar") return settingsCalendarEnabled;
 		if (panel === "command-center") return settingsControlsPanelEnabled;
 		if (panel === "notes") return settingsNotesPanelEnabled;
+		if (panel === "clipboard") return settingsClipboardPanelEnabled;
 		return settingsDevicesPanelEnabled;
 	}
 
@@ -2348,6 +2409,7 @@ function App() {
 		settingsControlsPanelEnabled,
 		settingsDevicesPanelEnabled,
 		settingsNotesPanelEnabled,
+		settingsClipboardPanelEnabled,
 		bloomMode,
 		isOpen
 	]);
@@ -3261,6 +3323,7 @@ function App() {
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
 		if (bloomMode === "devices") return 350;
 		if (bloomMode === "notes") return NOTES_WIDTH;
+		if (bloomMode === "clipboard") return CLIPBOARD_WIDTH;
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -3306,6 +3369,7 @@ function App() {
 			return devicesPanelHeight;
 		}
 		if (bloomMode === "notes") return NOTES_HEIGHT;
+		if (bloomMode === "clipboard") return CLIPBOARD_HEIGHT;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
@@ -4113,6 +4177,25 @@ function App() {
 											transition={{ type: "spring", stiffness: 400, damping: 30 }}
 										>
 											<NotesPanel onPinChange={setNotchPinned} />
+										</motion.div>
+									)}
+								</AnimatePresence>
+
+								{/* Clipboard history */}
+								<AnimatePresence>
+									{bloomMode === "clipboard" && (
+										<motion.div
+											key="clipboard-view"
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											transition={{ type: "spring", stiffness: 400, damping: 30 }}
+										>
+											<ClipboardPanel
+												items={clipboardItems}
+												onPaste={pasteClipboardEntry}
+												onClear={() => setClipboardItems([])}
+											/>
 										</motion.div>
 									)}
 								</AnimatePresence>

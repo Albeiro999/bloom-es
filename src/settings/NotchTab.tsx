@@ -13,6 +13,8 @@ import {
 	Archive,
 	Headphones,
 	StickyNote,
+	ClipboardList,
+	History,
 	SlidersHorizontal,
 	X
 } from "lucide-react";
@@ -27,7 +29,8 @@ const PANEL_CHOICES: readonly (readonly [NotchPanelChoice, string])[] = [
 	["calendar", "preview.panels.calendar"],
 	["command-center", "preview.panels.command-center"],
 	["devices", "ui.connectedDevicesPanel.connectedDevices"],
-	["notes", "notch.notes.title"]
+	["notes", "notch.notes.title"],
+	["clipboard", "notch.clipboard.title"]
 ];
 
 interface NotchTabProps {
@@ -45,6 +48,10 @@ interface NotchTabProps {
 	toggleDevicesPanel: () => void;
 	notesPanelEnabled: boolean;
 	toggleNotesPanel: () => void;
+	clipboardPanelEnabled: boolean;
+	toggleClipboardPanel: () => void;
+	clipboardPersist: boolean;
+	toggleClipboardPersist: () => void;
 	enabledPanelCount: number;
 	notchRememberPanel: boolean;
 	toggleNotchRememberPanel: () => void;
@@ -99,6 +106,10 @@ export function NotchTab({
 	toggleDevicesPanel,
 	notesPanelEnabled,
 	toggleNotesPanel,
+	clipboardPanelEnabled,
+	toggleClipboardPanel,
+	clipboardPersist,
+	toggleClipboardPersist,
 	enabledPanelCount,
 	notchRememberPanel,
 	toggleNotchRememberPanel,
@@ -137,7 +148,8 @@ export function NotchTab({
 		calendar: calendarEnabled,
 		"command-center": controlsPanelEnabled,
 		devices: devicesPanelEnabled,
-		notes: notesPanelEnabled
+		notes: notesPanelEnabled,
+		clipboard: clipboardPanelEnabled
 	};
 	const firstPanelOn = PANEL_CHOICES.find(([panel]) => panelOn[panel])?.[0] ?? "command-center";
 	// The notch needs at least one panel, so the last one on stays on.
@@ -288,6 +300,37 @@ export function NotchTab({
 							checked={notesPanelEnabled}
 							disabled={isLastPanel(notesPanelEnabled)}
 							onChange={toggleNotesPanel}
+						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					icon={ClipboardList}
+					label={t("settings.notch.clipboard")}
+					desc={t("settings.notch.clipboardDesc")}
+				>
+					<label className="toggle-switch" title={lastPanelTitle(clipboardPanelEnabled)}>
+						<input
+							type="checkbox"
+							checked={clipboardPanelEnabled}
+							disabled={isLastPanel(clipboardPanelEnabled)}
+							onChange={toggleClipboardPanel}
+						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
+
+				<SettingRow
+					icon={History}
+					label={t("settings.notch.clipboardPersist")}
+					desc={t("settings.notch.clipboardPersistDesc")}
+				>
+					<label className="toggle-switch">
+						<input
+							type="checkbox"
+							checked={clipboardPersist}
+							onChange={toggleClipboardPersist}
 						/>
 						<span className="slider"></span>
 					</label>

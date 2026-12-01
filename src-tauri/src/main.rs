@@ -4,6 +4,7 @@ mod agent_alerts;
 mod battery;
 mod bluetooth;
 mod buds;
+mod clipboard_history;
 mod commands;
 mod diagnostics;
 mod dock_extras;
@@ -222,6 +223,7 @@ fn main() {
             dock_extras::open_dock_extra,
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
+            clipboard_history::paste_text,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
             wifi::wifi_list_networks,
@@ -403,6 +405,7 @@ fn main() {
             wifi::setup_wifi_notifications(app.handle().clone());
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
+            clipboard_history::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
 
             // Listen for second-instance signal to open settings

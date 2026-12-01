@@ -70,6 +70,74 @@
 	right: 13px;
 }
 
+/* Optional animated background (setting bloom-theme-animated, which theme.ts
+   mirrors into html[data-bloom-anim]). ::before is already the pill, so the
+   moving gradient lives on ::after: same box as the pill, same inherited
+   radii, painted before the content (the surface sits at z-index -1) and
+   inside the surface mask, so it follows the theme opacity. Only
+   background-position and opacity animate. Dock and notch only (top/bottom). */
+html[data-bloom-anim] .edge-surface--top::after,
+html[data-bloom-anim] .edge-surface--bottom::after {
+	content: "";
+	position: absolute;
+	inset: 0 13px;
+	border-radius: inherit;
+	pointer-events: none;
+	background-image: linear-gradient(
+		115deg,
+		transparent 0%,
+		color-mix(in srgb, var(--bloom-accent, #007aff) 55%, transparent) 25%,
+		transparent 50%,
+		color-mix(in srgb, var(--bloom-accent, #007aff) 55%, transparent) 75%,
+		transparent 100%
+	);
+	background-size: 300% 100%;
+	background-position: 0% 50%;
+}
+
+/* Keep the reflective rim above the moving gradient. */
+html[data-bloom-anim] .edge-surface-rim {
+	z-index: 1;
+}
+
+html[data-bloom-anim="aurora"] .edge-surface--top::after,
+html[data-bloom-anim="aurora"] .edge-surface--bottom::after {
+	opacity: 0.5;
+	animation: bloom-anim-aurora 12s ease-in-out infinite alternate;
+}
+
+html[data-bloom-anim="pulse"] .edge-surface--top::after,
+html[data-bloom-anim="pulse"] .edge-surface--bottom::after {
+	background-size: 100% 100%;
+	opacity: 0.15;
+	animation: bloom-anim-pulse 4s ease-in-out infinite alternate;
+}
+
+@keyframes bloom-anim-aurora {
+	from {
+		background-position: 0% 50%;
+	}
+	to {
+		background-position: 100% 50%;
+	}
+}
+
+@keyframes bloom-anim-pulse {
+	from {
+		opacity: 0.15;
+	}
+	to {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-bloom-anim] .edge-surface--top::after,
+	html[data-bloom-anim] .edge-surface--bottom::after {
+		animation: none;
+	}
+}
+
 /* A high-resolution canvas paints only the reflective contour. The fill and
    flares retain their original CSS geometry and shared surface-opacity mask. */
 .edge-surface-rim {

@@ -14,7 +14,20 @@ Object.assign(globalThis, {
 	}
 });
 
-const { parseBlur } = await import("../src/theme");
+const { parseBlur, parseAnimated } = await import("../src/theme");
+
+describe("parseAnimated", () => {
+	test("acepta los modos válidos", () => {
+		expect(parseAnimated("aurora")).toBe("aurora");
+		expect(parseAnimated("pulse")).toBe("pulse");
+		expect(parseAnimated("off")).toBe("off");
+	});
+	test("null, vacío o desconocido vuelve a off", () => {
+		expect(parseAnimated(null)).toBe("off");
+		expect(parseAnimated("")).toBe("off");
+		expect(parseAnimated("disco")).toBe("off");
+	});
+});
 
 describe("parseBlur", () => {
 	test("usa 20 por defecto", () => {

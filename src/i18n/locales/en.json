@@ -77,6 +77,11 @@
 			"opacityDesc": "Adjust theme transparency ({{percent}}%)",
 			"blur": "Glass blur",
 			"blurDesc": "How strongly dock menus and previews blur what's behind them.",
+			"animated": "Animated background",
+			"animatedDesc": "A slow, subtle motion behind the dock and island.",
+			"animatedOff": "Off",
+			"animatedAurora": "Aurora",
+			"animatedPulse": "Pulse",
 			"saturation": "Color Saturation",
 			"saturationDesc": "Adjust theme color vibrancy ({{percent}}%)",
 			"brightness": "Background Brightness",
@@ -150,7 +155,11 @@
 			"cityClear": "Clear city",
 			"lastPanel": "The notch needs at least one panel",
 			"notes": "Quick notes",
-			"notesDesc": "Show a notes panel in the island."
+			"notesDesc": "Show a notes panel in the island.",
+			"clipboard": "Clipboard history",
+			"clipboardDesc": "Keep the last 20 texts you copied and paste them with a click.",
+			"clipboardPersist": "Remember after restart",
+			"clipboardPersistDesc": "Off keeps the history only in memory."
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -284,6 +293,11 @@
 		"notes": {
 			"title": "Notes",
 			"placeholder": "Write something…"
+		},
+		"clipboard": {
+			"title": "Clipboard",
+			"empty": "Copy some text and it shows up here.",
+			"clear": "Clear history"
 		},
 		"commandCenter": {
 			"toggleHint": "Left-click to toggle, Right-click for Settings",

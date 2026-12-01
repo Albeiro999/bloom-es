@@ -15,7 +15,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { reloadIfMirrorWasStale } from "../hooks/settingsMirror";
-import { hexToHsl, parseBlur } from "../theme";
+import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { waitForPendingSaves } from "./pendingSaves";
 import {
 	addCustomFolder,
@@ -33,10 +33,12 @@ function readBool(val: string | null): boolean {
 }
 
 /** The notch panels a click can open. */
-export type NotchPanelChoice = "calendar" | "command-center" | "devices" | "notes";
+export type NotchPanelChoice = "calendar" | "command-center" | "devices" | "notes" | "clipboard";
 
 function asPanelChoice(val: unknown): NotchPanelChoice {
-	return val === "command-center" || val === "devices" || val === "notes" ? val : "calendar";
+	return val === "command-center" || val === "devices" || val === "notes" || val === "clipboard"
+		? val
+		: "calendar";
 }
 
 export function useSettings() {
@@ -70,6 +72,7 @@ export function useSettings() {
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
 	const [notesPanelEnabled, setNotesPanelEnabled] = useState(false);
+	const [clipboardPanelEnabled, setClipboardPanelEnabled] = useState(false);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -85,6 +88,9 @@ export function useSettings() {
 	const [musicCompactNotch, setMusicCompactNotch] = useState(true);
 	const [shelfPersist, setShelfPersist] = useState(
 		() => localStorage.getItem("bloom-shelf-persist") === "true"
+	);
+	const [clipboardPersist, setClipboardPersist] = useState(
+		() => localStorage.getItem("bloom-clipboard-persist") === "true"
 	);
 	const [volumeOverlayEnabled, setVolumeOverlayEnabled] = useState(true);
 	const [volumeEdgeEnabled, setVolumeEdgeEnabled] = useState(
@@ -218,6 +224,9 @@ export function useSettings() {
 	const [themeBlur, setThemeBlur] = useState(() =>
 		parseBlur(localStorage.getItem("bloom-theme-blur"))
 	);
+	const [themeAnimated, setThemeAnimated] = useState(() =>
+		parseAnimated(localStorage.getItem("bloom-theme-animated"))
+	);
 	const [themeSaturation, setThemeSaturation] = useState(() => {
 		const val = localStorage.getItem("bloom-theme-saturation");
 		return val !== null ? parseFloat(val) : 0.5;
@@ -262,6 +271,8 @@ export function useSettings() {
 			apply(getVal("bloom-notch-command-center-enabled"), setControlsPanelEnabled, readBool);
 			apply(getVal("bloom-notch-devices-enabled"), setDevicesPanelEnabled, readBool);
 			apply(getVal("bloom-notch-notes-enabled"), setNotesPanelEnabled, readBool);
+			apply(getVal("bloom-notch-clipboard-enabled"), setClipboardPanelEnabled, readBool);
+			apply(getVal("bloom-clipboard-persist"), setClipboardPersist, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
 			apply(
@@ -321,6 +332,7 @@ export function useSettings() {
 			apply(getVal("bloom-theme-color"), setThemeColor, (v) => v);
 			apply(getVal("bloom-theme-opacity"), setThemeOpacity, parseFloat);
 			apply(getVal("bloom-theme-blur"), setThemeBlur, parseBlur);
+			apply(getVal("bloom-theme-animated"), setThemeAnimated, parseAnimated);
 			apply(getVal("bloom-theme-saturation"), setThemeSaturation, parseFloat);
 			apply(getVal("bloom-theme-brightness"), setThemeBrightness, parseFloat);
 
@@ -462,6 +474,8 @@ export function useSettings() {
 		"bloom-notch-command-center-enabled": setControlsPanelEnabled,
 		"bloom-notch-devices-enabled": setDevicesPanelEnabled,
 		"bloom-notch-notes-enabled": setNotesPanelEnabled,
+		"bloom-notch-clipboard-enabled": setClipboardPanelEnabled,
+		"bloom-clipboard-persist": setClipboardPersist,
 		"bloom-timer-sound-enabled": setTimerSoundEnabled,
 		"bloom-music-mode-enabled": setMusicModeEnabled,
 		"bloom-notch-remember-panel": setNotchRememberPanel,
@@ -486,6 +500,7 @@ export function useSettings() {
 		"bloom-theme-color": setThemeColor,
 		"bloom-theme-opacity": setThemeOpacity,
 		"bloom-theme-blur": (v) => setThemeBlur(parseBlur(String(v))),
+		"bloom-theme-animated": (v) => setThemeAnimated(parseAnimated(String(v))),
 		"bloom-theme-saturation": setThemeSaturation,
 		"bloom-theme-brightness": setThemeBrightness,
 		"bloom-weather-city": (v) => {
@@ -641,7 +656,8 @@ export function useSettings() {
 		Number(calendarEnabled) +
 		Number(controlsPanelEnabled) +
 		Number(devicesPanelEnabled) +
-		Number(notesPanelEnabled);
+		Number(notesPanelEnabled) +
+		Number(clipboardPanelEnabled);
 
 	const toggleCalendarMondayFirst = () => {
 		const next = !calendarMondayFirst;
@@ -675,6 +691,19 @@ export function useSettings() {
 		if (!next && enabledPanelCount <= 1) return;
 		setNotesPanelEnabled(next);
 		saveSetting("bloom-notch-notes-enabled", String(next));
+	};
+
+	const toggleClipboardPanel = () => {
+		const next = !clipboardPanelEnabled;
+		if (!next && enabledPanelCount <= 1) return;
+		setClipboardPanelEnabled(next);
+		saveSetting("bloom-notch-clipboard-enabled", String(next));
+	};
+
+	const toggleClipboardPersist = () => {
+		const next = !clipboardPersist;
+		setClipboardPersist(next);
+		saveSetting("bloom-clipboard-persist", String(next));
 	};
 
 	const toggleTimerSound = () => {
@@ -1000,6 +1029,12 @@ export function useSettings() {
 		saveSetting("bloom-theme-blur", String(value));
 	};
 
+	const handleAnimatedChange = (value: string) => {
+		const next = parseAnimated(value);
+		setThemeAnimated(next);
+		saveSetting("bloom-theme-animated", next);
+	};
+
 	const handleSaturationChange = (value: number) => {
 		setThemeSaturation(value);
 		saveSetting("bloom-theme-saturation", String(value));
@@ -1148,6 +1183,8 @@ export function useSettings() {
 		handleOpacityChange,
 		themeBlur,
 		handleBlurChange,
+		themeAnimated,
+		handleAnimatedChange,
 		themeSaturation,
 		handleSaturationChange,
 		themeBrightness,
@@ -1168,6 +1205,10 @@ export function useSettings() {
 		toggleDevicesPanel,
 		notesPanelEnabled,
 		toggleNotesPanel,
+		clipboardPanelEnabled,
+		toggleClipboardPanel,
+		clipboardPersist,
+		toggleClipboardPersist,
 		enabledPanelCount,
 		timerSoundEnabled,
 		toggleTimerSound,

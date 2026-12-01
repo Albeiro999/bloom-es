@@ -117,13 +117,21 @@ export function parseBlur(raw: string | null): number {
 	return Math.min(40, Math.max(0, n));
 }
 
+export type ThemeAnimated = "off" | "aurora" | "pulse";
+
+// Animated glass background. Anything unknown falls back to "off".
+export function parseAnimated(raw: string | null): ThemeAnimated {
+	return raw === "aurora" || raw === "pulse" ? raw : "off";
+}
+
 export async function applyTheme(
 	mode: string,
 	customColor: string,
 	opacity?: number,
 	saturation?: number,
 	brightness?: number,
-	blur?: number
+	blur?: number,
+	animated?: ThemeAnimated
 ) {
 	const revision = ++themeRevision;
 	const root = document.documentElement;
@@ -147,6 +155,12 @@ export async function applyTheme(
 		blur = parseBlur(localStorage.getItem("bloom-theme-blur"));
 	}
 	root.style.setProperty("--bloom-blur", `${blur}px`);
+
+	if (animated === undefined || animated === null) {
+		animated = parseAnimated(localStorage.getItem("bloom-theme-animated"));
+	}
+	if (animated === "off") root.removeAttribute("data-bloom-anim");
+	else root.setAttribute("data-bloom-anim", animated);
 
 	const op = opacity;
 	const opExpanded = Math.min(1.0, opacity + 0.12);
@@ -242,7 +256,7 @@ export async function applyTheme(
 		} catch (e) {
 			if (revision !== themeRevision) return;
 			console.error("Failed to apply adaptive theme:", e);
-			applyTheme("dark", customColor, op, saturation, brightness, blur);
+			applyTheme("dark", customColor, op, saturation, brightness, blur, animated);
 		}
 	} else {
 		// default/dark
@@ -267,7 +281,8 @@ const THEME_DEFAULTS: Record<string, string> = {
 	"bloom-theme-opacity": "0.8",
 	"bloom-theme-saturation": "0.5",
 	"bloom-theme-brightness": "0.15",
-	"bloom-theme-blur": "20"
+	"bloom-theme-blur": "20",
+	"bloom-theme-animated": "off"
 };
 
 export function initTheme() {
@@ -286,7 +301,8 @@ export function initTheme() {
 			parseFloat(values["bloom-theme-opacity"]),
 			parseFloat(values["bloom-theme-saturation"]),
 			parseFloat(values["bloom-theme-brightness"]),
-			parseBlur(values["bloom-theme-blur"])
+			parseBlur(values["bloom-theme-blur"]),
+			parseAnimated(values["bloom-theme-animated"])
 		);
 
 	// Paint the startup mirror, then use committed values in memory. Painting

@@ -9,6 +9,8 @@ const LOCAL_ONLY_KEYS = new Set([
 	"bloom-announcement-cache-at",
 	// Notch shelf contents; persisted only when bloom-shelf-persist is on.
 	"bloom-shelf-items",
+	// Clipboard history; persisted only when bloom-clipboard-persist is on.
+	"bloom-clipboard-history",
 	// Legacy name, only read as a fallback for bloom-media-visualizer-enabled.
 	"bloom-visualizer-enabled"
 ]);

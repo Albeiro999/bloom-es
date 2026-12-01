@@ -1,0 +1,407 @@
+//! Clipboard history for the notch's clipboard panel.
+//!
+//! A message-only window listens for clipboard changes and sends the copied
+//! text to the frontend as `clipboard-changed`. Content that apps mark as
+//! private (password managers set these formats) is never read or sent, and
+//! neither is what `paste_text` itself puts on the clipboard.
+
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::OnceLock;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows::Win32::System::DataExchange::{
+    AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
+    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW, SetClipboardData,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClassNameW, GetForegroundWindow,
+    GetMessageW, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId,
+    IsIconic, IsWindowVisible, RegisterClassExW, SetForegroundWindow, TranslateMessage,
+    GWL_EXSTYLE, GW_HWNDNEXT, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW,
+    WS_EX_TOOLWINDOW,
+};
+
+/// Longest text kept per copy, counted in characters.
+const MAX_CHARS: usize = 2000;
+const WM_CLIPBOARDUPDATE: u32 = 0x031D;
+const OPEN_ATTEMPTS: u32 = 6;
+const OPEN_RETRY: Duration = Duration::from_millis(25);
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static STARTED: AtomicBool = AtomicBool::new(false);
+/// The listener window, also the owner of what `paste_text` writes.
+static LISTENER_HWND: AtomicIsize = AtomicIsize::new(0);
+/// True while `paste_text` is writing, so its notification is not mistaken for a copy.
+static SELF_WRITING: AtomicBool = AtomicBool::new(false);
+/// Clipboard sequence number right after `paste_text`'s last write.
+static SELF_SEQUENCE: AtomicU32 = AtomicU32::new(0);
+
+#[derive(Clone, Serialize)]
+struct ClipboardChanged {
+    text: String,
+}
+
+/// Whether a clipboard change should reach the history.
+fn should_emit(text: &str, self_write: bool, excluded: bool) -> bool {
+    !self_write && !excluded && !text.trim().is_empty()
+}
+
+/// Apps flag private content with `ExcludeClipboardContentFromMonitorProcessing`
+/// (present) or `CanIncludeInClipboardHistory` (a DWORD, 0 = keep out).
+fn is_excluded(exclude_from_monitor: bool, can_include_in_history: Option<u32>) -> bool {
+    exclude_from_monitor || can_include_in_history == Some(0)
+}
+
+/// UTF-16 up to the first NUL, capped at `MAX_CHARS` characters.
+fn text_from_utf16(units: &[u16]) -> String {
+    char::decode_utf16(units.iter().copied().take_while(|&u| u != 0))
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .take(MAX_CHARS)
+        .collect()
+}
+
+fn clipboard_format(name: PCWSTR) -> u32 {
+    unsafe { RegisterClipboardFormatW(name) }
+}
+
+/// Opens the clipboard, retrying briefly: another app may be holding it.
+unsafe fn open_clipboard(owner: Option<HWND>) -> bool {
+    for attempt in 0..OPEN_ATTEMPTS {
+        if OpenClipboard(owner).is_ok() {
+            return true;
+        }
+        if attempt + 1 < OPEN_ATTEMPTS {
+            std::thread::sleep(OPEN_RETRY);
+        }
+    }
+    false
+}
+
+/// Reads a DWORD clipboard format, if present. The clipboard must be open.
+unsafe fn read_dword(format: u32) -> Option<u32> {
+    if IsClipboardFormatAvailable(format).is_err() {
+        return None;
+    }
+    let handle = GetClipboardData(format).ok()?;
+    let hglobal = HGLOBAL(handle.0);
+    if GlobalSize(hglobal) < std::mem::size_of::<u32>() {
+        return None;
+    }
+    let ptr = GlobalLock(hglobal) as *const u32;
+    if ptr.is_null() {
+        return None;
+    }
+    let value = ptr.read_unaligned();
+    let _ = GlobalUnlock(hglobal);
+    Some(value)
+}
+
+/// Reads the clipboard text. The clipboard must be open.
+unsafe fn read_text() -> Option<String> {
+    if IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).is_err() {
+        return None;
+    }
+    let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+    let hglobal = HGLOBAL(handle.0);
+    let size = GlobalSize(hglobal);
+    let ptr = GlobalLock(hglobal) as *const u16;
+    if ptr.is_null() {
+        return None;
+    }
+    let units = std::slice::from_raw_parts(ptr, size / 2);
+    let text = text_from_utf16(units);
+    let _ = GlobalUnlock(hglobal);
+    Some(text)
+}
+
+/// The copied text and whether the copy is marked private. Private content
+/// is not read at all.
+unsafe fn read_current(owner: HWND) -> Option<(String, bool)> {
+    if !open_clipboard(Some(owner)) {
+        return None;
+    }
+    let exclude = clipboard_format(w!("ExcludeClipboardContentFromMonitorProcessing"));
+    let can_include = clipboard_format(w!("CanIncludeInClipboardHistory"));
+    let excluded = is_excluded(
+        IsClipboardFormatAvailable(exclude).is_ok(),
+        read_dword(can_include),
+    );
+    let text = if excluded { None } else { read_text() };
+    // Always release the clipboard: apps wait on it.
+    let _ = CloseClipboard();
+    Some((text.unwrap_or_default(), excluded))
+}
+
+unsafe extern "system" fn listener_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_CLIPBOARDUPDATE {
+        let self_write = SELF_WRITING.load(Ordering::SeqCst)
+            || GetClipboardSequenceNumber() == SELF_SEQUENCE.load(Ordering::SeqCst);
+        if let Some((text, excluded)) = read_current(hwnd) {
+            if should_emit(&text, self_write, excluded) {
+                if let Some(app) = APP.get() {
+                    let _ = app.emit("clipboard-changed", ClipboardChanged { text });
+                }
+            }
+        }
+        return LRESULT(0);
+    }
+    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+/// Starts the listener thread. Safe to call more than once; only the first call does anything.
+pub fn start(app: AppHandle) {
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let _ = APP.set(app);
+    std::thread::spawn(|| unsafe {
+        let h_inst = GetModuleHandleW(None).unwrap_or_default().into();
+        let class_name = w!("BloomClipboardListener");
+        let class = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(listener_proc),
+            hInstance: h_inst,
+            lpszClassName: class_name,
+            ..Default::default()
+        };
+        if RegisterClassExW(&class) == 0 {
+            return;
+        }
+        let Ok(hwnd) = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            class_name,
+            PCWSTR::null(),
+            WINDOW_STYLE::default(),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            Some(h_inst),
+            None,
+        ) else {
+            return;
+        };
+        if AddClipboardFormatListener(hwnd).is_err() {
+            return;
+        }
+        LISTENER_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+}
+
+/// Puts `text` on the clipboard as Unicode text.
+unsafe fn write_text(text: &str) -> Result<(), String> {
+    let owner = match LISTENER_HWND.load(Ordering::SeqCst) {
+        0 => None,
+        raw => Some(HWND(raw as *mut _)),
+    };
+    if !open_clipboard(owner) {
+        return Err("clipboard is busy".into());
+    }
+    let result = (|| {
+        EmptyClipboard().map_err(|e| e.to_string())?;
+        let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let bytes = units.len() * 2;
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes).map_err(|e| e.to_string())?;
+        let ptr = GlobalLock(hmem) as *mut u16;
+        if ptr.is_null() {
+            let _ = GlobalFree(Some(hmem));
+            return Err("could not lock clipboard memory".to_string());
+        }
+        std::ptr::copy_nonoverlapping(units.as_ptr(), ptr, units.len());
+        let _ = GlobalUnlock(hmem);
+        // On success the system owns the memory; only free it if the call failed.
+        if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(hmem.0))) {
+            let _ = GlobalFree(Some(hmem));
+            return Err(e.to_string());
+        }
+        Ok(())
+    })();
+    let _ = CloseClipboard();
+    result
+}
+
+/// The window the user was working in: the foreground window, or when Bloom
+/// itself has it, the topmost real app window below it.
+unsafe fn last_real_window() -> Option<HWND> {
+    let me = GetCurrentProcessId();
+    let mut hwnd = GetForegroundWindow();
+    for _ in 0..512 {
+        if hwnd.is_invalid() {
+            return None;
+        }
+        if is_real_window(hwnd, me) {
+            return Some(hwnd);
+        }
+        hwnd = GetWindow(hwnd, GW_HWNDNEXT).unwrap_or_default();
+    }
+    None
+}
+
+unsafe fn is_real_window(hwnd: HWND, my_pid: u32) -> bool {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == my_pid || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return false;
+    }
+    if GetWindowTextLengthW(hwnd) == 0
+        || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0
+    {
+        return false;
+    }
+    let mut cloaked = 0u32;
+    if DwmGetWindowAttribute(
+        hwnd,
+        DWMWA_CLOAKED,
+        &mut cloaked as *mut u32 as *mut _,
+        std::mem::size_of::<u32>() as u32,
+    )
+    .is_ok()
+        && cloaked != 0
+    {
+        return false;
+    }
+    let mut class = [0u16; 64];
+    let len = GetClassNameW(hwnd, &mut class) as usize;
+    let class = String::from_utf16_lossy(&class[..len]);
+    !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd")
+}
+
+/// Brings the user's last real window to the front. True if focus had to move.
+unsafe fn restore_focus() -> bool {
+    match last_real_window() {
+        Some(target) if GetForegroundWindow() != target => {
+            let _ = SetForegroundWindow(target);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    Default::default()
+                },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+/// Copies `text` to the clipboard, gives focus back to the app the user was
+/// in and presses Ctrl+V there.
+#[tauri::command]
+pub async fn paste_text(text: String) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    SELF_WRITING.store(true, Ordering::SeqCst);
+    let written = unsafe { write_text(&text) };
+    SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+    SELF_WRITING.store(false, Ordering::SeqCst);
+    written?;
+
+    if unsafe { restore_focus() } {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+    }
+    let v = VIRTUAL_KEY(0x56);
+    let inputs = [
+        key_input(VK_CONTROL, false),
+        key_input(v, false),
+        key_input(v, true),
+        key_input(VK_CONTROL, true),
+    ];
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn should_emit_ignores_blank_text() {
+        assert!(!should_emit("", false, false));
+        assert!(!should_emit("   \r\n\t", false, false));
+    }
+
+    #[test]
+    fn should_emit_ignores_our_own_paste() {
+        assert!(!should_emit("hola", true, false));
+    }
+
+    #[test]
+    fn should_emit_ignores_excluded_content() {
+        assert!(!should_emit("clave-secreta", false, true));
+    }
+
+    #[test]
+    fn should_emit_passes_normal_text() {
+        assert!(should_emit("hola", false, false));
+        assert!(should_emit("  hola  ", false, false));
+    }
+
+    #[test]
+    fn password_managers_are_excluded() {
+        // ExcludeClipboardContentFromMonitorProcessing present.
+        assert!(is_excluded(true, None));
+        assert!(is_excluded(true, Some(1)));
+        // CanIncludeInClipboardHistory = 0.
+        assert!(is_excluded(false, Some(0)));
+        // Plain copy, or an app that explicitly allows history.
+        assert!(!is_excluded(false, None));
+        assert!(!is_excluded(false, Some(1)));
+    }
+
+    #[test]
+    fn text_stops_at_nul_and_caps_by_chars() {
+        let mut units: Vec<u16> = "hola".encode_utf16().collect();
+        units.extend([0, b'x' as u16]);
+        assert_eq!(text_from_utf16(&units), "hola");
+
+        // 3000 accented chars: 2 bytes each in UTF-8, 1 unit in UTF-16.
+        let long: Vec<u16> = "é".repeat(3000).encode_utf16().collect();
+        assert_eq!(text_from_utf16(&long).chars().count(), MAX_CHARS);
+        // Emoji are two UTF-16 units but one char; never cut in half.
+        let emoji: Vec<u16> = "😀".repeat(MAX_CHARS + 5).encode_utf16().collect();
+        let out = text_from_utf16(&emoji);
+        assert_eq!(out.chars().count(), MAX_CHARS);
+        assert!(out.chars().all(|c| c == '😀'));
+    }
+}

@@ -77,6 +77,11 @@
 			"opacityDesc": "Ajusta la transparencia del tema ({{percent}} %)",
 			"blur": "Desenfoque del vidrio",
 			"blurDesc": "Cuánto desenfocan los menús y vistas previas del Dock lo que tienen detrás.",
+			"animated": "Fondo animado",
+			"animatedDesc": "Un movimiento lento y sutil detrás del Dock y la Island.",
+			"animatedOff": "Desactivado",
+			"animatedAurora": "Aurora",
+			"animatedPulse": "Pulso",
 			"saturation": "Saturación del color",
 			"saturationDesc": "Ajusta la intensidad del color del tema ({{percent}} %)",
 			"brightness": "Brillo del fondo",
@@ -150,7 +155,11 @@
 			"cityClear": "Borrar ciudad",
 			"lastPanel": "El Notch necesita al menos un panel",
 			"notes": "Notas rápidas",
-			"notesDesc": "Muestra un panel de notas en la Island."
+			"notesDesc": "Muestra un panel de notas en la Island.",
+			"clipboard": "Historial del portapapeles",
+			"clipboardDesc": "Guarda los últimos 20 textos que copiaste y los pega con un click.",
+			"clipboardPersist": "Recordar al reiniciar",
+			"clipboardPersistDesc": "Desactivado: el historial vive solo en memoria."
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -284,6 +293,11 @@
 		"notes": {
 			"title": "Notas",
 			"placeholder": "Escribí algo…"
+		},
+		"clipboard": {
+			"title": "Portapapeles",
+			"empty": "Copiá un texto y aparece acá.",
+			"clear": "Borrar historial"
 		},
 		"commandCenter": {
 			"toggleHint": "Clic izquierdo para activar/desactivar, clic derecho para Ajustes",

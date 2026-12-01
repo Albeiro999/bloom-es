@@ -61,3 +61,16 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Carpetas: mientras carga dice "Cargando…" y los archivos se pueden clickear (no pasan a la ventana de atrás).
 - [ ] Grupos: si una app del grupo ya está abierta, la enfoca en vez de abrir otra ventana.
 - [ ] Modo concentración: enchufar un USB no expande la Island. Con el Dock oculto, los clicks en el borde inferior llegan a la app de abajo.
+
+## Tarea 8 — Historial del portapapeles
+- [ ] Ajustes → Island → "Historial del portapapeles" encendido → copiá 3 textos de distintas apps → aparecen en el panel "Portapapeles" de la Island.
+- [ ] Abrí el Bloc de notas, hacé click en un ítem → se pega ahí.
+- [ ] Copiá una contraseña desde tu gestor de contraseñas (o el navegador) → **no** tiene que aparecer.
+- [ ] Reiniciá Bloom con "Recordar al reiniciar" apagado → la lista arranca vacía.
+
+## Tarea 9 — Fondo animado
+- [ ] Ajustes → Apariencia → Fondo animado → "Aurora": el fondo del Dock y de la Island se mueve lento con tu color de acento. "Pulso": late suave. "Desactivado": quieto.
+
+## Arreglos de la re-auditoría
+- [ ] Abrir un grupo con una de sus apps ya en primer plano: no se minimiza.
+- [ ] Una app fijada que pide administrador: si cancelás el UAC, no sale ningún error.

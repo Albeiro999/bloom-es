@@ -756,22 +756,41 @@ fn is_pwa_shortcut_for(app: &AppInfo, name: &str, host_exe: &str) -> bool {
             .is_some_and(|exe| exe.eq_ignore_ascii_case(host_exe))
 }
 
-/// ShellExecuteW reports failure with a value up to 32 instead of an HRESULT.
-fn launch_result(code: usize, target: &str) -> Result<(), String> {
-    if code <= 32 {
-        Err(format!("Failed to open {target}: error code {code}"))
-    } else {
-        Ok(())
+/// Maps a ShellExecuteExW result to the launch outcome. A cancelled UAC
+/// prompt (`ERROR_CANCELLED`) is the user's choice, not a failure.
+fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), String> {
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    match result {
+        Err(error) if error.code() != ERROR_CANCELLED.to_hresult() => {
+            Err(format!("Failed to open {target}: {error}"))
+        }
+        _ => Ok(()),
     }
+}
+
+/// Opens `target` with the "open" verb. `SEE_MASK_FLAG_NO_UI` keeps the shell
+/// from showing its own modal error dialogs; the caller reports failures.
+unsafe fn shell_open(target: &str) -> Result<(), String> {
+    use windows::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let wide_target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        lpVerb: windows::core::PCWSTR(wide_open.as_ptr()),
+        lpFile: windows::core::PCWSTR(wide_target.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    launch_result(ShellExecuteExW(&mut info), target)
 }
 
 /// Opens a file path, shortcut, or shell application id through the shell.
 fn launch_path(path: &str) -> Result<(), String> {
     unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-
         // Shortcuts and shell app ids must be launched through the shell itself so
         // that arguments (Chrome/Edge PWAs) and package identities (Store apps) survive.
         let shell_target = if path.to_lowercase().ends_with(".lnk") {
@@ -784,31 +803,11 @@ fn launch_path(path: &str) -> Result<(), String> {
         };
 
         if let Some(target) = shell_target {
-            let wide_target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
-            let res = ShellExecuteW(
-                None,
-                windows::core::PCWSTR(wide_open.as_ptr()),
-                windows::core::PCWSTR(wide_target.as_ptr()),
-                None,
-                None,
-                SW_SHOWNORMAL,
-            );
-            return launch_result(res.0 as usize, &target);
+            return shell_open(&target);
         }
 
         if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
-            let wide_cmd: Vec<u16> = uwp_cmd.encode_utf16().chain(std::iter::once(0)).collect();
-
-            let res = ShellExecuteW(
-                None,
-                windows::core::PCWSTR(wide_open.as_ptr()),
-                windows::core::PCWSTR(wide_cmd.as_ptr()),
-                None,
-                None,
-                SW_SHOWNORMAL,
-            );
-
-            return launch_result(res.0 as usize, &uwp_cmd);
+            return shell_open(&uwp_cmd);
         }
 
         use std::path::Path;
@@ -829,22 +828,7 @@ fn launch_path(path: &str) -> Result<(), String> {
             final_path = moved;
         }
 
-        let wide_path: Vec<u16> = final_path
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-
-        let res = ShellExecuteW(
-            None,
-            windows::core::PCWSTR(wide_open.as_ptr()),
-            windows::core::PCWSTR(wide_path.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
-
-        launch_result(res.0 as usize, &final_path)
+        shell_open(&final_path)
     }
 }
 
@@ -1082,7 +1066,8 @@ fn last_focused_window() -> Option<HWND> {
 }
 
 #[tauri::command]
-pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
+pub async fn focus_window(app: AppHandle, hwnd: isize, toggle: Option<bool>) -> bool {
+    let toggle = toggle.unwrap_or(true);
     let dock = app
         .get_webview_window("dock")
         .and_then(|window| window.hwnd().ok())
@@ -1110,7 +1095,8 @@ pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
                 foreground = last;
             }
         }
-        if (foreground == hwnd || GetAncestor(foreground, GA_ROOTOWNER) == hwnd)
+        if toggle
+            && (foreground == hwnd || GetAncestor(foreground, GA_ROOTOWNER) == hwnd)
             && IsWindowVisible(hwnd).as_bool()
             && !IsIconic(hwnd).as_bool()
         {
@@ -1151,9 +1137,11 @@ pub async fn focus_window(app: AppHandle, hwnd: isize) -> bool {
 /// When one of the app's windows *is* in front the click minimizes it, as the
 /// taskbar's button does, so a multi-window app keeps the same hide/show toggle
 /// a single-window app has. Popups and dialogs the window owns count as the
-/// window itself, like `focus_window`.
+/// window itself, like `focus_window`. With `toggle: false` it never minimizes:
+/// it only restores and focuses.
 #[tauri::command]
-pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>) {
+pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>, toggle: Option<bool>) {
+    let toggle = toggle.unwrap_or(true);
     let dock = app
         .get_webview_window("dock")
         .and_then(|window| window.hwnd().ok())
@@ -1181,7 +1169,7 @@ pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>) {
             .map(|&h| HWND(h as *mut _))
             .find(|h| foreground == *h || GetAncestor(foreground, GA_ROOTOWNER) == *h);
 
-        if let Some(active) = active {
+        if let Some(active) = active.filter(|_| toggle) {
             if IsWindow(Some(active)).as_bool()
                 && IsWindowVisible(active).as_bool()
                 && !IsIconic(active).as_bool()
@@ -4726,20 +4714,24 @@ pub async fn activate_tray_icon(tray_id: String) -> Result<(), String> {
 #[cfg(test)]
 mod launch_result_tests {
     use super::launch_result;
+    use windows::core::Error;
+    use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_FILE_NOT_FOUND};
 
     #[test]
-    fn shell_execute_codes_up_to_32_are_errors() {
-        // 2 = ERROR_FILE_NOT_FOUND, 31 = SE_ERR_NOASSOC, 32 = SE_ERR_DLLNOTFOUND.
-        for code in [0, 2, 31, 32] {
-            let error = launch_result(code, "gone.exe").unwrap_err();
-            assert!(error.contains("gone.exe"));
-            assert!(error.contains(&code.to_string()));
-        }
+    fn success_is_ok() {
+        assert!(launch_result(Ok(()), "app.exe").is_ok());
     }
 
     #[test]
-    fn shell_execute_codes_above_32_are_ok() {
-        assert!(launch_result(33, "app.exe").is_ok());
-        assert!(launch_result(42, "app.exe").is_ok());
+    fn cancelled_uac_prompt_is_ok() {
+        let cancelled = Error::from_hresult(ERROR_CANCELLED.to_hresult());
+        assert!(launch_result(Err(cancelled), "app.exe").is_ok());
+    }
+
+    #[test]
+    fn other_errors_name_the_target() {
+        let missing = Error::from_hresult(ERROR_FILE_NOT_FOUND.to_hresult());
+        let error = launch_result(Err(missing), "gone.exe").unwrap_err();
+        assert!(error.contains("gone.exe"));
     }
 }

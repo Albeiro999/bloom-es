@@ -267,6 +267,8 @@ function SettingsApp() {
 							handleOpacityChange={settings.handleOpacityChange}
 							themeBlur={settings.themeBlur}
 							handleBlurChange={settings.handleBlurChange}
+							themeAnimated={settings.themeAnimated}
+							handleAnimatedChange={settings.handleAnimatedChange}
 							themeSaturation={settings.themeSaturation}
 							handleSaturationChange={settings.handleSaturationChange}
 							themeBrightness={settings.themeBrightness}
@@ -295,6 +297,10 @@ function SettingsApp() {
 							toggleDevicesPanel={settings.toggleDevicesPanel}
 							notesPanelEnabled={settings.notesPanelEnabled}
 							toggleNotesPanel={settings.toggleNotesPanel}
+							clipboardPanelEnabled={settings.clipboardPanelEnabled}
+							toggleClipboardPanel={settings.toggleClipboardPanel}
+							clipboardPersist={settings.clipboardPersist}
+							toggleClipboardPersist={settings.toggleClipboardPersist}
 							enabledPanelCount={settings.enabledPanelCount}
 							notchRememberPanel={settings.notchRememberPanel}
 							toggleNotchRememberPanel={settings.toggleNotchRememberPanel}

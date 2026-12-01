@@ -921,12 +921,25 @@ const Dock = memo(function Dock() {
 	const openGroup = async (group: DockGroup) => {
 		closeMenu();
 		const failed = await openGroupApps(group.apps, async (path) => {
-			// Already running: focus/restore it like a click on its icon.
+			// Already running: focus/restore it like a click on its icon, but never
+			// minimize it (toggle: false). A rejection marks the app as failed.
 			const pinned = findGroupApp(path);
 			const running = activeApps.find(
 				(a) => a.path.toLowerCase() === path.toLowerCase() || (pinned && isSameApp(pinned, a))
 			);
-			if (running) return handleAppClick(running);
+			if (running) {
+				if (running.is_background && running.tray_ids?.length === 1) {
+					return invoke("activate_tray_icon", { trayId: running.tray_ids[0] });
+				}
+				if (running.all_hwnds && running.all_hwnds.length > 1) {
+					return invoke("focus_app_windows", {
+						hwnds: running.all_hwnds.map(([hwnd]) => hwnd),
+						toggle: false
+					});
+				}
+				if (running.hwnd) return invoke("focus_window", { hwnd: running.hwnd, toggle: false });
+				return invoke("open_app", { appName: running.path });
+			}
 			return invoke("open_app", { appName: path });
 		});
 		if (failed.length === 0) return;

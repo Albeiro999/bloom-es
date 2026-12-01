@@ -545,3 +545,19 @@
 	resize: none;
 	line-height: 1.4;
 }
+
+.qp-clip-list {
+	flex: 1;
+	min-height: 0;
+}
+
+.qp-clip-text {
+	flex: 1;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	line-height: 1.3;
+}

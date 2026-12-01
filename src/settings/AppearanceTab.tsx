@@ -8,7 +8,8 @@ import {
 	Sun,
 	Square,
 	Maximize2,
-	Sparkles
+	Sparkles,
+	Waves
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
 
@@ -21,6 +22,8 @@ interface AppearanceTabProps {
 	handleOpacityChange: (val: number) => void;
 	themeBlur: number;
 	handleBlurChange: (val: number) => void;
+	themeAnimated: string;
+	handleAnimatedChange: (val: string) => void;
 	themeSaturation: number;
 	handleSaturationChange: (val: number) => void;
 	themeBrightness: number;
@@ -42,6 +45,8 @@ export function AppearanceTab({
 	handleOpacityChange,
 	themeBlur,
 	handleBlurChange,
+	themeAnimated,
+	handleAnimatedChange,
 	themeSaturation,
 	handleSaturationChange,
 	themeBrightness,
@@ -121,7 +126,6 @@ export function AppearanceTab({
 					icon={Blend}
 					label={t("settings.appearance.blur")}
 					desc={t("settings.appearance.blurDesc")}
-					divider={showAdvancedSliders}
 				>
 					<input
 						type="range"
@@ -133,6 +137,24 @@ export function AppearanceTab({
 						className="settings-slider"
 					/>
 					<span className="scale-display-value">{themeBlur} px</span>
+				</SettingRow>
+
+				<SettingRow
+					previewId="background-animated"
+					icon={Waves}
+					label={t("settings.appearance.animated")}
+					desc={t("settings.appearance.animatedDesc")}
+					divider={showAdvancedSliders}
+				>
+					<select
+						className="settings-select"
+						value={themeAnimated}
+						onChange={(e) => handleAnimatedChange(e.target.value)}
+					>
+						<option value="off">{t("settings.appearance.animatedOff")}</option>
+						<option value="aurora">{t("settings.appearance.animatedAurora")}</option>
+						<option value="pulse">{t("settings.appearance.animatedPulse")}</option>
+					</select>
 				</SettingRow>
 
 				{showAdvancedSliders && (

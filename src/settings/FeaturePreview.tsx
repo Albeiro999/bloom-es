@@ -595,6 +595,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 				"custom-theme-color": "theme",
 				"background-opacity": "theme",
 				"background-blur": "theme",
+				"background-animated": "theme",
 				"color-saturation": "theme",
 				"background-brightness": "theme",
 				"screen-corners": "theme",

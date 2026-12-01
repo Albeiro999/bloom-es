@@ -198,7 +198,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 
 # FASE 3 — Más trabajo
 
-### Tarea 8: Historial del portapapeles  (🔴 → 🟢)
+### Tarea 8: Historial del portapapeles  (🔴 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Crear: `src-tauri/src/clipboard_history.rs` (listener + pegar)
@@ -214,16 +214,16 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 - Produce (TS): `pushEntry(list: string[], text: string, max = 20): string[]` (sin duplicados: si ya está, sube arriba; ignora vacíos y solo-espacios; recorta cada entrada a 2000 caracteres).
 - Ajustes: `bloom-notch-clipboard-enabled` (default `"false"`), `bloom-clipboard-persist` (default `"false"`; si es `"true"`, la lista se guarda en `localStorage`).
 
-- [ ] **Paso 1:** tests TS de `pushEntry`: agrega arriba, deduplica, ignora `"   "`, máximo 20, recorta a 2000.
-- [ ] **Paso 2:** `bun test tests/clipboardHistory.test.ts` → FALLA. Implementar. → PASA.
-- [ ] **Paso 3:** Rust: un hilo con ventana message-only (`HWND_MESSAGE`) + `AddClipboardFormatListener`; en `WM_CLIPBOARDUPDATE` lee `CF_UNICODETEXT` y emite el evento. Ignora el cambio que produce el propio `paste_text` (flag atómico). Agregar en Cargo.toml la feature `Win32_System_DataExchange` (hoy falta); `Win32_System_Memory` ya está.
-- [ ] **Paso 4:** test Rust de la parte pura: `fn should_emit(text: &str, self_write: bool) -> bool`.
-- [ ] **Paso 5:** `ClipboardPanel`: lista; click → `invoke("paste_text", { text })`; botón "Borrar historial".
-- [ ] **Paso 6:** `cargo test` + `bun test` + puertas → PASAN. Commit `feat: historial del portapapeles en la Island`.
+- [x] **Paso 1:** tests TS de `pushEntry`: agrega arriba, deduplica, ignora `"   "`, máximo 20, recorta a 2000.
+- [x] **Paso 2:** `bun test tests/clipboardHistory.test.ts` → FALLA. Implementar. → PASA.
+- [x] **Paso 3:** Rust: un hilo con ventana message-only (`HWND_MESSAGE`) + `AddClipboardFormatListener`; en `WM_CLIPBOARDUPDATE` lee `CF_UNICODETEXT` y emite el evento. Ignora el cambio que produce el propio `paste_text` (flag atómico). Agregar en Cargo.toml la feature `Win32_System_DataExchange` (hoy falta); `Win32_System_Memory` ya está.
+- [x] **Paso 4:** test Rust de la parte pura: `fn should_emit(text: &str, self_write: bool) -> bool`.
+- [x] **Paso 5:** `ClipboardPanel`: lista; click → `invoke("paste_text", { text })`; botón "Borrar historial".
+- [x] **Paso 6:** `cargo test` + `bun test` + puertas → PASAN. Commit `feat: historial del portapapeles en la Island`.
 
 **Cómo se verifica:** copiá 3 textos de distintas apps → aparecen en la Island → abrí el Bloc de notas, hacé click en uno → se pega ahí. Copiá el mismo texto dos veces → aparece una sola vez. Reiniciá Bloom con persistencia apagada → la lista arranca vacía.
 
-### Tarea 9: Fondo animado  (🟡 → 🟢, segunda mitad de "vidrio")
+### Tarea 9: Fondo animado  (🟡 → 🟢, segunda mitad de "vidrio") ✅ HECHA
 
 Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio del Dock y de la Island, no un video ni un fondo de pantalla.
 
@@ -234,9 +234,9 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
 **Interfaces:**
 - Produce: ajuste `bloom-theme-animated` = `"off"` | `"aurora"` | `"pulse"`, default `"off"`. `parseAnimated(raw): "off" | "aurora" | "pulse"` (desconocido → `"off"`), test en `tests/theme.test.ts`.
 
-- [ ] **Paso 1:** test de `parseAnimated` → FALLA → implementar → PASA.
-- [ ] **Paso 2:** CSS: solo animar `background-position`/`opacity` (no `filter`), para no gastar GPU. Respetar `@media (prefers-reduced-motion: reduce)` → sin animación.
-- [ ] **Paso 3:** puertas → PASAN. Commit `feat: fondo animado opcional`.
+- [x] **Paso 1:** test de `parseAnimated` → FALLA → implementar → PASA.
+- [x] **Paso 2:** CSS: solo animar `background-position`/`opacity` (no `filter`), para no gastar GPU. Respetar `@media (prefers-reduced-motion: reduce)` → sin animación.
+- [x] **Paso 3:** puertas → PASAN. Commit `feat: fondo animado opcional`.
 
 **Cómo se verifica:** Ajustes → Apariencia → "Aurora" → el Dock y la Island se mueven suave. Abrí el Administrador de tareas: el uso de GPU de Bloom no debería pasar de ~2% en reposo. Con "Mostrar animaciones" apagado en Windows, no se mueve.
 
@@ -338,6 +338,28 @@ Pedido textual: "que los iconos sean minimalistas, tipo blanco y negro, con un d
 
 1 → 2 → 3 → 13 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12.
 Dependencias reales: la 8 reusa el patrón de panel de la 3. La 9 extiende `theme.ts`/`theme.test.ts` de la 2. La 12 respeta el flag de la 5. El resto es independiente.
+
+---
+
+# SEGUNDA RONDA — Pedido de Albeiro (2026-12-01, tarde)
+
+Principio rector, en palabras de Albeiro: **"me gusta mucho lo minimalista, pero para las personas que les gusta tener varias funciones útiles, que puedan activarlo desde la configuración"**. Todo lo nuevo viene **apagado de fábrica** y se enciende en Ajustes.
+
+### Tarea 14: Island solo con calendario; temporizador y Pomodoro opcionales
+- Ajuste `bloom-notch-timer-enabled` (default `"false"`). Apagado: el panel calendario muestra solo el calendario. No hay controles de temporizador ni Pomodoro, ni temporizador en la pastilla compacta, y el tamaño de la Island se ajusta. Encendido: todo como hoy.
+- Toggle en Ajustes → Island ("Temporizador y Pomodoro").
+- Si el ajuste se apaga con un temporizador corriendo, el temporizador se detiene.
+- Incluye los arreglos pendientes de la re-auditoría: tocar la pastilla con un Pomodoro terminado no borra el ciclo; la etiqueta del botón principal dice "Siguiente fase"; un anuncio pendiente en modo concentración no traba la pastilla.
+
+### Tarea 15: Íconos estilo Bloom
+- `bloom-dock-icon-style` pasa a `"system" | "mono" | "bloom"`.
+- `"bloom"`: cada app se dibuja como una insignia con forma de flor ondulada, la misma silueta que los íconos de Bloom (`public/bloom-settings*.png`). Relleno gris pizarra con degradado suave y un símbolo blanco, grueso y redondeado (lucide) elegido según la app: navegador → globo, Discord/WhatsApp → globo de chat, música → nota, código → `</>`, carpetas → carpeta, juegos → control, etc. Una app desconocida lleva su inicial como monograma blanco.
+- Tabla de mapeo pura `glyphForApp(name, exe)` con tests.
+
+### Tarea 16: Brillo de la Island con colores
+- `bloom-notch-glow` = `"album"` (default, el de hoy) | `"accent"` (color de Windows) | `"wallpaper"` (color promedio del fondo de pantalla, calculado en Rust con WIC) | `"red"` | `"orange"` | `"pink"` | `"purple"` | `"blue"` | `"green"` | `"white"` | `"off"`.
+- `bloom-notch-glow-reactive` (default `"false"`): la intensidad del brillo sigue el volumen de la música (datos del visualizador que ya existe).
+- `bloom-notch-glow-always` (default `"false"`): el brillo se ve también sin música, con la Island abierta.
 
 ## Fuera de alcance (a propósito)
 
