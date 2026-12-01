@@ -254,6 +254,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.clipboardPersistDesc` | Off keeps the history only in memory. |
 | `settings.notch.transfers` | Downloads and copies |
 | `settings.notch.transfersDesc` | Show the progress of browser downloads and file copies in the collapsed island. |
+| `settings.notch.visualizer` | Audio visualizer |
+| `settings.notch.visualizerDesc` | Animated bars that follow the music |
 
 ## Settings → Widgets
 
@@ -287,17 +289,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.about.madeWith` | Made with |
 | `settings.about.by` | by |
 | `settings.about.authorTitle` | sehaz on GitHub |
-| `settings.about.checking` | Checking... |
-| `settings.about.available` | Update Available (v{{version}}) |
-| `settings.about.upToDate` | Bloom is up to date |
-| `settings.about.downloading` | Downloading Update... |
-| `settings.about.installing` | Installing... |
-| `settings.about.noUpdates` | No updates found |
-| `settings.about.check` | Check for Updates |
-| `settings.about.installDesc` | Click to install and restart |
-| `settings.about.currentVersion` | Currently running v{{version}} |
-| `settings.about.autoUpdate` | Auto Update |
-| `settings.about.autoUpdateDesc` | Update automatically on startup |
 | `settings.about.export` | Export Settings |
 | `settings.about.exporting` | Exporting... |
 | `settings.about.exported` | Exported! |
@@ -308,6 +299,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.about.importDesc` | Load settings from a file |
 | `settings.about.exportDialogTitle` | Export Bloom Settings |
 | `settings.about.importDialogTitle` | Import Bloom Settings |
+| `settings.about.esCredit` | Optimized and improved in Spanish by |
+| `settings.about.esAuthorTitle` | bloom-es by Albeiro999 on GitHub |
+| `settings.about.downloadVersions` | Download new versions |
+| `settings.about.downloadVersionsDesc` | Currently running v{{version}} · New versions are published on GitHub |
 
 ## Settings → Dialogs
 

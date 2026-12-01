@@ -470,6 +470,13 @@ unsafe extern "system" fn focus_event_proc(
 
     // Keep the thumbnail cache warm for the focused window so that hovering a
     // later-minimized window uses the cached image instead of restoring it.
+    // With dock previews off nothing reads the cache, so skip the capture.
+    // Trade-off: right after previews are turned back on, a window minimized
+    // while they were off has no cached image, and its first hover captures it
+    // live through capture_window_thumbnail.
+    if !crate::utils::dock_previews_enabled() {
+        return;
+    }
     std::thread::spawn(move || {
         use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextW, IsIconic, IsWindow};
 
@@ -583,6 +590,10 @@ unsafe extern "system" fn thumbnail_capture_proc(
     // overwrite a good cached thumbnail; the focus hook keeps the cache warm
     // before a window is minimized.
     if event != windows::Win32::UI::WindowsAndMessaging::EVENT_SYSTEM_MINIMIZEEND {
+        return;
+    }
+    // Only dock previews read the thumbnail cache.
+    if !crate::utils::dock_previews_enabled() {
         return;
     }
 
@@ -780,8 +791,11 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                             }
                         }
 
-                        // Skip all heavy processing if nothing is playing
-                        if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed) {
+                        // Skip all heavy processing if nothing is playing or
+                        // the visualizer bars are turned off (nothing shows them).
+                        if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
+                            || !crate::utils::visualizer_enabled()
+                        {
                             // Still gotta clear the buffer to avoid lag when it starts
                             loop {
                                 let len = match capture_client.GetNextPacketSize() {
@@ -814,6 +828,10 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         }
 
                         let mut device_invalidated = false;
+                        // Several FFT frames can complete per wake-up; only the
+                        // newest is sent, once per frame (~30/s), to the notch,
+                        // the only window that draws the bars.
+                        let mut latest_bands: Option<[f32; NUM_BANDS]> = None;
                         loop {
                             let packet_length = match capture_client.GetNextPacketSize() {
                                 Ok(len) => len,
@@ -927,17 +945,22 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                             output[band_idx] = output[band_idx].clamp(0.18, 1.0);
                                             prev_values[band_idx] = output[band_idx];
                                         }
-                                        let _ = app_handle.emit(
-                                            "audio-visualization",
-                                            AudioVisualizationData {
-                                                frequencies: output.to_vec(),
-                                            },
-                                        );
+                                        latest_bands = Some(output);
                                         buffer_pos = 0;
                                     }
                                 }
                                 let _ = capture_client.ReleaseBuffer(num_frames);
                             }
+                        }
+
+                        if let Some(bands) = latest_bands {
+                            let _ = app_handle.emit_to(
+                                "main",
+                                "audio-visualization",
+                                AudioVisualizationData {
+                                    frequencies: bands.to_vec(),
+                                },
+                            );
                         }
 
                         if device_invalidated {

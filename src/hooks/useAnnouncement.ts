@@ -11,6 +11,9 @@ export interface Announcement {
 }
 
 const ENDPOINT = "https://bloom.sehaz.space/announcements.json";
+// bloom-es: announcements are published by the upstream (English) Bloom and
+// may point to its releases, which would replace this build. Not fetched.
+const ANNOUNCEMENTS_ENABLED = false;
 const CACHE_KEY = "bloom-announcement-cache";
 const CACHE_AT_KEY = "bloom-announcement-cache-at";
 const DISMISSED_KEY = "bloom-announcement-dismissed";
@@ -71,12 +74,15 @@ function fetchAnnouncement(): Promise<Announcement | null> {
  * so every window hides the same announcement.
  */
 export function useAnnouncement() {
-	const [announcement, setAnnouncement] = useState<Announcement | null>(() => readCached());
+	const [announcement, setAnnouncement] = useState<Announcement | null>(() =>
+		ANNOUNCEMENTS_ENABLED ? readCached() : null
+	);
 	const [dismissed, setDismissed] = useState(
 		() => readCached()?.id === localStorage.getItem(DISMISSED_KEY)
 	);
 
 	useEffect(() => {
+		if (!ANNOUNCEMENTS_ENABLED) return;
 		let disposed = false;
 
 		const refresh = () => {

@@ -1162,6 +1162,15 @@ pub fn get_now_ms() -> i64 {
         .as_millis() as i64
 }
 
+/// A file with nothing but a BOM, whitespace or NUL bytes holds no settings.
+/// Windows can leave one like that after a forced shutdown or an install that
+/// stops Bloom mid-write; treat it like a missing file instead of an error.
+pub fn settings_content_is_blank(content: &str) -> bool {
+    content
+        .trim_matches(|c: char| c == '\u{feff}' || c == '\0' || c.is_whitespace())
+        .is_empty()
+}
+
 /// Parse the editable settings file without discarding a UTF-8 BOM. A parse
 /// failure must reach the caller rather than turning into an empty map: the
 /// next save would otherwise overwrite all of the user's preferences.
@@ -1169,6 +1178,7 @@ pub fn read_settings_file(
     path: &std::path::Path,
 ) -> Result<std::collections::HashMap<String, serde_json::Value>, String> {
     match std::fs::read_to_string(path) {
+        Ok(content) if settings_content_is_blank(&content) => Ok(Default::default()),
         Ok(content) => serde_json::from_str(content.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("Invalid settings file: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
@@ -1189,7 +1199,14 @@ pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), S
         std::process::id(),
         NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
     ));
-    if let Err(e) = std::fs::write(&temp, content) {
+    // Flush to disk before the rename: without it a power cut can keep the new
+    // name but not the data, leaving a settings.json full of zero bytes.
+    let written = std::fs::File::create(&temp).and_then(|mut file| {
+        use std::io::Write;
+        file.write_all(content)?;
+        file.sync_all()
+    });
+    if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
         return Err(format!("Could not write {}: {e}", temp.display()));
     }
@@ -1321,6 +1338,42 @@ pub fn dock_enabled() -> bool {
             .map(|settings| dock_setting_enabled(settings.get("bloom-dock-enabled")))
             .unwrap_or(false)
     })
+}
+
+/// A feature that is on unless the user turned it off: an absent setting (a
+/// fresh install) is on, and only the string "false" turns it off. Matches the
+/// frontends, which read these settings as `value !== "false"`.
+fn enabled_unless_false(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(|value| value.as_str()) != Some("false")
+}
+
+type SettingsMap = std::collections::HashMap<String, serde_json::Value>;
+
+fn cached_setting_enabled(read: impl Fn(&SettingsMap) -> bool) -> bool {
+    crate::state::SETTINGS_CACHE
+        .get()
+        .is_none_or(|cache| cache.lock().map(|settings| read(&settings)).unwrap_or(true))
+}
+
+/// Whether the audio visualizer bars are shown. `bloom-visualizer-enabled` is
+/// the legacy alias, used only when the current key is absent.
+pub fn visualizer_enabled() -> bool {
+    cached_setting_enabled(|settings| {
+        enabled_unless_false(
+            settings
+                .get("bloom-media-visualizer-enabled")
+                .or_else(|| settings.get("bloom-visualizer-enabled")),
+        )
+    })
+}
+
+/// Whether hovering a dock icon shows window thumbnails, the only consumer of
+/// the background thumbnail cache.
+pub fn dock_previews_enabled() -> bool {
+    dock_enabled()
+        && cached_setting_enabled(|settings| {
+            enabled_unless_false(settings.get("bloom-dock-preview-enabled"))
+        })
 }
 
 /// Makes a window click-through or not by its WS_EX_TRANSPARENT bit alone,
@@ -1669,6 +1722,16 @@ mod tests {
         std::fs::write(&path, "{invalid").unwrap();
         assert!(super::save_setting_file(&path, "bloom-another".into(), "true".into()).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{invalid");
+
+        for blank in ["", "  \r\n", "\u{feff}", "\0\0\0\0"] {
+            std::fs::write(&path, blank).unwrap();
+            assert!(super::read_settings_file(&path).unwrap().is_empty());
+        }
+        super::save_setting_file(&path, "bloom-after-blank".into(), "true".into()).unwrap();
+        assert_eq!(
+            super::read_settings_file(&path).unwrap()["bloom-after-blank"],
+            "true"
+        );
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(path.parent().unwrap()).unwrap();
     }
@@ -1882,6 +1945,15 @@ mod tests {
             guard.get("bloom-test").and_then(|value| value.as_str()),
             Some("true")
         );
+    }
+
+    #[test]
+    fn enabled_unless_false_defaults_to_on() {
+        use super::enabled_unless_false;
+        assert!(enabled_unless_false(None));
+        assert!(enabled_unless_false(Some(&serde_json::json!("true"))));
+        assert!(!enabled_unless_false(Some(&serde_json::json!("false"))));
+        assert!(enabled_unless_false(Some(&serde_json::json!(false))));
     }
 
     #[test]

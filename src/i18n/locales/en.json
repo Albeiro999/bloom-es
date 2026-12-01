@@ -212,7 +212,9 @@
 			"clipboardPersist": "Remember after restart",
 			"clipboardPersistDesc": "Off keeps the history only in memory.",
 			"transfers": "Downloads and copies",
-			"transfersDesc": "Show the progress of browser downloads and file copies in the collapsed island."
+			"transfersDesc": "Show the progress of browser downloads and file copies in the collapsed island.",
+			"visualizer": "Audio visualizer",
+			"visualizerDesc": "Animated bars that follow the music"
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -237,17 +239,6 @@
 			"madeWith": "Made with",
 			"by": "by",
 			"authorTitle": "sehaz on GitHub",
-			"checking": "Checking...",
-			"available": "Update Available (v{{version}})",
-			"upToDate": "Bloom is up to date",
-			"downloading": "Downloading Update...",
-			"installing": "Installing...",
-			"noUpdates": "No updates found",
-			"check": "Check for Updates",
-			"installDesc": "Click to install and restart",
-			"currentVersion": "Currently running v{{version}}",
-			"autoUpdate": "Auto Update",
-			"autoUpdateDesc": "Update automatically on startup",
 			"export": "Export Settings",
 			"exporting": "Exporting...",
 			"exported": "Exported!",
@@ -257,7 +248,11 @@
 			"imported": "Imported!",
 			"importDesc": "Load settings from a file",
 			"exportDialogTitle": "Export Bloom Settings",
-			"importDialogTitle": "Import Bloom Settings"
+			"importDialogTitle": "Import Bloom Settings",
+			"esCredit": "Optimized and improved in Spanish by",
+			"esAuthorTitle": "bloom-es by Albeiro999 on GitHub",
+			"downloadVersions": "Download new versions",
+			"downloadVersionsDesc": "Currently running v{{version}} · New versions are published on GitHub"
 		},
 		"dialogs": {
 			"resetTitle": "Reset Bloom to Defaults",

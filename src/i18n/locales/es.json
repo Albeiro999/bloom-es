@@ -212,7 +212,9 @@
 			"clipboardPersist": "Recordar al reiniciar",
 			"clipboardPersistDesc": "Desactivado: el historial vive solo en memoria.",
 			"transfers": "Descargas y copias",
-			"transfersDesc": "Muestra en la Island contraída el progreso de las descargas del navegador y de las copias de archivos."
+			"transfersDesc": "Muestra en la Island contraída el progreso de las descargas del navegador y de las copias de archivos.",
+			"visualizer": "Visualizador de audio",
+			"visualizerDesc": "Barras animadas que siguen la música"
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -237,17 +239,6 @@
 			"madeWith": "Hecho con",
 			"by": "por",
 			"authorTitle": "sehaz en GitHub",
-			"checking": "Buscando...",
-			"available": "Actualización disponible (v{{version}})",
-			"upToDate": "Bloom está actualizado",
-			"downloading": "Descargando actualización...",
-			"installing": "Instalando...",
-			"noUpdates": "No hay actualizaciones",
-			"check": "Buscar actualizaciones",
-			"installDesc": "Haz clic para instalar y reiniciar",
-			"currentVersion": "Versión actual: v{{version}}",
-			"autoUpdate": "Actualización automática",
-			"autoUpdateDesc": "Actualiza automáticamente al iniciar",
 			"export": "Exportar ajustes",
 			"exporting": "Exportando...",
 			"exported": "¡Exportado!",
@@ -257,7 +248,11 @@
 			"imported": "¡Importado!",
 			"importDesc": "Carga los ajustes desde un archivo",
 			"exportDialogTitle": "Exportar ajustes de Bloom",
-			"importDialogTitle": "Importar ajustes de Bloom"
+			"importDialogTitle": "Importar ajustes de Bloom",
+			"esCredit": "Optimizado y mejorado en español por",
+			"esAuthorTitle": "bloom-es de Albeiro999 en GitHub",
+			"downloadVersions": "Descargar nuevas versiones",
+			"downloadVersionsDesc": "Versión actual: v{{version}} · Las nuevas versiones se publican en GitHub"
 		},
 		"dialogs": {
 			"resetTitle": "Restablecer Bloom a los valores predeterminados",

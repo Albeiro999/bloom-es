@@ -50,12 +50,15 @@ jobs:
 
       - name: Compilar instalador
         shell: bash
-        run: bun run tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: |
+          bun run tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p instaladores
+          cp src-tauri/target/release/bundle/nsis/*.exe instaladores/
 
       - uses: actions/upload-artifact@v4
         with:
           name: bloom-es-instalador
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          path: instaladores/*.exe
           if-no-files-found: error
 
       - name: Publicar en Releases
@@ -65,9 +68,9 @@ jobs:
           tag_name: v3.10.2-es.${{ github.run_number }}
           name: Bloom 3.10.2 en español (compilación ${{ github.run_number }})
           make_latest: true
-          files: src-tauri/target/release/bundle/nsis/*.exe
+          files: instaladores/*.exe
           body: |
-            Instalador de Bloom traducido al español, con correcciones de errores.
+            Instalador de Bloom traducido al español, con correcciones de errores y optimizaciones.
 
             **Cómo instalar:** descargá `bloom_3.10.2_x64-setup.exe` (abajo, en *Assets*), abrilo y seguí los pasos.
             Si Windows muestra "Windows protegió tu PC", tocá **Más información → Ejecutar de todas formas** (el instalador no tiene firma digital).

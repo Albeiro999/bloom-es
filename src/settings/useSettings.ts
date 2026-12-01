@@ -122,6 +122,11 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-notch-glow-always") === "true"
 	);
 	const [mediaCompactGlowEnabled, setMediaCompactGlowEnabled] = useState(true);
+	const [mediaVisualizerEnabled, setMediaVisualizerEnabled] = useState(
+		() =>
+			(localStorage.getItem("bloom-media-visualizer-enabled") ??
+				localStorage.getItem("bloom-visualizer-enabled")) !== "false"
+	);
 	const [mediaLayout, setMediaLayout] = useState<"classic" | "compact">(
 		() => (localStorage.getItem("bloom-media-layout") as "classic" | "compact") || "classic"
 	);
@@ -326,6 +331,11 @@ export function useSettings() {
 			apply(getVal("bloom-notch-glow-always"), setNotchGlowAlways, readBool);
 			apply(getVal("bloom-notch-transfers-enabled"), setNotchTransfersEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
+			apply(
+				getVal("bloom-media-visualizer-enabled") ?? getVal("bloom-visualizer-enabled"),
+				setMediaVisualizerEnabled,
+				readBool
+			);
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
 			apply(getVal("bloom-time-format-24h"), setTimeFormat24h, readBool);
@@ -555,6 +565,8 @@ export function useSettings() {
 		"bloom-notch-glow-always": { set: setNotchGlowAlways, defaultValue: false },
 		"bloom-notch-transfers-enabled": { set: setNotchTransfersEnabled, defaultValue: false },
 		"bloom-media-compact-glow-enabled": { set: setMediaCompactGlowEnabled, defaultValue: true },
+		"bloom-media-visualizer-enabled": { set: setMediaVisualizerEnabled, defaultValue: true },
+		"bloom-visualizer-enabled": { set: setMediaVisualizerEnabled, defaultValue: true },
 		"bloom-media-layout": { set: setMediaLayout, defaultValue: "classic" },
 		"bloom-corners-enabled": { set: setCornersEnabled, defaultValue: false },
 		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
@@ -894,6 +906,12 @@ export function useSettings() {
 		const next = !mediaCompactGlowEnabled;
 		setMediaCompactGlowEnabled(next);
 		saveSetting("bloom-media-compact-glow-enabled", String(next));
+	};
+
+	const toggleVisualizer = () => {
+		const next = !mediaVisualizerEnabled;
+		setMediaVisualizerEnabled(next);
+		saveSetting("bloom-media-visualizer-enabled", String(next));
 	};
 
 	const toggleEdgeShine = () => {
@@ -1395,6 +1413,8 @@ export function useSettings() {
 		toggleNotchTransfers,
 		mediaCompactGlowEnabled,
 		toggleCompactGlow,
+		mediaVisualizerEnabled,
+		toggleVisualizer,
 
 		// Weather
 		weatherEnabled,
