@@ -34,7 +34,7 @@ function TaskViewIcon() {
 
 export function PreviewDock({ settings, revealed }: { settings: Settings; revealed: boolean }) {
 	useTranslation();
-	const [apps, setApps] = useState<AppInfo[]>([]);
+	const [apps, setApps] = useState<(AppInfo & { hasCustomIcon?: boolean })[]>([]);
 	const [selected, setSelected] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -53,6 +53,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 			const withIcons = await Promise.all(
 				candidates.map(async (app) => ({
 					...app,
+					hasCustomIcon: !!customIcons[app.path],
 					icon:
 						customIcons[app.path] ||
 						app.icon ||
@@ -116,13 +117,18 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	const extraItems = extras
 		.slice(0, 3)
 		.map((extra) => item(extra.name, extra.icon, false, extra.name));
-	const renderApp = (app: AppInfo) =>
+	const renderApp = (app: AppInfo & { hasCustomIcon?: boolean }) =>
 		item(
 			app.name,
-			bloomStyle ? (
+			bloomStyle &&
+				app.name.toLowerCase() !== "bloom" &&
+				app.path.toLowerCase() !== "com.sehaz.bloom" &&
+				app.path !== "bloom-settings" &&
+				!app.path.toLowerCase().includes("bloom.exe") &&
+				!app.hasCustomIcon ? (
 				<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} />
-			) : app.icon ? (
-				<img src={app.icon} alt="" />
+			) : app.icon || app.path === "bloom-settings" ? (
+				<img src={app.icon || "/bloom-settings-sliders.png"} alt="" />
 			) : (
 				<span className="fallback-icon">{app.name.charAt(0)}</span>
 			),

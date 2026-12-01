@@ -1882,6 +1882,8 @@ const Dock = memo(function Dock() {
 
 															if (
 																dockIconStyle === "bloom" &&
+																app.name.toLowerCase() !== "bloom" &&
+																app.path.toLowerCase() !== "com.sehaz.bloom" &&
 																!app.path.toLowerCase().includes("bloom.exe") &&
 																app.path !== "bloom-settings" &&
 																!customIcons[cacheKey] &&
@@ -2070,6 +2072,8 @@ const Dock = memo(function Dock() {
 
 													if (
 														dockIconStyle === "bloom" &&
+														app.name.toLowerCase() !== "bloom" &&
+														app.path.toLowerCase() !== "com.sehaz.bloom" &&
 														!app.path.toLowerCase().includes("bloom.exe") &&
 														app.path !== "bloom-settings" &&
 														!customIcons[cacheKey] &&
