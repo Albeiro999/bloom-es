@@ -2182,10 +2182,13 @@ function App() {
 		setIsTimerFinished(false);
 	};
 
-	// Turning the timer off stops it and clears its state.
+	// The timer's controls live in the calendar panel, so it needs both settings.
+	const timerOn = settingsTimerEnabled && settingsCalendarEnabled;
+
+	// Turning the timer (or the calendar panel) off stops it and clears its state.
 	useEffect(() => {
-		if (!settingsTimerEnabled) resetTimer();
-	}, [settingsTimerEnabled]);
+		if (!timerOn) resetTimer();
+	}, [timerOn]);
 
 	// Idle/finished play restarts the last duration; paused play resumes.
 	const handlePrimaryTimerAction = () => {
@@ -2321,7 +2324,7 @@ function App() {
 
 	// Completion moment: chime once and reveal the notch in peek mode.
 	useEffect(() => {
-		const finished = settingsTimerEnabled && isTimerFinished;
+		const finished = timerOn && isTimerFinished;
 		if (finished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
 			if (notchMode === "peek") triggerEventPeek(6000, true);
@@ -2329,7 +2332,7 @@ function App() {
 		prevTimerFinishedRef.current = finished;
 	}, [
 		isTimerFinished,
-		settingsTimerEnabled,
+		timerOn,
 		settingsTimerSoundEnabled,
 		notchMode,
 		triggerEventPeek
@@ -2356,7 +2359,7 @@ function App() {
 	// time. Music fades a few seconds after playback stops. A set timer
 	// (running, paused or just finished) takes the pill, and music then moves to
 	// its own bubble beside it.
-	const timerActive = settingsTimerEnabled && (timerSeconds > 0 || isTimerFinished);
+	const timerActive = timerOn && (timerSeconds > 0 || isTimerFinished);
 	const musicActivity =
 		settingsMusicModeEnabled &&
 		settingsMusicCompactNotch &&
@@ -3168,9 +3171,8 @@ function App() {
 
 	const toggleCalendarMode = (e: React.MouseEvent) => {
 		e.stopPropagation();
-		// A finished Pomodoro keeps its cycle (the tap opens the Island to continue it),
-		// unless the calendar panel that hosts its controls is off: then the tap clears it.
-		if (settingsTimerEnabled && isTimerFinished && (!pomodoro || !settingsCalendarEnabled)) {
+		// A finished Pomodoro keeps its cycle (the tap opens the Island to continue it).
+		if (timerOn && isTimerFinished && !pomodoro) {
 			resetTimer();
 			return;
 		}
