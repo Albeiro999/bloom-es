@@ -80,7 +80,7 @@ export function useSettings() {
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
 	const [notchTimerEnabled, setNotchTimerEnabled] = useState(
-		() => localStorage.getItem("bloom-notch-timer-enabled") !== "false"
+		() => localStorage.getItem("bloom-notch-timer-enabled") === "true"
 	);
 	const [musicModeEnabled, setMusicModeEnabled] = useState(true);
 	const [notchRememberPanel, setNotchRememberPanel] = useState(
@@ -538,7 +538,7 @@ export function useSettings() {
 		"bloom-notch-clipboard-enabled": setClipboardPanelEnabled,
 		"bloom-clipboard-persist": setClipboardPersist,
 		"bloom-timer-sound-enabled": { set: setTimerSoundEnabled, defaultValue: true },
-		"bloom-notch-timer-enabled": { set: setNotchTimerEnabled, defaultValue: true },
+		"bloom-notch-timer-enabled": { set: setNotchTimerEnabled, defaultValue: false },
 		"bloom-music-mode-enabled": { set: setMusicModeEnabled, defaultValue: true },
 		"bloom-notch-remember-panel": { set: setNotchRememberPanel, defaultValue: true },
 		"bloom-notch-default-panel": {
