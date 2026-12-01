@@ -182,6 +182,7 @@ fn main() {
             set_menu_open,
             focus_window,
             focus_app_windows,
+            get_window_titles,
             close_window,
             quit_bloom,
             restart_bloom,

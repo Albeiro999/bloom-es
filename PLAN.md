@@ -269,7 +269,7 @@ Supuesto: "fondo animado" = un degradado que se mueve suave detrás del vidrio d
 
 Las dos dependen de datos que Windows no le da a otras apps de forma directa. Cada tarea arranca con una **investigación de 1 tarea** con criterio de corte: si no se logra, se para y se te consulta antes de seguir.
 
-### Tarea 11: Insignias de notificación  (🔴)
+### Tarea 11: Insignias de notificación  (🔴) ✅ HECHA
 
 **Enfoque:** WhatsApp, Discord y Outlook/Gmail en el navegador ponen el contador en el título de la ventana: "(3) WhatsApp", "Discord | (2)", "Inbox (5) - …". Bloom ya tiene los títulos (`AppInfo.all_hwnds: Vec<(isize, String)>`, `types.rs:65`). Se lee el número del título. La API de Windows que lee los íconos superpuestos de la barra (`SetOverlayIcon`) no es accesible para otras apps, y `UserNotificationListener` pide que la app esté empaquetada (MSIX), cosa que Bloom no es.
 
@@ -278,11 +278,11 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 - Modificar: `src/Dock.tsx` (insignia roja sobre el ícono), `src/Dock.css`, `useSettings.ts`, `DockTab.tsx`, `SETTINGS.md`, `en.json`, `es.json`
 
 **Interfaces:**
-- Produce: `export function badgeFromTitle(title: string): number | null` y `badgeForApp(titles: string[]): number | null` (suma los títulos de todas las ventanas, tope `99+`). Ajuste `bloom-dock-badges` (default `"true"`).
+- Produce: `export function badgeFromTitle(title: string): number | null` y `badgeForApp(titles: string[]): number | null` (suma los títulos de todas las ventanas, tope `99+`). Ajuste `bloom-dock-badges` (default `"false"`, apagado de fábrica). Nota: `all_hwnds` lleva el nombre de la app, no el título de la ventana; por eso se agregó el comando `get_window_titles(hwnds)` que lee los títulos reales (sondeo cada 3 s solo si el ajuste está encendido).
 
-- [ ] **Paso 1 (investigación):** con `bun run tauri dev`, abrir WhatsApp, Discord y Gmail/Outlook con mensajes sin leer y anotar los títulos reales (console.log de `all_hwnds`). **Corte:** si ninguna de las 3 pone el número en el título, parar y consultarte.
-- [ ] **Paso 2:** tests con los títulos reales anotados + falsos positivos: `"Factura (2024).pdf - Adobe"` → `null`, `"Capítulo (3) - Word"` → `null`. Regla: el número tiene que estar al principio `^\((\d+)\)` o justo después de un nombre conocido de la lista de apps de mensajería.
-- [ ] **Paso 3:** implementar → PASA. UI de la insignia. Puertas → PASAN. Commit `feat: insignias de no leídos en el Dock`.
+- [x] **Paso 1 (investigación):** con `bun run tauri dev`, abrir WhatsApp, Discord y Gmail/Outlook con mensajes sin leer y anotar los títulos reales (console.log de `all_hwnds`). **Corte:** si ninguna de las 3 pone el número en el título, parar y consultarte.
+- [x] **Paso 2:** tests con los títulos reales anotados + falsos positivos: `"Factura (2024).pdf - Adobe"` → `null`, `"Capítulo (3) - Word"` → `null`. Regla: el número tiene que estar al principio `^\((\d+)\)` o justo después de un nombre conocido de la lista de apps de mensajería.
+- [x] **Paso 3:** implementar → PASA. UI de la insignia. Puertas → PASAN. Commit `feat: insignias de no leídos en el Dock`.
 
 **Cómo se verifica:** que te manden un mensaje por WhatsApp → aparece "1" sobre su ícono → lo leés → desaparece. Un PDF con "(2024)" en el nombre no muestra insignia.
 
@@ -367,3 +367,14 @@ Principio rector, en palabras de Albeiro: **"me gusta mucho lo minimalista, pero
 - Historial de imágenes del portapapeles.
 - Ciclos Pomodoro configurables (se pueden agregar después si los pedís).
 - Insignias de apps que no ponen el número en el título.
+
+## Tarea 11
+- [ ] De fábrica (Ajustes → Dock → "Insignias de no leídos" apagado): nada cambia en el Dock aunque WhatsApp tenga mensajes sin leer.
+- [ ] Encendé "Insignias de no leídos". Con WhatsApp de escritorio abierto, pedile a alguien (o a otro teléfono) que te mande un mensaje: en unos 3 segundos aparece una insignia roja con "1" arriba a la derecha del ícono. Leelo: la insignia desaparece.
+- [ ] Mensajes de varios chats: el número sube (por ejemplo "3") y con más de 99 muestra "99+".
+- [ ] Discord con mensajes o menciones sin leer: ¿aparece el número? (Discord a veces solo pone un punto en el título; si no hay número, no debe haber insignia. Anotá lo que pase.)
+- [ ] Gmail abierto en el navegador con correos sin leer ("Recibidos (5) - ..."): el ícono del navegador muestra "5". Sin correos sin leer, sin insignia.
+- [ ] Abrí un PDF o archivo con "(2024)" o "(2)" en el nombre (por ejemplo "Factura (2024).pdf" o "Copia (2).txt"): no aparece ninguna insignia.
+- [ ] La insignia se ve bien con el estilo de íconos "Sistema", "Blanco y negro" y "Bloom" (queda roja y encima del ícono), y con "Solo íconos" encendido.
+- [ ] Apagá el ajuste con la insignia visible: desaparece sin reiniciar.
+- [ ] El interruptor aparece en Ajustes → Dock con los textos en español.

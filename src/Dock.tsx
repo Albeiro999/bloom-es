@@ -12,6 +12,7 @@ import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
 import { parseIconStyle, type DockIconStyle } from "./dockIconStyle";
+import { badgeForApp, formatBadge, parseBadges } from "./dockBadges";
 import { extraGlyph, glyphForApp } from "./bloomGlyphs";
 import { BloomBadge } from "./components/BloomBadge";
 import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
@@ -214,6 +215,10 @@ const Dock = memo(function Dock() {
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
+	const [dockBadges, setDockBadges] = useState(() =>
+		parseBadges(localStorage.getItem("bloom-dock-badges"))
+	);
+	const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
 	);
@@ -455,6 +460,7 @@ const Dock = memo(function Dock() {
 			const iconOnly = getVal("bloom-dock-icon-only", "false");
 			setDockIconOnly(iconOnly === "true");
 			setDockIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
+			setDockBadges(parseBadges(getVal("bloom-dock-badges")));
 			setDockGroups(parseGroups(getVal("bloom-dock-groups")));
 
 			const separator = getVal("bloom-dock-separator-enabled", "true");
@@ -550,6 +556,7 @@ const Dock = memo(function Dock() {
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-icon-style": (v) => setDockIconStyle(parseIconStyle(String(v))),
+		"bloom-dock-badges": (v) => setDockBadges(parseBadges(String(v))),
 		"bloom-dock-groups": (v) => setDockGroups(parseGroups(String(v))),
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-dock-adaptive": setDockAdaptive,
@@ -1331,6 +1338,48 @@ const Dock = memo(function Dock() {
 	);
 	const unpinnedItems = useMemo(() => dockItems.filter((i) => !i.is_pinned), [dockItems]);
 
+	// Unread counts live in window titles ("(3) WhatsApp"), which change without
+	// any window event, so poll only while the setting is on.
+	const dockItemsRef = useRef(dockItems);
+	dockItemsRef.current = dockItems;
+	useEffect(() => {
+		if (!dockBadges) {
+			setBadgeCounts({});
+			return;
+		}
+		let stopped = false;
+		const poll = async () => {
+			const apps = dockItemsRef.current.filter((app) => app.is_running);
+			const hwnds = apps.flatMap((app) => (app.all_hwnds ?? []).map(([hwnd]) => hwnd));
+			if (hwnds.length === 0) return;
+			try {
+				const titles = new Map(await invoke<[number, string][]>("get_window_titles", { hwnds }));
+				if (stopped) return;
+				const next: Record<string, number> = {};
+				for (const app of apps) {
+					const count = badgeForApp(
+						(app.all_hwnds ?? []).flatMap(([hwnd]) => titles.get(hwnd) ?? [])
+					);
+					if (count) next[itemKey(app)] = count;
+				}
+				setBadgeCounts((prev) => {
+					const keys = Object.keys(next);
+					return keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k])
+						? prev
+						: next;
+				});
+			} catch (e) {
+				console.error("Failed to read window titles:", e);
+			}
+		};
+		void poll();
+		const interval = setInterval(poll, 3000);
+		return () => {
+			stopped = true;
+			clearInterval(interval);
+		};
+	}, [dockBadges]);
+
 	// Latest state for the Win+Number listener, which subscribes only once.
 	useEffect(() => {
 		pinnedItemsRef.current = pinnedItems;
@@ -1912,6 +1961,9 @@ const Dock = memo(function Dock() {
 														);
 													})()}
 												</motion.div>
+												{dockBadges && badgeCounts[itemKey(app)] > 0 && (
+													<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
+												)}
 												{app.is_running && (dockShowBackgroundApps || !app.is_background) && (
 													<WindowDots
 														count={app.all_hwnds?.length ?? 1}
@@ -2101,6 +2153,9 @@ const Dock = memo(function Dock() {
 												);
 											})()}
 										</motion.div>
+										{dockBadges && badgeCounts[itemKey(app)] > 0 && (
+											<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
+										)}
 										{app.is_running && (
 											<WindowDots
 												count={app.all_hwnds?.length ?? 1}

@@ -6,6 +6,7 @@ import {
 	Eye,
 	EyeOff,
 	Circle,
+	Bell,
 	Palette,
 	Layers,
 	Columns2,
@@ -239,6 +240,8 @@ interface DockTabProps {
 	toggleDockIconOnly: () => void;
 	dockIconStyle: string;
 	handleDockIconStyleChange: (style: string) => void;
+	dockBadges: boolean;
+	toggleDockBadges: () => void;
 	dockSeparatorEnabled: boolean;
 	toggleDockSeparator: () => void;
 	dockAdaptive: boolean;
@@ -282,6 +285,8 @@ export function DockTab({
 	toggleDockIconOnly,
 	dockIconStyle,
 	handleDockIconStyleChange,
+	dockBadges,
+	toggleDockBadges,
 	dockSeparatorEnabled,
 	toggleDockSeparator,
 	dockAdaptive,
@@ -438,6 +443,18 @@ export function DockTab({
 								<option value="mono">{t("settings.dock.iconStyleMono")}</option>
 								<option value="bloom">{t("settings.dock.iconStyleBloom")}</option>
 							</select>
+						</SettingRow>
+
+						<SettingRow
+							previewId="badges"
+							icon={Bell}
+							label={t("settings.dock.badges")}
+							desc={t("settings.dock.badgesDesc")}
+						>
+							<label className="toggle-switch">
+								<input type="checkbox" checked={dockBadges} onChange={toggleDockBadges} />
+								<span className="slider"></span>
+							</label>
 						</SettingRow>
 
 						<SettingRow

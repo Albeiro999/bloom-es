@@ -426,6 +426,26 @@ body {
 	box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
 }
 
+.dock-badge {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	z-index: 2;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	box-sizing: border-box;
+	border-radius: 8px;
+	background: #ff3b30;
+	color: #fff;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+	pointer-events: none;
+}
+
 .window-dots {
 	position: absolute;
 	bottom: -4px;
