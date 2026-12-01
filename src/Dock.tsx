@@ -726,6 +726,15 @@ const Dock = memo(function Dock() {
 		}
 	};
 
+	// Apps de grupos que no están fijadas ni abiertas: pedir su ícono una vez por ruta.
+	const groupPathsKey = dockGroups.flatMap((g) => g.apps.slice(0, 4)).join("\n");
+	useEffect(() => {
+		if (!groupPathsKey) return;
+		for (const path of new Set(groupPathsKey.split("\n"))) {
+			if (!iconsRef.current[path]) fetchIcon(path);
+		}
+	}, [groupPathsKey]);
+
 	const handleClearIconCache = async () => {
 		try {
 			await invoke("clear_icon_cache");

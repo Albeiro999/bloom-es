@@ -4,6 +4,28 @@ Cosas que Claude no pudo comprobar a mano porque hacen falta tus ojos, tus cuent
 
 Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Claude.
 
+## ✅ Ya comprobado por Claude en tu pantalla (2026-12-01, `bun run tauri dev`)
+
+Probado activando cada función desde `settings.json` y mirando la pantalla. Tus ajustes se restauraron al final.
+
+- **Íconos estilo Bloom:** cada app como insignia de flor con su símbolo (carpeta, globo, libreta, destellos, nota, chat). Inicio y Ajustes de Bloom intactos.
+- **Íconos en blanco y negro:** todos grises.
+- **Extras del Dock:** disco, Descargas y papelera llena a la derecha.
+- **Carpetas en abanico:** click en Descargas → 20 archivos más nuevos en cuadrícula + "Abrir en el Explorador". Esc la cierra.
+- **Papelera:** menú "Abrir / Vaciar papelera"; el diálogo de Windows aparece ADELANTE de todo; "No" no da error ni borra nada.
+- **Island solo calendario:** sin temporizador por defecto (había quedado prendido por un arreglo de auditoría; corregido en `9cd030c`). Con el ajuste encendido, aparecen temporizador y Pomodoro.
+- **Notas:** se escribe apenas hacés click y se guarda en `settings.json`.
+- **Portapapeles:** registra lo copiado; click en un ítem lo pega en la app de atrás (probado en el Bloc de notas) y la Island se cierra.
+- **Modo concentración:** el Dock desaparece, el borde inferior no lo revela, una ventana maximizada llega hasta abajo (sin hueco), y al apagarlo el Dock vuelve.
+- **Grupos de apps:** abre las que existen y avisa una sola vez "No se pudo abrir: AppFalsa.exe". El mosaico muestra los íconos reales aunque las apps no estén fijadas.
+- **Perfiles automáticos:** con el Bloc de notas al frente se aplicó el perfil en ≤15 s; al salir volvió a Normal en ~10 s.
+- **Descargas:** muestra nombre, MB y velocidad, y al terminar "Descarga terminada" ~4 s.
+- **Brillo de la Island:** rojo, acento de Windows (azul) y "fondo de pantalla" funcionan. Con Wallpaper Engine ahora toma el color del fondo que ves (lee su vista previa y salta el fundido negro): verificado, sale rojo con tu fondo de Sukuna.
+- **Fondo animado:** la capa se dibuja (tinte del acento); el movimiento es lento y sutil, miralo vos.
+- **Command Center y todo lo visto:** en español.
+
+**Lo que sigue necesitándote a vos:** insignias con mensajes reales sin leer (WhatsApp/Discord), brillo con el ritmo de la música (con música sonando), % de copia al copiar una carpeta grande, y vaciar la papelera de verdad.
+
 ## Tarea 1 — Vaciar papelera
 - [ ] Tirá un archivo a la papelera → click derecho en la papelera del Dock → "Vaciar papelera" → aparece el diálogo de Windows → Sí → el ícono pasa a vacío.
 - [ ] Con la papelera ya vacía, "Vaciar papelera" no muestra ningún error.

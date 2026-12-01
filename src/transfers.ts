@@ -15,8 +15,8 @@ export type Transfer = {
 	name: string;
 	bytes: number;
 	percent: number | null;
-	/** Bytes por segundo, calculados entre los dos últimos avisos. */
-	speed: number;
+	/** Bytes por segundo entre los dos últimos avisos; null en la primera muestra. */
+	speed: number | null;
 	/** Cuándo llegó el último aviso (ms). */
 	at: number;
 };
@@ -39,12 +39,12 @@ export function applyTransfer(
 	if (update.done) {
 		const finished: Transfer | null =
 			update.kind === "download" && update.bytes > 0
-				? { id: update.id, kind: update.kind, name: update.name, bytes: update.bytes, percent: null, speed: 0, at: now }
+				? { id: update.id, kind: update.kind, name: update.name, bytes: update.bytes, percent: null, speed: null, at: now }
 				: null;
 		return { list: list.filter((item) => item.id !== update.id), finished };
 	}
 	const elapsed = previous ? (now - previous.at) / 1000 : 0;
-	const speed = previous && elapsed > 0 ? Math.max(0, (update.bytes - previous.bytes) / elapsed) : 0;
+	const speed = previous && elapsed > 0 ? Math.max(0, (update.bytes - previous.bytes) / elapsed) : null;
 	const next: Transfer = {
 		id: update.id,
 		kind: update.kind,

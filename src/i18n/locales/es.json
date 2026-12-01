@@ -316,6 +316,7 @@
 		},
 		"transfers": {
 			"download": "{{mb}} MB · {{speed}} MB/s",
+			"downloadNoSpeed": "{{mb}} MB",
 			"percent": "{{percent}}%",
 			"copying": "Operación de archivos",
 			"finished": "Descarga terminada"

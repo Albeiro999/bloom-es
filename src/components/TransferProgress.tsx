@@ -26,10 +26,13 @@ export function TransferProgress({
 		percent = transfer.percent;
 		if (transfer.kind === "download") {
 			name = transfer.name;
-			meta = t("notch.transfers.download", {
-				mb: formatMB(transfer.bytes),
-				speed: formatMB(transfer.speed)
-			});
+			meta =
+				transfer.speed === null
+					? t("notch.transfers.downloadNoSpeed", { mb: formatMB(transfer.bytes) })
+					: t("notch.transfers.download", {
+							mb: formatMB(transfer.bytes),
+							speed: formatMB(transfer.speed)
+						});
 		} else {
 			name = transfer.name || t("notch.transfers.copying");
 			meta = percent !== null ? t("notch.transfers.percent", { percent }) : "";

@@ -2,8 +2,8 @@
 
 use std::sync::Mutex;
 
-use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::GENERIC_READ;
+use windows::core::{Interface, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
 use windows::Win32::Graphics::Gdi::{GetSysColor, COLOR_DESKTOP};
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmapSource, IWICImagingFactory,
@@ -12,6 +12,12 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     SystemParametersInfoW, SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -90,7 +96,10 @@ fn wallpaper_path() -> Option<String> {
 
 /// The wallpaper scaled down to 16x16 BGRA, decoded with WIC. Needs COM
 /// initialized on the calling thread.
-fn decode_pixels(path: &str) -> windows::core::Result<Vec<u8>> {
+///
+/// An animation (more than one frame) yields up to 6 frames spread along it,
+/// skipping the first (often a black fade-in); otherwise just frame 0.
+fn decode_pixels(path: &str) -> windows::core::Result<Vec<Vec<u8>>> {
     unsafe {
         let factory: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
@@ -101,27 +110,167 @@ fn decode_pixels(path: &str) -> windows::core::Result<Vec<u8>> {
             GENERIC_READ,
             WICDecodeMetadataCacheOnDemand,
         )?;
-        let frame = decoder.GetFrame(0)?;
-        let converter = factory.CreateFormatConverter()?;
-        converter.Initialize(
-            &frame,
-            &GUID_WICPixelFormat32bppBGRA,
-            WICBitmapDitherTypeNone,
-            None,
-            0.0,
-            WICBitmapPaletteTypeCustom,
-        )?;
-        let scaler = factory.CreateBitmapScaler()?;
-        let source: IWICBitmapSource = converter.cast()?;
-        scaler.Initialize(&source, SIDE, SIDE, WICBitmapInterpolationModeFant)?;
-        let mut pixels = vec![0u8; (SIDE * SIDE * 4) as usize];
-        scaler.CopyPixels(std::ptr::null(), SIDE * 4, &mut pixels)?;
-        Ok(pixels)
+        let count = decoder.GetFrameCount()?;
+        let mut indexes: Vec<u32> = if count > 1 {
+            (1..=6u32).map(|k| count * k / 7).collect()
+        } else {
+            vec![0]
+        };
+        indexes.dedup();
+        let mut frames = Vec::new();
+        for index in indexes {
+            let frame = decoder.GetFrame(index)?;
+            let converter = factory.CreateFormatConverter()?;
+            converter.Initialize(
+                &frame,
+                &GUID_WICPixelFormat32bppBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            let scaler = factory.CreateBitmapScaler()?;
+            let source: IWICBitmapSource = converter.cast()?;
+            scaler.Initialize(&source, SIDE, SIDE, WICBitmapInterpolationModeFant)?;
+            let mut pixels = vec![0u8; (SIDE * SIDE * 4) as usize];
+            scaler.CopyPixels(std::ptr::null(), SIDE * 4, &mut pixels)?;
+            frames.push(pixels);
+        }
+        Ok(frames)
     }
 }
 
+/// The most vivid color: saturation times a factor that is 1 at mid
+/// luminosity and falls to 0 at black/white. Nearly black or white colors are
+/// discarded; None when nothing is left.
+fn pick_best(colors: &[(u8, u8, u8)]) -> Option<(u8, u8, u8)> {
+    let mut best: Option<(f64, (u8, u8, u8))> = None;
+    for &(r, g, b) in colors {
+        let lum = (r as f64 * 0.299 + g as f64 * 0.587 + b as f64 * 0.114) / 255.0;
+        if !(0.1..=0.9).contains(&lum) {
+            continue;
+        }
+        let max = r.max(g).max(b) as f64;
+        let sat = if max == 0.0 {
+            0.0
+        } else {
+            (max - r.min(g).min(b) as f64) / max
+        };
+        let score = sat * (1.0 - (lum - 0.5).abs() * 2.0);
+        if best.is_none_or(|(s, _)| score > s) {
+            best = Some((score, (r, g, b)));
+        }
+    }
+    best.map(|(_, c)| c)
+}
+
+/// Color of an image file. None when an animation has only near black or
+/// white frames. Initializes COM for the call.
+fn color_of(path: &str) -> Result<Option<(u8, u8, u8)>, String> {
+    let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+    let frames = decode_pixels(path);
+    if com_initialized {
+        unsafe { CoUninitialize() };
+    }
+    let colors: Vec<_> = frames
+        .map_err(|e| e.to_string())?
+        .iter()
+        .map(|f| average_color(f))
+        .collect();
+    Ok(match colors.as_slice() {
+        [single] => Some(*single),
+        _ => pick_best(&colors),
+    })
+}
+
+/// Folder of the wallpaper selected in Wallpaper Engine's config.json: the
+/// first user with `selectedwallpapers`, preferring "Monitor0".
+fn we_preview_from_config(config_json: &str) -> Option<String> {
+    let config: serde_json::Value = serde_json::from_str(config_json).ok()?;
+    let selected = config.as_object()?.values().find_map(|user| {
+        user.pointer("/general/wallpaperconfig/selectedwallpapers")?
+            .as_object()
+    })?;
+    let monitor = selected
+        .get("Monitor0")
+        .or_else(|| selected.values().next())?;
+    let file = monitor.get("file")?.as_str()?;
+    let dir = std::path::Path::new(file).parent()?;
+    Some(dir.to_string_lossy().into_owned())
+}
+
+/// The `preview` file name from a Wallpaper Engine project.json (a bare name,
+/// never a path).
+fn preview_name(project_json: &str) -> Option<String> {
+    let project: serde_json::Value = serde_json::from_str(project_json).ok()?;
+    let name = project.get("preview")?.as_str()?;
+    (std::path::Path::new(name).file_name()? == name).then(|| name.to_string())
+}
+
+/// Reads a small text file (at most 2 MB).
+fn read_small(path: &std::path::Path) -> Option<String> {
+    if std::fs::metadata(path).ok()?.len() > 2 * 1024 * 1024 {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// Folder of the running Wallpaper Engine executable.
+fn we_exe_dir() -> Option<std::path::PathBuf> {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut pid = None;
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+                if name.eq_ignore_ascii_case("wallpaper64.exe")
+                    || name.eq_ignore_ascii_case("wallpaper32.exe")
+                {
+                    pid = Some(entry.th32ProcessID);
+                    break;
+                }
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid?).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut size = buf.len() as u32;
+        let queried = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        queried.ok()?;
+        let exe = String::from_utf16_lossy(&buf[..size as usize]);
+        std::path::Path::new(&exe).parent().map(|p| p.to_path_buf())
+    }
+}
+
+/// The preview image of the wallpaper currently shown by Wallpaper Engine.
+fn we_preview_path() -> Option<String> {
+    let dir = we_exe_dir()?;
+    let config = read_small(&dir.join("config.json"))?;
+    let wallpaper_dir = std::path::PathBuf::from(we_preview_from_config(&config)?);
+    let project = read_small(&wallpaper_dir.join("project.json"))?;
+    let preview = wallpaper_dir.join(preview_name(&project)?);
+    preview
+        .is_file()
+        .then(|| preview.to_string_lossy().into_owned())
+}
+
 fn compute() -> Result<String, String> {
-    let path = wallpaper_path();
+    let windows_path = wallpaper_path();
+    let path = we_preview_path().or_else(|| windows_path.clone());
     let desktop = unsafe { GetSysColor(COLOR_DESKTOP) }; // 0x00BBGGRR
     let key = match &path {
         Some(p) => {
@@ -141,21 +290,23 @@ fn compute() -> Result<String, String> {
         }
     }
 
-    let hex = match path {
-        Some(p) => {
-            let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
-            let pixels = decode_pixels(&p);
-            if com_initialized {
-                unsafe { CoUninitialize() };
-            }
-            to_hex(average_color(&pixels.map_err(|e| e.to_string())?))
-        }
-        None => to_hex((
-            (desktop & 0xff) as u8,
-            ((desktop >> 8) & 0xff) as u8,
-            ((desktop >> 16) & 0xff) as u8,
-        )),
+    let desktop_rgb = (
+        (desktop & 0xff) as u8,
+        ((desktop >> 8) & 0xff) as u8,
+        ((desktop >> 16) & 0xff) as u8,
+    );
+    let rgb = match path {
+        Some(p) => match color_of(&p)? {
+            Some(c) => c,
+            // Only black/white animation frames: use the Windows wallpaper.
+            None => match windows_path.as_deref() {
+                Some(w) => color_of(w)?.unwrap_or(desktop_rgb),
+                None => desktop_rgb,
+            },
+        },
+        None => desktop_rgb,
     };
+    let hex = to_hex(rgb);
     *CACHE.lock().map_err(|e| e.to_string())? = Some((key, hex.clone()));
     Ok(hex)
 }
@@ -218,5 +369,74 @@ mod tests {
     #[test]
     fn hex_is_lowercase_padded() {
         assert_eq!(to_hex((1, 171, 255)), "#01abff");
+    }
+
+    const CONFIG: &str = r#"{"ALBEIRO":{"general":{"wallpaperconfig":{"selectedwallpapers":{
+        "Monitor1":{"file":"C:/ws/222/scene.pkg"},
+        "Monitor0":{"file":"C:/ws/111/scene.pkg"}}}}}}"#;
+
+    #[test]
+    fn we_config_prefers_monitor0() {
+        assert_eq!(we_preview_from_config(CONFIG).as_deref(), Some("C:/ws/111"));
+    }
+
+    #[test]
+    fn we_config_falls_back_to_first_monitor() {
+        let c = r#"{"U":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor1":{"file":"C:/ws/222/a.mp4"}}}}}}"#;
+        assert_eq!(we_preview_from_config(c).as_deref(), Some("C:/ws/222"));
+    }
+
+    #[test]
+    fn we_config_skips_user_without_selection() {
+        let c = r#"{"A":{"general":{}},"B":{"general":{"wallpaperconfig":{"selectedwallpapers":{"Monitor0":{"file":"C:/ws/9/x.pkg"}}}}}}"#;
+        assert_eq!(we_preview_from_config(c).as_deref(), Some("C:/ws/9"));
+    }
+
+    #[test]
+    fn we_config_without_selection_is_none() {
+        assert_eq!(we_preview_from_config(r#"{"A":{"general":{}}}"#), None);
+    }
+
+    #[test]
+    fn we_config_invalid_json_is_none() {
+        assert_eq!(we_preview_from_config("{nope"), None);
+    }
+
+    #[test]
+    fn preview_name_reads_field() {
+        assert_eq!(
+            preview_name(r#"{"title":"x","preview":"preview.gif"}"#).as_deref(),
+            Some("preview.gif")
+        );
+    }
+
+    #[test]
+    fn preview_name_missing_or_invalid_is_none() {
+        assert_eq!(preview_name(r#"{"title":"x"}"#), None);
+        assert_eq!(preview_name("{nope"), None);
+        assert_eq!(preview_name(r#"{"preview":"../x.gif"}"#), None);
+    }
+
+    #[test]
+    fn pick_best_prefers_red_over_black() {
+        let colors = [(0, 0, 0), (200, 30, 30), (3, 3, 3)];
+        assert_eq!(pick_best(&colors), Some((200, 30, 30)));
+    }
+
+    #[test]
+    fn pick_best_all_black_or_white_is_none() {
+        assert_eq!(pick_best(&[(0, 0, 0), (5, 5, 5), (255, 255, 255)]), None);
+    }
+
+    #[test]
+    fn pick_best_empty_is_none() {
+        assert_eq!(pick_best(&[]), None);
+    }
+
+    #[test]
+    #[ignore]
+    fn print_current_color() {
+        println!("we preview: {:?}", we_preview_path());
+        println!("color: {:?}", compute());
     }
 }

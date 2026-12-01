@@ -23,7 +23,7 @@ describe("applyTransfer", () => {
 	test("una descarga nueva entra sin velocidad", () => {
 		const { list, finished } = applyTransfer([], dl({ bytes: 1048576 }), 1000);
 		expect(list).toHaveLength(1);
-		expect(list[0].speed).toBe(0);
+		expect(list[0].speed).toBeNull();
 		expect(finished).toBeNull();
 	});
 
@@ -33,6 +33,12 @@ describe("applyTransfer", () => {
 		expect(list).toHaveLength(1);
 		expect(list[0].speed).toBe(2_000_000);
 		expect(list[0].bytes).toBe(3_000_000);
+	});
+
+	test("segunda muestra 1 s después con +2 MB da ~2 MB/s", () => {
+		const first = applyTransfer([], dl({ bytes: 1048576 }), 1000).list;
+		const { list } = applyTransfer(first, dl({ bytes: 3 * 1048576 }), 2000);
+		expect(formatMB(list[0].speed ?? 0)).toBe("2.0");
 	});
 
 	test("la velocidad nunca es negativa", () => {

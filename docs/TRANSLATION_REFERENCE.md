@@ -397,6 +397,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.transfers.download` | {{mb}} MB · {{speed}} MB/s |
+| `notch.transfers.downloadNoSpeed` | {{mb}} MB |
 | `notch.transfers.percent` | {{percent}}% |
 | `notch.transfers.copying` | File operation |
 | `notch.transfers.finished` | Download finished |
