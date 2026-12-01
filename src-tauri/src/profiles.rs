@@ -265,6 +265,14 @@ fn plan_changes(
         .settings
         .iter()
         .filter(|(key, _)| is_profile_key(key))
+        // Back to "Normal": only restore keys some other profile manages, so
+        // manual changes to unmanaged settings survive.
+        .filter(|(key, _)| {
+            target.id != NORMAL_ID
+                || profiles
+                    .iter()
+                    .any(|p| p.id != NORMAL_ID && p.settings.contains_key(*key))
+        })
         .map(|(key, value)| (key.clone(), Some(value.clone())))
         .collect();
     if let Some(normal) = profiles.iter().find(|p| p.id == NORMAL_ID) {
@@ -295,6 +303,14 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
         Some(serde_json::Value::String(target.id.clone())),
     ));
     commit(app, changes)?;
+    // Back to "Normal": pins are restored only if another profile manages them.
+    if target.id == NORMAL_ID
+        && !profiles
+            .iter()
+            .any(|p| p.id != NORMAL_ID && p.pinned_apps.is_some())
+    {
+        return Ok(());
+    }
     if let Some(apps) = &target.pinned_apps {
         let current = read_pinned(app).and_then(|pins| serde_json::to_value(pins).ok());
         if current != serde_json::to_value(apps).ok() {
@@ -686,6 +702,21 @@ mod tests {
         expected.sort();
         assert_eq!(planned_sorted, expected);
         // Not set now: nothing to remove.
+        assert_eq!(
+            planned,
+            vec![("bloom-dock-mode".to_string(), Some("smart".to_string()))]
+        );
+    }
+
+    #[test]
+    fn plan_changes_to_normal_only_restores_keys_other_profiles_manage() {
+        let normal = with_settings(
+            NORMAL_ID,
+            &[("bloom-dock-mode", "smart"), ("bloom-theme-color", "red")],
+        );
+        let work = with_settings("work", &[("bloom-dock-mode", "fixed")]);
+        let profiles = [normal.clone(), work];
+        let planned = plan_changes(&profiles, &normal, |_| None);
         assert_eq!(
             planned,
             vec![("bloom-dock-mode".to_string(), Some("smart".to_string()))]

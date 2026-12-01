@@ -4013,12 +4013,15 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     let previous = crate::utils::read_settings_file(&path)?;
     merge_kept_keys(&previous, &mut imported);
     // Profiles, dock groups and custom folders can launch arbitrary paths;
-    // never take them from a foreign file. Keep the current ones.
+    // never take them from a foreign file. Keep the current ones. The two
+    // clipboard keys are opt-in privacy switches: an import never turns them on.
     for key in [
         "bloom-profiles",
         "bloom-profiles-enabled",
         "bloom-dock-groups",
         "bloom-dock-extras-custom-folders",
+        "bloom-notch-clipboard-enabled",
+        "bloom-clipboard-persist",
     ] {
         imported.remove(key);
         if let Some(value) = previous.get(key) {
