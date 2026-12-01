@@ -877,6 +877,9 @@ function App() {
 	// True from an alert appearing until its exit animation has finished, so
 	// the clock row only comes back once the alert has faded out.
 	const [deviceAlertOnScreen, setDeviceAlertOnScreen] = useState(false);
+	// Name of the file whose transfer just finished; declared here so isHidden
+	// can keep the Island visible while the notice shows.
+	const [transferNotice, setTransferNotice] = useState<string | null>(null);
 	const deviceAlertRef = useRef<DeviceAlert | null>(null);
 	deviceAlertRef.current = deviceAlert;
 	const deviceAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -983,6 +986,7 @@ function App() {
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
+		transferNotice === null &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -2464,7 +2468,6 @@ function App() {
 	// the setting is off. A finished download shows a notice once, unless
 	// focus mode is on.
 	const [transfers, setTransfers] = useState<Transfer[]>([]);
-	const [transferNotice, setTransferNotice] = useState<string | null>(null);
 	const transfersRef = useRef<Transfer[]>([]);
 	const transferNoticeTimerRef = useRef<any>(null);
 	useEffect(() => {
@@ -2494,6 +2497,7 @@ function App() {
 		(transferNotice !== null || transfers.length > 0) &&
 		!isOpen &&
 		!isHovered &&
+		!timerActive &&
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
