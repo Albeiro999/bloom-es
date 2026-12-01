@@ -12,6 +12,7 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 - `bun run i18n:check` — validates `src/i18n/locales/*.json` and every literal `t("...")` key used in `src/`. Missing translations are warnings with a coverage report (English fallback); invalid keys/placeholders/empty values fail
 - `bun run i18n:reference` — regenerate `docs/TRANSLATION_REFERENCE.md` after changing English messages; commit the generated file. CI checks it with `bun run i18n:reference --check`
 - `bun run i18n:test` — localization fallback, interpolation, plural, and catalog validation tests; runs in CI
+- `bun test tests/` — pure-function TypeScript tests. They live in `tests/` (not `src/`) because `tsconfig.json` type-checks `src` and does not know `bun:test`; mock `localStorage` on `globalThis` and `await import("../src/...")` when a module reads it at load time
 - `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` in `src-tauri` — CI's Rust gates; warnings fail the build
 - `cargo test --locked` in `src-tauri` — pure-function unit tests. Runs fast on Windows and runs in CI
 - `bun run bump <x.y.z>` — bumps `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock` together

@@ -310,9 +310,33 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 
 ---
 
+# EXTRA — Pedido por Albeiro el 2026-12-01
+
+### Tarea 13: Íconos minimalistas en blanco y negro  (🔴 → 🟢)
+
+Pedido textual: "que los iconos sean minimalistas, tipo blanco y negro, con un diseño bonito, y que la gente pueda decidir si usar eso o el del sistema". Se hace después de la Tarea 3 (es chica y se ve enseguida).
+
+**Archivos:**
+- Crear: `src/dockIconStyle.ts`, `tests/dockIconStyle.test.ts`
+- Modificar: `src/Dock.tsx` (clase en `.dock` según el ajuste, como `dock-icon-only`), `src/Dock.css`
+- Modificar: `src/settings/useSettings.ts`, `src/settings/DockTab.tsx`, `src/Settings.tsx`, `SETTINGS.md`, `en.json`, `es.json`
+
+**Interfaces:**
+- Produce: ajuste `bloom-dock-icon-style` = `"system"` | `"mono"`, default `"system"`. `parseIconStyle(raw: string | null): "system" | "mono"` (desconocido → `"system"`).
+- Estilo `mono`: los íconos de apps y extras del Dock (no el botón Inicio si es un ícono propio de Bloom) se ven en escala de grises con un poco más de contraste y algo atenuados. Al pasar el mouse o con la app enfocada, el ícono recupera el color con una transición suave (≈150 ms). Funciona igual en tema claro y oscuro, porque no convierte a silueta. Respeta `prefers-reduced-motion` (sin transición).
+
+- [ ] **Paso 1:** tests de `parseIconStyle`: `null`→`"system"`, `"mono"`→`"mono"`, `"MONO"`→`"system"`, `"x"`→`"system"`. Rojo → implementar → verde.
+- [ ] **Paso 2:** CSS: `.dock-icons-mono .dock-icon img { filter: grayscale(1) contrast(1.1) brightness(1.05); opacity: .9; transition: filter .15s, opacity .15s }` y `:hover` / activo → `filter: none; opacity: 1`. Ajustá los selectores a la estructura real del Dock y de los extras.
+- [ ] **Paso 3:** selector "Estilo de íconos: Sistema / Blanco y negro" en Ajustes → Dock (patrón de `bloom-dock-icon-only`), con vista previa si `FeaturePreview` tiene una para el Dock.
+- [ ] **Paso 4:** puertas → PASAN. Commit `feat: estilo de íconos en blanco y negro para el Dock`.
+
+**Cómo se verifica:** Ajustes → Dock → Estilo de íconos → "Blanco y negro" → todos los íconos del Dock quedan grises → al pasar el mouse por uno, vuelve el color → "Sistema" deja todo como antes. Probar con tema claro y oscuro.
+
+---
+
 ## Orden y dependencias
 
-1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12.
+1 → 2 → 3 → 13 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12.
 Dependencias reales: la 8 reusa el patrón de panel de la 3. La 9 extiende `theme.ts`/`theme.test.ts` de la 2. La 12 respeta el flag de la 5. El resto es independiente.
 
 ## Fuera de alcance (a propósito)

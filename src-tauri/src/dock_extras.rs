@@ -531,16 +531,20 @@ fn map_empty_bin_hresult(hr: windows::core::HRESULT) -> Result<(), String> {
 
 /// `SHEmptyRecycleBinW` shows shell UI, so like the eject it runs on a fresh
 /// STA thread: a blocking-pool thread may already be MTA from other commands.
-fn empty_recycle_bin_on_sta_thread() -> Result<(), String> {
-    std::thread::spawn(|| {
+/// `owner` is the Dock's HWND as an integer (0 = none): with an owner the
+/// confirmation dialog opens in front instead of behind the non-activatable Dock.
+fn empty_recycle_bin_on_sta_thread(owner: isize) -> Result<(), String> {
+    std::thread::spawn(move || {
+        use windows::Win32::Foundation::HWND;
         use windows::Win32::System::Com::{
             CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
         };
         use windows::Win32::UI::Shell::SHEmptyRecycleBinW;
 
+        let owner = (owner != 0).then_some(HWND(owner as *mut _));
         let com_initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
         // Flags 0: Windows shows its own confirmation dialog.
-        let hr = match unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), 0) } {
+        let hr = match unsafe { SHEmptyRecycleBinW(owner, PCWSTR::null(), 0) } {
             Ok(()) => windows::core::HRESULT(0),
             Err(e) => e.code(),
         };
@@ -554,13 +558,14 @@ fn empty_recycle_bin_on_sta_thread() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn empty_recycle_bin() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn empty_recycle_bin(window: tauri::WebviewWindow) -> Result<(), String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || {
         // SHEmptyRecycleBinW fails on an already-empty bin; nothing to do then.
         let result = if query_recycle_bin_has_items() == Some(false) {
             Ok(())
         } else {
-            empty_recycle_bin_on_sta_thread()
+            empty_recycle_bin_on_sta_thread(owner)
         };
         // Drop the cached "full" state so the next poll redraws the icon.
         if let Some(state) = RECYCLE_BIN_STATE.get() {

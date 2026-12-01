@@ -14,4 +14,9 @@ describe("clampNotes", () => {
 		expect(NOTES_MAX_LENGTH).toBe(5000);
 		expect(clampNotes("a".repeat(NOTES_MAX_LENGTH + 10))).toHaveLength(NOTES_MAX_LENGTH);
 	});
+	test("no parte un par sustituto en el corte", () => {
+		const result = clampNotes(`${"a".repeat(NOTES_MAX_LENGTH - 1)}😀`);
+		expect(result).toHaveLength(NOTES_MAX_LENGTH - 1);
+		expect(result).toBe("a".repeat(NOTES_MAX_LENGTH - 1));
+	});
 });

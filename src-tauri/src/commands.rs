@@ -3980,7 +3980,7 @@ fn read_settings_import(reader: impl std::io::Read) -> Result<String, String> {
 }
 
 fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String> {
-    let imported: HashMap<String, serde_json::Value> =
+    let mut imported: HashMap<String, serde_json::Value> =
         serde_json::from_str(settings.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("Invalid JSON: {}", e))?;
 
@@ -3994,6 +3994,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     }
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let previous = crate::utils::read_settings_file(&path)?;
+    merge_kept_keys(&previous, &mut imported);
     crate::utils::write_settings_file(&path, &imported)?;
     crate::utils::replace_settings_cache(imported.clone());
     drop(_guard);
@@ -4009,9 +4010,8 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     // Keys the imported file doesn't have must leave each window's localStorage
     // mirror too, or they come back from it on the next start. Same sentinels
     // as reset_settings are kept.
-    let keep = ["bloom-first-run", "bloom-app-version"];
     for key in previous.keys().filter(|key| {
-        key.starts_with("bloom-") && !keep.contains(&key.as_str()) && !imported.contains_key(*key)
+        key.starts_with("bloom-") && !is_reset_kept(key) && !imported.contains_key(*key)
     }) {
         let _ = app.emit(
             "settings-external-changed",
@@ -4029,6 +4029,17 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
 /// Keys that survive "Reset settings": lifecycle sentinels and user content.
 fn is_reset_kept(key: &str) -> bool {
     ["bloom-first-run", "bloom-app-version", "bloom-notes-text"].contains(&key)
+}
+
+/// Copies the keys that survive a reset from `current` into `imported`,
+/// unless the imported file already has them (the imported value wins).
+fn merge_kept_keys(
+    current: &HashMap<String, serde_json::Value>,
+    imported: &mut HashMap<String, serde_json::Value>,
+) {
+    for (key, value) in current.iter().filter(|(key, _)| is_reset_kept(key)) {
+        imported.entry(key.clone()).or_insert_with(|| value.clone());
+    }
 }
 
 #[tauri::command]
@@ -4196,8 +4207,37 @@ pub fn setup_settings_watcher(app: AppHandle) {
 
 #[cfg(test)]
 mod settings_import_tests {
-    use super::{read_settings_import, MAX_SETTINGS_IMPORT_BYTES};
+    use super::{merge_kept_keys, read_settings_import, MAX_SETTINGS_IMPORT_BYTES};
+    use serde_json::json;
+    use std::collections::HashMap;
     use std::io::{Cursor, Read};
+
+    fn map(value: serde_json::Value) -> HashMap<String, serde_json::Value> {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn import_keeps_current_notes_when_file_has_none() {
+        let current = map(json!({
+            "bloom-notes-text": "mis notas",
+            "bloom-first-run": false,
+            "bloom-theme-blur": 3
+        }));
+        let mut imported = map(json!({ "bloom-scale": 1.5 }));
+        merge_kept_keys(&current, &mut imported);
+        assert_eq!(imported["bloom-notes-text"], json!("mis notas"));
+        assert_eq!(imported["bloom-first-run"], json!(false));
+        assert!(!imported.contains_key("bloom-theme-blur"));
+        assert_eq!(imported["bloom-scale"], json!(1.5));
+    }
+
+    #[test]
+    fn import_prefers_notes_from_file() {
+        let current = map(json!({ "bloom-notes-text": "viejas" }));
+        let mut imported = map(json!({ "bloom-notes-text": "importadas" }));
+        merge_kept_keys(&current, &mut imported);
+        assert_eq!(imported["bloom-notes-text"], json!("importadas"));
+    }
 
     #[test]
     fn accepts_utf8_settings_at_the_size_limit() {

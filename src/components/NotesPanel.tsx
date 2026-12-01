@@ -68,6 +68,7 @@ export function NotesPanel({ onPinChange }: NotesPanelProps) {
 				className="qp-input qp-notes"
 				value={text}
 				placeholder={t("notch.notes.placeholder")}
+				aria-label={t("notch.notes.title")}
 				spellCheck={false}
 				onMouseDown={() => {
 					// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
