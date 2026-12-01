@@ -3168,8 +3168,9 @@ function App() {
 
 	const toggleCalendarMode = (e: React.MouseEvent) => {
 		e.stopPropagation();
-		// A finished Pomodoro keeps its cycle: the tap just opens the Island.
-		if (settingsTimerEnabled && isTimerFinished && !pomodoro) {
+		// A finished Pomodoro keeps its cycle (the tap opens the Island to continue it),
+		// unless the calendar panel that hosts its controls is off: then the tap clears it.
+		if (settingsTimerEnabled && isTimerFinished && (!pomodoro || !settingsCalendarEnabled)) {
 			resetTimer();
 			return;
 		}
