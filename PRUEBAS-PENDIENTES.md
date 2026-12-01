@@ -109,6 +109,7 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 ## Tarea 11
 - [ ] De fábrica (Ajustes → Dock → "Insignias de no leídos" apagado): nada cambia en el Dock aunque WhatsApp tenga mensajes sin leer.
 - [ ] Encendé "Insignias de no leídos". Con WhatsApp de escritorio abierto, pedile a alguien (o a otro teléfono) que te mande un mensaje: en unos 3 segundos aparece una insignia roja con "1" arriba a la derecha del ícono. Leelo: la insignia desaparece.
+- [ ] Con mensajes sin leer en WhatsApp de escritorio, anotá el título exacto de su ventana (PowerShell: `Get-Process | ? MainWindowTitle`). Si no muestra "(N)", avisá: la insignia solo va a funcionar con apps web (por ejemplo Gmail en el navegador).
 - [ ] Mensajes de varios chats: el número sube (por ejemplo "3") y con más de 99 muestra "99+".
 - [ ] Discord con mensajes o menciones sin leer: ¿aparece el número? (Discord a veces solo pone un punto en el título; si no hay número, no debe haber insignia. Anotá lo que pase.)
 - [ ] Gmail abierto en el navegador con correos sin leer ("Recibidos (5) - ..."): el ícono del navegador muestra "5". Sin correos sin leer, sin insignia.
