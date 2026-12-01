@@ -25,6 +25,7 @@ import {
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
 import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
+import { parseGroups, serializeGroups } from "../dockGroups";
 import type { WidgetConfig } from "./types";
 
 function readBool(val: string | null): boolean {
@@ -174,6 +175,9 @@ export function useSettings() {
 	const [dockExtrasCustomFolders, setDockExtrasCustomFolders] = useState(
 		() => localStorage.getItem("bloom-dock-extras-custom-folders") || "[]"
 	);
+	const [dockGroups, setDockGroups] = useState(
+		() => localStorage.getItem("bloom-dock-groups") || "[]"
+	);
 	const [dockMode, setDockMode] = useState(() => {
 		// "smart" is the fresh-install default — keep in step with App.tsx,
 		// Dock.tsx, and the backend fallback in commands.rs.
@@ -295,6 +299,7 @@ export function useSettings() {
 			apply(getVal("bloom-dock-extras-hidden-drives"), setDockExtrasHiddenDrives, (v) => v);
 			apply(getVal("bloom-dock-extras-folders"), setDockExtrasFolders, (v) => v);
 			apply(getVal("bloom-dock-extras-custom-folders"), setDockExtrasCustomFolders, (v) => v);
+			apply(getVal("bloom-dock-groups"), setDockGroups, (v) => v || "[]");
 
 			apply(getVal("bloom-temp-unit"), setTempUnitFahrenheit, (v) => v === "fahrenheit");
 			apply(getVal("bloom-scale"), setScale, parseFloat);
@@ -450,6 +455,7 @@ export function useSettings() {
 		"bloom-dock-extras-hidden-drives": setDockExtrasHiddenDrives,
 		"bloom-dock-extras-folders": setDockExtrasFolders,
 		"bloom-dock-extras-custom-folders": setDockExtrasCustomFolders,
+		"bloom-dock-groups": setDockGroups,
 		"bloom-weather-enabled": setWeatherEnabled,
 		"bloom-calendar-enabled": setCalendarEnabled,
 		"bloom-calendar-monday-first": setCalendarMondayFirst,
@@ -888,6 +894,19 @@ export function useSettings() {
 		saveSetting("bloom-dock-extras-custom-folders", next);
 	};
 
+	const handleCreateDockGroup = (name: string, apps: string[]) => {
+		const id = `group-${Date.now().toString(36)}`;
+		const next = serializeGroups([...parseGroups(dockGroups), { id, name, apps }]);
+		setDockGroups(next);
+		saveSetting("bloom-dock-groups", next);
+	};
+
+	const handleRemoveDockGroup = (id: string) => {
+		const next = serializeGroups(parseGroups(dockGroups).filter((group) => group.id !== id));
+		setDockGroups(next);
+		saveSetting("bloom-dock-groups", next);
+	};
+
 	const toggleAutoUpdate = () => {
 		const next = !autoUpdate;
 		setAutoUpdate(next);
@@ -1224,6 +1243,9 @@ export function useSettings() {
 		dockExtrasCustomFolders,
 		handleAddDockExtraFolder,
 		handleRemoveDockExtraFolder,
+		dockGroups,
+		handleCreateDockGroup,
+		handleRemoveDockGroup,
 
 		// Overlays
 		volumeOverlayEnabled,

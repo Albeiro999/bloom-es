@@ -1,4 +1,4 @@
-import { t, useTranslation } from "../i18n";
+import { t, tCount, useTranslation } from "../i18n";
 import { useEffect, useState, type ChangeEvent, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -21,9 +21,12 @@ import {
 	FolderOpen,
 	FolderPlus,
 	Plus,
-	X
+	X,
+	LayoutGrid
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import type { AppInfo } from "../dockApps";
+import { MAX_GROUP_APPS, parseGroups } from "../dockGroups";
 import {
 	KNOWN_FOLDER_OPTIONS,
 	driveLetter,
@@ -36,6 +39,123 @@ import {
 /** Where a setting row's label starts: the row icon's 28px plus its 12px margin.
  * Content under a label (chips, lists) is indented by this to line up with it. */
 const ROW_CONTENT_INDENT = "40px";
+
+/** List of app groups plus a form to create one from the pinned apps. */
+function GroupsSection({
+	dockGroups,
+	onCreate,
+	onRemove
+}: {
+	dockGroups: string;
+	onCreate: (name: string, apps: string[]) => void;
+	onRemove: (id: string) => void;
+}) {
+	const [pinned, setPinned] = useState<AppInfo[]>([]);
+	const [name, setName] = useState("");
+	const [selected, setSelected] = useState<string[]>([]);
+
+	useEffect(() => {
+		invoke<AppInfo[]>("load_pinned_apps")
+			.then(setPinned)
+			.catch((error) => console.error("Failed to load pinned apps:", error));
+	}, []);
+
+	const groups = parseGroups(dockGroups);
+	const canCreate = name.trim() !== "" && selected.length > 0;
+
+	const toggleApp = (path: string) =>
+		setSelected((current) =>
+			current.includes(path)
+				? current.filter((p) => p !== path)
+				: current.length < MAX_GROUP_APPS
+					? [...current, path]
+					: current
+		);
+
+	const create = () => {
+		if (!canCreate) return;
+		onCreate(name.trim(), selected);
+		setName("");
+		setSelected([]);
+	};
+
+	return (
+		<div
+			data-preview-id="dock-groups"
+			className="setting-item"
+			style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}
+		>
+			<div style={{ display: "flex", alignItems: "center", width: "100%" }}>
+				<div className="setting-icon-bg">
+					<LayoutGrid size={14} strokeWidth={1.5} />
+				</div>
+				<div className="setting-info">
+					<span className="setting-label">{t("settings.dock.groups")}</span>
+					<span className="setting-desc">{t("settings.dock.groupsDesc")}</span>
+				</div>
+			</div>
+			<div
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					gap: "6px",
+					width: "100%",
+					paddingLeft: ROW_CONTENT_INDENT,
+					boxSizing: "border-box"
+				}}
+			>
+				{groups.length === 0 && <span className="setting-desc">{t("settings.dock.groupsEmpty")}</span>}
+				{groups.map((group) => (
+					<div key={group.id} className="extra-folder-row">
+						<span className="extra-folder-name">{group.name}</span>
+						<span className="extra-folder-path">{tCount("settings.dock.groupApps", group.apps.length)}</span>
+						<button
+							type="button"
+							className="extra-folder-remove"
+							title={t("settings.dock.groupDelete")}
+							onClick={() => onRemove(group.id)}
+						>
+							<X size={14} strokeWidth={2} />
+						</button>
+					</div>
+				))}
+				<div className="manual-city-input" style={{ margin: "4px 0" }}>
+					<div className="city-input-row">
+						<input
+							type="text"
+							placeholder={t("settings.dock.groupName")}
+							value={name}
+							onChange={(e) => setName(e.target.value)}
+							onKeyDown={(e) => e.key === "Enter" && create()}
+						/>
+					</div>
+				</div>
+				<div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+					{pinned.map((app) => (
+						<button
+							key={app.path}
+							type="button"
+							role="checkbox"
+							aria-checked={selected.includes(app.path)}
+							className={`folder-chip ${selected.includes(app.path) ? "active" : ""}`}
+							onClick={() => toggleApp(app.path)}
+						>
+							{app.name}
+						</button>
+					))}
+				</div>
+				<button type="button" className="folder-chip add"
+					disabled={!canCreate}
+					style={{ opacity: canCreate ? 1 : 0.4, cursor: canCreate ? "pointer" : "default" }}
+					onClick={create}
+				>
+					<Plus size={13} strokeWidth={2} />
+					{t("settings.dock.groupCreate")}
+				</button>
+			</div>
+		</div>
+	);
+}
 
 /** One chip per connected drive, plus hidden drives that aren't connected. */
 function DrivePicker({
@@ -140,6 +260,9 @@ interface DockTabProps {
 	dockExtrasCustomFolders: string;
 	handleAddDockExtraFolder: () => void;
 	handleRemoveDockExtraFolder: (path: string) => void;
+	dockGroups: string;
+	handleCreateDockGroup: (name: string, apps: string[]) => void;
+	handleRemoveDockGroup: (id: string) => void;
 	startIcon: string;
 	handleStartIconChange: (icon: string) => void;
 }
@@ -180,6 +303,9 @@ export function DockTab({
 	dockExtrasCustomFolders,
 	handleAddDockExtraFolder,
 	handleRemoveDockExtraFolder,
+	dockGroups,
+	handleCreateDockGroup,
+	handleRemoveDockGroup,
 	startIcon,
 	handleStartIconChange
 }: DockTabProps) {
@@ -538,6 +664,13 @@ export function DockTab({
 								</div>
 							</details>
 						)}
+
+						<div className="setting-divider" />
+						<GroupsSection
+							dockGroups={dockGroups}
+							onCreate={handleCreateDockGroup}
+							onRemove={handleRemoveDockGroup}
+						/>
 
 						<div className="setting-divider" />
 						<div

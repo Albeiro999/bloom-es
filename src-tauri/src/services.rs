@@ -3783,6 +3783,16 @@ fn notch_mode_reserves_work_area(mode: Option<&str>) -> bool {
     mode.map(|m| m == "fixed").unwrap_or(true)
 }
 
+/// Dock mode the backend should apply. With focus mode on (`bloom-focus-mode`
+/// = "true") the Dock must not reserve work area, so it behaves like peek.
+pub fn effective_dock_mode(mode: &str, focus_mode: Option<&str>) -> String {
+    if focus_mode == Some("true") {
+        "peek".to_string()
+    } else {
+        mode.to_string()
+    }
+}
+
 /// Bring the main AppBar registration in line with the configured notch mode.
 ///
 /// `MAIN_APPBAR_REGISTERED` can drift from the setting: a DPI/scale change used
@@ -4345,7 +4355,9 @@ fn reposition_all_windows(app_handle: &AppHandle) {
     // a dock that the user had previously disabled.
     if crate::utils::dock_enabled() {
         if let Some(dock_win) = app_handle.get_webview_window("dock") {
-            if get_setting_str(app_handle, "bloom-dock-mode").as_deref() == Some("fixed") {
+            let saved_mode = get_setting_str(app_handle, "bloom-dock-mode").unwrap_or_default();
+            let focus_mode = get_setting_str(app_handle, "bloom-focus-mode");
+            if effective_dock_mode(&saved_mode, focus_mode.as_deref()) == "fixed" {
                 register_dock_appbar(dock_win);
             } else {
                 // Auto-hide mode: reposition dock at bottom of screen
@@ -4787,6 +4799,16 @@ mod tests {
         assert!(!notch_mode_reserves_work_area(Some("auto-hide")));
         // Unset defaults to fixed, matching SETTINGS.md
         assert!(notch_mode_reserves_work_area(None));
+    }
+
+    #[test]
+    fn focus_mode_never_keeps_the_dock_fixed() {
+        use super::effective_dock_mode;
+        assert_eq!(effective_dock_mode("fixed", Some("true")), "peek");
+        assert_eq!(effective_dock_mode("smart", Some("true")), "peek");
+        assert_eq!(effective_dock_mode("fixed", Some("false")), "fixed");
+        assert_eq!(effective_dock_mode("fixed", None), "fixed");
+        assert_eq!(effective_dock_mode("smart", None), "smart");
     }
 
     #[test]

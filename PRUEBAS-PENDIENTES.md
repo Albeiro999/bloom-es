@@ -43,3 +43,15 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] "Abrir en el Explorador" al pie abre la carpeta. Ctrl+click en el ícono también.
 - [ ] Se cierra con click afuera y con Esc (Esc puede no andar porque el Dock no toma teclado; avisá si no anda).
 - [ ] Probá con una carpeta vacía (agregala en Ajustes → Dock → Extras) → "Esta carpeta está vacía".
+
+## Tarea 5 — Modo concentración
+- [ ] Island → Command Center → botón luna (click izquierdo): el Dock desaparece y **no queda hueco** abajo; las ventanas maximizadas ocupan toda la pantalla.
+- [ ] Con el modo activo, poner música no hace asomar la Island. El temporizador/Pomodoro sí avisa al terminar.
+- [ ] Llevar el mouse al borde inferior: el Dock NO aparece.
+- [ ] Luna de nuevo: el Dock vuelve a su modo de antes (fijo/inteligente/asomar).
+- [ ] Click derecho en la luna: abre la configuración de notificaciones de Windows.
+
+## Tarea 7 — Grupos de apps
+- [ ] Ajustes → Dock → Grupos de apps → nombre "Estudio" + elegir Word, navegador y Calculadora (tienen que estar fijadas) → Crear grupo.
+- [ ] En el Dock aparece un ícono con un mosaico de 4 → click → abren las 3 apps.
+- [ ] Click derecho en el grupo → "Quitar grupo" lo borra.

@@ -4,10 +4,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { agentAlertReducer, EMPTY_ALERTS, type AgentAlert } from "../agentAlerts";
 import { useSettingsSync } from "./useSettingsSync";
 
-export function useAgentAlerts(mainWindow: boolean, blocked: boolean) {
-	const [enabled, setEnabled] = useState(
+export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = false) {
+	const [enabledSetting, setEnabled] = useState(
 		() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false"
 	);
+	// Focus mode behaves like turning the alerts off: they are dropped, not queued.
+	const enabled = enabledSetting && !muted;
 	const [state, dispatch] = useReducer(agentAlertReducer, EMPTY_ALERTS);
 	const enabledRef = useRef(enabled);
 	enabledRef.current = enabled;

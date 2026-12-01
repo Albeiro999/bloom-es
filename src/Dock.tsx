@@ -12,6 +12,7 @@ import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
 import { parseIconStyle, type DockIconStyle } from "./dockIconStyle";
+import { openGroupApps, parseGroups, serializeGroups, type DockGroup } from "./dockGroups";
 
 import {
 	canMatchByProgram,
@@ -247,7 +248,11 @@ const Dock = memo(function Dock() {
 		app: AppInfo | null;
 		extra?: DockExtra | null;
 		taskView?: boolean;
+		group?: DockGroup | null;
 	} | null>(null);
+	const [dockGroups, setDockGroups] = useState(() =>
+		parseGroups(localStorage.getItem("bloom-dock-groups"))
+	);
 	const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
 	// Folder stack open over a folder extra; positions are visual (window) pixels.
 	const [folderStack, setFolderStack] = useState<{
@@ -314,11 +319,16 @@ const Dock = memo(function Dock() {
 	}, [isAnyInteraction]);
 
 	const onboardingReveal = useOnboardingReveal("dock");
+	// Focus mode: always hidden, and the bottom edge doesn't reveal it.
+	const [focusMode, setFocusMode] = useState(
+		() => localStorage.getItem("bloom-focus-mode") === "true"
+	);
 	const isHidden =
-		!onboardingReveal &&
-		!startupAnimating &&
-		((dockMode === "smart" && isOverlapped && interactionState === "none") ||
-			(dockMode === "peek" && interactionState === "none"));
+		focusMode ||
+		(!onboardingReveal &&
+			!startupAnimating &&
+			((dockMode === "smart" && isOverlapped && interactionState === "none") ||
+				(dockMode === "peek" && interactionState === "none")));
 
 	// Adaptive mode (fixed dock only): stretch into a full-width taskbar while a
 	// standard maximized window is in the foreground, so the reserved strip no
@@ -428,6 +438,7 @@ const Dock = memo(function Dock() {
 
 			setLocale(resolveLanguage(getVal("bloom-language")));
 
+			setFocusMode(getVal("bloom-focus-mode", "false") === "true");
 			const dMode = getVal("bloom-dock-mode", "smart");
 			if (dMode) {
 				const mapped = dMode === "auto-hide" ? "smart" : dMode;
@@ -442,6 +453,7 @@ const Dock = memo(function Dock() {
 			const iconOnly = getVal("bloom-dock-icon-only", "false");
 			setDockIconOnly(iconOnly === "true");
 			setDockIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
+			setDockGroups(parseGroups(getVal("bloom-dock-groups")));
 
 			const separator = getVal("bloom-dock-separator-enabled", "true");
 			setDockSeparatorEnabled(separator === "true");
@@ -530,11 +542,13 @@ const Dock = memo(function Dock() {
 
 	useSettingsSync({
 		"bloom-dock-mode": (v) => setDockMode(v === "auto-hide" ? "smart" : v),
+		"bloom-focus-mode": setFocusMode,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-icon-style": (v) => setDockIconStyle(parseIconStyle(String(v))),
+		"bloom-dock-groups": (v) => setDockGroups(parseGroups(String(v))),
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
 		"bloom-dock-adaptive": setDockAdaptive,
 		"bloom-dock-task-view": setDockTaskView,
@@ -895,6 +909,39 @@ const Dock = memo(function Dock() {
 			anchorX: icon.left + icon.width / 2,
 			bottom: window.innerHeight - (bar?.top ?? icon.top) + 8
 		});
+	};
+
+	const findGroupApp = (path: string) =>
+		[...pinnedApps, ...activeApps].find((a) => a.path.toLowerCase() === path.toLowerCase());
+
+	const groupAppIcon = (path: string) =>
+		customIcons[path] || iconsRef.current[path] || findGroupApp(path)?.icon || undefined;
+
+	// Opens every app in the group; one toast lists the ones that failed.
+	const openGroup = async (group: DockGroup) => {
+		closeMenu();
+		const failed = await openGroupApps(group.apps, (path) =>
+			invoke("open_app", { appName: path })
+		);
+		if (failed.length === 0) return;
+		const names = failed.map(
+			(path) => findGroupApp(path)?.name ?? path.split(/[\\/]/).pop() ?? path
+		);
+		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }));
+	};
+
+	const removeGroup = (group: DockGroup) => {
+		const next = serializeGroups(dockGroups.filter((g) => g.id !== group.id));
+		setDockGroups(parseGroups(next));
+		localStorage.setItem("bloom-dock-groups", next);
+		invoke("save_setting", { key: "bloom-dock-groups", value: next }).catch(showActionError);
+		closeMenu();
+	};
+
+	const handleGroupContextMenu = (e: React.MouseEvent, group: DockGroup) => {
+		e.stopPropagation();
+		e.preventDefault();
+		setContextMenu({ x: e.clientX, y: e.clientY, app: null, group });
 	};
 
 	const handleExtraContextMenu = (e: React.MouseEvent, extra: DockExtra) => {
@@ -1415,6 +1462,51 @@ const Dock = memo(function Dock() {
 		</motion.div>
 	);
 
+	const renderGroup = (group: DockGroup) => {
+		const groupKey = `group:${group.id}`;
+		return (
+			<motion.div
+				key={groupKey}
+				layout
+				initial={{ opacity: 0, scale: 0 }}
+				animate={{ opacity: 1, scale: 1 }}
+				exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
+				className="dock-icon-wrapper"
+				onContextMenu={(e) => handleGroupContextMenu(e, group)}
+				onMouseEnter={() => setHoveredApp(groupKey)}
+				onMouseLeave={() => {
+					setHoveredApp(null);
+					setPressedApp(null);
+				}}
+				onClick={(e) => {
+					e.stopPropagation();
+					openGroup(group);
+				}}
+			>
+				{hoveredApp === groupKey && <div className="tooltip">{group.name}</div>}
+				<motion.div
+					className="dock-icon"
+					variants={iconVariants}
+					animate={pressedApp === groupKey ? "tap" : hoveredApp === groupKey ? "hover" : "idle"}
+					onPointerDown={() => setPressedApp(groupKey)}
+					onPointerUp={() => setPressedApp(null)}
+					onPointerCancel={() => setPressedApp(null)}
+				>
+					<div className="dock-group-mosaic">
+						{group.apps.slice(0, 4).map((path) => {
+							const icon = groupAppIcon(path);
+							return icon ? (
+								<img key={path} src={icon} alt="" draggable={false} />
+							) : (
+								<div key={path} className="dock-group-placeholder" />
+							);
+						})}
+					</div>
+				</motion.div>
+			</motion.div>
+		);
+	};
+
 	return (
 		<div className={`dock-container ${isDragging ? "dragging" : ""}`} onClick={closeMenu}>
 			<div
@@ -1776,6 +1868,8 @@ const Dock = memo(function Dock() {
 									))}
 								</Reorder.Group>
 
+								{dockGroups.map((group) => renderGroup(group))}
+
 								{dockSeparatorEnabled &&
 									unpinnedItems.length > 0 &&
 									(pinnedItems.length > 0 || startItem) && (
@@ -1976,6 +2070,7 @@ const Dock = memo(function Dock() {
 					onClick={(e) => e.stopPropagation()}
 				>
 					{!contextMenu.extra &&
+						!contextMenu.group &&
 						!contextMenu.taskView &&
 						(!contextMenu.app || contextMenu.app.path === "start") && (
 							<div
@@ -2014,7 +2109,17 @@ const Dock = memo(function Dock() {
 								<div className="menu-divider" />
 							</div>
 						)}
-					{contextMenu.extra ? (
+					{contextMenu.group ? (
+						<>
+							<div className="menu-item" onClick={() => openGroup(contextMenu.group!)}>
+								{t("ui.dock.openGroup")}
+							</div>
+							<div className="menu-divider" />
+							<div className="menu-item quit" onClick={() => removeGroup(contextMenu.group!)}>
+								{t("ui.dock.removeGroup")}
+							</div>
+						</>
+					) : contextMenu.extra ? (
 						<>
 							<div
 								className="menu-item"

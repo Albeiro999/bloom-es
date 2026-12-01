@@ -366,6 +366,9 @@ function SettingsApp() {
 							dockExtrasCustomFolders={settings.dockExtrasCustomFolders}
 							handleAddDockExtraFolder={settings.handleAddDockExtraFolder}
 							handleRemoveDockExtraFolder={settings.handleRemoveDockExtraFolder}
+							dockGroups={settings.dockGroups}
+							handleCreateDockGroup={settings.handleCreateDockGroup}
+							handleRemoveDockGroup={settings.handleRemoveDockGroup}
 							startIcon={settings.startIcon}
 							handleStartIconChange={settings.handleStartIconChange}
 						/>

@@ -130,7 +130,7 @@ Supuesto: el aviso actual (sonido + la Island se asoma) ya cumple "aviso al term
 
 **Cómo se verifica:** para no esperar 25 minutos, cambiá temporalmente `PHASE_SECONDS.work` a 5 en tu copia (sin commitearlo): suena, la Island se asoma y muestra "Descanso corto".
 
-### Tarea 5: Modo concentración  (🔴 → 🟢 con límite)
+### Tarea 5: Modo concentración  (🔴 → 🟢 con límite) ✅ HECHA
 
 Límite: Windows no tiene API pública para activar "No molestar" desde una app. Este modo **oculta el Dock y silencia los avisos de Bloom** (asomarse por música, alertas de agentes, batería baja), y deja el botón para abrir la configuración de notificaciones de Windows.
 
@@ -143,10 +143,10 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 **Interfaces:**
 - Produce: ajuste `bloom-focus-mode` (`"true"`/`"false"`, default `"false"`), sincronizado por la vía normal `settings-changed`.
 
-- [ ] **Paso 1:** alternar el ajuste desde el botón; tooltip con `focusDnd` y estado.
-- [ ] **Paso 2:** el Dock se oculta mientras esté en `"true"` y el borde inferior no lo revela. Al apagarlo vuelve al modo previo.
-- [ ] **Paso 3:** cortar los peek y las alertas detrás del flag.
-- [ ] **Paso 4:** puertas → PASAN. Commit `feat: modo concentración`.
+- [x] **Paso 1:** alternar el ajuste desde el botón; tooltip con `focusDnd` y estado.
+- [x] **Paso 2:** el Dock se oculta mientras esté en `"true"` y el borde inferior no lo revela. Al apagarlo vuelve al modo previo.
+- [x] **Paso 3:** cortar los peek y las alertas detrás del flag.
+- [x] **Paso 4:** puertas → PASAN. Commit `feat: modo concentración`.
 
 **Cómo se verifica:** activar con la luna → el Dock desaparece, poner música no hace asomar la Island → desactivar → todo vuelve. Reiniciar Bloom con el modo activo: arranca oculto (es lo esperado).
 
@@ -169,7 +169,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 
 **Cómo se verifica:** click en Descargas en el Dock → aparecen los últimos archivos → click en uno, se abre. Probar con una carpeta vacía y con una de más de 1000 archivos (tiene que abrir en menos de 1 s).
 
-### Tarea 7: Grupos de apps  (🔴 → 🟢)
+### Tarea 7: Grupos de apps  (🔴 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Crear: `src/dockGroups.ts`, `tests/dockGroups.test.ts`
@@ -185,12 +185,12 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
   - Ajuste `bloom-dock-groups`, JSON, default `"[]"`.
 - Consume: `invoke("open_app", { appName: path })` (ya existe, `Dock.tsx:759`).
 
-- [ ] **Paso 1:** tests: JSON válido → grupos; `"basura"` → `[]`; un grupo con `apps: []` se descarta; ida y vuelta parse/serialize da lo mismo.
-- [ ] **Paso 2:** `bun test tests/dockGroups.test.ts` → FALLA.
-- [ ] **Paso 3:** implementar.
-- [ ] **Paso 4:** UI en el Dock: ícono = mosaico 2×2 con los íconos de las primeras 4 apps. Al hacer click se abre cada app en orden. Si alguna falla, se juntan los nombres y se muestra un solo aviso `groupAppMissing`.
-- [ ] **Paso 5:** UI en Ajustes → Dock → Grupos.
-- [ ] **Paso 6:** `bun test` + puertas → PASAN. Commit `feat: grupos de apps en el Dock`.
+- [x] **Paso 1:** tests: JSON válido → grupos; `"basura"` → `[]`; un grupo con `apps: []` se descarta; ida y vuelta parse/serialize da lo mismo.
+- [x] **Paso 2:** `bun test tests/dockGroups.test.ts` → FALLA.
+- [x] **Paso 3:** implementar.
+- [x] **Paso 4:** UI en el Dock: ícono = mosaico 2×2 con los íconos de las primeras 4 apps. Al hacer click se abre cada app en orden. Si alguna falla, se juntan los nombres y se muestra un solo aviso `groupAppMissing`.
+- [x] **Paso 5:** UI en Ajustes → Dock → Grupos.
+- [x] **Paso 6:** `bun test` + puertas → PASAN. Commit `feat: grupos de apps en el Dock`.
 
 **Cómo se verifica:** crear el grupo "Estudio" con Word, el navegador y la Calculadora → click en el Dock → abren las 3. Desinstalá o renombrá una a propósito (o editá el JSON con una ruta falsa) → abren las otras y aparece un solo aviso.
 

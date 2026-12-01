@@ -28,6 +28,7 @@ import { t, tCount, resolveLanguage, setLocale, useTranslation, getLocale } from
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
+import { effectiveDockMode, peekAllowed } from "./focusMode";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -668,7 +669,14 @@ function App() {
 	const [eventPeek, setEventPeek] = useState(false);
 	const eventPeekTimeoutRef = useRef<any>(null);
 	const updatePulseTimerRef = useRef<any>(null);
-	const triggerEventPeek = useCallback((duration = 3000) => {
+	// Focus mode: Bloom's own notices stay quiet (see src/focusMode.ts).
+	const [focusMode, setFocusMode] = useState(
+		() => localStorage.getItem("bloom-focus-mode") === "true"
+	);
+	const focusModeRef = useRef(focusMode);
+	focusModeRef.current = focusMode;
+	const triggerEventPeek = useCallback((duration = 3000, force = false) => {
+		if (!peekAllowed(focusModeRef.current, force)) return;
 		setEventPeek(true);
 		if (eventPeekTimeoutRef.current) clearTimeout(eventPeekTimeoutRef.current);
 		eventPeekTimeoutRef.current = setTimeout(() => setEventPeek(false), duration);
@@ -700,10 +708,14 @@ function App() {
 			!isCharging &&
 			!lowBatteryPulseShownRef.current
 		) {
-			setShowLowBatteryPulse(true);
-			if (notchMode === "peek") triggerEventPeek(5000);
+			// Focus mode swallows the notice: it counts as shown, so it doesn't
+			// pulse later when the mode is turned off.
+			if (!focusModeRef.current) {
+				setShowLowBatteryPulse(true);
+				if (notchMode === "peek") triggerEventPeek(5000);
+				setTimeout(() => setShowLowBatteryPulse(false), 5000);
+			}
 			lowBatteryPulseShownRef.current = true;
-			setTimeout(() => setShowLowBatteryPulse(false), 5000);
 		}
 
 		// Reset the "shown" state if battery is charged or threshold is lowered
@@ -857,7 +869,8 @@ function App() {
 			isOpen ||
 			announcementOpen ||
 			deviceAlertOnScreen ||
-			bloomMode === "shelf"
+			bloomMode === "shelf",
+		focusMode
 	);
 	const agentAlert = agentAlerts.active;
 	const [agentActivityFitWidth, setAgentActivityFitWidth] = useState(264);
@@ -1236,6 +1249,7 @@ function App() {
 				setSettingsCornersEnabled(getVal("bloom-corners-enabled", "false") === "true");
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
+				setFocusMode(getVal("bloom-focus-mode", "false") === "true");
 
 				const thresholdStr = getVal("bloom-low-battery-threshold", "20");
 				if (thresholdStr) setLowBatteryThreshold(parseInt(thresholdStr as string));
@@ -1351,6 +1365,7 @@ function App() {
 			"bloom-edge-shine-enabled": setEdgeShineEnabled,
 			"bloom-scale": setScale,
 			"bloom-low-battery-threshold": setLowBatteryThreshold,
+			"bloom-focus-mode": setFocusMode,
 			"bloom-dock-enabled": setDockEnabled,
 			"bloom-dock-mode": (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			"bloom-notch-mode": (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
@@ -1375,6 +1390,8 @@ function App() {
 	// One owner applies the latest window settings. Superseded splash timers and
 	// retries are cancelled; an in-flight command finishes before the new state
 	// is applied, so an old startup retry cannot overwrite a user change.
+	// Focus mode asks the backend for a non-fixed Dock so no work area stays reserved.
+	const backendDockMode = effectiveDockMode(dockMode, focusMode);
 	useEffect(() => {
 		if (windowLabel !== "main" || !systemSettingsReady) return;
 
@@ -1395,15 +1412,15 @@ function App() {
 					try {
 						if (dockEnabled) {
 							if (!appliedDock.current?.enabled) {
-								await invoke("init_dock", { mode: dockMode });
-								appliedDock.current = { enabled: true, mode: dockMode };
-							} else if (appliedDock.current.mode !== dockMode) {
-								await invoke("change_dock_mode", { mode: dockMode });
-								appliedDock.current = { enabled: true, mode: dockMode };
+								await invoke("init_dock", { mode: backendDockMode });
+								appliedDock.current = { enabled: true, mode: backendDockMode };
+							} else if (appliedDock.current.mode !== backendDockMode) {
+								await invoke("change_dock_mode", { mode: backendDockMode });
+								appliedDock.current = { enabled: true, mode: backendDockMode };
 							}
 						} else if (appliedDock.current?.enabled !== false) {
 							await invoke("toggle_dock", { enable: false });
-							appliedDock.current = { enabled: false, mode: dockMode };
+							appliedDock.current = { enabled: false, mode: backendDockMode };
 						}
 						if (cancelled) return;
 						if (appliedNotchMode.current !== notchMode) {
@@ -1462,7 +1479,14 @@ function App() {
 			}
 			unlistenSplash?.();
 		};
-	}, [windowLabel, systemSettingsReady, waitForStartupSplash, dockEnabled, dockMode, notchMode]);
+	}, [
+		windowLabel,
+		systemSettingsReady,
+		waitForStartupSplash,
+		dockEnabled,
+		backendDockMode,
+		notchMode
+	]);
 
 	// Shelf: files and selected text stashed in the notch via drag-and-drop.
 	// Files are stored as plain paths (references, never copies). Session-scoped
@@ -2208,7 +2232,7 @@ function App() {
 	useEffect(() => {
 		if (isTimerFinished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
-			if (notchMode === "peek") triggerEventPeek(6000);
+			if (notchMode === "peek") triggerEventPeek(6000, true);
 			// Pomodoro: load the next phase paused; the user taps play to start it.
 			if (pomodoro) {
 				const next = nextPhase(pomodoro);
@@ -3006,12 +3030,25 @@ function App() {
 			localStorage.setItem("bloom-dock-mode", nextMode);
 			invoke("save_setting", { key: "bloom-dock-mode", value: nextMode }).catch(console.error);
 			try {
-				await invoke("change_dock_mode", { mode: nextMode });
+				await invoke("change_dock_mode", { mode: effectiveDockMode(nextMode, focusMode) });
 			} catch (err) {
 				console.error("Failed to change dock mode:", err);
 			}
 		},
-		[dockMode]
+		[dockMode, focusMode]
+	);
+
+	const toggleFocusMode = useCallback(
+		(e: React.MouseEvent) => {
+			e.stopPropagation();
+			const next = !focusMode;
+			setFocusMode(next);
+			localStorage.setItem("bloom-focus-mode", String(next));
+			invoke("save_setting", { key: "bloom-focus-mode", value: String(next) }).catch(
+				console.error
+			);
+		},
+		[focusMode]
 	);
 
 	const toggleNotchModeSetting = useCallback(
@@ -4223,14 +4260,20 @@ function App() {
 											{/* Circular Actions Row */}
 											<div className="cc-circular-actions-row">
 												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
+													className={`cc-circular-btn ${focusMode ? "active" : ""}`}
+													onClick={toggleFocusMode}
+													onContextMenu={(e) => {
+														e.preventDefault();
 														e.stopPropagation();
 														invoke("open_app", { appName: "ms-settings:notifications" }).catch(
 															console.error
 														);
 													}}
-													title={t("ui.app.doNotDisturbOpenWindowsNotificationSettings")}
+													title={t("notch.commandCenter.focusDnd", {
+														state: focusMode
+															? t("notch.commandCenter.on")
+															: t("notch.commandCenter.off")
+													})}
 												>
 													<MoonIcon />
 												</button>

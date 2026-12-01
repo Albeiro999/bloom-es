@@ -147,6 +147,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.startIconDesc` | Choose the dock start button icon |
 | `settings.dock.startIconCustom` | Custom icon |
 | `settings.dock.startIconReset` | Reset to default |
+| `settings.dock.groups` | App groups |
+| `settings.dock.groupsDesc` | Open several apps with one click. |
+| `settings.dock.groupName` | Group name |
+| `settings.dock.groupCreate` | Create group |
+| `settings.dock.groupApps_one` | {{count}} app |
+| `settings.dock.groupApps_other` | {{count}} apps |
+| `settings.dock.groupDelete` | Delete |
+| `settings.dock.groupsEmpty` | No groups yet. Pin apps first, then create a group. |
 | `settings.dock.iconBloom` | Bloom |
 | `settings.dock.iconColorful` | Colorful |
 | `settings.dock.iconGolden` | Golden |
@@ -649,6 +657,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.open` | Open |
 | `ui.dock.eject` | Eject |
 | `ui.dock.emptyRecycleBin` | Empty Recycle Bin |
+| `ui.dock.openGroup` | Open group |
+| `ui.dock.removeGroup` | Remove group |
+| `ui.dock.groupAppMissing` | Couldn't open: {{name}} |
 | `ui.dock.openInExplorer` | Open in File Explorer |
 | `ui.dock.folderEmpty` | This folder is empty |
 | `ui.dock.folderError` | Couldn't open this folder |

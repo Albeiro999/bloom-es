@@ -338,6 +338,8 @@ pub async fn toggle_dock(app: AppHandle, enable: bool) {
         // Load the saved dock mode; "smart" is the fresh-install default.
         let saved_mode = crate::utils::get_setting_str(&app, "bloom-dock-mode")
             .unwrap_or_else(|| "smart".to_string());
+        let focus_mode = crate::utils::get_setting_str(&app, "bloom-focus-mode");
+        let saved_mode = crate::services::effective_dock_mode(&saved_mode, focus_mode.as_deref());
         init_dock(app, saved_mode).await;
     } else {
         disable_dock(&app);
@@ -3302,11 +3304,12 @@ fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::V
     // reserved strip height, and peek/smart must never hold a reservation.
     crate::services::reconcile_main_appbar(app);
     if let Some(dock_win) = app.get_webview_window("dock") {
-        let is_fixed = settings
+        let saved_mode = settings
             .get("bloom-dock-mode")
-            .map(|v| v.as_str() == Some("fixed"))
-            .unwrap_or(false);
-        if is_fixed {
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let focus_mode = settings.get("bloom-focus-mode").and_then(|v| v.as_str());
+        if crate::services::effective_dock_mode(saved_mode, focus_mode) == "fixed" {
             crate::services::register_dock_appbar(dock_win);
         }
     }
