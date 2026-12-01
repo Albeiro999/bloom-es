@@ -55,9 +55,10 @@ struct ClipboardChanged {
     text: String,
 }
 
-/// Whether a clipboard change should reach the history.
+/// Whether a clipboard change should reach the history. Texts over `MAX_CHARS`
+/// are left out: a cut copy pasted back would silently lose the rest.
 fn should_emit(text: &str, self_write: bool, excluded: bool) -> bool {
-    !self_write && !excluded && !text.trim().is_empty()
+    !self_write && !excluded && !text.trim().is_empty() && text.chars().count() <= MAX_CHARS
 }
 
 /// Apps flag private content with `ExcludeClipboardContentFromMonitorProcessing`
@@ -66,11 +67,12 @@ fn is_excluded(exclude_from_monitor: bool, can_include_in_history: Option<u32>) 
     exclude_from_monitor || can_include_in_history == Some(0)
 }
 
-/// UTF-16 up to the first NUL, capped at `MAX_CHARS` characters.
+/// UTF-16 up to the first NUL, capped at `MAX_CHARS + 1` characters: one more
+/// than allowed, so `should_emit` can tell a text is too long.
 fn text_from_utf16(units: &[u16]) -> String {
     char::decode_utf16(units.iter().copied().take_while(|&u| u != 0))
         .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .take(MAX_CHARS)
+        .take(MAX_CHARS + 1)
         .collect()
 }
 
@@ -153,6 +155,15 @@ unsafe extern "system" fn listener_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_CLIPBOARDUPDATE {
+        // Feature off (the default): do not even open the clipboard.
+        let on = APP
+            .get()
+            .and_then(|app| crate::utils::get_setting_str(app, "bloom-notch-clipboard-enabled"))
+            .as_deref()
+            == Some("true");
+        if !on {
+            return LRESULT(0);
+        }
         let self_write = SELF_WRITING.load(Ordering::SeqCst)
             || GetClipboardSequenceNumber() == SELF_SEQUENCE.load(Ordering::SeqCst);
         if let Some((text, excluded)) = read_current(hwnd) {
@@ -390,18 +401,24 @@ mod tests {
     }
 
     #[test]
-    fn text_stops_at_nul_and_caps_by_chars() {
+    fn should_emit_ignores_texts_over_the_limit() {
+        assert!(should_emit(&"a".repeat(MAX_CHARS), false, false));
+        assert!(!should_emit(&"a".repeat(MAX_CHARS + 1), false, false));
+    }
+
+    #[test]
+    fn text_stops_at_nul_and_reads_one_char_past_the_limit() {
         let mut units: Vec<u16> = "hola".encode_utf16().collect();
         units.extend([0, b'x' as u16]);
         assert_eq!(text_from_utf16(&units), "hola");
 
         // 3000 accented chars: 2 bytes each in UTF-8, 1 unit in UTF-16.
         let long: Vec<u16> = "é".repeat(3000).encode_utf16().collect();
-        assert_eq!(text_from_utf16(&long).chars().count(), MAX_CHARS);
+        assert_eq!(text_from_utf16(&long).chars().count(), MAX_CHARS + 1);
         // Emoji are two UTF-16 units but one char; never cut in half.
         let emoji: Vec<u16> = "😀".repeat(MAX_CHARS + 5).encode_utf16().collect();
         let out = text_from_utf16(&emoji);
-        assert_eq!(out.chars().count(), MAX_CHARS);
+        assert_eq!(out.chars().count(), MAX_CHARS + 1);
         assert!(out.chars().all(|c| c == '😀'));
     }
 }

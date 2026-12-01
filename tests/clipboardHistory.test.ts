@@ -29,18 +29,16 @@ describe("pushEntry", () => {
 	test("respeta un máximo propio", () => {
 		expect(pushEntry(["a", "b"], "c", 2)).toEqual(["c", "a"]);
 	});
-	test("recorta a 2000 caracteres", () => {
+	test("ignora los textos de más de 2000 caracteres en vez de recortarlos", () => {
 		expect(CLIPBOARD_ENTRY_MAX).toBe(2000);
-		const [first] = pushEntry([], "a".repeat(5000));
-		expect(first).toHaveLength(2000);
+		expect(pushEntry(["a"], "a".repeat(CLIPBOARD_ENTRY_MAX + 1))).toEqual(["a"]);
+		const exact = "a".repeat(CLIPBOARD_ENTRY_MAX);
+		expect(pushEntry([], exact)).toEqual([exact]);
 	});
-	test("no parte un par sustituto en el corte", () => {
-		const [first] = pushEntry([], `${"a".repeat(CLIPBOARD_ENTRY_MAX - 1)}😀`);
-		expect(first).toBe("a".repeat(CLIPBOARD_ENTRY_MAX - 1));
-	});
-	test("dos textos largos que solo difieren después del corte cuentan como el mismo", () => {
-		const base = "a".repeat(CLIPBOARD_ENTRY_MAX);
-		expect(pushEntry(pushEntry([], `${base}x`), `${base}y`)).toHaveLength(1);
+	test("cuenta caracteres, no unidades UTF-16 (un emoji es uno)", () => {
+		const emojis = "😀".repeat(CLIPBOARD_ENTRY_MAX);
+		expect(pushEntry([], emojis)).toEqual([emojis]);
+		expect(pushEntry([], `${emojis}😀`)).toEqual([]);
 	});
 	test("no modifica la lista original", () => {
 		const list = ["a"];
@@ -57,6 +55,10 @@ describe("parseHistory", () => {
 	});
 	test("lee una lista válida", () => {
 		expect(parseHistory('["b","a"]')).toEqual(["b", "a"]);
+	});
+	test("descarta los textos de más de 2000 caracteres", () => {
+		const raw = JSON.stringify(["a", "b".repeat(CLIPBOARD_ENTRY_MAX + 1)]);
+		expect(parseHistory(raw)).toEqual(["a"]);
 	});
 	test("descarta lo que no es texto, vacíos y duplicados, y respeta el máximo", () => {
 		expect(parseHistory('["a",1,null,"  ","a","b"]')).toEqual(["a", "b"]);

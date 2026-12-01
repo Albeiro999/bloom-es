@@ -235,6 +235,13 @@ fn commit(
             "settings-changed",
             serde_json::json!({ "key": key, "value": settings.get(key) }),
         );
+        // A removed key must also leave each window's localStorage mirror.
+        if !settings.contains_key(key) {
+            let _ = app.emit(
+                "settings-external-changed",
+                serde_json::json!({ "key": key, "value": null }),
+            );
+        }
     }
     if keys.iter().any(|key| key == "bloom-scale") {
         crate::commands::re_register_appbars(app, &settings);
@@ -243,18 +250,19 @@ fn commit(
 }
 
 /// The settings `target` needs written, as (key, value). Keys another profile
-/// sets that `target` lacks take the value from "Normal" (never a removal: open
-/// windows ignore a removed key). Values already in place are left out.
+/// sets that `target` lacks take the value from "Normal"; when "Normal" never
+/// had them (default value) they are removed (`None`). Values already in place
+/// are left out.
 fn plan_changes(
     profiles: &[Profile],
     target: &Profile,
     current: impl Fn(&str) -> Option<String>,
-) -> Vec<(String, String)> {
-    let mut wanted: Vec<(String, String)> = target
+) -> Vec<(String, Option<String>)> {
+    let mut wanted: Vec<(String, Option<String>)> = target
         .settings
         .iter()
         .filter(|(key, _)| is_profile_key(key))
-        .map(|(key, value)| (key.clone(), value.clone()))
+        .map(|(key, value)| (key.clone(), Some(value.clone())))
         .collect();
     if let Some(normal) = profiles.iter().find(|p| p.id == NORMAL_ID) {
         for key in profiles
@@ -265,12 +273,10 @@ fn plan_changes(
             if wanted.iter().any(|(k, _)| k == key) {
                 continue;
             }
-            if let Some(value) = normal.settings.get(key) {
-                wanted.push((key.clone(), value.clone()));
-            }
+            wanted.push((key.clone(), normal.settings.get(key).cloned()));
         }
     }
-    wanted.retain(|(key, value)| current(key).as_deref() != Some(value.as_str()));
+    wanted.retain(|(key, value)| current(key) != *value);
     wanted
 }
 
@@ -279,7 +285,7 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
     let mut changes: Vec<(String, Option<serde_json::Value>)> =
         plan_changes(profiles, target, setting_string)
             .into_iter()
-            .map(|(key, value)| (key, Some(serde_json::Value::String(value))))
+            .map(|(key, value)| (key, value.map(serde_json::Value::String)))
             .collect();
     changes.push((
         ACTIVE_KEY.into(),
@@ -637,7 +643,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_changes_takes_missing_keys_from_normal_and_never_removes() {
+    fn plan_changes_takes_missing_keys_from_normal_and_removes_what_normal_lacks() {
         let normal = with_settings(NORMAL_ID, &[("bloom-dock-mode", "smart")]);
         let work = with_settings(
             "work",
@@ -646,10 +652,22 @@ mod tests {
         let games = with_settings("games", &[]);
         let profiles = [normal, work, games.clone()];
         let planned = plan_changes(&profiles, &games, |_| None);
-        // bloom-dock-mode comes back from Normal; bloom-scale is not in Normal.
+        // bloom-dock-mode comes back from Normal; bloom-scale is not in Normal,
+        // so it is removed (back to its default) when it is currently set.
+        let mut expected = vec![
+            ("bloom-dock-mode".to_string(), Some("smart".to_string())),
+            ("bloom-scale".to_string(), None),
+        ];
+        let mut planned_sorted = plan_changes(&profiles, &games, |key| {
+            (key == "bloom-scale").then(|| "2".to_string())
+        });
+        planned_sorted.sort();
+        expected.sort();
+        assert_eq!(planned_sorted, expected);
+        // Not set now: nothing to remove.
         assert_eq!(
             planned,
-            vec![("bloom-dock-mode".to_string(), "smart".to_string())]
+            vec![("bloom-dock-mode".to_string(), Some("smart".to_string()))]
         );
     }
 
@@ -664,7 +682,7 @@ mod tests {
         });
         assert_eq!(
             planned,
-            vec![("bloom-dock-mode".to_string(), "fixed".to_string())]
+            vec![("bloom-dock-mode".to_string(), Some("fixed".to_string()))]
         );
     }
 
