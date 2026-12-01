@@ -471,6 +471,9 @@ unsafe extern "system" fn focus_event_proc(
     // Keep the thumbnail cache warm for the focused window so that hovering a
     // later-minimized window uses the cached image instead of restoring it.
     // With dock previews off nothing reads the cache, so skip the capture.
+    // Trade-off: right after previews are turned back on, a window minimized
+    // while they were off has no cached image, and its first hover captures it
+    // live through capture_window_thumbnail.
     if !crate::utils::dock_previews_enabled() {
         return;
     }
