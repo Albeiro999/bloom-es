@@ -38,8 +38,8 @@ export function TransferProgress({
 	return (
 		<motion.div
 			className="transfer-progress"
-			role="status"
-			aria-live="polite"
+			role={notice !== null ? "status" : undefined}
+			aria-live={notice !== null ? "polite" : "off"}
 			aria-label={meta ? `${name}: ${meta}` : name}
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}

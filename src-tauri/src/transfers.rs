@@ -19,14 +19,14 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter};
 use windows::core::{w, Interface, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY,
-    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    OPEN_EXISTING,
+    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -38,7 +38,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_RangeValueMinimumPropertyId, UIA_RangeValueValuePropertyId,
 };
 use windows::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, IsWindowVisible};
 
 /// How often the worker looks: the setting, the copy window, and the size of
 /// partial downloads.
@@ -49,6 +49,16 @@ const COPY_ID: &str = "copy";
 /// Downloads, so the worker looks at the folder. Starts set: the first look
 /// finds downloads that were already in progress.
 static FOLDER_CHANGED: AtomicBool = AtomicBool::new(true);
+/// True while the folder watcher thread is running. It ends if the folder
+/// can't be watched anymore (moved, renamed), and the worker starts a new one.
+static WATCHER_ALIVE: AtomicBool = AtomicBool::new(false);
+/// Ticks a partial download can go without growing before it's treated as
+/// abandoned (paused, interrupted, left behind by a crash).
+const STALE_TICKS: u32 = 30;
+/// A partial not written to for this long is left over, not a download.
+const STALE_AGE: Duration = Duration::from_secs(60);
+/// Ticks to wait before starting a new folder watcher after one ended.
+const WATCHER_RETRY_TICKS: u32 = 5;
 
 /// A transfer's progress, as sent in `transfer-update`. A download that is
 /// `done` with 0 bytes was cancelled; with bytes, it finished.
@@ -95,8 +105,11 @@ pub fn percent_from_range(value: f64, min: f64, max: f64) -> Option<u8> {
 /// The partial downloads seen on the last look at the folder.
 #[derive(Default)]
 pub struct DownloadTracker {
-    /// Partial file name -> (final name, last size).
-    active: HashMap<String, (String, u64)>,
+    /// Partial file name -> (final name, last size, ticks without growing).
+    active: HashMap<String, (String, u64, u32)>,
+    /// Partials that stopped growing, with their size. Nothing is sent for
+    /// them unless they grow again.
+    stale: HashMap<String, u64>,
 }
 
 impl DownloadTracker {
@@ -106,6 +119,7 @@ impl DownloadTracker {
 
     pub fn clear(&mut self) {
         self.active.clear();
+        self.stale.clear();
     }
 
     /// Takes the partials now in the folder (file name and size) and returns
@@ -124,16 +138,35 @@ impl DownloadTracker {
                 continue;
             };
             seen.push(file);
-            updates.push(TransferUpdate {
+            if let Some(&last) = self.stale.get(file) {
+                if *size <= last {
+                    continue;
+                }
+                self.stale.remove(file);
+            }
+            let idle = match self.active.get(file) {
+                Some(&(_, last, idle)) if *size <= last => idle + 1,
+                _ => 0,
+            };
+            let mut update = TransferUpdate {
                 id: file.clone(),
                 kind: "download",
                 name: name.clone(),
                 bytes: *size,
                 percent: None,
                 done: false,
-            });
-            self.active.insert(file.clone(), (name, *size));
+            };
+            if idle >= STALE_TICKS {
+                self.active.remove(file);
+                self.stale.insert(file.clone(), *size);
+                update.bytes = 0;
+                update.done = true;
+            } else {
+                self.active.insert(file.clone(), (name, *size, idle));
+            }
+            updates.push(update);
         }
+        self.stale.retain(|file, _| seen.contains(&file.as_str()));
         let mut gone: Vec<String> = self
             .active
             .keys()
@@ -142,7 +175,7 @@ impl DownloadTracker {
             .collect();
         gone.sort();
         for file in gone {
-            if let Some((name, size)) = self.active.remove(&file) {
+            if let Some((name, size, _)) = self.active.remove(&file) {
                 let finished = exists(&name);
                 updates.push(TransferUpdate {
                     id: file,
@@ -168,7 +201,8 @@ fn downloads_dir() -> Option<PathBuf> {
     }
 }
 
-/// Partial downloads in the folder, with their size so far.
+/// Partial downloads in the folder, with their size so far. Those not written
+/// to for a minute are left over from interrupted downloads: not listed.
 fn scan_partials(dir: &Path) -> Vec<(String, u64)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -179,16 +213,26 @@ fn scan_partials(dir: &Path) -> Vec<(String, u64)> {
             let file = entry.file_name().to_string_lossy().into_owned();
             classify_partial(&file)?;
             let meta = entry.metadata().ok().filter(|m| m.is_file())?;
-            Some((file, meta.len()))
+            let recent = meta
+                .modified()
+                .ok()
+                .and_then(|time| SystemTime::now().duration_since(time).ok())
+                .is_none_or(|age| age < STALE_AGE);
+            recent.then_some((file, meta.len()))
         })
         .collect()
 }
 
 /// Blocks on the folder's changes and flags them. It only needs to know that
-/// a file was created, renamed or deleted: sizes are polled while a download
-/// is going. Runs for the rest of the app's life, using no CPU while nothing
-/// changes in the folder.
+/// a file was created, renamed, deleted or written to (a resumed download):
+/// sizes are polled while a download is going. Uses no CPU while nothing
+/// changes in the folder. Ends if the folder can't be watched anymore.
 fn watch_folder(dir: PathBuf) {
+    watch_folder_inner(dir);
+    WATCHER_ALIVE.store(false, Ordering::Relaxed);
+}
+
+fn watch_folder_inner(dir: PathBuf) {
     unsafe {
         let wide: Vec<u16> = dir
             .to_string_lossy()
@@ -214,7 +258,7 @@ fn watch_folder(dir: PathBuf) {
                 buffer.as_mut_ptr().cast(),
                 std::mem::size_of_val(&buffer) as u32,
                 false,
-                FILE_NOTIFY_CHANGE_FILE_NAME,
+                FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE,
                 Some(&mut returned),
                 None,
                 None,
@@ -274,6 +318,8 @@ fn send(app: &AppHandle, update: &TransferUpdate) {
 struct Worker {
     downloads: DownloadTracker,
     watching: bool,
+    /// Ticks left before a new watcher is started, once the last one ended.
+    watcher_wait: u32,
     dir: Option<PathBuf>,
     /// Some while an Explorer progress window was there on the last tick,
     /// holding the UI Automation client once it's created.
@@ -293,10 +339,21 @@ impl Worker {
     }
 
     fn tick_downloads(&mut self, app: &AppHandle) {
+        if self.watching && !WATCHER_ALIVE.load(Ordering::Relaxed) {
+            if self.watcher_wait == 0 {
+                self.watcher_wait = WATCHER_RETRY_TICKS;
+            }
+            self.watcher_wait -= 1;
+            if self.watcher_wait == 0 {
+                self.watching = false;
+            }
+        }
         if !self.watching {
             self.watching = true;
             self.dir = downloads_dir();
+            FOLDER_CHANGED.store(true, Ordering::Relaxed);
             if let Some(dir) = self.dir.clone() {
+                WATCHER_ALIVE.store(true, Ordering::Relaxed);
                 std::thread::spawn(move || watch_folder(dir));
             }
         }
@@ -319,7 +376,10 @@ impl Worker {
 
     fn tick_copy(&mut self, app: &AppHandle) {
         // Looking for the window is cheap; UI Automation is only used while it exists.
-        let window = unsafe { FindWindowW(w!("OperationStatusWindow"), None) }.ok();
+        // Explorer creates the window before showing it: a hidden one isn't a copy.
+        let window = unsafe { FindWindowW(w!("OperationStatusWindow"), None) }
+            .ok()
+            .filter(|window| unsafe { IsWindowVisible(*window) }.as_bool());
         let update = |percent, done| TransferUpdate {
             id: COPY_ID.into(),
             kind: "copy",
@@ -483,6 +543,75 @@ mod tests {
         assert!(after
             .iter()
             .any(|u| u.id == "b.part" && !u.done && u.bytes == 5));
+    }
+
+    #[test]
+    fn tracker_drops_a_partial_that_never_grows() {
+        let mut tracker = DownloadTracker::default();
+        let file = [partial("old.crdownload", 500)];
+        let first = tracker.update(&file, |_| false);
+        assert_eq!(first.len(), 1);
+        assert!(!first[0].done);
+        for _ in 1..STALE_TICKS {
+            let same = tracker.update(&file, |_| false);
+            assert_eq!(same.len(), 1);
+            assert!(!same[0].done);
+        }
+        let dropped = tracker.update(&file, |_| false);
+        assert_eq!(dropped.len(), 1);
+        assert!(dropped[0].done);
+        assert_eq!(dropped[0].bytes, 0);
+        assert!(!tracker.is_active());
+        assert!(tracker.update(&file, |_| false).is_empty());
+        assert!(tracker.update(&file, |_| false).is_empty());
+    }
+
+    #[test]
+    fn tracker_revives_a_stale_partial_that_grows() {
+        let mut tracker = DownloadTracker::default();
+        let file = [partial("old.crdownload", 500)];
+        for _ in 0..=STALE_TICKS {
+            tracker.update(&file, |_| false);
+        }
+        assert!(!tracker.is_active());
+        let grown = tracker.update(&[partial("old.crdownload", 900)], |_| false);
+        assert_eq!(grown.len(), 1);
+        assert!(!grown[0].done);
+        assert_eq!(grown[0].bytes, 900);
+        assert!(tracker.is_active());
+    }
+
+    #[test]
+    fn tracker_forgets_a_stale_partial_that_is_deleted() {
+        let mut tracker = DownloadTracker::default();
+        let file = [partial("old.crdownload", 500)];
+        for _ in 0..=STALE_TICKS {
+            tracker.update(&file, |_| false);
+        }
+        assert!(tracker.update(&[], |_| false).is_empty());
+        let again = tracker.update(&file, |_| false);
+        assert_eq!(again.len(), 1);
+        assert!(!again[0].done);
+    }
+
+    #[test]
+    fn scan_skips_old_partials() {
+        let dir = std::env::temp_dir().join(format!("bloom-transfers-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("old.crdownload");
+        let new = dir.join("new.crdownload");
+        std::fs::write(&old, b"x").unwrap();
+        std::fs::write(&new, b"x").unwrap();
+        let long_ago = SystemTime::now() - Duration::from_secs(3600);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        let found = scan_partials(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(found, vec![("new.crdownload".to_string(), 1)]);
     }
 
     #[test]

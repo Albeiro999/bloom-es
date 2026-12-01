@@ -2497,6 +2497,9 @@ function App() {
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
+		!showPowerPulse &&
+		!showLowBatteryPulse &&
+		!showUpdatePulse &&
 		(bloomMode === "status" || bloomMode === "music");
 
 	// A click opens the last-used panel when memory is enabled, otherwise the

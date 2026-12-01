@@ -182,7 +182,7 @@
 			"clipboardPersist": "Recordar al reiniciar",
 			"clipboardPersistDesc": "Desactivado: el historial vive solo en memoria.",
 			"transfers": "Descargas y copias",
-			"transfersDesc": "Mostrá en la Island colapsada el progreso de las descargas del navegador y de las copias de archivos."
+			"transfersDesc": "Muestra en la Island contraída el progreso de las descargas del navegador y de las copias de archivos."
 		},
 		"widgets": {
 			"weather": "Clima",
