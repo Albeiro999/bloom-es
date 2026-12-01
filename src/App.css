@@ -1154,9 +1154,14 @@ img {
 
 .timer-preset-group {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+	grid-template-columns: repeat(4, 1fr) auto;
 	gap: 4px;
 	width: 100%;
+}
+
+.timer-preset-segment.timer-pomodoro-btn {
+	padding: 6px 6px;
+	white-space: nowrap;
 }
 
 .timer-preset-segment {

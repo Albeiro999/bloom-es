@@ -10,6 +10,7 @@ import { createRegionSender, measureElements, notchPillBox, type RegionRect } fr
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
+import { nextPhase, PHASE_SECONDS, POMODORO_ROUNDS, type PomodoroState } from "./pomodoro";
 import {
 	PlayIcon,
 	PauseIcon,
@@ -2030,6 +2031,8 @@ function App() {
 	const [isTimerFinished, setIsTimerFinished] = useState(false);
 	const [isEditingTimer, setIsEditingTimer] = useState(false);
 	const [timerEditDigits, setTimerEditDigits] = useState("");
+	// null = manual timer; otherwise the Pomodoro cycle is driving the timer.
+	const [pomodoro, setPomodoro] = useState<PomodoroState | null>(null);
 	const [lastDurationSeconds, setLastDurationSeconds] = useState(() => {
 		const stored = parseInt(localStorage.getItem("bloom-timer-last-duration") || "", 10);
 		return Number.isFinite(stored) && stored > 0 ? stored : 25 * 60;
@@ -2050,6 +2053,7 @@ function App() {
 		getTimerChimeCtx();
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
+		setPomodoro(null);
 		setTimerSeconds(seconds);
 		setLastDurationSeconds(seconds);
 		localStorage.setItem("bloom-timer-last-duration", String(seconds));
@@ -2057,9 +2061,21 @@ function App() {
 		setIsTimerFinished(false);
 	};
 
+	// Pomodoro starts a fresh work round; it leaves the manual "last duration" alone.
+	const startPomodoro = () => {
+		getTimerChimeCtx();
+		timerEditActiveRef.current = false;
+		setIsEditingTimer(false);
+		setPomodoro({ phase: "work", round: 1 });
+		setTimerSeconds(PHASE_SECONDS.work);
+		setIsTimerRunning(true);
+		setIsTimerFinished(false);
+	};
+
 	const resetTimer = () => {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
+		setPomodoro(null);
 		setIsTimerRunning(false);
 		setTimerSeconds(0);
 		setIsTimerFinished(false);
@@ -2104,6 +2120,7 @@ function App() {
 		if (!start && total === base) return;
 		localStorage.setItem("bloom-timer-last-duration", String(total));
 		setLastDurationSeconds(total);
+		setPomodoro(null);
 		setTimerSeconds(total);
 		setIsTimerRunning(start);
 		setIsTimerFinished(false);
@@ -2192,6 +2209,13 @@ function App() {
 		if (isTimerFinished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
 			if (notchMode === "peek") triggerEventPeek(6000);
+			// Pomodoro: load the next phase paused; the user taps play to start it.
+			if (pomodoro) {
+				const next = nextPhase(pomodoro);
+				setPomodoro(next);
+				setTimerSeconds(PHASE_SECONDS[next.phase]);
+				setIsTimerFinished(false);
+			}
 		}
 		prevTimerFinishedRef.current = isTimerFinished;
 	}, [isTimerFinished, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
@@ -4498,7 +4522,15 @@ function App() {
 														<div className="timer-status">
 															{isEditingTimer
 																? t("ui.app.typeToSetDuration")
-																: isTimerFinished
+																: pomodoro
+																	? `${t(
+																			pomodoro.phase === "work"
+																				? "notch.pomodoro.work"
+																				: pomodoro.phase === "short-break"
+																					? "notch.pomodoro.shortBreak"
+																					: "notch.pomodoro.longBreak"
+																		)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
+																	: isTimerFinished
 																	? t("notch.calendar.timesUp")
 																	: timerEndTime
 																		? t(
@@ -4595,6 +4627,12 @@ function App() {
 																{t("notch.calendar.presetMinutes", { count: mins })}
 															</button>
 														))}
+														<button
+															onClick={startPomodoro}
+															className={`timer-preset-segment timer-pomodoro-btn ${pomodoro ? "active" : ""}`}
+														>
+															{t("notch.pomodoro.start")}
+														</button>
 													</div>
 												</div>
 											</div>

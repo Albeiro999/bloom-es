@@ -329,6 +329,16 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
 
+## Notch → Pomodoro
+
+| Reference key | English text |
+| --- | --- |
+| `notch.pomodoro.start` | Pomodoro |
+| `notch.pomodoro.work` | Focus |
+| `notch.pomodoro.shortBreak` | Short break |
+| `notch.pomodoro.longBreak` | Long break |
+| `notch.pomodoro.round` | Round {{n}}/{{total}} |
+
 ## Notch → Calendar and timer
 
 | Reference key | English text |

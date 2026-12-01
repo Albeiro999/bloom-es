@@ -251,6 +251,13 @@
 			"volume": "Volumen",
 			"audioOutput": "Salida de audio"
 		},
+		"pomodoro": {
+			"start": "Pomodoro",
+			"work": "Concentración",
+			"shortBreak": "Descanso corto",
+			"longBreak": "Descanso largo",
+			"round": "Ronda {{n}}/{{total}}"
+		},
 		"calendar": {
 			"start": "Iniciar",
 			"pause": "Pausar",
