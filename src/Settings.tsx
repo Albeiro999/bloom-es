@@ -333,6 +333,8 @@ function SettingsApp() {
 							toggleNotchGlowReactive={settings.toggleNotchGlowReactive}
 							notchGlowAlways={settings.notchGlowAlways}
 							toggleNotchGlowAlways={settings.toggleNotchGlowAlways}
+							notchTransfersEnabled={settings.notchTransfersEnabled}
+							toggleNotchTransfers={settings.toggleNotchTransfers}
 							mediaCompactGlowEnabled={settings.mediaCompactGlowEnabled}
 							toggleCompactGlow={settings.toggleCompactGlow}
 							weatherEnabled={settings.weatherEnabled}

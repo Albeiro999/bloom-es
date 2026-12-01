@@ -132,3 +132,18 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] La insignia se ve bien con el estilo de íconos "Sistema", "Blanco y negro" y "Bloom" (queda roja y encima del ícono), y con "Solo íconos" encendido.
 - [ ] Apagá el ajuste con la insignia visible: desaparece sin reiniciar.
 - [ ] El interruptor aparece en Ajustes → Dock con los textos en español.
+
+## Tarea 12
+
+- [ ] Ajustes → Island → "Transferencias": el interruptor "Descargas y copias" aparece con textos en español y viene apagado de fábrica. Con él apagado, bajá un archivo grande: la Island no muestra nada.
+- [ ] Encendelo (sin reiniciar) y bajá un archivo grande con Edge o Chrome: la Island colapsada muestra el nombre (cortado con "...") y, a la derecha, MB descargados y velocidad en MB/s, con una barra que se mueve debajo.
+- [ ] Al terminar la descarga, la Island muestra una sola vez "Descarga terminada" con el nombre y después vuelve a la hora. Con el Dock/Island en modo Asomar o Inteligente, se asoma para el aviso.
+- [ ] Con el Modo concentración activado, bajá un archivo: no aparece el aviso "Descarga terminada" (el progreso mientras baja sí puede verse).
+- [ ] En una descarga de más de 1 minuto, los MB y la velocidad tienen que ir creciendo todo el tiempo (no quedarse en 0 ni congelados) y al terminar sale "Descarga terminada".
+- [ ] Cancelá una descarga a medias: el progreso desaparece y NO aparece "Descarga terminada".
+- [ ] Probá también con Firefox (archivo .part) y con dos descargas a la vez: se muestra una a la vez, sin errores.
+- [ ] Copiá una carpeta grande a un pendrive: la Island muestra "Operación de archivos" con el porcentaje. Si no muestra el %, anotalo (UI Automation puede no exponer la barra en tu versión de Windows): debería verse igual "Operación de archivos" sin número.
+- [ ] Al terminar la copia, el aviso de copia desaparece solo y no sale "Descarga terminada".
+- [ ] Pasá el mouse por la Island mientras baja algo: vuelve a mostrar la hora y los widgets; al sacar el mouse, vuelve el progreso. Abrir un panel también lo oculta.
+- [ ] Con el ajuste apagado y sin transferencias, Bloom no usa CPU extra (Administrador de tareas, pestaña Detalles, 0 % en reposo).
+- [ ] Apagá el ajuste a mitad de una descarga: el progreso desaparece de la Island enseguida.

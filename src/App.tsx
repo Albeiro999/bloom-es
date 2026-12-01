@@ -47,6 +47,8 @@ import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { effectiveDockMode, peekAllowed } from "./focusMode";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
+import { TransferProgress } from "./components/TransferProgress";
+import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -703,6 +705,9 @@ function App() {
 	);
 	const focusModeRef = useRef(focusMode);
 	focusModeRef.current = focusMode;
+	const [transfersEnabled, setTransfersEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-transfers-enabled") === "true"
+	);
 	const triggerEventPeek = useCallback((duration = 3000, force = false) => {
 		if (!peekAllowed(focusModeRef.current, force)) return;
 		setEventPeek(true);
@@ -872,6 +877,9 @@ function App() {
 	// True from an alert appearing until its exit animation has finished, so
 	// the clock row only comes back once the alert has faded out.
 	const [deviceAlertOnScreen, setDeviceAlertOnScreen] = useState(false);
+	// Name of the file whose transfer just finished; declared here so isHidden
+	// can keep the Island visible while the notice shows.
+	const [transferNotice, setTransferNotice] = useState<string | null>(null);
 	const deviceAlertRef = useRef<DeviceAlert | null>(null);
 	deviceAlertRef.current = deviceAlert;
 	const deviceAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -978,6 +986,7 @@ function App() {
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
+		transferNotice === null &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -1358,6 +1367,7 @@ function App() {
 				setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 				setTimeFormat24h(getVal("bloom-time-format-24h") === "true");
 				setFocusMode(getVal("bloom-focus-mode", "false") === "true");
+				setTransfersEnabled(getVal("bloom-notch-transfers-enabled", "false") === "true");
 
 				const thresholdStr = getVal("bloom-low-battery-threshold", "20");
 				if (thresholdStr) setLowBatteryThreshold(parseInt(thresholdStr as string));
@@ -1483,6 +1493,7 @@ function App() {
 			"bloom-scale": setScale,
 			"bloom-low-battery-threshold": setLowBatteryThreshold,
 			"bloom-focus-mode": setFocusMode,
+			"bloom-notch-transfers-enabled": setTransfersEnabled,
 			"bloom-dock-enabled": setDockEnabled,
 			"bloom-dock-mode": (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			"bloom-notch-mode": (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
@@ -2452,6 +2463,48 @@ function App() {
 		shelfItems.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
 	restingModeRef.current = collapsedMode;
 	bloomModeRef.current = bloomMode;
+
+	// Downloads and copies (off by default). The backend sends nothing while
+	// the setting is off. A finished download shows a notice once, unless
+	// focus mode is on.
+	const [transfers, setTransfers] = useState<Transfer[]>([]);
+	const transfersRef = useRef<Transfer[]>([]);
+	const transferNoticeTimerRef = useRef<any>(null);
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		if (!transfersEnabled) {
+			transfersRef.current = [];
+			setTransfers([]);
+			setTransferNotice(null);
+			return;
+		}
+		const unlisten = listen<TransferUpdate>("transfer-update", ({ payload }) => {
+			const { list, finished } = applyTransfer(transfersRef.current, payload, Date.now());
+			transfersRef.current = list;
+			setTransfers(list);
+			if (!finished || !peekAllowed(focusModeRef.current)) return;
+			setTransferNotice(finished.name);
+			triggerEventPeek(4000);
+			if (transferNoticeTimerRef.current) clearTimeout(transferNoticeTimerRef.current);
+			transferNoticeTimerRef.current = setTimeout(() => setTransferNotice(null), 4000);
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [windowLabel, transfersEnabled, triggerEventPeek]);
+	const showTransfer =
+		transfersEnabled &&
+		(transferNotice !== null || transfers.length > 0) &&
+		!isOpen &&
+		!isHovered &&
+		!timerActive &&
+		!agentAlert &&
+		!agentAlertOnScreen &&
+		!deviceAlertOnScreen &&
+		!showPowerPulse &&
+		!showLowBatteryPulse &&
+		!showUpdatePulse &&
+		(bloomMode === "status" || bloomMode === "music");
 
 	// A click opens the last-used panel when memory is enabled, otherwise the
 	// selected default. If that panel is turned off, the first one that's on.
@@ -3424,6 +3477,7 @@ function App() {
 	const getDynamicWidth = () => {
 		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen))
 			return agentActivityFitWidth + 24;
+		if (showTransfer) return 280;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
 		if (isCalendarMode) return calendarPanelWidth(settingsTimerEnabled);
@@ -3967,7 +4021,8 @@ function App() {
 												style={
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
 													bloomMode === "device" ||
-													deviceAlertOnScreen
+													deviceAlertOnScreen ||
+													showTransfer
 														? { visibility: "hidden" }
 														: undefined
 												}
@@ -4657,6 +4712,17 @@ function App() {
 											key={`${agentAlert.agent}:${agentAlert.session}`}
 											alert={agentAlert}
 											onWidthChange={setAgentActivityFitWidth}
+										/>
+									)}
+								</AnimatePresence>
+
+								{/* Download or copy progress in the collapsed pill. */}
+								<AnimatePresence>
+									{showTransfer && (
+										<TransferProgress
+											key="transfer-progress"
+											transfer={transfers[0] ?? null}
+											notice={transferNotice}
 										/>
 									)}
 								</AnimatePresence>

@@ -71,6 +71,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.groups.overlays` | Overlays |
 | `settings.groups.updates` | Software Updates |
 | `settings.groups.data` | Data |
+| `settings.groups.transfers` | Transfers |
 
 ## Settings → General
 
@@ -242,6 +243,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.clipboardDesc` | Keep the last 20 texts you copied and paste them with a click. |
 | `settings.notch.clipboardPersist` | Remember after restart |
 | `settings.notch.clipboardPersistDesc` | Off keeps the history only in memory. |
+| `settings.notch.transfers` | Downloads and copies |
+| `settings.notch.transfersDesc` | Show the progress of browser downloads and file copies in the collapsed island. |
 
 ## Settings → Widgets
 
@@ -386,6 +389,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.music.artAlt` | Art |
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
+
+## Notch → Transfers
+
+| Reference key | English text |
+| --- | --- |
+| `notch.transfers.download` | {{mb}} MB · {{speed}} MB/s |
+| `notch.transfers.percent` | {{percent}}% |
+| `notch.transfers.copying` | File operation |
+| `notch.transfers.finished` | Download finished |
 
 ## Notch → Pomodoro
 

@@ -18,6 +18,7 @@ import {
 	StickyNote,
 	ClipboardList,
 	History,
+	Download,
 	SlidersHorizontal,
 	X
 } from "lucide-react";
@@ -80,6 +81,8 @@ interface NotchTabProps {
 	toggleNotchGlowReactive: () => void;
 	notchGlowAlways: boolean;
 	toggleNotchGlowAlways: () => void;
+	notchTransfersEnabled: boolean;
+	toggleNotchTransfers: () => void;
 	mediaCompactGlowEnabled: boolean;
 	toggleCompactGlow: () => void;
 	weatherEnabled: boolean;
@@ -146,6 +149,8 @@ export function NotchTab({
 	toggleNotchGlowReactive,
 	notchGlowAlways,
 	toggleNotchGlowAlways,
+	notchTransfersEnabled,
+	toggleNotchTransfers,
 	mediaCompactGlowEnabled,
 	toggleCompactGlow,
 	weatherEnabled,
@@ -555,6 +560,25 @@ export function NotchTab({
 						</label>
 					</SettingRow>
 				)}
+			</div>
+
+			<div className="setting-group-label">{t("settings.groups.transfers")}</div>
+			<div className="setting-group">
+				<SettingRow
+					icon={Download}
+					label={t("settings.notch.transfers")}
+					desc={t("settings.notch.transfersDesc")}
+					divider={false}
+				>
+					<label className="toggle-switch">
+						<input
+							type="checkbox"
+							checked={notchTransfersEnabled}
+							onChange={toggleNotchTransfers}
+						/>
+						<span className="slider"></span>
+					</label>
+				</SettingRow>
 			</div>
 
 			<div className="setting-group-label">{t("ui.notchTab.shelf")}</div>

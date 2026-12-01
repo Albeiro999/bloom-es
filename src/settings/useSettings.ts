@@ -115,6 +115,9 @@ export function useSettings() {
 	const [notchGlowReactive, setNotchGlowReactive] = useState(
 		() => localStorage.getItem("bloom-notch-glow-reactive") === "true"
 	);
+	const [notchTransfersEnabled, setNotchTransfersEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-transfers-enabled") === "true"
+	);
 	const [notchGlowAlways, setNotchGlowAlways] = useState(
 		() => localStorage.getItem("bloom-notch-glow-always") === "true"
 	);
@@ -318,6 +321,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-glow"), setNotchGlow, parseGlow);
 			apply(getVal("bloom-notch-glow-reactive"), setNotchGlowReactive, readBool);
 			apply(getVal("bloom-notch-glow-always"), setNotchGlowAlways, readBool);
+			apply(getVal("bloom-notch-transfers-enabled"), setNotchTransfersEnabled, readBool);
 			apply(getVal("bloom-media-compact-glow-enabled"), setMediaCompactGlowEnabled, readBool);
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
@@ -526,6 +530,7 @@ export function useSettings() {
 		"bloom-notch-glow": (v) => setNotchGlow(parseGlow(String(v))),
 		"bloom-notch-glow-reactive": setNotchGlowReactive,
 		"bloom-notch-glow-always": setNotchGlowAlways,
+		"bloom-notch-transfers-enabled": setNotchTransfersEnabled,
 		"bloom-media-compact-glow-enabled": setMediaCompactGlowEnabled,
 		"bloom-media-layout": setMediaLayout,
 		"bloom-corners-enabled": setCornersEnabled,
@@ -836,6 +841,12 @@ export function useSettings() {
 		const next = !notchGlowReactive;
 		setNotchGlowReactive(next);
 		saveSetting("bloom-notch-glow-reactive", String(next));
+	};
+
+	const toggleNotchTransfers = () => {
+		const next = !notchTransfersEnabled;
+		setNotchTransfersEnabled(next);
+		saveSetting("bloom-notch-transfers-enabled", String(next));
 	};
 
 	const toggleNotchGlowAlways = () => {
@@ -1333,6 +1344,8 @@ export function useSettings() {
 		toggleNotchGlowReactive,
 		notchGlowAlways,
 		toggleNotchGlowAlways,
+		notchTransfersEnabled,
+		toggleNotchTransfers,
 		mediaCompactGlowEnabled,
 		toggleCompactGlow,
 
