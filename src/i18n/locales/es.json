@@ -64,7 +64,7 @@
 			"languageFallbackDesc": "El texto sin traducir se muestra en inglés. Las traducciones de la comunidad pueden estar incompletas.",
 			"saveBeforeSetup": "Guarda tus ajustes correctamente antes de abrir la configuración inicial.",
 			"profiles": "Perfiles automáticos",
-			"profilesDesc": "Cambia los ajustes y las apps fijadas según la hora o la app que estés usando. Los cambios que hagas mientras un perfil está activo no se guardan cuando cambia.",
+			"profilesDesc": "Cambia los ajustes y las apps fijadas según la hora o la app que estés usando. Los cambios que hagas mientras un perfil está activo no se guardan cuando cambia. Un ajuste que nunca cambiaste no se guarda en el perfil: queda con el valor de Normal.",
 			"profilesEmpty": "Todavía no hay perfiles. Dejá Bloom como quieras y guardalo acá abajo.",
 			"profilesName": "Nombre del perfil",
 			"profilesSaveCurrent": "Guardar actual como perfil",

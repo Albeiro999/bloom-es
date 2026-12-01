@@ -96,7 +96,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.languageFallbackDesc` | Untranslated text uses English. Community translations may be incomplete. |
 | `settings.general.saveBeforeSetup` | Save your settings successfully before opening setup. |
 | `settings.general.profiles` | Automatic profiles |
-| `settings.general.profilesDesc` | Switch settings and pinned apps by the time of day or the app you are using. Changes you make while a profile is active are not kept when it switches. |
+| `settings.general.profilesDesc` | Switch settings and pinned apps by the time of day or the app you are using. Changes you make while a profile is active are not kept when it switches. A setting you never changed is not saved in the profile; it keeps the Normal value. |
 | `settings.general.profilesEmpty` | No profiles yet. Set Bloom up the way you want and save it below. |
 | `settings.general.profilesName` | Profile name |
 | `settings.general.profilesSaveCurrent` | Save current as profile |

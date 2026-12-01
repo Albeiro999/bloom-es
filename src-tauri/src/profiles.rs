@@ -326,6 +326,13 @@ fn foreground_window() -> Option<(isize, u32)> {
     }
 }
 
+/// Whether the window `window` (a window handle) still exists.
+fn window_exists(window: isize) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    unsafe { IsWindow(Some(HWND(window as *mut _))).as_bool() }
+}
+
 /// File name of the executable of process `pid`.
 fn exe_name(pid: u32) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
@@ -432,6 +439,11 @@ pub fn start(app: AppHandle) {
                     last_exe = exe_name(pid);
                     changed = true;
                 }
+            } else if last_window != 0 && !window_exists(last_window) {
+                // The app closed and focus went to a Bloom window: forget it.
+                last_window = 0;
+                last_exe = None;
+                changed = true;
             }
             let due = last_check.is_none_or(|at| at.elapsed() >= CHECK_EVERY);
             if !(changed || due || unmatched_since.is_some()) {

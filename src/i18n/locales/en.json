@@ -64,7 +64,7 @@
 			"languageFallbackDesc": "Untranslated text uses English. Community translations may be incomplete.",
 			"saveBeforeSetup": "Save your settings successfully before opening setup.",
 			"profiles": "Automatic profiles",
-			"profilesDesc": "Switch settings and pinned apps by the time of day or the app you are using. Changes you make while a profile is active are not kept when it switches.",
+			"profilesDesc": "Switch settings and pinned apps by the time of day or the app you are using. Changes you make while a profile is active are not kept when it switches. A setting you never changed is not saved in the profile; it keeps the Normal value.",
 			"profilesEmpty": "No profiles yet. Set Bloom up the way you want and save it below.",
 			"profilesName": "Profile name",
 			"profilesSaveCurrent": "Save current as profile",
