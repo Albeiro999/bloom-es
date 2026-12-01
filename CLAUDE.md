@@ -47,7 +47,7 @@ En la PC de Albeiro también se pueden correr las puertas de Rust (en `src-tauri
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
 ## Funciones nuevas (PLAN.md), desde 2026-12-01
-- **NO SUBIR NADA A GITHUB** (pedido de Albeiro, 2026-12-01: "es un proyecto de prueba nomás"). Sin push, sin tags, sin Releases. Solo commits locales en la rama `espanol`. (Antes de ese pedido ya se habían subido commits a la rama remota `espanol`; `main` y los Releases no se tocaron. No borrar esa rama remota sin preguntarle.)
+- **NADA A bloom-es** hasta que Albeiro lo apruebe ("es un proyecto de prueba nomás"). Las funciones nuevas se suben SOLO al repo privado de pruebas **https://github.com/Albeiro999/bloom-es-pruebas** (remoto local `pruebas`): `git push pruebas espanol`. El push a `origin` (bloom-es) está bloqueado a propósito con `remote.origin.pushurl` inválido; no quitarlo sin permiso explícito. La rama `espanol` que se había subido a bloom-es se borró (2026-12-01). Cuando todo esté probado y sin errores, recién ahí se pasa a bloom-es.
 - Ojo: cada push a `main` crea un Release "latest" (`v3.10.2-es.N`) por el CI.
 - El remoto se llama `origin` (no `es`). La identidad de git es local del repo (Albeiro).
 - Los tests de TS van en `tests/` (raíz): `tsconfig` incluye solo `src` y no conoce `bun:test`.
