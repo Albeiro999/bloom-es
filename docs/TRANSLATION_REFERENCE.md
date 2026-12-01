@@ -623,6 +623,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.taskView` | Task View |
 | `ui.dock.open` | Open |
 | `ui.dock.eject` | Eject |
+| `ui.dock.emptyRecycleBin` | Empty Recycle Bin |
 | `ui.dock.removeFromDock` | Remove from Dock |
 | `ui.dock.openTaskView` | Open Task View |
 | `ui.dock.hideTaskView` | Hide Task View |

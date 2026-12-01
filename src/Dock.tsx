@@ -870,6 +870,13 @@ const Dock = memo(function Dock() {
 		invoke("eject_dock_extra", { path: extra.path }).catch(showActionError);
 	};
 
+	const emptyRecycleBin = () => {
+		closeMenu();
+		invoke("empty_recycle_bin")
+			.catch(() => showActionError(null))
+			.finally(() => setDockExtrasRevision((r) => r + 1));
+	};
+
 	const removeExtraFromDock = (extra: DockExtra) => {
 		const next = removeCustomFolder(
 			localStorage.getItem("bloom-dock-extras-custom-folders"),
@@ -1966,6 +1973,11 @@ const Dock = memo(function Dock() {
 							{contextMenu.extra.kind === "drive" && contextMenu.extra.removable && (
 								<div className="menu-item" onClick={() => ejectExtra(contextMenu.extra!)}>
 									{t("ui.dock.eject")}
+								</div>
+							)}
+							{contextMenu.extra.kind === "recycle-bin" && (
+								<div className="menu-item" onClick={emptyRecycleBin}>
+									{t("ui.dock.emptyRecycleBin")}
 								</div>
 							)}
 							{contextMenu.extra.kind === "drive" && (

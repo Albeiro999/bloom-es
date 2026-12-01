@@ -325,10 +325,21 @@ struct RecycleBinState {
 
 static RECYCLE_BIN_STATE: OnceLock<Mutex<RecycleBinState>> = OnceLock::new();
 
+/// Uncached query: `None` when the shell call fails.
+fn query_recycle_bin_has_items() -> Option<bool> {
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+    let mut info = SHQUERYRBINFO {
+        cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) }
+        .ok()
+        .map(|_| info.i64NumItems > 0)
+}
+
 /// Whether the bin holds anything, refreshed at most once a minute: the query
 /// scans every volume and the dock polls every few seconds.
 fn recycle_bin_full() -> bool {
-    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
     let state = RECYCLE_BIN_STATE.get_or_init(|| {
         Mutex::new(RecycleBinState {
             full: false,
@@ -340,12 +351,7 @@ fn recycle_bin_full() -> bool {
             return guard.full;
         }
     }
-    let mut info = SHQUERYRBINFO {
-        cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
-        ..Default::default()
-    };
-    let full =
-        unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) }.is_ok() && info.i64NumItems > 0;
+    let full = query_recycle_bin_has_items().unwrap_or(false);
     if let Ok(mut guard) = state.lock() {
         guard.full = full;
         guard.checked_ms = crate::utils::get_now_ms();
@@ -513,6 +519,61 @@ pub async fn eject_dock_extra(path: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// ERROR_CANCELLED means the user dismissed Windows' confirmation dialog, which
+/// is not worth an error toast. Any other failure is a real error.
+fn map_empty_bin_hresult(hr: windows::core::HRESULT) -> Result<(), String> {
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    if hr.is_ok() || hr == windows::core::HRESULT::from_win32(ERROR_CANCELLED.0) {
+        return Ok(());
+    }
+    Err("Could not empty the Recycle Bin".to_string())
+}
+
+/// `SHEmptyRecycleBinW` shows shell UI, so like the eject it runs on a fresh
+/// STA thread: a blocking-pool thread may already be MTA from other commands.
+fn empty_recycle_bin_on_sta_thread() -> Result<(), String> {
+    std::thread::spawn(|| {
+        use windows::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::SHEmptyRecycleBinW;
+
+        let com_initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
+        // Flags 0: Windows shows its own confirmation dialog.
+        let hr = match unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), 0) } {
+            Ok(()) => windows::core::HRESULT(0),
+            Err(e) => e.code(),
+        };
+        if com_initialized {
+            unsafe { CoUninitialize() };
+        }
+        map_empty_bin_hresult(hr)
+    })
+    .join()
+    .unwrap_or_else(|_| Err("Could not empty the Recycle Bin".to_string()))
+}
+
+#[tauri::command]
+pub async fn empty_recycle_bin() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        // SHEmptyRecycleBinW fails on an already-empty bin; nothing to do then.
+        let result = if query_recycle_bin_has_items() == Some(false) {
+            Ok(())
+        } else {
+            empty_recycle_bin_on_sta_thread()
+        };
+        // Drop the cached "full" state so the next poll redraws the icon.
+        if let Some(state) = RECYCLE_BIN_STATE.get() {
+            if let Ok(mut guard) = state.lock() {
+                guard.checked_ms = 0;
+            }
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,6 +626,19 @@ mod tests {
             vec!["downloads", "documents", "pictures"]
         );
         assert!(parse_enabled_folders("").is_empty());
+    }
+
+    #[test]
+    fn empty_bin_result_accepts_ok_and_cancel() {
+        use windows::Win32::Foundation::{ERROR_CANCELLED, E_FAIL, E_UNEXPECTED, S_OK};
+        assert_eq!(map_empty_bin_hresult(S_OK), Ok(()));
+        // The user cancelled Windows' confirmation dialog (0x800704C7).
+        assert_eq!(
+            map_empty_bin_hresult(windows::core::HRESULT::from_win32(ERROR_CANCELLED.0)),
+            Ok(())
+        );
+        assert!(map_empty_bin_hresult(E_UNEXPECTED).is_err());
+        assert!(map_empty_bin_hresult(E_FAIL).is_err());
     }
 
     #[test]
