@@ -41,7 +41,8 @@
 			"widgets": "Widgets",
 			"overlays": "Superposiciones",
 			"updates": "Actualizaciones de software",
-			"data": "Datos"
+			"data": "Datos",
+			"transfers": "Transferencias"
 		},
 		"general": {
 			"language": "Idioma",
@@ -179,7 +180,9 @@
 			"clipboard": "Historial del portapapeles",
 			"clipboardDesc": "Guarda los últimos 20 textos que copiaste y los pega con un click.",
 			"clipboardPersist": "Recordar al reiniciar",
-			"clipboardPersistDesc": "Desactivado: el historial vive solo en memoria."
+			"clipboardPersistDesc": "Desactivado: el historial vive solo en memoria.",
+			"transfers": "Descargas y copias",
+			"transfersDesc": "Mostrá en la Island colapsada el progreso de las descargas del navegador y de las copias de archivos."
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -287,6 +290,12 @@
 			"artAlt": "Portada",
 			"volume": "Volumen",
 			"audioOutput": "Salida de audio"
+		},
+		"transfers": {
+			"download": "{{mb}} MB · {{speed}} MB/s",
+			"percent": "{{percent}}%",
+			"copying": "Operación de archivos",
+			"finished": "Descarga terminada"
 		},
 		"pomodoro": {
 			"start": "Pomodoro",

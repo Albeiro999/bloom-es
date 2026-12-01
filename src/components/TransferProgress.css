@@ -1,0 +1,65 @@
+.transfer-progress {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	box-sizing: border-box;
+	padding: 0 16px;
+	color: var(--bloom-text, white);
+	font-size: 12px;
+	pointer-events: none;
+}
+.transfer-name {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.transfer-meta {
+	flex: none;
+	color: var(--bloom-text-muted, #999);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.transfer-bar {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: 4px;
+	height: 2px;
+	overflow: hidden;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--bloom-text, white) 18%, transparent);
+}
+.transfer-bar-fill {
+	display: block;
+	height: 100%;
+	border-radius: 1px;
+	background: var(--bloom-text, white);
+	transition: width 0.4s ease;
+}
+.transfer-bar-fill.indeterminate {
+	width: 35%;
+	transition: none;
+	animation: transfer-bar-slide 1.4s ease-in-out infinite;
+}
+@keyframes transfer-bar-slide {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(290%); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.transfer-bar-fill.indeterminate {
+		animation: none;
+		width: 100%;
+		opacity: 0.5;
+	}
+	.transfer-bar-fill {
+		transition: none;
+	}
+}

@@ -286,7 +286,7 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 
 **Cómo se verifica:** que te manden un mensaje por WhatsApp → aparece "1" sobre su ícono → lo leés → desaparece. Un PDF con "(2024)" en el nombre no muestra insignia.
 
-### Tarea 12: Progreso de descargas y copias  (🔴)
+### Tarea 12: Progreso de descargas y copias  (🔴) ✅ HECHA
 
 **Enfoque:** la barra de progreso de la barra de tareas (`ITaskbarList3::SetProgressValue`) va a Explorer y no se puede leer. Hay dos fuentes alternativas:
 - **Descargas del navegador:** vigilar la carpeta Descargas buscando `.crdownload` (Chrome/Edge) y `.part` (Firefox). Se muestra el tamaño que va creciendo. El total no se conoce, así que es una barra indeterminada + MB descargados + velocidad.
@@ -299,12 +299,12 @@ Las dos dependen de datos que Windows no le da a otras apps de forma directa. Ca
 **Interfaces:**
 - Produce: evento `transfer-update` con `{ id: String, kind: "download" | "copy", name: String, bytes: u64, percent: Option<u8>, done: bool }`. Rust puro: `fn classify_partial(file_name: &str) -> Option<String>` (`"x.zip.crdownload"` → `Some("x.zip")`, `"x.part"` → `Some("x")`, otro → `None`). Ajuste `bloom-notch-transfers-enabled` (default `"true"`).
 
-- [ ] **Paso 1 (investigación, copias):** con Accessibility Insights o `inspect.exe`, copiar un archivo grande y confirmar que `OperationStatusWindow` expone un `ProgressBar` con `RangeValue`. **Corte:** si no lo expone, la tarea se hace solo con descargas y se te avisa.
-- [ ] **Paso 2:** tests Rust de `classify_partial` (incluye `"Unconfirmed 123.crdownload"` → `Some("Unconfirmed 123")`, `"notas.txt"` → `None`).
-- [ ] **Paso 3:** `cargo test` → FALLA → implementar watcher (`ReadDirectoryChangesW` en un hilo, sondeo de tamaño cada 1 s mientras haya parciales) → PASA.
-- [ ] **Paso 4:** lector UIA (si la investigación salió bien): sondeo cada 1 s solo mientras exista una `OperationStatusWindow`.
-- [ ] **Paso 5:** UI en la Island + aviso "Descarga terminada" que se asoma una vez (respeta el modo concentración de la Tarea 5).
-- [ ] **Paso 6:** puertas → PASAN. Commit `feat: progreso de descargas y copias en la Island`.
+- [x] **Paso 1 (investigación, copias):** con Accessibility Insights o `inspect.exe`, copiar un archivo grande y confirmar que `OperationStatusWindow` expone un `ProgressBar` con `RangeValue`. **Corte:** si no lo expone, la tarea se hace solo con descargas y se te avisa.
+- [x] **Paso 2:** tests Rust de `classify_partial` (incluye `"Unconfirmed 123.crdownload"` → `Some("Unconfirmed 123")`, `"notas.txt"` → `None`).
+- [x] **Paso 3:** `cargo test` → FALLA → implementar watcher (`ReadDirectoryChangesW` en un hilo, sondeo de tamaño cada 1 s mientras haya parciales) → PASA.
+- [x] **Paso 4:** lector UIA (si la investigación salió bien): sondeo cada 1 s solo mientras exista una `OperationStatusWindow`.
+- [x] **Paso 5:** UI en la Island + aviso "Descarga terminada" que se asoma una vez (respeta el modo concentración de la Tarea 5).
+- [x] **Paso 6:** puertas → PASAN. Commit `feat: progreso de descargas y copias en la Island`.
 
 **Cómo se verifica:** descargá un archivo grande con Edge → la Island muestra nombre, MB y velocidad → al terminar se asoma una vez. Copiá una carpeta grande a un pendrive → muestra el %. Sin transferencias, Bloom no debería usar CPU extra (Administrador de tareas).
 

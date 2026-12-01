@@ -41,7 +41,8 @@
 			"widgets": "Widgets",
 			"overlays": "Overlays",
 			"updates": "Software Updates",
-			"data": "Data"
+			"data": "Data",
+			"transfers": "Transfers"
 		},
 		"general": {
 			"language": "Language",
@@ -179,7 +180,9 @@
 			"clipboard": "Clipboard history",
 			"clipboardDesc": "Keep the last 20 texts you copied and paste them with a click.",
 			"clipboardPersist": "Remember after restart",
-			"clipboardPersistDesc": "Off keeps the history only in memory."
+			"clipboardPersistDesc": "Off keeps the history only in memory.",
+			"transfers": "Downloads and copies",
+			"transfersDesc": "Show the progress of browser downloads and file copies in the collapsed island."
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -287,6 +290,12 @@
 			"artAlt": "Art",
 			"volume": "Volume",
 			"audioOutput": "Audio Output"
+		},
+		"transfers": {
+			"download": "{{mb}} MB · {{speed}} MB/s",
+			"percent": "{{percent}}%",
+			"copying": "File operation",
+			"finished": "Download finished"
 		},
 		"pomodoro": {
 			"start": "Pomodoro",
