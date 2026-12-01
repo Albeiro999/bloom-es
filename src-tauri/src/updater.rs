@@ -22,6 +22,11 @@ const MIN_AUTO_INSTALL_AGE_SECS: i64 = 24 * 60 * 60;
 /// on every startup, because the process exits from inside the install path.
 const AUTO_INSTALL_RETRY_SECS: i64 = 24 * 60 * 60;
 const STATE_FILE: &str = "update-state.json";
+/// bloom-es: the updater manifest belongs to the upstream (English) Bloom and
+/// shares this app's identifier, so an update would replace the Spanish build.
+/// Updates are turned off; new versions are downloaded from the bloom-es
+/// GitHub Releases page instead (Settings -> About).
+const UPDATES_ENABLED: bool = false;
 
 /// Serializes manifest requests so concurrent callers share a single network hit.
 static CHECK_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -137,6 +142,9 @@ fn install_attempted_recently(state: &PersistedUpdateState, version: &str, now: 
 /// is set. Development builds skip the automatic network check because their
 /// version never tracks releases; manual checks still work.
 pub async fn check(app: &AppHandle, force: bool) -> Result<UpdateCheckResult, String> {
+    if !UPDATES_ENABLED {
+        return Ok(UpdateCheckResult::default());
+    }
     if !force {
         if let Some(cached) = cached_result(app) {
             return Ok(cached);
@@ -201,6 +209,9 @@ pub async fn check(app: &AppHandle, force: bool) -> Result<UpdateCheckResult, St
 /// launches the NSIS installer and terminates this process, which then
 /// relaunches the app; on other platforms this returns after restarting.
 pub async fn install(app: &AppHandle) -> Result<(), String> {
+    if !UPDATES_ENABLED {
+        return Err("updates are disabled in this build".to_string());
+    }
     if UPDATE_BUSY.swap(true, Ordering::SeqCst) {
         return Err("an update is already in progress".to_string());
     }
@@ -369,6 +380,9 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_update_state(app: AppHandle) -> UpdateCheckResult {
+    if !UPDATES_ENABLED {
+        return UpdateCheckResult::default();
+    }
     if let Ok(cached) = LAST_CHECK.lock() {
         if let Some(result) = cached.as_ref() {
             return result.clone();

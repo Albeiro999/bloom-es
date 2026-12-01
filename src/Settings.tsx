@@ -310,6 +310,8 @@ function SettingsApp() {
 							toggleAmbience={settings.toggleAmbience}
 							mediaCompactGlowEnabled={settings.mediaCompactGlowEnabled}
 							toggleCompactGlow={settings.toggleCompactGlow}
+							mediaVisualizerEnabled={settings.mediaVisualizerEnabled}
+							toggleVisualizer={settings.toggleVisualizer}
 							weatherEnabled={settings.weatherEnabled}
 							toggleWeather={settings.toggleWeather}
 							tempUnitFahrenheit={settings.tempUnitFahrenheit}
@@ -379,12 +381,6 @@ function SettingsApp() {
 					{activeTab === "about" && (
 						<AboutTab
 							appVersion={settings.appVersion}
-							autoUpdate={settings.autoUpdate}
-							toggleAutoUpdate={settings.toggleAutoUpdate}
-							updateStatus={settings.updateStatus}
-							updateVersion={settings.updateVersion}
-							checkForUpdates={settings.checkForUpdates}
-							installUpdate={settings.installUpdate}
 							exportStatus={settings.exportStatus}
 							importStatus={settings.importStatus}
 							handleExportSettings={settings.handleExportSettings}

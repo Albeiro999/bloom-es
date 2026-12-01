@@ -1,17 +1,19 @@
-import { Download, RefreshCw, FileDown, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, FileDown, Upload } from "lucide-react";
+import { getName } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { GithubIcon } from "../icons";
 import { SettingRow } from "./SettingRow";
 import { t, useTranslation } from "../i18n";
 
+// bloom-es: this build is maintained at the Spanish fork. Updates are turned
+// off (the upstream manifest would replace this build with the English one),
+// so new versions are downloaded from the fork's Releases page.
+const BLOOM_ES_REPO_URL = "https://github.com/Albeiro999/bloom-es";
+const BLOOM_ES_RELEASES_URL = `${BLOOM_ES_REPO_URL}/releases`;
+
 interface AboutTabProps {
 	appVersion: string;
-	autoUpdate: boolean;
-	toggleAutoUpdate: () => void;
-	updateStatus: string;
-	updateVersion: string;
-	checkForUpdates: () => void;
-	installUpdate: () => void;
 	exportStatus: string;
 	importStatus: string;
 	handleExportSettings: () => void;
@@ -20,41 +22,19 @@ interface AboutTabProps {
 
 export function AboutTab({
 	appVersion,
-	autoUpdate,
-	toggleAutoUpdate,
-	updateStatus,
-	updateVersion,
-	checkForUpdates,
-	installUpdate,
 	exportStatus,
 	importStatus,
 	handleExportSettings,
 	handleImportSettings
 }: AboutTabProps) {
 	useTranslation();
-	const getUpdateLabel = () => {
-		switch (updateStatus) {
-			case "checking":
-				return t("settings.about.checking");
-			case "available":
-				return t("settings.about.available", { version: updateVersion });
-			case "uptodate":
-				return t("settings.about.upToDate");
-			case "downloading":
-				return t("settings.about.downloading");
-			case "installing":
-				return t("settings.about.installing");
-			case "error":
-				return t("settings.about.noUpdates");
-			default:
-				return t("settings.about.check");
-		}
-	};
-
-	const getUpdateDesc = () =>
-		updateStatus === "available"
-			? t("settings.about.installDesc")
-			: t("settings.about.currentVersion", { version: appVersion });
+	// The Lite build is a separate app ("Bloom Lite") built from the same code.
+	const [appName, setAppName] = useState("Bloom");
+	useEffect(() => {
+		getName()
+			.then((name) => setAppName(/lite/i.test(name) ? "Bloom Lite" : "Bloom"))
+			.catch(() => {});
+	}, []);
 
 	const getExportLabel = () => {
 		if (exportStatus === "exporting") return t("settings.about.exporting");
@@ -79,7 +59,7 @@ export function AboutTab({
 					alt={t("ui.aboutTab.bloomLogo")}
 					draggable={false}
 				/>
-				<h1 className="about-title">Bloom</h1>
+				<h1 className="about-title">{appName}</h1>
 				<p className="about-version">{t("settings.about.version", { version: appVersion })}</p>
 				<p className="about-credit">
 					{t("settings.about.madeWith")} <span className="about-heart">❤️</span>{" "}
@@ -93,29 +73,28 @@ export function AboutTab({
 						<span>{t("ui.aboutTab.sehaz")}</span>
 					</button>
 				</p>
+				<p className="about-credit">
+					{t("settings.about.esCredit")}{" "}
+					<button
+						className="about-author"
+						onClick={() => openUrl(BLOOM_ES_REPO_URL)}
+						title={t("settings.about.esAuthorTitle")}
+					>
+						<GithubIcon size={12} />
+						<span>Albeiro999</span>
+					</button>
+				</p>
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.updates")}</div>
 			<div className="setting-group">
 				<SettingRow
-					previewId="auto-update"
 					icon={Download}
-					label={t("settings.about.autoUpdate")}
-					desc={t("settings.about.autoUpdateDesc")}
-				>
-					<label className="toggle-switch">
-						<input type="checkbox" checked={autoUpdate} onChange={toggleAutoUpdate} />
-						<span className="slider"></span>
-					</label>
-				</SettingRow>
-
-				<SettingRow
-					icon={RefreshCw}
-					label={getUpdateLabel()}
-					desc={getUpdateDesc()}
+					label={t("settings.about.downloadVersions")}
+					desc={t("settings.about.downloadVersionsDesc", { version: appVersion })}
 					action
 					divider={false}
-					onClick={() => (updateStatus === "available" ? installUpdate() : checkForUpdates())}
+					onClick={() => openUrl(BLOOM_ES_RELEASES_URL)}
 				/>
 			</div>
 

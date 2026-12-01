@@ -2647,29 +2647,40 @@ function App() {
 		return () => clearInterval(interval);
 	}, [bloomMode, refreshWifiStatus]);
 
-	// Poll system metrics for status widgets
+	// Poll system metrics for status widgets. Only the metrics a widget shows
+	// are read; with none of them placed (the default), nothing is polled.
+	const activeWidgetIds = [...statusWidgets.left, ...statusWidgets.right];
+	const pollCpu = activeWidgetIds.includes("cpu");
+	const pollRam = activeWidgetIds.includes("ram");
+	const pollDisk = activeWidgetIds.includes("disk");
+	const pollNet = activeWidgetIds.includes("net");
 	useEffect(() => {
+		if (!pollCpu && !pollRam && !pollDisk && !pollNet) return;
 		const fetchMetrics = () => {
-			invoke<number>("get_cpu_usage")
-				.then(setCpuUsage)
-				.catch((e) => console.warn("CPU:", e));
-			invoke<number>("get_ram_usage")
-				.then(setRamUsage)
-				.catch((e) => console.warn("RAM:", e));
-			invoke<number>("get_disk_space")
-				.then(setDiskSpace)
-				.catch((e) => console.warn("Disk:", e));
-			invoke<[number, number]>("get_network_speed")
-				.then(([up, down]) => {
-					setNetUpSpeed(up);
-					setNetDownSpeed(down);
-				})
-				.catch(() => {});
+			if (pollCpu)
+				invoke<number>("get_cpu_usage")
+					.then(setCpuUsage)
+					.catch((e) => console.warn("CPU:", e));
+			if (pollRam)
+				invoke<number>("get_ram_usage")
+					.then(setRamUsage)
+					.catch((e) => console.warn("RAM:", e));
+			if (pollDisk)
+				invoke<number>("get_disk_space")
+					.then(setDiskSpace)
+					.catch((e) => console.warn("Disk:", e));
+			if (pollNet)
+				invoke<[number, number]>("get_network_speed")
+					.then(([up, down]) => {
+						setNetUpSpeed(up);
+						setNetDownSpeed(down);
+					})
+					.catch(() => {});
 		};
 		fetchMetrics();
 		const interval = setInterval(fetchMetrics, 3000);
 		return () => clearInterval(interval);
-	}, []);
+	}, [pollCpu, pollRam, pollDisk, pollNet]);
 
 	// Listen for brightness changes
 	useEffect(() => {
@@ -3433,6 +3444,7 @@ function App() {
 													albumArtUrl={albumArtUrl}
 													albumArtKey={albumArtKey}
 													isPlaying={isPlaying}
+													visualizerEnabled={settingsVisualizerEnabled}
 													volume={displayVolume}
 													volumeExpanded={compactVolumeExpanded}
 													onVolumeExpandedChange={setCompactVolumeExpanded}
@@ -3516,9 +3528,11 @@ function App() {
 																<span className="premium-artist">{mediaInfo.artist}</span>
 															</div>
 															<div className="header-visualizer-wrap">
-																<div className="header-visualizer">
-																	<Visualizer isPlaying={isPlaying} bars={5} height={18} />
-																</div>
+																{settingsVisualizerEnabled && (
+																	<div className="header-visualizer">
+																		<Visualizer isPlaying={isPlaying} bars={5} height={18} />
+																	</div>
+																)}
 																<motion.button
 																	className="classic-audio-output-btn"
 																	onClick={(e) => {

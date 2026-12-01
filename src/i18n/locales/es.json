@@ -134,7 +134,9 @@
 			"weatherAuto": "Detectar ubicación automáticamente",
 			"cityPlaceholder": "Buscar ciudad...",
 			"cityClear": "Borrar ciudad",
-			"lastPanel": "El Notch necesita al menos un panel"
+			"lastPanel": "El Notch necesita al menos un panel",
+			"visualizer": "Visualizador de audio",
+			"visualizerDesc": "Barras animadas que siguen la música"
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -179,7 +181,11 @@
 			"imported": "¡Importado!",
 			"importDesc": "Carga los ajustes desde un archivo",
 			"exportDialogTitle": "Exportar ajustes de Bloom",
-			"importDialogTitle": "Importar ajustes de Bloom"
+			"importDialogTitle": "Importar ajustes de Bloom",
+			"esCredit": "Optimizado y mejorado en español por",
+			"esAuthorTitle": "bloom-es de Albeiro999 en GitHub",
+			"downloadVersions": "Descargar nuevas versiones",
+			"downloadVersionsDesc": "Versión actual: v{{version}} · Las nuevas versiones se publican en GitHub"
 		},
 		"dialogs": {
 			"resetTitle": "Restablecer Bloom a los valores predeterminados",

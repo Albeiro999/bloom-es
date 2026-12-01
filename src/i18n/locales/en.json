@@ -134,7 +134,9 @@
 			"weatherAuto": "Auto-detect location",
 			"cityPlaceholder": "Search city...",
 			"cityClear": "Clear city",
-			"lastPanel": "The notch needs at least one panel"
+			"lastPanel": "The notch needs at least one panel",
+			"visualizer": "Audio visualizer",
+			"visualizerDesc": "Animated bars that follow the music"
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -179,7 +181,11 @@
 			"imported": "Imported!",
 			"importDesc": "Load settings from a file",
 			"exportDialogTitle": "Export Bloom Settings",
-			"importDialogTitle": "Import Bloom Settings"
+			"importDialogTitle": "Import Bloom Settings",
+			"esCredit": "Optimized and improved in Spanish by",
+			"esAuthorTitle": "bloom-es by Albeiro999 on GitHub",
+			"downloadVersions": "Download new versions",
+			"downloadVersionsDesc": "Currently running v{{version}} · New versions are published on GitHub"
 		},
 		"dialogs": {
 			"resetTitle": "Reset Bloom to Defaults",

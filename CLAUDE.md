@@ -12,7 +12,15 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - HECHO: CI `.github/workflows/build-es.yml` (único workflow). Corrida 46520753559 sobre commit 4bc4413: **success**. Existe el tag `v3.10.2-es.2`. Verificación: `gh run list -R Albeiro999/bloom-es`.
 - HECHO: README en español.
 - INSTALADO en la PC de Albeiro: `bloom_3.10.2_x64-setup.exe` (SHA256 E2B5454E27CC0917410AD4519268FC8A7FAE27CF781071739BF9D24B4A674787) en `C:\Users\ALBEIRO\Downloads\bloom-es\`. Él estaba en la pantalla "Already Installed" del instalador; se le dijo "Add/Reinstall components".
-- NO VERIFICADO: que la UI instalada se vea toda en español en runtime (nadie lo probó en Windows; el sandbox es Linux y no compila Rust/Windows). (Corrección: el Release SÍ existe, "Bloom 3.10.2 en español (compilación 2)", verificado 2026-12-01 con `gh api repos/Albeiro999/bloom-es/releases`; `gh release list` no sirve porque GraphQL está bloqueado.)
+- VERIFICADO por Albeiro (2026-12-01): la UI instalada se ve toda en español (su PC, su laptop y la laptop de un amigo). (Corrección: el Release SÍ existe, "Bloom 3.10.2 en español (compilación 2)", verificado 2026-12-01 con `gh api repos/Albeiro999/bloom-es/releases`; `gh release list` no sirve porque GraphQL está bloqueado.)
+
+## Bloom Lite y optimizaciones (2026-12-01)
+- **Bloom Lite** = misma app, compilada con `--config src-tauri/tauri.lite.conf.json` (productName "Bloom Lite", identifier `io.github.albeiro999.bloomlite`, `mainBinaryName` "bloom" porque el código se reconoce por `bloom.exe`). App aparte: otra carpeta de instalación y de ajustes. Comparte el mutex de instancia única con la normal (no corren juntas, a propósito).
+- Valores livianos: `utils::seed_lite_defaults` (llamado en `main.rs` antes de `init_settings_cache`) escribe `LITE_DEFAULTS` en settings.json **solo si faltan**. No se quita ninguna función; todo se reactiva en Ajustes. Albeiro pidió explícitamente no quitar opciones.
+- Actualizador APAGADO en ambas (`UPDATES_ENABLED = false` en `updater.rs`): el manifiesto es del upstream en inglés y pisaría la versión en español. "Acerca de" ahora tiene "Descargar nuevas versiones" → Releases de bloom-es. Anuncios del upstream también apagados (`useAnnouncement.ts`).
+- "Acerca de" muestra "Optimizado y mejorado en español por Albeiro999" (enlace al repo) debajo del crédito original, que se mantiene por GPL.
+- Optimizaciones: visualizador no procesa si está apagado y emite ~30/s solo a "main"; miniaturas solo si `dock_previews_enabled()`; métricas solo de widgets activos; tick de la música solo mientras suena. Nuevo interruptor "Visualizador de audio" en Notch.
+- El CI compila los dos instaladores y los publica juntos.
 
 ## Decisiones
 - Compilar solo con GitHub Actions (windows-latest): la PC de Albeiro no tiene Rust/Bun/VS Build Tools.
@@ -42,4 +50,4 @@ Rust y el instalador solo se validan en CI (Windows). No intentes `cargo build` 
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
 ## Próxima acción exacta
-1. Pedirle a Albeiro una captura de Bloom ya instalado (Ajustes → General → Idioma → Español) y corregir lo que quede en inglés.
+1. Que Albeiro pruebe Bloom Lite en una PC de pocos recursos y en "Acerca de" confirme el crédito y el botón de descarga.

@@ -1239,6 +1239,65 @@ pub fn save_setting_file(
     Ok(settings)
 }
 
+/// Identifier of the Bloom Lite build (`src-tauri/tauri.lite.conf.json`), the
+/// same app with lighter defaults for low-end PCs.
+pub const LITE_IDENTIFIER: &str = "io.github.albeiro999.bloomlite";
+
+/// Settings Bloom Lite starts with. They are only defaults: each is written
+/// when absent, so every feature stays available in Settings and a value the
+/// user picked is never replaced. The second name is a legacy alias that
+/// counts as the setting being present.
+const LITE_DEFAULTS: &[(&str, Option<&str>, &str)] = &[
+    (
+        "bloom-media-visualizer-enabled",
+        Some("bloom-visualizer-enabled"),
+        "false",
+    ),
+    ("bloom-media-ambience-enabled", None, "false"),
+    ("bloom-media-compact-glow-enabled", None, "false"),
+    ("bloom-edge-shine-enabled", None, "false"),
+    ("bloom-dock-preview-enabled", None, "false"),
+];
+
+/// Adds the Lite defaults the settings don't have yet. Returns whether any was added.
+fn apply_lite_defaults(settings: &mut SettingsMap) -> bool {
+    let mut changed = false;
+    for (key, alias, value) in LITE_DEFAULTS {
+        let present =
+            settings.contains_key(*key) || alias.is_some_and(|alias| settings.contains_key(alias));
+        if !present {
+            settings.insert(key.to_string(), serde_json::Value::from(*value));
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// In Bloom Lite, writes the light defaults into settings.json before the
+/// cache loads, so every window and worker reads the same values. Runs on
+/// each start, which also restores them after "Reset settings". A settings
+/// file that fails to parse is left alone rather than overwritten.
+pub fn seed_lite_defaults(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if app.config().identifier != LITE_IDENTIFIER {
+        return;
+    }
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let path = dir.join("settings.json");
+    let Ok(_guard) = crate::state::SETTINGS_FILE_LOCK.lock() else {
+        return;
+    };
+    let Ok(mut settings) = read_settings_file(&path) else {
+        return;
+    };
+    if apply_lite_defaults(&mut settings) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = write_settings_file(&path, &settings);
+    }
+}
+
 /// Load settings.json into the in-memory cache. Call once at startup.
 pub fn init_settings_cache(app: &tauri::AppHandle) {
     use crate::state::SETTINGS_CACHE;
@@ -1299,6 +1358,42 @@ pub fn dock_enabled() -> bool {
             .map(|settings| dock_setting_enabled(settings.get("bloom-dock-enabled")))
             .unwrap_or(false)
     })
+}
+
+/// A feature that is on unless the user turned it off: an absent setting (a
+/// fresh install) is on, and only the string "false" turns it off. Matches the
+/// frontends, which read these settings as `value !== "false"`.
+fn enabled_unless_false(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(|value| value.as_str()) != Some("false")
+}
+
+type SettingsMap = std::collections::HashMap<String, serde_json::Value>;
+
+fn cached_setting_enabled(read: impl Fn(&SettingsMap) -> bool) -> bool {
+    crate::state::SETTINGS_CACHE
+        .get()
+        .is_none_or(|cache| cache.lock().map(|settings| read(&settings)).unwrap_or(true))
+}
+
+/// Whether the audio visualizer bars are shown. `bloom-visualizer-enabled` is
+/// the legacy alias, used only when the current key is absent.
+pub fn visualizer_enabled() -> bool {
+    cached_setting_enabled(|settings| {
+        enabled_unless_false(
+            settings
+                .get("bloom-media-visualizer-enabled")
+                .or_else(|| settings.get("bloom-visualizer-enabled")),
+        )
+    })
+}
+
+/// Whether hovering a dock icon shows window thumbnails, the only consumer of
+/// the background thumbnail cache.
+pub fn dock_previews_enabled() -> bool {
+    dock_enabled()
+        && cached_setting_enabled(|settings| {
+            enabled_unless_false(settings.get("bloom-dock-preview-enabled"))
+        })
 }
 
 /// Makes a window click-through or not by its WS_EX_TRANSPARENT bit alone,
@@ -1860,6 +1955,37 @@ mod tests {
             guard.get("bloom-test").and_then(|value| value.as_str()),
             Some("true")
         );
+    }
+
+    #[test]
+    fn lite_defaults_fill_missing_keys_only() {
+        use super::apply_lite_defaults;
+        let mut settings = super::SettingsMap::new();
+        settings.insert(
+            "bloom-edge-shine-enabled".to_string(),
+            serde_json::json!("true"),
+        );
+        settings.insert(
+            "bloom-visualizer-enabled".to_string(),
+            serde_json::json!("true"),
+        );
+        assert!(apply_lite_defaults(&mut settings));
+        // A value the user chose is kept, including one under the legacy alias.
+        assert_eq!(settings["bloom-edge-shine-enabled"], "true");
+        assert!(!settings.contains_key("bloom-media-visualizer-enabled"));
+        assert_eq!(settings["bloom-dock-preview-enabled"], "false");
+        assert_eq!(settings["bloom-media-ambience-enabled"], "false");
+        // A second run has nothing left to add.
+        assert!(!apply_lite_defaults(&mut settings));
+    }
+
+    #[test]
+    fn enabled_unless_false_defaults_to_on() {
+        use super::enabled_unless_false;
+        assert!(enabled_unless_false(None));
+        assert!(enabled_unless_false(Some(&serde_json::json!("true"))));
+        assert!(!enabled_unless_false(Some(&serde_json::json!("false"))));
+        assert!(enabled_unless_false(Some(&serde_json::json!(false))));
     }
 
     #[test]

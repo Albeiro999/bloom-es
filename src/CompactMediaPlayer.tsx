@@ -32,6 +32,7 @@ interface CompactMediaPlayerProps {
 	albumArtUrl: string | null;
 	albumArtKey: number;
 	isPlaying: boolean;
+	visualizerEnabled: boolean;
 	volume: number;
 	volumeExpanded: boolean;
 	onVolumeExpandedChange: (expanded: boolean) => void;
@@ -115,6 +116,7 @@ export function CompactMediaPlayer({
 	albumArtUrl,
 	albumArtKey,
 	isPlaying,
+	visualizerEnabled,
 	volume,
 	volumeExpanded,
 	onVolumeExpandedChange,
@@ -146,8 +148,11 @@ export function CompactMediaPlayer({
 		if (!isSeekingRef.current) {
 			backendPosRef.current = positionMs;
 			backendTimeRef.current = positionUpdatedAt || Date.now();
+			// The tick below only runs while playing; a paused track still
+			// shows positions that arrive from the backend (e.g. a seek).
+			if (!isPlaying) setDisplayPosition(Math.min(positionMs, durationMs || Infinity));
 		}
-	}, [positionMs, positionUpdatedAt]);
+	}, [positionMs, positionUpdatedAt, isPlaying, durationMs]);
 
 	// displayPosition is the live, extrapolated position
 	const [displayPosition, setDisplayPosition] = useState(() => {
@@ -164,6 +169,8 @@ export function CompactMediaPlayer({
 			setDisplayPosition(pos);
 		};
 		tick();
+		// A paused track's position does not move, so there is nothing to tick.
+		if (!isPlaying) return;
 		const interval = setInterval(tick, 250);
 		return () => clearInterval(interval);
 	}, [isPlaying, durationMs]);
@@ -230,9 +237,11 @@ export function CompactMediaPlayer({
 					<TitleMarquee title={mediaInfo.title} />
 					<span className="cmp-artist">{mediaInfo.artist}</span>
 				</div>
-				<div className="cmp-visualizer">
-					<Visualizer isPlaying={isPlaying} bars={5} height={16} />
-				</div>
+				{visualizerEnabled && (
+					<div className="cmp-visualizer">
+						<Visualizer isPlaying={isPlaying} bars={5} height={16} />
+					</div>
+				)}
 			</div>
 
 			{/* Row 2: Progress bar */}

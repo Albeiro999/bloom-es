@@ -176,6 +176,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.cityPlaceholder` | Search city... |
 | `settings.notch.cityClear` | Clear city |
 | `settings.notch.lastPanel` | The notch needs at least one panel |
+| `settings.notch.visualizer` | Audio visualizer |
+| `settings.notch.visualizerDesc` | Animated bars that follow the music |
 
 ## Settings → Widgets
 
@@ -230,6 +232,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.about.importDesc` | Load settings from a file |
 | `settings.about.exportDialogTitle` | Export Bloom Settings |
 | `settings.about.importDialogTitle` | Import Bloom Settings |
+| `settings.about.esCredit` | Optimized and improved in Spanish by |
+| `settings.about.esAuthorTitle` | bloom-es by Albeiro999 on GitHub |
+| `settings.about.downloadVersions` | Download new versions |
+| `settings.about.downloadVersionsDesc` | Currently running v{{version}} · New versions are published on GitHub |
 
 ## Settings → Dialogs
 

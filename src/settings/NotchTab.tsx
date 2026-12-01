@@ -5,6 +5,7 @@ import {
 	BellRing,
 	Music,
 	Minimize2,
+	AudioLines,
 	LayoutList,
 	Sparkles,
 	Circle,
@@ -60,6 +61,8 @@ interface NotchTabProps {
 	toggleAmbience: () => void;
 	mediaCompactGlowEnabled: boolean;
 	toggleCompactGlow: () => void;
+	mediaVisualizerEnabled: boolean;
+	toggleVisualizer: () => void;
 	weatherEnabled: boolean;
 	toggleWeather: () => void;
 	tempUnitFahrenheit: boolean;
@@ -112,6 +115,8 @@ export function NotchTab({
 	toggleAmbience,
 	mediaCompactGlowEnabled,
 	toggleCompactGlow,
+	mediaVisualizerEnabled,
+	toggleVisualizer,
 	weatherEnabled,
 	toggleWeather,
 	tempUnitFahrenheit,
@@ -339,6 +344,21 @@ export function NotchTab({
 									type="checkbox"
 									checked={musicCompactNotch}
 									onChange={toggleMusicCompactNotch}
+								/>
+								<span className="slider"></span>
+							</label>
+						</SettingRow>
+
+						<SettingRow
+							icon={AudioLines}
+							label={t("settings.notch.visualizer")}
+							desc={t("settings.notch.visualizerDesc")}
+						>
+							<label className="toggle-switch">
+								<input
+									type="checkbox"
+									checked={mediaVisualizerEnabled}
+									onChange={toggleVisualizer}
 								/>
 								<span className="slider"></span>
 							</label>

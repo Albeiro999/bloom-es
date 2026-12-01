@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Bloom Lite",
+	"mainBinaryName": "bloom",
+	"identifier": "io.github.albeiro999.bloomlite",
+	"bundle": {
+		"createUpdaterArtifacts": false,
+		"shortDescription": "Bloom para PCs de pocos recursos",
+		"longDescription": "Bloom Lite es Bloom en español con efectos visuales apagados de fábrica para PCs de pocos recursos. Todas las funciones siguen disponibles en Ajustes."
+	}
+}
