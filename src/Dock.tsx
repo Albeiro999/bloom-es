@@ -1882,7 +1882,7 @@ const Dock = memo(function Dock() {
 
 															if (
 																dockIconStyle === "bloom" &&
-																!isBloomOrSettings &&
+																!app.path.toLowerCase().includes("bloom.exe") &&
 																app.path !== "bloom-settings" &&
 																!customIcons[cacheKey] &&
 																!(allowPathFallback && customIcons[app.path])
@@ -2070,7 +2070,7 @@ const Dock = memo(function Dock() {
 
 													if (
 														dockIconStyle === "bloom" &&
-														!isBloomOrSettings &&
+														!app.path.toLowerCase().includes("bloom.exe") &&
 														app.path !== "bloom-settings" &&
 														!customIcons[cacheKey] &&
 														!(allowPathFallback && customIcons[app.path])

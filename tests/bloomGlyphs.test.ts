@@ -18,6 +18,11 @@ describe("glyphForApp", () => {
 		expect(glyphForApp("YouTube Music")).toEqual(icon("Music"));
 		expect(glyphForApp("YouTube")).toEqual(icon("Play"));
 	});
+	test("el nombre manda sobre el exe (PWAs bajo el navegador)", () => {
+		expect(glyphForApp("YouTube Music", "C:\\Program Files\\Microsoft\\Edge\\msedge.exe")).toEqual(icon("Music"));
+		expect(glyphForApp("WhatsApp", "C:\\Chrome\\chrome.exe")).toEqual(icon("MessageCircle"));
+		expect(glyphForApp("Mi app web", "C:\\Chrome\\chrome.exe")).toEqual(icon("Globe"));
+	});
 	test("código y terminal", () => {
 		expect(glyphForApp("Visual Studio Code", "Code.exe")).toEqual(icon("Code2"));
 		expect(glyphForApp("Windows PowerShell")).toEqual(icon("Terminal"));

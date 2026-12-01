@@ -119,13 +119,22 @@ function matches(hay: string, tokens: Set<string>, keyword: string): boolean {
 
 const NORMALIZED_TABLE = TABLE.map(([icon, words]) => [icon, words.map(normalize)] as const);
 
-export function glyphForApp(name: string, exe?: string | null): BloomGlyph {
-	const stem = exe ? exeStem(exe) : "";
-	const hay = normalize(`${name} ${stem}`);
+function findIcon(text: string): BloomIconName | null {
+	const hay = normalize(text);
 	const tokens = new Set(hay.split(/[^a-z0-9+]+/).filter(Boolean));
 	for (const [icon, words] of NORMALIZED_TABLE) {
-		if (words.some((w) => matches(hay, tokens, w))) return { kind: "icon", icon };
+		if (words.some((w) => matches(hay, tokens, w))) return icon;
 	}
+	return null;
+}
+
+// Primero el nombre; el exe solo si el nombre no coincide con nada (las PWAs
+// corren bajo chrome.exe/msedge.exe y no deben quedar todas como Globe).
+export function glyphForApp(name: string, exe?: string | null): BloomGlyph {
+	const stem = exe ? exeStem(exe) : "";
+	const icon = findIcon(name) ?? findIcon(stem);
+	if (icon) return { kind: "icon", icon };
+	const hay = normalize(`${name} ${stem}`);
 	const letter = hay.match(/[\p{L}\p{N}]/u)?.[0];
 	return { kind: "monogram", letter: letter ? letter.toUpperCase() : "?" };
 }

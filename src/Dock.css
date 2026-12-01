@@ -382,6 +382,7 @@ body {
 }
 
 .dock-icon .bloom-badge > svg.bloom-badge-glyph {
+	position: absolute;
 	inset: auto;
 	top: 50%;
 	left: 50%;
