@@ -106,7 +106,7 @@ Prueba a mano: `bun run tauri dev` y seguir el "Cómo se verifica" de cada tarea
 
 # FASE 2 — Media dificultad
 
-### Tarea 4: Pomodoro con ciclos  (🟡 → 🟢)
+### Tarea 4: Pomodoro con ciclos  (🟡 → 🟢) ✅ HECHA
 
 Supuesto: el aviso actual (sonido + la Island se asoma) ya cumple "aviso al terminar". Lo que falta son los ciclos. Valores fijos: 25 min trabajo, 5 min descanso, 15 min descanso largo cada 4 pomodoros (sin ajustes nuevos, YAGNI).
 
@@ -122,11 +122,11 @@ Supuesto: el aviso actual (sonido + la Island se asoma) ya cumple "aviso al term
   - `export const PHASE_SECONDS: Record<PomodoroPhase, number>` = `{ work: 1500, "short-break": 300, "long-break": 900 }`
   - `export function nextPhase(s: PomodoroState): PomodoroState`
 
-- [ ] **Paso 1:** tests: `{work,1}`→`{short-break,1}`; `{short-break,1}`→`{work,2}`; `{work,4}`→`{long-break,4}`; `{long-break,4}`→`{work,1}`.
-- [ ] **Paso 2:** `bun test tests/pomodoro.test.ts` → FALLA.
-- [ ] **Paso 3:** implementar `nextPhase`.
-- [ ] **Paso 4:** en `App.tsx`: botón "Pomodoro" junto al timer. Al llegar a 0 en modo Pomodoro, se mantiene el sonido + asomarse, y luego se carga `PHASE_SECONDS[next.phase]` sin arrancar solo (el usuario toca ▶). Se muestra la etiqueta de fase y "Ronda n/4". El timer manual queda igual.
-- [ ] **Paso 5:** `bun test` + puertas → PASAN. Commit `feat: ciclos Pomodoro en el temporizador`.
+- [x] **Paso 1:** tests: `{work,1}`→`{short-break,1}`; `{short-break,1}`→`{work,2}`; `{work,4}`→`{long-break,4}`; `{long-break,4}`→`{work,1}`.
+- [x] **Paso 2:** `bun test tests/pomodoro.test.ts` → FALLA.
+- [x] **Paso 3:** implementar `nextPhase`.
+- [x] **Paso 4:** en `App.tsx`: botón "Pomodoro" junto al timer. Al llegar a 0 en modo Pomodoro, se mantiene el sonido + asomarse, y luego se carga `PHASE_SECONDS[next.phase]` sin arrancar solo (el usuario toca ▶). Se muestra la etiqueta de fase y "Ronda n/4". El timer manual queda igual.
+- [x] **Paso 5:** `bun test` + puertas → PASAN. Commit `feat: ciclos Pomodoro en el temporizador`.
 
 **Cómo se verifica:** para no esperar 25 minutos, cambiá temporalmente `PHASE_SECONDS.work` a 5 en tu copia (sin commitearlo): suena, la Island se asoma y muestra "Descanso corto".
 
@@ -150,7 +150,7 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 
 **Cómo se verifica:** activar con la luna → el Dock desaparece, poner música no hace asomar la Island → desactivar → todo vuelve. Reiniciar Bloom con el modo activo: arranca oculto (es lo esperado).
 
-### Tarea 6: Carpetas en abanico/cuadrícula  (🟡 → 🟢)
+### Tarea 6: Carpetas en abanico/cuadrícula  (🟡 → 🟢) ✅ HECHA
 
 **Archivos:**
 - Modificar: `src-tauri/src/dock_extras.rs` (comando + test), `src-tauri/src/types.rs` (struct), `src-tauri/src/main.rs`
@@ -161,11 +161,11 @@ Límite: Windows no tiene API pública para activar "No molestar" desde una app.
 **Interfaces:**
 - Produce: `#[derive(Serialize)] pub struct FolderEntry { name: String, path: String, is_dir: bool, icon: Option<String> }` y `#[tauri::command] pub async fn list_folder_entries(path: String, limit: usize) -> Result<Vec<FolderEntry>, String>`. Ordena por fecha de modificación (más nuevo primero), oculta los archivos ocultos y de sistema, `limit` se recorta a 20. Íconos con `icon_for_path` (ya existe).
 
-- [ ] **Paso 1:** test Rust `fn lists_newest_first_and_caps_limit()` en un dir temporal (`std::env::temp_dir()` + subcarpeta única) con 25 archivos de mtime creciente: devuelve 20 y el primero es el más nuevo. Test `fn missing_folder_is_err()`.
-- [ ] **Paso 2:** `cargo test --locked folder` → FALLA.
-- [ ] **Paso 3:** implementar (`std::fs::read_dir`; separar la parte pura `sort_and_cap(Vec<(FolderEntry, SystemTime)>, usize)` para el test).
-- [ ] **Paso 4:** `FolderStack`: popup encima del ícono, en abanico si hay ≤ 8 ítems y en cuadrícula si hay más. Click → `open_dock_extra("custom", path)`. Pie: "Abrir en el Explorador". Cierra con Esc o al hacer click afuera.
-- [ ] **Paso 5:** `cargo test` + puertas → PASAN. Commit `feat: carpetas del Dock en abanico`.
+- [x] **Paso 1:** test Rust `fn lists_newest_first_and_caps_limit()` en un dir temporal (`std::env::temp_dir()` + subcarpeta única) con 25 archivos de mtime creciente: devuelve 20 y el primero es el más nuevo. Test `fn missing_folder_is_err()`.
+- [x] **Paso 2:** `cargo test --locked folder` → FALLA.
+- [x] **Paso 3:** implementar (`std::fs::read_dir`; separar la parte pura `sort_and_cap(Vec<(FolderEntry, SystemTime)>, usize)` para el test).
+- [x] **Paso 4:** `FolderStack`: popup encima del ícono, en abanico si hay ≤ 8 ítems y en cuadrícula si hay más. Click → `open_dock_extra("custom", path)`. Pie: "Abrir en el Explorador". Cierra con Esc o al hacer click afuera.
+- [x] **Paso 5:** `cargo test` + puertas → PASAN. Commit `feat: carpetas del Dock en abanico`.
 
 **Cómo se verifica:** click en Descargas en el Dock → aparecen los últimos archivos → click en uno, se abre. Probar con una carpeta vacía y con una de más de 1000 archivos (tiene que abrir en menos de 1 s).
 

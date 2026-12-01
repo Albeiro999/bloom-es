@@ -223,6 +223,7 @@ fn main() {
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
             dock_extras::get_dock_drives,
+            dock_extras::list_folder_entries,
             wifi::wifi_list_networks,
             wifi::wifi_scan,
             wifi::wifi_connect,

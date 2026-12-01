@@ -1,0 +1,163 @@
+.folder-stack {
+	position: fixed;
+	background: var(--bloom-bg-expanded, rgba(40, 40, 40, 0.95));
+	backdrop-filter: blur(var(--bloom-blur, 20px));
+	-webkit-backdrop-filter: blur(var(--bloom-blur, 20px));
+	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+	border-radius: 12px;
+	padding: 6px;
+	z-index: 9999;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+	pointer-events: auto;
+	display: flex;
+	flex-direction: column;
+	font-family: inherit;
+	color: var(--bloom-text, white);
+	overflow-y: auto;
+	animation: folder-stack-in 0.14s ease-out;
+}
+
+@keyframes folder-stack-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+/* Fan: a column that bows to the right, newest closest to the dock. */
+.folder-stack-fan {
+	display: flex;
+	flex-direction: column-reverse;
+	gap: 2px;
+	min-width: 190px;
+	max-width: 260px;
+}
+
+.folder-stack-grid {
+	display: grid;
+	grid-template-columns: repeat(4, 76px);
+	gap: 2px;
+}
+
+.folder-stack-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: 6px;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 500;
+	min-width: 0;
+	transition: background 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.folder-stack-grid .folder-stack-item {
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 4px;
+	font-size: 12px;
+}
+
+.folder-stack-item:hover,
+.folder-stack-footer:hover {
+	background: #3b82f6;
+}
+
+.folder-stack-icon {
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	object-fit: contain;
+}
+
+.folder-stack-grid .folder-stack-icon {
+	width: 36px;
+	height: 36px;
+}
+
+.folder-stack-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 6px;
+	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.1));
+	font-weight: 600;
+	text-transform: uppercase;
+}
+
+.folder-stack-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.folder-stack-grid .folder-stack-name {
+	width: 100%;
+	text-align: center;
+}
+
+.folder-stack-message {
+	padding: 10px 14px;
+	font-size: 13px;
+	opacity: 0.75;
+	white-space: nowrap;
+}
+
+.folder-stack-divider {
+	height: 1px;
+	background: var(--bloom-border, rgba(255, 255, 255, 0.1));
+	margin: 4px 8px;
+	flex-shrink: 0;
+}
+
+.folder-stack-footer {
+	padding: 8px 12px;
+	font-size: 13px;
+	font-weight: 500;
+	border-radius: 6px;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition: background 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Same minimal black-and-white treatment as the Dock icons. */
+.folder-stack-mono .folder-stack-icon {
+	filter: grayscale(1) contrast(1.1) brightness(1.05);
+	opacity: 0.9;
+	transition:
+		filter 0.15s ease,
+		opacity 0.15s ease;
+}
+
+.folder-stack-mono .folder-stack-item:hover .folder-stack-icon {
+	filter: none;
+	opacity: 1;
+}
+
+.light-mode .folder-stack {
+	background: var(--bloom-bg-expanded);
+	border-color: var(--bloom-border);
+	box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+	color: var(--bloom-text);
+}
+
+.light-mode .folder-stack-item:hover,
+.light-mode .folder-stack-footer:hover {
+	background: var(--bloom-group-bg);
+}
+
+.light-mode .folder-stack-divider {
+	background: var(--bloom-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.folder-stack {
+		animation: none;
+	}
+
+	.folder-stack-mono .folder-stack-icon {
+		transition: none;
+	}
+}

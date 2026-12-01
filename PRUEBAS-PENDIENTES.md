@@ -32,3 +32,14 @@ Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Clau
 - [ ] Pasá el mouse por un ícono: vuelve a color con una transición suave.
 - [ ] Probalo con tema claro y oscuro. ¿Te gusta cómo se ve? Si querés que las apps abiertas mantengan su color, avisá (es un cambio chico).
 - [ ] "Sistema" deja todo como antes.
+
+## Tarea 4 — Pomodoro
+- [ ] Abrí la Island en el panel calendario/temporizador → botón "Pomodoro" al lado de 5/15/25/50 → arranca 25:00 y arriba dice "Concentración · Ronda 1/4". Fijate que el botón entre bien en la fila.
+- [ ] Al terminar suena el aviso, se carga "Descanso corto · Ronda 1/4" en 5:00 y queda en pausa → ▶ lo arranca.
+- [ ] Tocar un preset (25 min) o reiniciar sale del modo Pomodoro.
+
+## Tarea 6 — Carpetas en abanico
+- [ ] Click en Descargas en el Dock → aparecen tus archivos más nuevos (abanico si son pocos, cuadrícula si son más de 8) → click en uno lo abre.
+- [ ] "Abrir en el Explorador" al pie abre la carpeta. Ctrl+click en el ícono también.
+- [ ] Se cierra con click afuera y con Esc (Esc puede no andar porque el Dock no toma teclado; avisá si no anda).
+- [ ] Probá con una carpeta vacía (agregala en Ajustes → Dock → Extras) → "Esta carpeta está vacía".

@@ -474,6 +474,116 @@ pub async fn open_dock_extra(kind: String, path: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+const MAX_FOLDER_ENTRIES: usize = 20;
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+
+#[derive(Clone, Serialize)]
+pub struct FolderEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub icon: Option<String>,
+}
+
+fn is_hidden_entry(name: &str, attributes: u32) -> bool {
+    attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0
+        || name.eq_ignore_ascii_case("desktop.ini")
+}
+
+fn normalize_folder_path(path: &str) -> String {
+    path.trim_end_matches(['\\', '/']).to_lowercase()
+}
+
+/// The command only lists folders the Dock itself shows (known or custom
+/// extras), compared as written: the frontend hands back the extra's own path.
+fn is_allowed_folder(requested: &str, allowed: &[String]) -> bool {
+    let requested = normalize_folder_path(requested);
+    !requested.is_empty()
+        && allowed
+            .iter()
+            .any(|path| normalize_folder_path(path) == requested)
+}
+
+/// Direct children only (nothing is followed), without icons: extracting an icon
+/// per entry is the slow part, so it waits until the list has been cut down.
+fn collect_folder_entries(path: &str) -> Result<Vec<(FolderEntry, std::time::SystemTime)>, String> {
+    use std::os::windows::fs::MetadataExt;
+    let canonical = std::fs::canonicalize(path).map_err(|_| "Could not read folder".to_string())?;
+    if !canonical.is_dir() {
+        return Err("Could not read folder".to_string());
+    }
+    let base = std::path::Path::new(path);
+    let entries = std::fs::read_dir(&canonical).map_err(|_| "Could not read folder".to_string())?;
+    Ok(entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let metadata = entry.metadata().ok()?;
+            if is_hidden_entry(&name, metadata.file_attributes()) {
+                return None;
+            }
+            let modified = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
+            Some((
+                FolderEntry {
+                    path: base.join(&name).to_string_lossy().into_owned(),
+                    name,
+                    is_dir: metadata.is_dir(),
+                    icon: None,
+                },
+                modified,
+            ))
+        })
+        .collect())
+}
+
+/// Newest first, cut to `limit` (never more than `MAX_FOLDER_ENTRIES`).
+fn sort_and_cap(
+    mut entries: Vec<(FolderEntry, std::time::SystemTime)>,
+    limit: usize,
+) -> Vec<FolderEntry> {
+    entries.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
+    entries
+        .into_iter()
+        .take(limit.min(MAX_FOLDER_ENTRIES))
+        .map(|(entry, _)| entry)
+        .collect()
+}
+
+#[tauri::command]
+pub async fn list_folder_entries(
+    app: AppHandle,
+    path: String,
+    limit: usize,
+) -> Result<Vec<FolderEntry>, String> {
+    let custom =
+        get_setting_str(&app, "bloom-dock-extras-custom-folders").unwrap_or_else(|| "[]".into());
+    tauri::async_runtime::spawn_blocking(move || {
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+        let mut allowed: Vec<String> = KNOWN_FOLDERS
+            .iter()
+            .filter_map(|(_, _, folder)| unsafe { known_folder_path(folder) })
+            .collect();
+        allowed.extend(parse_custom_folders(&custom).into_iter().map(|f| f.path));
+        if !is_allowed_folder(&path, &allowed) {
+            return Err("Could not read folder".to_string());
+        }
+
+        let mut entries = sort_and_cap(collect_folder_entries(&path)?, limit);
+        // WIC (icon encoding) needs a COM apartment on this worker thread.
+        let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
+        for entry in &mut entries {
+            entry.icon = icon_for_path(&entry.path);
+        }
+        if com_initialized {
+            unsafe { CoUninitialize() };
+        }
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Ejects a drive the same way Explorer's context menu does: the "Eject" verb
 /// on the drive's `FolderItem` (CSIDL 17 = This PC). `ShellExecuteW` has no
 /// usable "eject" verb for drives, and Shell.Application is an in-proc
@@ -658,5 +768,111 @@ mod tests {
         );
         assert!(parse_custom_folders("not json").is_empty());
         assert!(parse_custom_folders("[{\"name\":\"x\"}]").is_empty());
+    }
+
+    fn temp_folder(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "bloom-folder-test-{}-{}-{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn lists_newest_first_and_caps_limit() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let dir = temp_folder("list");
+        for i in 0..25u64 {
+            let file = std::fs::File::create(dir.join(format!("file{:02}.txt", i))).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000 + i * 60))
+                .unwrap();
+        }
+        let entries = collect_folder_entries(&dir.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&dir);
+        let result = sort_and_cap(entries.unwrap(), 100);
+        assert_eq!(result.len(), MAX_FOLDER_ENTRIES);
+        assert_eq!(result[0].name, "file24.txt");
+        assert_eq!(result[19].name, "file05.txt");
+        assert!(!result[0].is_dir);
+        assert!(result[0].icon.is_none());
+    }
+
+    #[test]
+    fn sort_and_cap_respects_smaller_limit() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let entry = |name: &str, secs: u64| {
+            (
+                FolderEntry {
+                    name: name.into(),
+                    path: name.into(),
+                    is_dir: false,
+                    icon: None,
+                },
+                UNIX_EPOCH + Duration::from_secs(secs),
+            )
+        };
+        let sorted = sort_and_cap(vec![entry("a", 1), entry("c", 3), entry("b", 2)], 2);
+        let names: Vec<_> = sorted.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["c", "b"]);
+    }
+
+    #[test]
+    fn skips_hidden_system_and_desktop_ini() {
+        assert!(is_hidden_entry("Desktop.INI", 0));
+        assert!(is_hidden_entry("a.txt", 0x2));
+        assert!(is_hidden_entry("a.txt", 0x4));
+        assert!(!is_hidden_entry("a.txt", 0x20));
+
+        let dir = temp_folder("hidden");
+        std::fs::write(dir.join("visible.txt"), "x").unwrap();
+        std::fs::write(dir.join("desktop.ini"), "x").unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        let entries = collect_folder_entries(&dir.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut names: Vec<_> = entries
+            .unwrap()
+            .into_iter()
+            .map(|(e, _)| (e.name, e.is_dir))
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                ("sub".to_string(), true),
+                ("visible.txt".to_string(), false)
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_folder_is_err() {
+        let missing = std::env::temp_dir().join("bloom-folder-test-does-not-exist-xyz");
+        assert!(collect_folder_entries(&missing.to_string_lossy()).is_err());
+        // A file is not a folder.
+        let dir = temp_folder("file");
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let result = collect_folder_entries(&file.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn only_dock_folders_are_allowed() {
+        let allowed = vec![
+            r"C:\Users\a\Downloads".to_string(),
+            r"D:\Projects\".to_string(),
+        ];
+        assert!(is_allowed_folder(r"c:\users\A\downloads\", &allowed));
+        assert!(is_allowed_folder(r"D:\Projects", &allowed));
+        assert!(!is_allowed_folder(r"C:\Windows", &allowed));
+        assert!(!is_allowed_folder(r"C:\Users\a\Downloads\..\..", &allowed));
+        assert!(!is_allowed_folder("", &allowed));
     }
 }

@@ -649,6 +649,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.open` | Open |
 | `ui.dock.eject` | Eject |
 | `ui.dock.emptyRecycleBin` | Empty Recycle Bin |
+| `ui.dock.openInExplorer` | Open in File Explorer |
+| `ui.dock.folderEmpty` | This folder is empty |
+| `ui.dock.folderError` | Couldn't open this folder |
 | `ui.dock.removeFromDock` | Remove from Dock |
 | `ui.dock.openTaskView` | Open Task View |
 | `ui.dock.hideTaskView` | Hide Task View |

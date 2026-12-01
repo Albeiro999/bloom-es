@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./Dock.css";
 import { EdgeSurface } from "./components/EdgeSurface";
+import { FolderStack } from "./components/FolderStack";
 import { initTheme } from "./theme";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
@@ -248,6 +249,13 @@ const Dock = memo(function Dock() {
 		taskView?: boolean;
 	} | null>(null);
 	const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
+	// Folder stack open over a folder extra; positions are visual (window) pixels.
+	const [folderStack, setFolderStack] = useState<{
+		extra: DockExtra;
+		anchorX: number;
+		bottom: number;
+	} | null>(null);
+	const [, setFolderStackLayout] = useState(0);
 	const [activeOrder, setActiveOrder] = useState<string[]>([]);
 	const observedTrayPathsRef = useRef(new Set<string>());
 	const [isDragging, setIsDragging] = useState(false);
@@ -288,7 +296,8 @@ const Dock = memo(function Dock() {
 
 	const isCurrentlyHovered = isDockHovered || isEdgeHovered;
 	const [interactionState, setInteractionState] = useState<"active" | "grace" | "none">("none");
-	const isAnyInteraction = isCurrentlyHovered || !!contextMenu || showAddPopup || nativeMenuOpen;
+	const isAnyInteraction =
+		isCurrentlyHovered || !!contextMenu || showAddPopup || nativeMenuOpen || !!folderStack;
 
 	const previewTimerRef = useRef<any>(null);
 	const isPreviewHoveredRef = useRef(false);
@@ -822,6 +831,7 @@ const Dock = memo(function Dock() {
 
 	const menuRef = useRef<HTMLDivElement>(null);
 	const popupRef = useRef<HTMLDivElement>(null);
+	const folderStackRef = useRef<HTMLDivElement>(null);
 
 	const showActionError = (error: unknown) => {
 		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -861,8 +871,30 @@ const Dock = memo(function Dock() {
 		setContextMenu({ x: e.clientX, y: e.clientY, app });
 	};
 
-	const handleExtraClick = (extra: DockExtra) => {
+	const openExtraInExplorer = (extra: DockExtra) => {
 		invoke("open_dock_extra", { kind: extra.kind, path: extra.path }).catch(showActionError);
+	};
+
+	// Folders open a stack of their newest files; Ctrl+click goes to Explorer.
+	const handleExtraClick = (extra: DockExtra, e: React.MouseEvent<HTMLElement>) => {
+		if ((extra.kind !== "folder" && extra.kind !== "custom") || e.ctrlKey) {
+			openExtraInExplorer(extra);
+			return;
+		}
+		if (folderStack?.extra.id === extra.id) {
+			setFolderStack(null);
+			return;
+		}
+		const icon = e.currentTarget.getBoundingClientRect();
+		const bar = dockRef.current?.getBoundingClientRect();
+		setContextMenu(null);
+		setActiveSubmenu(null);
+		setShowAddPopup(false);
+		setFolderStack({
+			extra,
+			anchorX: icon.left + icon.width / 2,
+			bottom: window.innerHeight - (bar?.top ?? icon.top) + 8
+		});
 	};
 
 	const handleExtraContextMenu = (e: React.MouseEvent, extra: DockExtra) => {
@@ -940,6 +972,7 @@ const Dock = memo(function Dock() {
 	const closeMenu = () => {
 		setContextMenu(null);
 		setActiveSubmenu(null);
+		setFolderStack(null);
 		invoke("set_menu_open", { open: false, rect: null }).catch(() => {});
 	};
 
@@ -956,6 +989,7 @@ const Dock = memo(function Dock() {
 			setContextMenu(null);
 			setActiveSubmenu(null);
 			setShowAddPopup(false);
+			setFolderStack(null);
 		});
 		return () => {
 			unlisten.then((f) => f());
@@ -995,6 +1029,7 @@ const Dock = memo(function Dock() {
 			...measureElements([
 				[".preview-tooltip", 40],
 				[".context-menu", 34],
+				[".folder-stack", 34],
 				[".submenu", 34],
 				[".dock-toast", 20]
 			])
@@ -1035,10 +1070,24 @@ const Dock = memo(function Dock() {
 				height: Math.round(r.height)
 			};
 			open = true;
+		} else if (folderStack && folderStackRef.current) {
+			const r = folderStackRef.current.getBoundingClientRect();
+			rect = {
+				x: Math.round(r.x),
+				y: Math.round(r.y),
+				width: Math.round(r.width),
+				height: Math.round(r.height)
+			};
+			open = true;
 		}
 
 		invoke("set_menu_open", { open, rect }).catch(() => {});
-	}, [contextMenu, menuPos, showAddPopup, pinnedApps, activeApps, activeSubmenu, scale]);
+	}, [contextMenu, menuPos, showAddPopup, folderStack, pinnedApps, activeApps, activeSubmenu, scale]);
+
+	// Another menu, the Add App popup or a native tray menu replaces the stack.
+	useEffect(() => {
+		if (contextMenu || showAddPopup || nativeMenuOpen) setFolderStack(null);
+	}, [contextMenu, showAddPopup, nativeMenuOpen]);
 
 	const dockItems = useMemo(() => {
 		const runningMap = new Map();
@@ -1333,6 +1382,7 @@ const Dock = memo(function Dock() {
 			animate={{ opacity: 1, scale: 1 }}
 			exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 			className="dock-icon-wrapper"
+			data-extra-id={extra.id}
 			onContextMenu={(e) => handleExtraContextMenu(e, extra)}
 			onMouseEnter={() => setHoveredApp(extra.id)}
 			onMouseLeave={() => {
@@ -1344,7 +1394,7 @@ const Dock = memo(function Dock() {
 			}}
 			onClick={(e) => {
 				e.stopPropagation();
-				handleExtraClick(extra);
+				handleExtraClick(extra, e);
 			}}
 		>
 			{hoveredApp === extra.id && <div className="tooltip">{dockExtraDisplayName(extra)}</div>}
@@ -1971,7 +2021,7 @@ const Dock = memo(function Dock() {
 								onClick={() => {
 									const extra = contextMenu.extra!;
 									closeMenu();
-									handleExtraClick(extra);
+									openExtraInExplorer(extra);
 								}}
 							>
 								{t("ui.dock.open")}
@@ -2226,6 +2276,20 @@ const Dock = memo(function Dock() {
 				style={{ display: "none" }}
 				onChange={handleIconFileSelect}
 			/>
+
+			{folderStack && (
+				<FolderStack
+					containerRef={folderStackRef}
+					folderPath={folderStack.extra.path}
+					anchorX={folderStack.anchorX}
+					bottom={folderStack.bottom}
+					scale={scale}
+					mono={dockIconStyle === "mono"}
+					onClose={() => setFolderStack(null)}
+					onError={showActionError}
+					onLayout={() => setFolderStackLayout((n) => n + 1)}
+				/>
+			)}
 
 			<AnimatePresence>
 				{showAddPopup && (
