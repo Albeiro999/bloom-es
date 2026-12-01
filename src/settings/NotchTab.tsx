@@ -477,6 +477,71 @@ export function NotchTab({
 							</label>
 						</SettingRow>
 
+						{mediaAmbienceEnabled && (
+							<>
+								<SettingRow
+									previewId="ambient-glow"
+									icon={Palette}
+									label={t("settings.notch.glow")}
+									desc={t("settings.notch.glowDesc")}
+								>
+									<select
+										className="settings-select"
+										value={notchGlow}
+										onChange={(e) => changeNotchGlow(e.target.value)}
+									>
+										<option value="album">{t("settings.notch.glowAlbum")}</option>
+										<option value="accent">{t("settings.notch.glowAccent")}</option>
+										<option value="wallpaper">{t("settings.notch.glowWallpaper")}</option>
+										<option value="red">{t("settings.notch.glowRed")}</option>
+										<option value="orange">{t("settings.notch.glowOrange")}</option>
+										<option value="pink">{t("settings.notch.glowPink")}</option>
+										<option value="purple">{t("settings.notch.glowPurple")}</option>
+										<option value="blue">{t("settings.notch.glowBlue")}</option>
+										<option value="green">{t("settings.notch.glowGreen")}</option>
+										<option value="white">{t("settings.notch.glowWhite")}</option>
+										<option value="off">{t("settings.notch.glowOff")}</option>
+									</select>
+								</SettingRow>
+
+								{notchGlow !== "off" && (
+									<SettingRow
+										previewId="ambient-glow"
+										icon={Activity}
+										label={t("settings.notch.glowReactive")}
+										desc={t("settings.notch.glowReactiveDesc")}
+									>
+										<label className="toggle-switch">
+											<input
+												type="checkbox"
+												checked={notchGlowReactive}
+												onChange={toggleNotchGlowReactive}
+											/>
+											<span className="slider"></span>
+										</label>
+									</SettingRow>
+								)}
+
+								{notchGlow !== "off" && notchGlow !== "album" && (
+									<SettingRow
+										previewId="ambient-glow"
+										icon={Eye}
+										label={t("settings.notch.glowAlways")}
+										desc={t("settings.notch.glowAlwaysDesc")}
+									>
+										<label className="toggle-switch">
+											<input
+												type="checkbox"
+												checked={notchGlowAlways}
+												onChange={toggleNotchGlowAlways}
+											/>
+											<span className="slider"></span>
+										</label>
+									</SettingRow>
+								)}
+							</>
+						)}
+
 						<SettingRow
 							previewId="compact-glow"
 							icon={Circle}
@@ -495,60 +560,6 @@ export function NotchTab({
 						</SettingRow>
 					</details>
 				)}
-
-				<SettingRow
-					previewId="ambient-glow"
-					icon={Palette}
-					label={t("settings.notch.glow")}
-					desc={t("settings.notch.glowDesc")}
-				>
-					<select
-						className="settings-select"
-						value={notchGlow}
-						onChange={(e) => changeNotchGlow(e.target.value)}
-					>
-						<option value="album">{t("settings.notch.glowAlbum")}</option>
-						<option value="accent">{t("settings.notch.glowAccent")}</option>
-						<option value="wallpaper">{t("settings.notch.glowWallpaper")}</option>
-						<option value="red">{t("settings.notch.glowRed")}</option>
-						<option value="orange">{t("settings.notch.glowOrange")}</option>
-						<option value="pink">{t("settings.notch.glowPink")}</option>
-						<option value="purple">{t("settings.notch.glowPurple")}</option>
-						<option value="blue">{t("settings.notch.glowBlue")}</option>
-						<option value="green">{t("settings.notch.glowGreen")}</option>
-						<option value="white">{t("settings.notch.glowWhite")}</option>
-						<option value="off">{t("settings.notch.glowOff")}</option>
-					</select>
-				</SettingRow>
-
-				<SettingRow
-					previewId="ambient-glow"
-					icon={Activity}
-					label={t("settings.notch.glowReactive")}
-					desc={t("settings.notch.glowReactiveDesc")}
-				>
-					<label className="toggle-switch">
-						<input
-							type="checkbox"
-							checked={notchGlowReactive}
-							onChange={toggleNotchGlowReactive}
-						/>
-						<span className="slider"></span>
-					</label>
-				</SettingRow>
-
-				<SettingRow
-					previewId="ambient-glow"
-					icon={Eye}
-					label={t("settings.notch.glowAlways")}
-					desc={t("settings.notch.glowAlwaysDesc")}
-					divider={false}
-				>
-					<label className="toggle-switch">
-						<input type="checkbox" checked={notchGlowAlways} onChange={toggleNotchGlowAlways} />
-						<span className="slider"></span>
-					</label>
-				</SettingRow>
 			</div>
 
 			<div className="setting-group-label">{t("ui.notchTab.shelf")}</div>

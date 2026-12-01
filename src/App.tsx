@@ -1278,7 +1278,6 @@ function App() {
 		});
 		return () => {
 			unlisten.then((fn) => fn());
-			glowRef.current?.style.removeProperty("--notch-glow-level");
 		};
 	}, [glowReactive, isPlaying, isOpen, glowMode]);
 	const [settingsCompactGlowEnabled, setSettingsCompactGlowEnabled] = useState(
