@@ -212,7 +212,11 @@ fn scan_partials(dir: &Path) -> Vec<(String, u64)> {
         .filter_map(|entry| {
             let file = entry.file_name().to_string_lossy().into_owned();
             classify_partial(&file)?;
-            let meta = entry.metadata().ok().filter(|m| m.is_file())?;
+            // By path, not `entry.metadata()`: that one reads the directory
+            // entry, which NTFS only updates when the browser closes the file.
+            let meta = std::fs::metadata(entry.path())
+                .ok()
+                .filter(|m| m.is_file())?;
             let recent = meta
                 .modified()
                 .ok()
@@ -612,6 +616,21 @@ mod tests {
         let found = scan_partials(&dir);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(found, vec![("new.crdownload".to_string(), 1)]);
+    }
+
+    #[test]
+    fn scan_sees_growth_of_a_file_held_open() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("bloom-transfers-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut open = std::fs::File::create(dir.join("big.crdownload")).unwrap();
+        open.write_all(b"x").unwrap();
+        assert_eq!(scan_partials(&dir)[0].1, 1);
+        open.write_all(&[0u8; 4096]).unwrap();
+        let found = scan_partials(&dir);
+        drop(open);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(found, vec![("big.crdownload".to_string(), 4097)]);
     }
 
     #[test]
