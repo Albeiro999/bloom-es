@@ -50,7 +50,7 @@ En la PC de Albeiro (Windows 11, tiene Rust, Bun y Build Tools) también se corr
 ## Bloom Plus (rama `plus`, desde 2026-12-01)
 - **Dos versiones en el mismo repo.** `main` = versión clásica (Release "Bloom 3.10.2 en español (compilación N)", tag `v3.10.2-es.N`). Rama `plus` = versión mejorada: su CI publica el Release **"Bloom Plus"** (tag `v3.10.2-plus.N`, instalador `Bloom-Plus_3.10.2_x64-setup.exe`, no "latest"). El README de `main` ofrece las dos descargas y una tabla comparativa.
 - Plus = la clásica + funciones nuevas, todas APAGADAS de fábrica salvo lo visual que no cambia nada (principio de Albeiro: "minimalista, y el que quiera más funciones las activa en Ajustes"): papelera vaciable, desenfoque, notas, portapapeles, íconos B/N y estilo Bloom, carpetas en abanico, grupos de apps, modo concentración, perfiles automáticos, insignias de no leídos, progreso de descargas, brillo de la Island con colores/fondo (lee Wallpaper Engine)/música, fondo animado, temporizador+Pomodoro opcional (la Island queda solo con calendario por defecto). Detalle y verificación: `PLAN.md` y `PRUEBAS-PENDIENTES.md` (rama `plus`).
-- Los cambios de `main` se unen a `plus` con merge (`git merge origin/main` en `plus`), nunca al revés sin que Albeiro lo pida.
+- Los cambios de `main` se unen a `plus` con merge (`git merge origin/main` en `plus`), nunca al revés sin que Albeiro lo pida. Commits solo de documentación en `main`: usar `[skip ci]` en el mensaje, porque cada push a `main` publica un Release clásico nuevo.
 - Repo privado de pruebas: https://github.com/Albeiro999/bloom-es-pruebas (remoto `pruebas`, rama `espanol`), donde se probó todo antes de publicar.
 - Tests de TS de Plus en `tests/` (raíz): `tsconfig` incluye solo `src` y no conoce `bun:test`.
 
