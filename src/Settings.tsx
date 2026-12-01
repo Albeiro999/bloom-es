@@ -395,6 +395,7 @@ function SettingsApp() {
 							handleRemoveDockExtraFolder={settings.handleRemoveDockExtraFolder}
 							dockGroups={settings.dockGroups}
 							handleCreateDockGroup={settings.handleCreateDockGroup}
+							handleUpdateDockGroup={settings.handleUpdateDockGroup}
 							handleRemoveDockGroup={settings.handleRemoveDockGroup}
 							startIcon={settings.startIcon}
 							handleStartIconChange={settings.handleStartIconChange}

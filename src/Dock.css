@@ -320,6 +320,11 @@ body {
 	height: 32px;
 }
 
+.dock-group-mosaic.single {
+	grid-template-columns: 1fr;
+	grid-template-rows: 1fr;
+}
+
 .dock-group-placeholder {
 	border-radius: 4px;
 	background: rgba(255, 255, 255, 0.18);
@@ -387,26 +392,10 @@ body {
 	inset: auto;
 	top: 50%;
 	left: 50%;
-	width: 55%;
-	height: 55%;
+	width: 56%;
+	height: 56%;
 	transform: translate(-50%, -50%);
-	stroke: #fff;
-}
-
-.bloom-badge-stop-top {
-	stop-color: #8a93a6;
-}
-
-.bloom-badge-stop-bottom {
-	stop-color: #5d6678;
-}
-
-.light-mode .bloom-badge-stop-top {
-	stop-color: #a9b2c4;
-}
-
-.light-mode .bloom-badge-stop-bottom {
-	stop-color: #7d8799;
+	stroke: #1b1d22;
 }
 
 /* The badge is its own shape, so the rounded tile behind it goes away. */

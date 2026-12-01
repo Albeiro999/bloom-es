@@ -27,7 +27,7 @@ import {
 } from "../dockExtras";
 import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
 import { parseBadges } from "../dockBadges";
-import { addGroupRaw, removeGroupRaw } from "../dockGroups";
+import { addGroupRaw, removeGroupRaw, updateGroupRaw } from "../dockGroups";
 import { addProfileRaw, removeProfileRaw, setRulesRaw, type Profile, type ProfileRule } from "../profiles";
 import type { WidgetConfig } from "./types";
 
@@ -1056,6 +1056,12 @@ export function useSettings() {
 		saveSetting("bloom-dock-groups", next);
 	};
 
+	const handleUpdateDockGroup = (id: string, name: string, apps: string[]) => {
+		const next = updateGroupRaw(dockGroups, { id, name, apps });
+		setDockGroups(next);
+		saveSetting("bloom-dock-groups", next);
+	};
+
 	const handleRemoveDockGroup = (id: string) => {
 		const next = removeGroupRaw(dockGroups, id);
 		setDockGroups(next);
@@ -1451,6 +1457,7 @@ export function useSettings() {
 		handleRemoveDockExtraFolder,
 		dockGroups,
 		handleCreateDockGroup,
+		handleUpdateDockGroup,
 		handleRemoveDockGroup,
 
 		// Profiles

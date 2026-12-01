@@ -969,10 +969,14 @@ const Dock = memo(function Dock() {
 	// Opens every app in the group; one toast lists the ones that failed.
 	const openGroup = async (group: DockGroup) => {
 		closeMenu();
+		// Apps del menú Inicio (AUMID/.lnk) no están fijadas: sin su nombre isSameApp no
+		// las reconoce abiertas y se lanzaría otra instancia.
+		const installed = await invoke<AppInfo[]>("get_installed_apps").catch(() => [] as AppInfo[]);
 		const failed = await openGroupApps(group.apps, async (path) => {
 			// Already running: focus/restore it like a click on its icon, but never
 			// minimize it (toggle: false). A rejection marks the app as failed.
-			const pinned = findGroupApp(path);
+			const pinned =
+				findGroupApp(path) ?? installed.find((a) => a.path.toLowerCase() === path.toLowerCase());
 			const running = activeApps.find(
 				(a) => a.path.toLowerCase() === path.toLowerCase() || (pinned && isSameApp(pinned, a))
 			);
@@ -993,7 +997,11 @@ const Dock = memo(function Dock() {
 		});
 		if (failed.length === 0) return;
 		const names = failed.map(
-			(path) => findGroupApp(path)?.name ?? path.split(/[\\/]/).pop() ?? path
+			(path) =>
+				findGroupApp(path)?.name ??
+				installed.find((a) => a.path.toLowerCase() === path.toLowerCase())?.name ??
+				path.split(/[\\/]/).pop() ??
+				path
 		);
 		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }));
 	};
@@ -1619,7 +1627,7 @@ const Dock = memo(function Dock() {
 					onPointerUp={() => setPressedApp(null)}
 					onPointerCancel={() => setPressedApp(null)}
 				>
-					<div className="dock-group-mosaic">
+					<div className={`dock-group-mosaic${group.apps.length === 1 ? " single" : ""}`}>
 						{group.apps.slice(0, 4).map((path) => {
 							if (dockIconStyle === "bloom") {
 								const name = findGroupApp(path)?.name ?? "";

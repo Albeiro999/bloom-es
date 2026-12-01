@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { addGroupRaw, openGroupApps, parseGroups, removeGroupRaw, serializeGroups } from "../src/dockGroups";
+import {
+	addGroupRaw,
+	MAX_GROUP_APPS,
+	openGroupApps,
+	parseGroups,
+	removeGroupRaw,
+	serializeGroups,
+	updateGroupRaw
+} from "../src/dockGroups";
 
 describe("parseGroups", () => {
 	test("null o vacío da lista vacía", () => {
@@ -30,9 +38,10 @@ describe("parseGroups", () => {
 	test("un grupo sin apps válidas se descarta", () => {
 		expect(parseGroups(JSON.stringify([{ id: "a", name: "N", apps: [1, 2] }]))).toEqual([]);
 	});
-	test("máximo 12 apps por grupo", () => {
-		const apps = Array.from({ length: 20 }, (_, i) => `app${i}`);
-		expect(parseGroups(JSON.stringify([{ id: "a", name: "N", apps }]))[0].apps).toHaveLength(12);
+	test("máximo 40 apps por grupo", () => {
+		expect(MAX_GROUP_APPS).toBe(40);
+		const apps = Array.from({ length: 50 }, (_, i) => `app${i}`);
+		expect(parseGroups(JSON.stringify([{ id: "a", name: "N", apps }]))[0].apps).toHaveLength(40);
 	});
 	test("ids repetidos: gana el primero", () => {
 		const raw = JSON.stringify([
@@ -68,6 +77,21 @@ describe("removeGroupRaw / addGroupRaw", () => {
 		expect(JSON.parse(addGroupRaw(null, g))).toEqual([g]);
 		expect(JSON.parse(addGroupRaw('{"a":1}', g))).toEqual([g]);
 		expect(removeGroupRaw("basura", "n")).toBe("[]");
+	});
+});
+
+describe("updateGroupRaw", () => {
+	const a = { id: "a", name: "Uno", apps: ["x"] };
+	const b = { id: "b", name: "Dos", apps: ["y"] };
+	test("reemplaza por id y deja el orden y los demás intactos", () => {
+		const edited = { id: "a", name: "Uno bis", apps: ["x", "z"] };
+		expect(JSON.parse(updateGroupRaw(JSON.stringify([a, b]), edited))).toEqual([edited, b]);
+	});
+	test("id inexistente no cambia nada", () => {
+		expect(JSON.parse(updateGroupRaw(JSON.stringify([a]), b))).toEqual([a]);
+	});
+	test("JSON inválido da []", () => {
+		expect(updateGroupRaw("basura", a)).toBe("[]");
 	});
 });
 

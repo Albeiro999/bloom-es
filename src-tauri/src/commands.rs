@@ -770,22 +770,39 @@ fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), 
 
 /// Opens `target` with the "open" verb. `SEE_MASK_FLAG_NO_UI` keeps the shell
 /// from showing its own modal error dialogs; the caller reports failures.
+/// ShellExecuteEx needs COM on the calling thread: shell namespaces such as
+/// `shell:AppsFolder\<AUMID>` (Store apps) fail without it. Blocking-pool
+/// threads may have no COM (or be MTA), so the call runs on a fresh STA thread.
 unsafe fn shell_open(target: &str) -> Result<(), String> {
-    use windows::Win32::UI::Shell::{
-        ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-    let wide_target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
-        lpVerb: windows::core::PCWSTR(wide_open.as_ptr()),
-        lpFile: windows::core::PCWSTR(wide_target.as_ptr()),
-        nShow: SW_SHOWNORMAL.0,
-        ..Default::default()
-    };
-    launch_result(ShellExecuteExW(&mut info), target)
+    let owned = target.to_string();
+    std::thread::spawn(move || {
+        use windows::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        };
+        use windows::Win32::UI::Shell::{
+            ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let com_initialized =
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+        let wide_target: Vec<u16> = owned.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+            lpVerb: windows::core::PCWSTR(wide_open.as_ptr()),
+            lpFile: windows::core::PCWSTR(wide_target.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        let result = launch_result(ShellExecuteExW(&mut info), &owned);
+        if com_initialized {
+            CoUninitialize();
+        }
+        result
+    })
+    .join()
+    .unwrap_or_else(|_| Err(format!("Failed to open {target}")))
 }
 
 /// Opens a file path, shortcut, or shell application id through the shell.

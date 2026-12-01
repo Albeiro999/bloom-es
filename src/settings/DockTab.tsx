@@ -22,12 +22,13 @@ import {
 	FolderOpen,
 	FolderPlus,
 	Plus,
+	Check,
 	X,
 	LayoutGrid
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
 import type { AppInfo } from "../dockApps";
-import { MAX_GROUP_APPS, parseGroups } from "../dockGroups";
+import { MAX_GROUP_APPS, parseGroups, type DockGroup } from "../dockGroups";
 import {
 	KNOWN_FOLDER_OPTIONS,
 	driveLetter,
@@ -41,28 +42,64 @@ import {
  * Content under a label (chips, lists) is indented by this to line up with it. */
 const ROW_CONTENT_INDENT = "40px";
 
-/** List of app groups plus a form to create one from the pinned apps. */
+const normalizeText = (s: string) =>
+	s
+		.normalize("NFD")
+		.replace(/[̀-ͯ]/g, "")
+		.toLowerCase();
+
+/** Group list plus a form to create or edit one, picking from every app the user has. */
 function GroupsSection({
 	dockGroups,
 	onCreate,
+	onUpdate,
 	onRemove
 }: {
 	dockGroups: string;
 	onCreate: (name: string, apps: string[]) => void;
+	onUpdate: (id: string, name: string, apps: string[]) => void;
 	onRemove: (id: string) => void;
 }) {
-	const [pinned, setPinned] = useState<AppInfo[]>([]);
+	const [apps, setApps] = useState<AppInfo[]>([]);
+	const [loading, setLoading] = useState(true);
 	const [name, setName] = useState("");
+	const [search, setSearch] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
+	const [editingId, setEditingId] = useState<string | null>(null);
 
 	useEffect(() => {
-		invoke<AppInfo[]>("load_pinned_apps")
-			.then(setPinned)
-			.catch((error) => console.error("Failed to load pinned apps:", error));
+		let cancelled = false;
+		const load = (command: string) =>
+			invoke<AppInfo[]>(command).catch((error) => {
+				console.error(`Failed to load apps (${command}):`, error);
+				return [] as AppInfo[];
+			});
+		Promise.all([load("get_installed_apps"), load("get_active_windows"), load("load_pinned_apps")]).then(
+			(lists) => {
+				if (cancelled) return;
+				const byPath = new Map<string, AppInfo>();
+				for (const app of lists.flat()) {
+					if (!app.path || !app.name) continue;
+					const key = app.path.toLowerCase();
+					if (!byPath.has(key)) byPath.set(key, app);
+				}
+				setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, "es")));
+				setLoading(false);
+			}
+		);
+		return () => {
+			cancelled = true;
+		};
 	}, []);
 
 	const groups = parseGroups(dockGroups);
-	const canCreate = name.trim() !== "" && selected.length > 0;
+	const canSave = name.trim() !== "" && selected.length > 0;
+	const query = normalizeText(search.trim());
+	const visible = query ? apps.filter((app) => normalizeText(app.name).includes(query)) : apps;
+	const appName = (path: string) =>
+		apps.find((a) => a.path.toLowerCase() === path.toLowerCase())?.name ??
+		path.split(/[\/]/).pop() ??
+		path;
 
 	const toggleApp = (path: string) =>
 		setSelected((current) =>
@@ -73,11 +110,30 @@ function GroupsSection({
 					: current
 		);
 
-	const create = () => {
-		if (!canCreate) return;
-		onCreate(name.trim(), selected);
+	const reset = () => {
 		setName("");
+		setSearch("");
 		setSelected([]);
+		setEditingId(null);
+	};
+
+	const save = () => {
+		if (!canSave) return;
+		if (editingId) onUpdate(editingId, name.trim(), selected);
+		else onCreate(name.trim(), selected);
+		reset();
+	};
+
+	const edit = (group: DockGroup) => {
+		setEditingId(group.id);
+		setName(group.name);
+		setSelected(group.apps);
+		setSearch("");
+	};
+
+	const remove = (id: string) => {
+		if (id === editingId) reset();
+		onRemove(id);
 	};
 
 	return (
@@ -105,54 +161,109 @@ function GroupsSection({
 					boxSizing: "border-box"
 				}}
 			>
-				{groups.length === 0 && <span className="setting-desc">{t("settings.dock.groupsEmpty")}</span>}
+				{groups.length === 0 && <span className="setting-desc">{t("settings.dock.groupsEmptyNew")}</span>}
 				{groups.map((group) => (
 					<div key={group.id} className="extra-folder-row">
 						<span className="extra-folder-name">{group.name}</span>
 						<span className="extra-folder-path">{tCount("settings.dock.groupApps", group.apps.length)}</span>
+						<button type="button" className="folder-chip" onClick={() => edit(group)}>
+							{t("settings.dock.groupEdit")}
+						</button>
 						<button
 							type="button"
 							className="extra-folder-remove"
 							title={t("settings.dock.groupDelete")}
-							onClick={() => onRemove(group.id)}
+							aria-label={t("settings.dock.groupDelete")}
+							onClick={() => remove(group.id)}
 						>
 							<X size={14} strokeWidth={2} />
 						</button>
 					</div>
 				))}
-				<div className="manual-city-input" style={{ margin: "4px 0" }}>
-					<div className="city-input-row">
-						<input
-							type="text"
-							placeholder={t("settings.dock.groupName")}
-							value={name}
-							onChange={(e) => setName(e.target.value)}
-							onKeyDown={(e) => e.key === "Enter" && create()}
-						/>
+				<input
+					type="text"
+					className="group-input"
+					placeholder={t("settings.dock.groupName")}
+					aria-label={t("settings.dock.groupName")}
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					onKeyDown={(e) => e.key === "Enter" && save()}
+				/>
+				{selected.length > 0 && (
+					<div className="group-selected-chips">
+						{selected.map((path) => (
+							<span key={path} className="folder-chip active">
+								{appName(path)}
+								<button
+									type="button"
+									className="extra-folder-remove"
+									aria-label={t("settings.dock.groupRemoveApp", { name: appName(path) })}
+									onClick={() => toggleApp(path)}
+								>
+									<X size={12} strokeWidth={2} />
+								</button>
+							</span>
+						))}
 					</div>
+				)}
+				<input
+					type="text"
+					className="group-input"
+					placeholder={t("settings.dock.groupSearch")}
+					aria-label={t("settings.dock.groupSearch")}
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+				/>
+				<div className="group-app-list">
+					{loading ? (
+						<span className="setting-desc">{t("settings.dock.groupLoading")}</span>
+					) : visible.length === 0 ? (
+						<span className="setting-desc">{t("settings.dock.groupNoResults")}</span>
+					) : (
+						visible.map((app) => {
+							const checked = selected.includes(app.path);
+							return (
+								<div
+									key={app.path}
+									role="checkbox"
+									aria-checked={checked}
+									tabIndex={0}
+									className="group-app-row"
+									onClick={() => toggleApp(app.path)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" || e.key === " ") {
+											e.preventDefault();
+											toggleApp(app.path);
+										}
+									}}
+								>
+									<span className="group-app-icon">
+										{app.icon ? <img src={app.icon} alt="" draggable={false} /> : app.name[0]}
+									</span>
+									<span className="group-app-name">{app.name}</span>
+									{checked && <Check size={14} strokeWidth={2} />}
+								</div>
+							);
+						})
+					)}
 				</div>
-				<div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-					{pinned.map((app) => (
-						<button
-							key={app.path}
-							type="button"
-							role="checkbox"
-							aria-checked={selected.includes(app.path)}
-							className={`folder-chip ${selected.includes(app.path) ? "active" : ""}`}
-							onClick={() => toggleApp(app.path)}
-						>
-							{app.name}
+				<div style={{ display: "flex", gap: "8px" }}>
+					<button
+						type="button"
+						className="folder-chip add"
+						disabled={!canSave}
+						style={{ opacity: canSave ? 1 : 0.4, cursor: canSave ? "pointer" : "default" }}
+						onClick={save}
+					>
+						{!editingId && <Plus size={13} strokeWidth={2} />}
+						{editingId ? t("settings.dock.groupSave") : t("settings.dock.groupCreate")}
+					</button>
+					{editingId && (
+						<button type="button" className="folder-chip add" onClick={reset}>
+							{t("settings.dock.groupCancel")}
 						</button>
-					))}
+					)}
 				</div>
-				<button type="button" className="folder-chip add"
-					disabled={!canCreate}
-					style={{ opacity: canCreate ? 1 : 0.4, cursor: canCreate ? "pointer" : "default" }}
-					onClick={create}
-				>
-					<Plus size={13} strokeWidth={2} />
-					{t("settings.dock.groupCreate")}
-				</button>
 			</div>
 		</div>
 	);
@@ -267,6 +378,7 @@ interface DockTabProps {
 	handleRemoveDockExtraFolder: (path: string) => void;
 	dockGroups: string;
 	handleCreateDockGroup: (name: string, apps: string[]) => void;
+	handleUpdateDockGroup: (id: string, name: string, apps: string[]) => void;
 	handleRemoveDockGroup: (id: string) => void;
 	startIcon: string;
 	handleStartIconChange: (icon: string) => void;
@@ -314,6 +426,7 @@ export function DockTab({
 	handleRemoveDockExtraFolder,
 	dockGroups,
 	handleCreateDockGroup,
+	handleUpdateDockGroup,
 	handleRemoveDockGroup,
 	startIcon,
 	handleStartIconChange
@@ -707,6 +820,7 @@ export function DockTab({
 						<GroupsSection
 							dockGroups={dockGroups}
 							onCreate={handleCreateDockGroup}
+							onUpdate={handleUpdateDockGroup}
 							onRemove={handleRemoveDockGroup}
 						/>
 

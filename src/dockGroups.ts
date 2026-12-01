@@ -5,7 +5,7 @@ export interface DockGroup {
 	apps: string[];
 }
 
-export const MAX_GROUP_APPS = 12;
+export const MAX_GROUP_APPS = 40;
 
 export function parseGroups(raw: string | null): DockGroup[] {
 	if (!raw) return [];
@@ -56,6 +56,15 @@ export function removeGroupRaw(raw: string | null, id: string): string {
 /** Appends a group to the stored JSON, leaving the other entries as they are. */
 export function addGroupRaw(raw: string | null, group: DockGroup): string {
 	return JSON.stringify([...rawArray(raw), group]);
+}
+
+/** Replaces the group with the same id in the stored JSON, leaving the other entries as they are. */
+export function updateGroupRaw(raw: string | null, group: DockGroup): string {
+	return JSON.stringify(
+		rawArray(raw).map((item) =>
+			item && typeof item === "object" && (item as { id?: unknown }).id === group.id ? group : item
+		)
+	);
 }
 
 /** Opens every app in order; returns the paths that failed to open. */

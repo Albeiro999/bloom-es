@@ -184,7 +184,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.groupApps_one` | {{count}} app |
 | `settings.dock.groupApps_other` | {{count}} apps |
 | `settings.dock.groupDelete` | Delete |
-| `settings.dock.groupsEmpty` | No groups yet. Pin apps first, then create a group. |
+| `settings.dock.groupsEmptyNew` | No groups yet. Create one below. |
+| `settings.dock.groupSearch` | Search apps |
+| `settings.dock.groupEdit` | Edit |
+| `settings.dock.groupSave` | Save changes |
+| `settings.dock.groupCancel` | Cancel |
+| `settings.dock.groupRemoveApp` | Remove {{name}} |
+| `settings.dock.groupNoResults` | No apps found |
+| `settings.dock.groupLoading` | Loading apps… |
 | `settings.dock.iconBloom` | Bloom |
 | `settings.dock.iconColorful` | Colorful |
 | `settings.dock.iconGolden` | Golden |

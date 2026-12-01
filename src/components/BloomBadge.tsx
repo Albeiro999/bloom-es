@@ -73,9 +73,9 @@ const ICONS: Record<BloomIconName, LucideIcon> = {
 // joined with a closed Catmull-Rom spline so the lobes come out soft.
 function flowerPath(): string {
 	const lobes = 10;
-	const depth = 0.06;
-	const samples = 60;
-	const radius = 49 / (1 + depth);
+	const depth = 0.075;
+	const samples = 80;
+	const radius = 47 / (1 + depth);
 	const pts = Array.from({ length: samples }, (_, i) => {
 		const theta = (2 * Math.PI * i) / samples;
 		const r = radius * (1 + depth * Math.cos(lobes * theta));
@@ -97,6 +97,7 @@ function flowerPath(): string {
 
 // Computed once at load, shared by every badge.
 const FLOWER_PATH = flowerPath();
+const INK = "#1b1d22";
 
 interface BloomBadgeProps {
 	glyph: BloomGlyph;
@@ -106,9 +107,10 @@ interface BloomBadgeProps {
 	dot?: boolean;
 }
 
-/** Minimal Bloom-style app icon: slate flower silhouette with a white symbol. Sized by CSS. */
+/** Minimal Bloom-style app icon: light silver flower silhouette with a dark symbol. Sized by CSS. */
 export function BloomBadge({ glyph, label, dot }: BloomBadgeProps) {
 	const gradientId = useId();
+	const shineId = useId();
 	const Icon = glyph.kind === "icon" ? ICONS[glyph.icon] : null;
 	return (
 		<span
@@ -117,34 +119,61 @@ export function BloomBadge({ glyph, label, dot }: BloomBadgeProps) {
 			aria-label={label}
 			aria-hidden={label ? undefined : true}
 		>
-			<svg className="bloom-badge-bg" viewBox="0 0 100 100" aria-hidden="true">
-				<defs>
-					<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-						<stop className="bloom-badge-stop-top" offset="0" />
-						<stop className="bloom-badge-stop-bottom" offset="1" />
-					</linearGradient>
-				</defs>
-				<path d={FLOWER_PATH} fill={`url(#${gradientId})`} />
-				{glyph.kind === "monogram" && (
-					<text
-						x="50"
-						y="51"
-						textAnchor="middle"
-						dominantBaseline="central"
-						fill="#fff"
-						fontSize="46"
-						fontWeight="700"
-					>
-						{glyph.letter}
-					</text>
-				)}
-				{dot && <circle cx="80" cy="20" r="10" fill="#ff7a6b" />}
-			</svg>
-			{Icon && (
-				<Icon
-					className="bloom-badge-glyph"
-					color="#fff"
-					strokeWidth={2.5}
+				<svg
+					className="bloom-badge-bg"
+					viewBox="0 0 100 100"
+					aria-hidden="true"
+					style={{ overflow: "visible", filter: "drop-shadow(0 1px 1.5px rgba(0,0,0,0.45))" }}
+				>
+					<defs>
+						<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+							<stop offset="0" stopColor="#f5f6f8" />
+							<stop offset="1" stopColor="#c3c7cf" />
+						</linearGradient>
+						<radialGradient id={shineId} cx="0.33" cy="0.27" r="0.5">
+							<stop offset="0" stopColor="#fff" stopOpacity="0.55" />
+							<stop offset="1" stopColor="#fff" stopOpacity="0" />
+						</radialGradient>
+					</defs>
+					<path d={FLOWER_PATH} fill={`url(#${gradientId})`} />
+					<path d={FLOWER_PATH} fill={`url(#${shineId})`} />
+					<path
+						d={FLOWER_PATH}
+						fill="none"
+						stroke="rgba(0,0,0,0.18)"
+						strokeWidth="0.75"
+						vectorEffect="non-scaling-stroke"
+					/>
+					{glyph.kind === "monogram" && (
+						<text
+							x="50"
+							y="51"
+							textAnchor="middle"
+							dominantBaseline="central"
+							fill={INK}
+							fontSize="52"
+							fontWeight="800"
+						>
+							{glyph.letter}
+						</text>
+					)}
+					{dot && (
+						<circle
+							cx="80"
+							cy="20"
+							r="11"
+							fill="#ff3b30"
+							stroke="#fff"
+							strokeWidth="1"
+							vectorEffect="non-scaling-stroke"
+						/>
+					)}
+				</svg>
+				{Icon && (
+					<Icon
+						className="bloom-badge-glyph"
+						color={INK}
+						strokeWidth={2.4}
 					strokeLinecap="round"
 					strokeLinejoin="round"
 					aria-hidden="true"
