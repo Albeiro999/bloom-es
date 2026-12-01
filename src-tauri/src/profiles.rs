@@ -278,6 +278,7 @@ fn plan_changes(
     if let Some(normal) = profiles.iter().find(|p| p.id == NORMAL_ID) {
         for key in profiles
             .iter()
+            .filter(|p| p.id != NORMAL_ID)
             .flat_map(|p| p.settings.keys())
             .filter(|key| is_profile_key(key) && !target.settings.contains_key(*key))
         {
