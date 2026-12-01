@@ -6,7 +6,8 @@
 
 **Un Notch y un Dock para Windows, ahora completamente en español.**
 
-[![Descargar](https://img.shields.io/github/v/release/Albeiro999/bloom-es?label=Descargar%20instalador&style=for-the-badge&color=2ea043)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![Descargar clásica](https://img.shields.io/badge/Descargar-versi%C3%B3n%20cl%C3%A1sica-2ea043?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![Descargar Plus](https://img.shields.io/badge/Descargar-Bloom%20Plus-8957e5?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases?q=Bloom+Plus&expanded=true)
 [![Compilación](https://img.shields.io/github/actions/workflow/status/Albeiro999/bloom-es/build-es.yml?branch=main&label=Compilaci%C3%B3n&style=for-the-badge)](https://github.com/Albeiro999/bloom-es/actions)
 [![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-blue?style=for-the-badge)](LICENSE)
 
@@ -32,13 +33,44 @@ Esta es mi versión personalizada de [Bloom](https://github.com/little-systems/b
 
 ## ⬇️ Descargar e instalar
 
-1. Andá a **[Releases → la última versión](https://github.com/Albeiro999/bloom-es/releases/latest)**.
-2. En **Assets**, descargá **`bloom_3.10.2_x64-setup.exe`**.
-3. Abrilo y seguí los pasos. Si ya tenés Bloom instalado, se instala encima y **tus ajustes se mantienen**.
-4. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital.
-5. Si algo sale en inglés: **Ajustes → General → Idioma → Español**.
+Hay **dos versiones**. Elegí una: se instala **una sola** (cada una reemplaza a la otra) y **tus ajustes se mantienen**.
+
+| | **Clásica** | **Bloom Plus** |
+|---|---|---|
+| Para quién | Querés Bloom simple, tal cual | Querés más funciones útiles, sin perder lo simple |
+| Descarga | **[Última versión clásica](https://github.com/Albeiro999/bloom-es/releases/latest)** → `bloom_3.10.2_x64-setup.exe` | **[Última Bloom Plus](https://github.com/Albeiro999/bloom-es/releases?q=Bloom+Plus&expanded=true)** → `Bloom-Plus_3.10.2_x64-setup.exe` |
+| Todo en español, Dock y Notch | ✅ | ✅ |
+| Funciones nuevas (abajo) | — | ✅ (todas **apagadas** de fábrica, se activan en Ajustes) |
+
+**Cómo instalar (cualquiera de las dos):**
+1. Entrá al link de la versión que elegiste y, en **Assets**, descargá el `.exe`.
+2. Abrilo y seguí los pasos. Si ya tenés Bloom instalado, se instala encima y **tus ajustes se mantienen**.
+3. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital.
+4. Si algo sale en inglés: **Ajustes → General → Idioma → Español**.
 
 Las actualizaciones automáticas están apagadas, porque bajarían la versión oficial en inglés. Las nuevas versiones se descargan desde Releases (en Bloom: **Ajustes → Acerca de → Descargar nuevas versiones**).
+
+### 🚀 Qué trae Bloom Plus además de la clásica
+
+Todo lo nuevo viene **apagado** y lo prendés en **Ajustes** solo si lo querés: Bloom sigue igual de minimalista.
+
+**Dock**
+- 🗑️ **Vaciar la papelera** desde el Dock, con la confirmación de Windows.
+- 🌸 **Íconos estilo Bloom** (flor plateada con un símbolo para cada app) o **en blanco y negro**, o los de siempre.
+- 📂 **Carpetas en abanico**: click en Descargas y ves tus archivos más nuevos sin abrir el Explorador.
+- 🧩 **Grupos de apps**: abrí varias apps con un click (por ejemplo, "Estudio": Word, navegador y Calculadora). Elegís entre todas tus apps, con buscador.
+- 🔴 **Insignias de no leídos** en WhatsApp, Discord y el correo.
+- 🎯 **Modo concentración**: esconde el Dock y silencia los avisos de Bloom.
+- 🔄 **Perfiles automáticos**: el Dock y los ajustes cambian solos según la hora o la app que estés usando (trabajo, juegos…).
+
+**Isla (Notch)**
+- 📅 Queda **solo con el calendario**; el temporizador con **ciclos Pomodoro** lo activás si lo querés.
+- 📝 **Notas rápidas** y 📋 **historial del portapapeles** (pegar con un click; ignora lo que copian los gestores de contraseñas).
+- ⬇️ **Progreso de descargas y copias** de archivos.
+- 💡 **Brillo con colores**: rojo, naranja, rosa, violeta, azul, verde o blanco, el acento de Windows, el color de tu **fondo de pantalla** (también con Wallpaper Engine) o la carátula de la música, y que **lata con la música**.
+
+**Apariencia**
+- 🪟 Desenfoque del vidrio ajustable y ✨ **fondo animado** (Aurora o Pulso).
 
 ---
 
@@ -51,7 +83,7 @@ Una barra arriba de la pantalla que cambia según lo que estés haciendo. Desliz
 - **Música**: carátula, canción, controles y un visualizador que reacciona al sonido.
 - **Centro de control**: Wi-Fi, Bluetooth, No molestar, volumen y brillo.
 - **Estado**: batería y clima.
-- **Calendario**: vista del mes con temporizador Pomodoro.
+- **Calendario**: vista del mes con temporizador Pomodoro (en Plus el temporizador es opcional).
 - **Dispositivos conectados**: audífonos, USB y batería de la PC.
 
 ### El Dock

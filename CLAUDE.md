@@ -47,6 +47,11 @@ bun run build          # frontend
 ```
 Rust y el instalador solo se validan en CI (Windows). No intentes `cargo build` en Linux.
 
+## Bloom Plus (rama `plus`, desde 2026-12-01)
+- **Dos versiones en el mismo repo.** `main` = versión clásica (Release "Bloom 3.10.2 en español (compilación N)", tag `v3.10.2-es.N`, la "latest"). Rama `plus` = versión mejorada: su CI publica el Release **"Bloom Plus"** (tag `v3.10.2-plus.N`, instalador `Bloom-Plus_3.10.2_x64-setup.exe`, no "latest"). Este README ofrece las dos descargas y compara.
+- Plus = la clásica + funciones nuevas apagadas de fábrica (Albeiro: "minimalista, y el que quiera más funciones las activa en Ajustes"). Detalle en `PLAN.md` y `PRUEBAS-PENDIENTES.md` de la rama `plus`; instrucciones completas en su `CLAUDE.md`.
+- Para llevar a Plus lo nuevo de `main`: `git switch plus && git merge origin/main`. Commits solo de documentación en `main`: usar `[skip ci]` en el mensaje, porque cada push a `main` publica un Release clásico nuevo.
+
 ## Restricciones del entorno (sesión anterior)
 - El proxy del sandbox bloquea crear forks/repos y escribir ajustes del repo vía API (403); eso se hizo desde la UI de GitHub.
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
