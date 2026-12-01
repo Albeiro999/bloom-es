@@ -4012,9 +4012,14 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let previous = crate::utils::read_settings_file(&path)?;
     merge_kept_keys(&previous, &mut imported);
-    // Profiles can pin apps and run on their own; never take them from a
-    // foreign file. Keep the current ones.
-    for key in ["bloom-profiles", "bloom-profiles-enabled"] {
+    // Profiles, dock groups and custom folders can launch arbitrary paths;
+    // never take them from a foreign file. Keep the current ones.
+    for key in [
+        "bloom-profiles",
+        "bloom-profiles-enabled",
+        "bloom-dock-groups",
+        "bloom-dock-extras-custom-folders",
+    ] {
         imported.remove(key);
         if let Some(value) = previous.get(key) {
             imported.insert(key.to_string(), value.clone());

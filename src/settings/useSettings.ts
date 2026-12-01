@@ -196,6 +196,9 @@ export function useSettings() {
 	const [dockTaskView, setDockTaskView] = useState(
 		() => localStorage.getItem("bloom-dock-task-view") === "true"
 	);
+	const [dockFolderStack, setDockFolderStack] = useState(
+		() => localStorage.getItem("bloom-dock-folder-stack") === "true"
+	);
 	const [dockExtrasFolders, setDockExtrasFolders] = useState(
 		() => localStorage.getItem("bloom-dock-extras-folders") ?? DEFAULT_ENABLED_FOLDERS
 	);
@@ -344,6 +347,7 @@ export function useSettings() {
 			apply(getVal("bloom-dock-extras-drives"), setDockExtrasDrives, readBool);
 			apply(getVal("bloom-dock-extras-recycle-bin"), setDockExtrasRecycleBin, readBool);
 			apply(getVal("bloom-dock-task-view"), setDockTaskView, readBool);
+			apply(getVal("bloom-dock-folder-stack"), setDockFolderStack, readBool);
 			apply(getVal("bloom-dock-extras-hidden-drives"), setDockExtrasHiddenDrives, (v) => v);
 			apply(getVal("bloom-dock-extras-folders"), setDockExtrasFolders, (v) => v);
 			apply(getVal("bloom-dock-extras-custom-folders"), setDockExtrasCustomFolders, (v) => v);
@@ -517,6 +521,7 @@ export function useSettings() {
 		"bloom-dock-extras-drives": { set: setDockExtrasDrives, defaultValue: true },
 		"bloom-dock-extras-recycle-bin": { set: setDockExtrasRecycleBin, defaultValue: true },
 		"bloom-dock-task-view": { set: setDockTaskView, defaultValue: false },
+		"bloom-dock-folder-stack": { set: setDockFolderStack, defaultValue: false },
 		"bloom-dock-extras-hidden-drives": { set: setDockExtrasHiddenDrives, defaultValue: "" },
 		"bloom-dock-extras-folders": { set: setDockExtrasFolders, defaultValue: DEFAULT_ENABLED_FOLDERS },
 		"bloom-dock-extras-custom-folders": { set: setDockExtrasCustomFolders, defaultValue: "[]" },
@@ -1008,6 +1013,12 @@ export function useSettings() {
 		saveSetting("bloom-dock-task-view", String(next));
 	};
 
+	const toggleDockFolderStack = () => {
+		const next = !dockFolderStack;
+		setDockFolderStack(next);
+		saveSetting("bloom-dock-folder-stack", String(next));
+	};
+
 	const toggleDockExtraFolder = (id: string) => {
 		const next = toggleEnabledFolder(dockExtrasFolders, id);
 		setDockExtrasFolders(next);
@@ -1431,6 +1442,8 @@ export function useSettings() {
 		toggleDockExtrasRecycleBin,
 		dockTaskView,
 		toggleDockTaskView,
+		dockFolderStack,
+		toggleDockFolderStack,
 		dockExtrasFolders,
 		toggleDockExtraFolder,
 		dockExtrasCustomFolders,

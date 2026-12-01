@@ -131,6 +131,8 @@
 			"badgesDesc": "Mostrá una insignia roja con la cantidad de no leídos en las apps que la ponen en el título de su ventana, como WhatsApp o Discord.",
 			"winNumber": "Atajos Win+número",
 			"winNumberDesc": "Abre las apps ancladas con Win+1 a Win+9",
+			"folderStack": "Pila de carpetas",
+			"folderStackDesc": "Al hacer clic en una carpeta de los extras del dock se abre un popup con sus archivos más nuevos. Ctrl+clic la abre en el Explorador.",
 			"adaptive": "Modo adaptable",
 			"adaptiveDesc": "Ocupa todo el ancho cuando hay una ventana maximizada",
 			"startIcon": "Icono del menú Inicio",

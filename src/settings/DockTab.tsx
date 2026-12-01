@@ -258,6 +258,8 @@ interface DockTabProps {
 	toggleDockExtrasRecycleBin: () => void;
 	dockTaskView: boolean;
 	toggleDockTaskView: () => void;
+	dockFolderStack: boolean;
+	toggleDockFolderStack: () => void;
 	dockExtrasFolders: string;
 	toggleDockExtraFolder: (id: string) => void;
 	dockExtrasCustomFolders: string;
@@ -303,6 +305,8 @@ export function DockTab({
 	toggleDockExtrasRecycleBin,
 	dockTaskView,
 	toggleDockTaskView,
+	dockFolderStack,
+	toggleDockFolderStack,
 	dockExtrasFolders,
 	toggleDockExtraFolder,
 	dockExtrasCustomFolders,
@@ -584,6 +588,22 @@ export function DockTab({
 											type="checkbox"
 											checked={dockExtrasRecycleBin}
 											onChange={toggleDockExtrasRecycleBin}
+										/>
+										<span className="slider"></span>
+									</label>
+								</SettingRow>
+
+								<SettingRow
+									previewId="dock-extras"
+									icon={FolderOpen}
+									label={t("settings.dock.folderStack")}
+									desc={t("settings.dock.folderStackDesc")}
+								>
+									<label className="toggle-switch">
+										<input
+											type="checkbox"
+											checked={dockFolderStack}
+											onChange={toggleDockFolderStack}
 										/>
 										<span className="slider"></span>
 									</label>

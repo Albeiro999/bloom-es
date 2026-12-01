@@ -52,6 +52,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-extras-recycle-bin`    | `"true"` / `"false"`             | `"true"`      | Show the Recycle Bin in the dock extras. The icon reflects whether the bin holds anything.                                                                                       |
 | `bloom-dock-extras-folders`        | comma-separated ids              | `"downloads"` | Known folders in the dock extras: any of `desktop`, `downloads`, `documents`, `pictures`, `music`, `videos`, or `"none"` for no folders.                                         |
 | `bloom-dock-extras-custom-folders` | JSON array                       | `"[]"`        | User-added folders, e.g. `[{"name":"Projects","path":"D:\\Projects"}]`. Folders that no longer exist are skipped until they return.                                              |
+| `bloom-dock-folder-stack`          | `"true"` / `"false"`             | `"false"`     | Clicking a folder in the dock extras (known or custom) opens a popup with its newest files instead of opening Explorer. Ctrl+click always opens Explorer.                        |
 | `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 12). Click opens them all. |
 
 ### Profiles

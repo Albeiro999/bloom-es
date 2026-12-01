@@ -131,6 +131,8 @@
 			"badgesDesc": "Show a red badge with the unread count on apps that put it in their window title, like WhatsApp or Discord.",
 			"winNumber": "Win+Number Shortcuts",
 			"winNumberDesc": "Open pinned apps with Win+1 through Win+9",
+			"folderStack": "Folder stack",
+			"folderStackDesc": "Clicking a folder in the dock extras opens a popup with its newest files. Ctrl+click opens it in Explorer.",
 			"adaptive": "Adaptive Mode",
 			"adaptiveDesc": "Stretch to full width when a window is maximized",
 			"startIcon": "Start Menu Icon",

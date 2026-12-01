@@ -228,6 +228,9 @@ const Dock = memo(function Dock() {
 	const [dockTaskView, setDockTaskView] = useState(
 		() => localStorage.getItem("bloom-dock-task-view") === "true"
 	);
+	const [dockFolderStack, setDockFolderStack] = useState(
+		() => localStorage.getItem("bloom-dock-folder-stack") === "true"
+	);
 	const [startIcon, setStartIcon] = useState(
 		() => localStorage.getItem("bloom-start-icon") || "default"
 	);
@@ -469,6 +472,7 @@ const Dock = memo(function Dock() {
 			const adaptive = getVal("bloom-dock-adaptive", "false");
 			setDockAdaptive(adaptive === "true");
 			setDockTaskView(getVal("bloom-dock-task-view", "false") === "true");
+			setDockFolderStack(getVal("bloom-dock-folder-stack", "false") === "true");
 
 			const startIconVal = getVal("bloom-start-icon", "default") || "default";
 			setStartIcon(startIconVal);
@@ -583,6 +587,7 @@ const Dock = memo(function Dock() {
 		"bloom-dock-separator-enabled": { set: setDockSeparatorEnabled, defaultValue: true },
 		"bloom-dock-adaptive": { set: setDockAdaptive, defaultValue: false },
 		"bloom-dock-task-view": { set: setDockTaskView, defaultValue: false },
+		"bloom-dock-folder-stack": { set: setDockFolderStack, defaultValue: false },
 		"bloom-start-icon": { set: setStartIcon, defaultValue: "default" },
 		"bloom-scale": { set: setScale, defaultValue: 1 },
 		"bloom-language": {
@@ -920,9 +925,13 @@ const Dock = memo(function Dock() {
 		invoke("open_dock_extra", { kind: extra.kind, path: extra.path }).catch(showActionError);
 	};
 
-	// Folders open a stack of their newest files; Ctrl+click goes to Explorer.
+	// With the folder stack on, folders open a stack of their newest files; Ctrl+click goes to Explorer.
 	const handleExtraClick = (extra: DockExtra, e: React.MouseEvent<HTMLElement>) => {
-		if ((extra.kind !== "folder" && extra.kind !== "custom") || e.ctrlKey) {
+		if (
+			!dockFolderStack ||
+			(extra.kind !== "folder" && extra.kind !== "custom") ||
+			e.ctrlKey
+		) {
 			openExtraInExplorer(extra);
 			return;
 		}
