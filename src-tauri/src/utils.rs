@@ -345,6 +345,125 @@ fn is_placed_rect(rect: &windows::Win32::Foundation::RECT) -> bool {
     rect.right > rect.left && rect.bottom > rect.top && rect.left > -9000 && rect.top > -9000
 }
 
+/// Where to put a secondary taskbar Explorer recreated while Bloom had it
+/// parked off-screen, so no rectangle was saved for it: the bottom edge of the
+/// first non-primary monitor that has no secondary taskbar yet.
+fn secondary_taskbar_target(
+    secondary_monitors: &[windows::Win32::Foundation::RECT],
+    occupied: &[windows::Win32::Foundation::RECT],
+    height: i32,
+) -> Option<windows::Win32::Foundation::RECT> {
+    if height <= 0 {
+        return None;
+    }
+    use windows::Win32::Foundation::RECT;
+    let overlaps = |a: &RECT, b: &RECT| {
+        a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+    };
+    secondary_monitors
+        .iter()
+        .find(|monitor| !occupied.iter().any(|taskbar| overlaps(monitor, taskbar)))
+        .map(|monitor| windows::Win32::Foundation::RECT {
+            left: monitor.left,
+            top: monitor.bottom - height,
+            right: monitor.right,
+            bottom: monitor.bottom,
+        })
+}
+
+/// Full rectangles of every monitor except the primary one.
+fn secondary_monitor_rects() -> Vec<windows::Win32::Foundation::RECT> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{LPARAM, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
+
+    unsafe extern "system" fn collect(
+        monitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        lparam: LPARAM,
+    ) -> BOOL {
+        let rects = &mut *(lparam.0 as *mut Vec<RECT>);
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(monitor, &mut info).as_bool() && info.dwFlags & MONITORINFOF_PRIMARY == 0
+        {
+            rects.push(info.rcMonitor);
+        }
+        BOOL(1)
+    }
+
+    let mut rects = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&mut rects as *mut Vec<RECT> as isize),
+        );
+    }
+    rects
+}
+
+/// Whether a marker written by `marker_pid` belongs to another Bloom that is
+/// still running. `owner_exe` is the executable name of the live process with
+/// that pid (None if it has exited); a recycled pid of another program, or a
+/// dead owner, leaves the marker free to take over.
+fn marker_owned_elsewhere(
+    marker_pid: Option<u32>,
+    own_pid: u32,
+    owner_exe: Option<&str>,
+    own_exe: Option<&str>,
+) -> bool {
+    match marker_pid {
+        Some(pid) if pid == own_pid => false,
+        // A legacy or unreadable marker carries no owner: keep refusing it.
+        None => true,
+        Some(_) => match (owner_exe, own_exe) {
+            (None, _) => false,
+            (Some(owner), Some(own)) => owner.eq_ignore_ascii_case(own),
+            (Some(_), None) => true,
+        },
+    }
+}
+
+/// Executable file name of a process that is still running.
+fn running_process_exe(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut code = 0u32;
+        let alive = GetExitCodeProcess(process, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
+        let mut buffer = [0u16; 512];
+        let mut length = buffer.len() as u32;
+        let queried = alive
+            && QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                windows::core::PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+            .is_ok();
+        let _ = CloseHandle(process);
+        if !queried {
+            return None;
+        }
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        std::path::Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    }
+}
+
 pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
     // Delayed AppBar and tray callbacks cannot hide Windows' taskbar after the
     // dock has been disabled or while its tray is in use.
@@ -413,7 +532,9 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
         }
 
         // Save original taskbar state before modifying
-        if ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed) == -1 {
+        let state_captured_here =
+            ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed) == -1;
+        if state_captured_here {
             let mut get_abd = APPBARDATA {
                 cbSize: std::mem::size_of::<APPBARDATA>() as u32,
                 hWnd: tray_hwnd,
@@ -434,6 +555,31 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             let Some(p) = TASKBAR_MARKER.get() else {
                 return false;
             };
+            let existing = std::fs::read_to_string(p).ok();
+            let marker_pid = existing.as_deref().and_then(parse_marker_pid);
+            if (existing.is_some() || p.exists()) && marker_pid != Some(std::process::id()) {
+                // Never take over a marker that another running Bloom owns.
+                let own_exe = std::env::current_exe().ok().and_then(|path| {
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                });
+                let owner_exe = marker_pid.and_then(running_process_exe);
+                if marker_owned_elsewhere(
+                    marker_pid,
+                    std::process::id(),
+                    owner_exe.as_deref(),
+                    own_exe.as_deref(),
+                ) {
+                    return false;
+                }
+                // The dead owner already forced auto-hide: the state read above
+                // is Bloom's own, and the marker still holds the user's.
+                if state_captured_here {
+                    if let Some(state) = existing.as_deref().and_then(parse_marker_state) {
+                        ORIGINAL_TASKBAR_STATE.store(state, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }
+            }
             let original = ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed);
             let primary = ORIGINAL_TRAY_RECT.lock().ok().and_then(|guard| *guard);
             let secondaries = ORIGINAL_SEC_TRAY_RECTS
@@ -442,13 +588,6 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                 .and_then(|guard| guard.clone())
                 .unwrap_or_default();
             let contents = marker_contents(original, std::process::id(), primary, &secondaries);
-            let existing = std::fs::read_to_string(p).ok();
-            // Never take over a marker that another Bloom process owns.
-            if (existing.is_some() || p.exists())
-                && existing.as_deref().and_then(parse_marker_pid) != Some(std::process::id())
-            {
-                return false;
-            }
             // Rewritten when a monitor added since the last hide brings another
             // taskbar, so the watchdog can restore it as well.
             if existing.as_deref() != Some(contents.as_str()) {
@@ -546,16 +685,26 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
 
         // 3. Control every secondary taskbar (multi-monitor)
         let mut secondary_positioned = true;
+        // Secondary taskbars left off-screen that no monitor could take; they
+        // must not keep the marker around forever.
+        let mut unplaceable_secondaries = Vec::new();
+        let saved_secondary = |hwnd: HWND| {
+            ORIGINAL_SEC_TRAY_RECTS.lock().ok().and_then(|guard| {
+                guard
+                    .as_ref()
+                    .and_then(|rects| rects.get(&(hwnd.0 as isize)).copied())
+            })
+        };
         for &secondary_tray_hwnd in &secondary_trays {
             use windows::Win32::UI::WindowsAndMessaging::{
                 SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
             };
             if visible {
-                let saved = ORIGINAL_SEC_TRAY_RECTS.lock().ok().and_then(|guard| {
-                    guard
-                        .as_ref()
-                        .and_then(|rects| rects.get(&(secondary_tray_hwnd.0 as isize)).copied())
-                });
+                let saved = saved_secondary(secondary_tray_hwnd);
+                let mut current = windows::Win32::Foundation::RECT::default();
+                let parked = saved.is_none()
+                    && GetWindowRect(secondary_tray_hwnd, &mut current).is_ok()
+                    && (current.left <= -9000 || current.top <= -9000);
                 if let Some(rect) = saved {
                     secondary_positioned &= SetWindowPos(
                         secondary_tray_hwnd,
@@ -567,6 +716,35 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                     )
                     .is_ok();
+                } else if parked {
+                    // Explorer recreated this taskbar while it was parked, so
+                    // nothing was saved for it.
+                    let occupied: Vec<_> = secondary_trays
+                        .iter()
+                        .filter(|&&other| other != secondary_tray_hwnd)
+                        .filter_map(|&other| {
+                            saved_secondary(other).or_else(|| placed_taskbar_rect(other))
+                        })
+                        .collect();
+                    match secondary_taskbar_target(
+                        &secondary_monitor_rects(),
+                        &occupied,
+                        current.bottom - current.top,
+                    ) {
+                        Some(rect) => {
+                            secondary_positioned &= SetWindowPos(
+                                secondary_tray_hwnd,
+                                None,
+                                rect.left,
+                                rect.top,
+                                rect.right - rect.left,
+                                rect.bottom - rect.top,
+                                SWP_NOZORDER | SWP_NOACTIVATE,
+                            )
+                            .is_ok();
+                        }
+                        None => unplaceable_secondaries.push(secondary_tray_hwnd),
+                    }
                 }
                 let _ = ShowWindow(secondary_tray_hwnd, SW_SHOW);
             } else {
@@ -591,7 +769,8 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             && (!visible || on_screen(tray_hwnd));
         let secondary_matches = secondary_positioned
             && secondary_trays.iter().all(|&hwnd| {
-                IsWindowVisible(hwnd).as_bool() == visible && (!visible || on_screen(hwnd))
+                IsWindowVisible(hwnd).as_bool() == visible
+                    && (!visible || on_screen(hwnd) || unplaceable_secondaries.contains(&hwnd))
             });
         if visible && primary_matches && secondary_matches {
             if let Some(p) = TASKBAR_MARKER.get() {
@@ -1590,9 +1769,10 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
 #[cfg(test)]
 mod tests {
     use super::{
-        click_through_style, expand_env_vars, is_placed_rect, marker_contents, moved_squirrel_exe,
-        newest_squirrel_folder, parse_marker_pid, parse_marker_rect, parse_marker_secondaries,
-        parse_marker_state, relaunch_executable, url_shortcut_icon_line,
+        click_through_style, expand_env_vars, is_placed_rect, marker_contents,
+        marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder, parse_marker_pid,
+        parse_marker_rect, parse_marker_secondaries, parse_marker_state, relaunch_executable,
+        secondary_taskbar_target, url_shortcut_icon_line,
     };
 
     #[test]
@@ -1691,6 +1871,66 @@ mod tests {
             click_through_style(NOACTIVATE | LAYERED | TRANSPARENT, false),
             NOACTIVATE | LAYERED
         );
+    }
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> windows::Win32::Foundation::RECT {
+        windows::Win32::Foundation::RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn a_lost_secondary_taskbar_goes_to_a_monitor_without_one() {
+        let left = rect(-1920, 0, 0, 1080);
+        let right = rect(1920, 0, 4480, 1440);
+        // The left monitor already has its taskbar: the right one gets it.
+        assert_eq!(
+            secondary_taskbar_target(&[left, right], &[rect(-1920, 1032, 0, 1080)], 48),
+            Some(rect(1920, 1392, 4480, 1440))
+        );
+        // A single free monitor gets it at its bottom edge.
+        assert_eq!(
+            secondary_taskbar_target(&[left], &[], 48),
+            Some(rect(-1920, 1032, 0, 1080))
+        );
+    }
+
+    #[test]
+    fn a_lost_secondary_taskbar_without_a_free_monitor_stays_unplaced() {
+        let left = rect(-1920, 0, 0, 1080);
+        assert_eq!(
+            secondary_taskbar_target(&[left], &[rect(-1920, 1032, 0, 1080)], 48),
+            None
+        );
+        assert_eq!(secondary_taskbar_target(&[], &[], 48), None);
+        assert_eq!(secondary_taskbar_target(&[left], &[], 0), None);
+    }
+
+    #[test]
+    fn only_a_running_bloom_keeps_its_marker() {
+        let own = Some("bloom.exe");
+        // Our own marker.
+        assert!(!marker_owned_elsewhere(Some(7), 7, None, own));
+        // Another Bloom still running.
+        assert!(marker_owned_elsewhere(
+            Some(12040),
+            7,
+            Some("Bloom.exe"),
+            own
+        ));
+        // The owner died, or its pid now belongs to another program.
+        assert!(!marker_owned_elsewhere(Some(12040), 7, None, own));
+        assert!(!marker_owned_elsewhere(
+            Some(12040),
+            7,
+            Some("notepad.exe"),
+            own
+        ));
+        // Legacy markers without a pid are never taken over.
+        assert!(marker_owned_elsewhere(None, 7, None, own));
     }
     use std::collections::HashMap;
     static TEST_SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

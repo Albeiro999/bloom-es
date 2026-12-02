@@ -238,6 +238,7 @@ const Dock = memo(function Dock() {
 		() => localStorage.getItem("bloom-dock-extras-position") || "off"
 	);
 	const [dockExtras, setDockExtras] = useState<DockExtra[]>([]);
+	const lastExtrasRef = useRef<string | null>(null);
 	const [dockExtrasRevision, setDockExtrasRevision] = useState(0);
 	const [isMaximized, setIsMaximized] = useState(false);
 	const [previewData, setPreviewData] = useState<{
@@ -605,8 +606,10 @@ const Dock = memo(function Dock() {
 	useEffect(() => {
 		if (dockExtrasPosition === "off") {
 			setDockExtras([]);
+			lastExtrasRef.current = null;
 			return;
 		}
+		lastExtrasRef.current = null;
 		let stopped = false;
 		let loadSeq = 0;
 		const load = async () => {
@@ -614,7 +617,12 @@ const Dock = memo(function Dock() {
 			try {
 				const extras = await invoke<DockExtra[]>("get_dock_extras");
 				// A slow load must never overwrite a newer one that already landed.
-				if (!stopped && seq === loadSeq) setDockExtras(extras);
+				if (stopped || seq !== loadSeq) return;
+				// Skip the state update when the poll found nothing new.
+				const serialized = JSON.stringify(extras);
+				if (serialized === lastExtrasRef.current) return;
+				lastExtrasRef.current = serialized;
+				setDockExtras(extras);
 			} catch (e) {
 				console.error("Failed to load dock extras:", e);
 			}

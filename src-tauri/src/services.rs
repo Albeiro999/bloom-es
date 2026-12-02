@@ -824,6 +824,8 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                 }
                                 let _ = capture_client.ReleaseBuffer(num_frames);
                             }
+                            // Idle: the 1 s capture buffer tolerates a longer nap.
+                            std::thread::sleep(std::time::Duration::from_millis(250));
                             continue;
                         }
 
@@ -2481,31 +2483,55 @@ fn run_mouse_hook_thread() {
             queue_cursor(point);
             MOUSE_HOOK_LAST_EVENT_MS.store(hook_tick_ms(), Ordering::Relaxed);
         }
+        // Backoff for reinstalls: elevated foreground windows get no events
+        // from Windows, so reinstalling every second would never help.
+        let mut failed_reinstalls: u32 = 0;
+        let mut last_reinstall_stamp: Option<i64> = None;
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             if message.message == WM_TIMER && message.wParam.0 == timer {
                 if SHUTTING_DOWN.load(Ordering::Relaxed) {
                     break;
                 }
+                if let Some(stamp) = last_reinstall_stamp {
+                    if MOUSE_HOOK_LAST_EVENT_MS.load(Ordering::Relaxed) != stamp {
+                        // A real event arrived, so the hook works again.
+                        failed_reinstalls = 0;
+                        last_reinstall_stamp = None;
+                    }
+                }
                 let mut current = windows::Win32::Foundation::POINT::default();
                 let cursor_moved_without_hook = GetCursorPos(&mut current).is_ok()
                     && pack_cursor(current) != MOUSE_HOOK_CURSOR.load(Ordering::Relaxed)
-                    && hook_tick_ms() - MOUSE_HOOK_LAST_EVENT_MS.load(Ordering::Relaxed) > 750;
+                    && hook_tick_ms() - MOUSE_HOOK_LAST_EVENT_MS.load(Ordering::Relaxed)
+                        > (750i64 << failed_reinstalls.min(4));
                 if hook.is_none() || cursor_moved_without_hook {
                     if let Some(old) = hook.take() {
                         let _ = UnhookWindowsHookEx(old);
                     }
                     hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), None, 0).ok();
-                    crate::diagnostics::record(
-                        "mouse_hook",
-                        if hook.is_some() {
-                            "reinstalled"
-                        } else {
-                            "reinstall failed"
-                        },
-                    );
+                    // Log only the 1st, 2nd, 4th, 8th... consecutive reinstall.
+                    if hook.is_none()
+                        || !cursor_moved_without_hook
+                        || failed_reinstalls == 0
+                        || failed_reinstalls.is_power_of_two()
+                    {
+                        crate::diagnostics::record(
+                            "mouse_hook",
+                            if hook.is_some() {
+                                "reinstalled"
+                            } else {
+                                "reinstall failed"
+                            },
+                        );
+                    }
+                    if cursor_moved_without_hook {
+                        failed_reinstalls = failed_reinstalls.saturating_add(1);
+                    }
                     if hook.is_some() {
                         queue_cursor(current);
-                        MOUSE_HOOK_LAST_EVENT_MS.store(hook_tick_ms(), Ordering::Relaxed);
+                        let stamp = hook_tick_ms();
+                        MOUSE_HOOK_LAST_EVENT_MS.store(stamp, Ordering::Relaxed);
+                        last_reinstall_stamp = Some(stamp);
                     }
                 }
             } else {

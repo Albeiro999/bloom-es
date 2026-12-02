@@ -314,7 +314,8 @@ fn enabled(app: &AppHandle) -> bool {
 }
 
 fn send(app: &AppHandle, update: &TransferUpdate) {
-    let _ = app.emit("transfer-update", update);
+    // Only the main window listens to this event.
+    let _ = app.emit_to("main", "transfer-update", update);
 }
 
 /// What the worker keeps between ticks.
@@ -328,12 +329,15 @@ struct Worker {
     /// Some while an Explorer progress window was there on the last tick,
     /// holding the UI Automation client once it's created.
     copy: Option<Option<IUIAutomation>>,
+    /// Last copy update sent, to skip identical ones.
+    last_copy: Option<TransferUpdate>,
 }
 
 impl Worker {
     fn reset(&mut self) {
         self.downloads.clear();
         self.copy = None;
+        self.last_copy = None;
         FOLDER_CHANGED.store(true, Ordering::Relaxed);
     }
 
@@ -401,10 +405,15 @@ impl Worker {
                 let percent = automation
                     .as_ref()
                     .and_then(|automation| unsafe { read_copy_percent(automation, window) });
-                send(app, &update(percent, false));
+                let progress = update(percent, false);
+                if self.last_copy.as_ref() != Some(&progress) {
+                    send(app, &progress);
+                    self.last_copy = Some(progress);
+                }
             }
             None => {
                 if self.copy.take().is_some() {
+                    self.last_copy = None;
                     send(app, &update(None, true));
                 }
             }
