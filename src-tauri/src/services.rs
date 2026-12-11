@@ -1348,12 +1348,13 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
             Err(_) => return,
         };
         let mut last_brightness = match wmi_con.query::<WmiMonitorBrightness>() {
-            Ok(res) => res
-                .first()
-                .map(|b| b.current_brightness as u32)
-                .unwrap_or(50),
-            Err(_) => 50,
-        };
+            Ok(res) => res.first().map(|b| b.current_brightness as u32),
+            Err(_) => None,
+        }
+        // A desktop has no WMI brightness: ask the monitor itself, so the
+        // slider starts at the real value instead of a made-up 50.
+        .or_else(read_physical_monitors_brightness)
+        .unwrap_or(50);
         CURRENT_BRIGHTNESS.store(last_brightness, Ordering::Relaxed);
         // Brightness keys are handled by Windows or the firmware, so follow the
         // resulting changes as they happen; the overlay then appears at once.
@@ -1797,66 +1798,178 @@ fn window_reaches_dock(span: (i32, i32), window: (i32, i32, i32), trigger_y: i32
     window.0 < span.1 - 4 && window.1 > span.0 + 4 && window.2 > trigger_y + 4
 }
 
-fn set_physical_monitors_brightness(brightness: u32) {
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct PhysicalMonitor {
+    handle: usize,
+    description: [u16; 128],
+}
+
+#[link(name = "dxva2")]
+extern "system" {
+    fn GetNumberOfPhysicalMonitorsFromHMONITOR(
+        hMonitor: windows::Win32::Graphics::Gdi::HMONITOR,
+        pdwNumberOfPhysicalMonitors: *mut u32,
+    ) -> windows::core::BOOL;
+    fn GetPhysicalMonitorsFromHMONITOR(
+        hMonitor: windows::Win32::Graphics::Gdi::HMONITOR,
+        dwPhysicalMonitorArraySize: u32,
+        pPhysicalMonitorArray: *mut PhysicalMonitor,
+    ) -> windows::core::BOOL;
+    fn DestroyPhysicalMonitors(
+        dwPhysicalMonitorArraySize: u32,
+        pPhysicalMonitorArray: *mut PhysicalMonitor,
+    ) -> windows::core::BOOL;
+    fn SetMonitorBrightness(hMonitor: usize, dwNewBrightness: u32) -> windows::core::BOOL;
+    fn GetVCPFeatureAndVCPFeatureReply(
+        hMonitor: usize,
+        bVCPCode: u8,
+        pvct: *mut u32,
+        pdwCurrentValue: *mut u32,
+        pdwMaximumValue: *mut u32,
+    ) -> windows::core::BOOL;
+}
+
+/// A monitor drops a DDC/CI command that arrives too soon after the previous one.
+const DDC_COMMAND_GAP: std::time::Duration = std::time::Duration::from_millis(50);
+const DDC_ATTEMPTS: u32 = 3;
+
+/// What to do after reading back the brightness that was just written.
+#[derive(Debug, PartialEq)]
+enum DdcStep {
+    Done,
+    Rewrite,
+    ReadAgain,
+}
+
+fn ddc_next_step(read_back: Option<u32>, target: u32) -> DdcStep {
+    match read_back {
+        Some(current) if current == target => DdcStep::Done,
+        Some(_) => DdcStep::Rewrite,
+        None => DdcStep::ReadAgain,
+    }
+}
+
+fn display_monitors() -> Vec<windows::Win32::Graphics::Gdi::HMONITOR> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{LPARAM, RECT};
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+
+    unsafe extern "system" fn collect(
+        hmonitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        lparam: LPARAM,
+    ) -> BOOL {
+        (*(lparam.0 as *mut Vec<HMONITOR>)).push(hmonitor);
+        true.into()
+    }
+
+    let mut monitors: Vec<HMONITOR> = Vec::new();
     unsafe {
-        use windows::core::BOOL;
-        use windows::Win32::Foundation::{LPARAM, RECT};
-        use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
-
-        unsafe extern "system" fn monitor_enum_proc(
-            hmonitor: HMONITOR,
-            _: HDC,
-            _: *mut RECT,
-            lparam: LPARAM,
-        ) -> BOOL {
-            let brightness = lparam.0 as u32;
-            #[repr(C)]
-            #[derive(Clone, Copy)]
-            struct PHYSICAL_MONITOR {
-                h_physical_monitor: usize,
-                sz_physical_monitor_description: [u16; 128],
-            }
-            #[link(name = "dxva2")]
-            extern "system" {
-                fn GetNumberOfPhysicalMonitorsFromHMONITOR(
-                    hMonitor: HMONITOR,
-                    pdwNumberOfPhysicalMonitors: *mut u32,
-                ) -> BOOL;
-                fn GetPhysicalMonitorsFromHMONITOR(
-                    hMonitor: HMONITOR,
-                    dwPhysicalMonitorArraySize: u32,
-                    pPhysicalMonitorArray: *mut PHYSICAL_MONITOR,
-                ) -> BOOL;
-                fn DestroyPhysicalMonitors(
-                    dwPhysicalMonitorArraySize: u32,
-                    pPhysicalMonitorArray: *mut PHYSICAL_MONITOR,
-                ) -> BOOL;
-                fn SetMonitorBrightness(hMonitor: usize, dwNewBrightness: u32) -> BOOL;
-            }
-
-            let mut count = 0u32;
-            if GetNumberOfPhysicalMonitorsFromHMONITOR(hmonitor, &mut count).as_bool() && count > 0
-            {
-                let mut monitors = vec![std::mem::zeroed::<PHYSICAL_MONITOR>(); count as usize];
-                if GetPhysicalMonitorsFromHMONITOR(hmonitor, count, monitors.as_mut_ptr()).as_bool()
-                {
-                    for mon in &monitors {
-                        if mon.h_physical_monitor != 0 {
-                            let _ = SetMonitorBrightness(mon.h_physical_monitor, brightness);
-                        }
-                    }
-                    let _ = DestroyPhysicalMonitors(count, monitors.as_mut_ptr());
-                }
-            }
-            true.into()
-        }
-
         let _ = EnumDisplayMonitors(
             None,
             None,
-            Some(monitor_enum_proc),
-            LPARAM(brightness as isize),
+            Some(collect),
+            LPARAM(&mut monitors as *mut Vec<HMONITOR> as isize),
         );
+    }
+    monitors
+}
+
+/// Runs `f` on every physical monitor behind `hmonitor`.
+unsafe fn with_physical_monitors(
+    hmonitor: windows::Win32::Graphics::Gdi::HMONITOR,
+    mut f: impl FnMut(usize),
+) {
+    let mut count = 0u32;
+    if !GetNumberOfPhysicalMonitorsFromHMONITOR(hmonitor, &mut count).as_bool() || count == 0 {
+        return;
+    }
+    let mut monitors = vec![std::mem::zeroed::<PhysicalMonitor>(); count as usize];
+    if GetPhysicalMonitorsFromHMONITOR(hmonitor, count, monitors.as_mut_ptr()).as_bool() {
+        // A handle of 0 is valid: Windows numbers them from zero.
+        for mon in &monitors {
+            f(mon.handle);
+        }
+        let _ = DestroyPhysicalMonitors(count, monitors.as_mut_ptr());
+    }
+}
+
+/// Brightness (VCP 0x10) as the monitor reports it over DDC/CI.
+unsafe fn read_ddc_brightness(handle: usize) -> Option<u32> {
+    let mut current = 0u32;
+    let mut maximum = 0u32;
+    GetVCPFeatureAndVCPFeatureReply(
+        handle,
+        0x10,
+        std::ptr::null_mut(),
+        &mut current,
+        &mut maximum,
+    )
+    .as_bool()
+    .then_some(current)
+}
+
+/// Brightness of the first external monitor that answers over DDC/CI.
+pub fn read_physical_monitors_brightness() -> Option<u32> {
+    let mut found = None;
+    for hmonitor in display_monitors() {
+        unsafe {
+            with_physical_monitors(hmonitor, |handle| {
+                for _ in 0..DDC_ATTEMPTS {
+                    if found.is_some() {
+                        break;
+                    }
+                    found = read_ddc_brightness(handle);
+                    std::thread::sleep(DDC_COMMAND_GAP);
+                }
+            });
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    found.map(|v| v.min(100))
+}
+
+/// Writes the brightness and reads it back, because a DDC/CI write reports
+/// success even when the monitor dropped it. `silent` remembers the monitors
+/// that never answer, so they do not slow down every later change.
+fn set_physical_monitors_brightness(
+    brightness: u32,
+    silent: &mut std::collections::HashSet<isize>,
+) {
+    for hmonitor in display_monitors() {
+        let key = hmonitor.0 as isize;
+        let mut answered = false;
+        unsafe {
+            with_physical_monitors(hmonitor, |handle| {
+                let _ = SetMonitorBrightness(handle, brightness);
+                if silent.contains(&key) {
+                    return;
+                }
+                std::thread::sleep(DDC_COMMAND_GAP);
+                for _ in 0..DDC_ATTEMPTS {
+                    let read_back = read_ddc_brightness(handle);
+                    answered |= read_back.is_some();
+                    match ddc_next_step(read_back, brightness) {
+                        DdcStep::Done => break,
+                        DdcStep::Rewrite => {
+                            std::thread::sleep(DDC_COMMAND_GAP);
+                            let _ = SetMonitorBrightness(handle, brightness);
+                        }
+                        DdcStep::ReadAgain => {}
+                    }
+                    std::thread::sleep(DDC_COMMAND_GAP);
+                }
+            });
+        }
+        if answered {
+            silent.remove(&key);
+        } else {
+            silent.insert(key);
+        }
     }
 }
 
@@ -2039,6 +2152,7 @@ pub fn setup_brightness_worker() {
             in_cls
         };
 
+        let mut silent_monitors = std::collections::HashSet::new();
         while let Ok(mut brightness) = rx.recv() {
             // A slider drag queues a value per input event, and each write is
             // slow (WMI plus DDC/CI per monitor). Only the latest value matters.
@@ -2107,7 +2221,7 @@ pub fn setup_brightness_worker() {
             }
 
             // 2. Desktop external monitor via Physical Monitor API (DXVA2 DDC/CI)
-            set_physical_monitors_brightness(brightness);
+            set_physical_monitors_brightness(brightness, &mut silent_monitors);
         }
         CoUninitialize();
     });
@@ -4732,6 +4846,27 @@ fn recover_from_webview_failure(handle: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "changes the brightness of the real monitors"]
+    fn real_monitors_take_every_brightness_write() {
+        let original = super::read_physical_monitors_brightness().expect("no DDC/CI monitor");
+        let mut silent = std::collections::HashSet::new();
+        for value in [30, 70, 45, 90, 20, 60, 35, 80] {
+            super::set_physical_monitors_brightness(value, &mut silent);
+            assert_eq!(super::read_physical_monitors_brightness(), Some(value));
+        }
+        super::set_physical_monitors_brightness(original, &mut silent);
+        assert_eq!(super::read_physical_monitors_brightness(), Some(original));
+    }
+
+    #[test]
+    fn a_brightness_write_is_only_done_once_the_monitor_reports_it() {
+        use super::{ddc_next_step, DdcStep};
+        assert_eq!(ddc_next_step(Some(40), 40), DdcStep::Done);
+        assert_eq!(ddc_next_step(Some(100), 40), DdcStep::Rewrite);
+        assert_eq!(ddc_next_step(None, 40), DdcStep::ReadAgain);
+    }
+
     #[test]
     fn smart_dock_overlap_uses_the_expanded_bar_instead_of_the_live_pill() {
         let expanded = super::dock_span_px(
