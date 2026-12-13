@@ -301,6 +301,13 @@ fn plan_changes(
     wanted
 }
 
+/// Whether switching to `target` sets the pins. Every profile manages pins
+/// (`None` means the Dock's default pins); back to "Normal" they are restored
+/// only if another profile exists.
+fn applies_pins(profiles: &[Profile], target: &Profile) -> bool {
+    target.id != NORMAL_ID || profiles.iter().any(|p| p.id != NORMAL_ID)
+}
+
 /// Switches to `target`, writing only what differs from the current settings.
 fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), String> {
     let mut changes: Vec<(String, Option<serde_json::Value>)> =
@@ -313,12 +320,7 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
         Some(serde_json::Value::String(target.id.clone())),
     ));
     commit(app, changes)?;
-    // Back to "Normal": pins are restored only if another profile manages them.
-    if target.id == NORMAL_ID
-        && !profiles
-            .iter()
-            .any(|p| p.id != NORMAL_ID && p.pinned_apps.is_some())
-    {
+    if !applies_pins(profiles, target) {
         return Ok(());
     }
     if let Some(apps) = &target.pinned_apps {
@@ -327,9 +329,9 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
             crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
             let _ = app.emit("pinned-apps-changed", ());
         }
-    } else if target.id == NORMAL_ID {
-        // "Normal" was captured without a pinned_apps.json: the Dock used its
-        // default pins. Deleting the file brings those back.
+    } else {
+        // The profile was captured without a pinned_apps.json: the Dock used
+        // its default pins. Deleting the file brings those back.
         if let Some(path) = pinned_path(app) {
             let _guard = crate::state::PINNED_FILE_LOCK
                 .lock()
@@ -746,6 +748,17 @@ mod tests {
             planned,
             vec![("bloom-dock-mode".to_string(), Some("fixed".to_string()))]
         );
+    }
+
+    #[test]
+    fn pins_follow_every_profile_but_normal_alone_leaves_them() {
+        let normal = profile(NORMAL_ID, vec![]);
+        let work = profile("work", vec![]);
+        assert!(!applies_pins(std::slice::from_ref(&normal), &normal));
+        let profiles = [normal.clone(), work.clone()];
+        // `work` has no pins captured: it still takes over (default pins).
+        assert!(applies_pins(&profiles, &work));
+        assert!(applies_pins(&profiles, &normal));
     }
 
     #[test]

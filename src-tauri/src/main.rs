@@ -507,6 +507,9 @@ fn main() {
     app.run(|_, event| {
         if let tauri::RunEvent::Exit = event {
             diagnostics::record("exit", "restoring native taskbar");
+            // Windows shutdown reaches here without the tray's quit path; a
+            // WebView2 failure now must not relaunch Bloom.
+            SHUTTING_DOWN.store(true, Ordering::Relaxed);
             set_taskbar_visibility(true, true);
             NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
             set_native_osd_suppressed(false);

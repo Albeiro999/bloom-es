@@ -444,7 +444,9 @@
 			"shelfIsFullAddedRoomOfValue2Items": "Shelf is full — added {{room}} of {{value2}} items",
 			"copiedToClipboard": "Copied to clipboard",
 			"fileNoLongerExistsRemovedFromShelf": "File no longer exists — removed from shelf",
-			"couldnTOpenTheFile": "Couldn't open the file"
+			"couldnTOpenTheFile": "Couldn't open the file",
+			"budLeft": "L",
+			"budRight": "R"
 		},
 		"bluetoothPanel": {
 			"type": "Type ",
@@ -579,7 +581,9 @@
 			"noWiFiAdapterFound": "No Wi-Fi adapter found",
 			"locationAccessIsOff": "Location access is off",
 			"saved": "Saved",
-			"secured": "Secured"
+			"secured": "Secured",
+			"couldnTConnect": "Couldn't connect. Try again.",
+			"couldnTDisconnect": "Couldn't disconnect."
 		},
 		"connectedDevices": {
 			"needsCharging": "Needs charging",
@@ -827,7 +831,9 @@
 		"panels": {
 			"calendar": "Calendar",
 			"command-center": "Command Center",
-			"devices": "Devices"
+			"devices": "Devices",
+			"notes": "Notes",
+			"clipboard": "Clipboard"
 		},
 		"themes": {
 			"dark": "dark",
@@ -879,7 +885,8 @@
 		"verify": "Verify {{agent}}",
 		"restart": "Restart {{agent}}",
 		"configurationNote": "Connecting adds Bloom hooks or a plugin to your agent’s user configuration. Existing hooks are preserved. Restart the agent after connecting or disconnecting; Codex also requires hook review. Start a new prompt after setup. “Test notch” checks Bloom’s display only; “Connected” means Bloom has received an event from the agent. Local Windows sessions only.",
-		"activityNote": "The activity stays in the notch while your agent works. The logo and status sit on the left, with elapsed time on the right. Click to open your usual notch panel. Completion appears for four seconds. Prompts, responses and tool arguments are never forwarded. Attention alerts leave a badge until dismissed or work resumes."
+		"activityNote": "The activity stays in the notch while your agent works. The logo and status sit on the left, with elapsed time on the right. Click to open your usual notch panel. Completion appears for four seconds. Prompts, responses and tool arguments are never forwarded. Attention alerts leave a badge until dismissed or work resumes.",
+		"previewProject": "your-project"
 	},
 	"agentActivity": {
 		"thinking": "Thinking",

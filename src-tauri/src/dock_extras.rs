@@ -144,20 +144,51 @@ unsafe fn mapped_remote_name(root: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..end]))
 }
 
-unsafe fn drive_label(root: &str) -> Option<String> {
+/// The volume's label and serial number.
+unsafe fn drive_volume(root: &str) -> Option<(String, u32)> {
     let wide = to_wide(root);
     let mut buffer = [0u16; 261];
+    let mut serial = 0u32;
     GetVolumeInformationW(
         PCWSTR(wide.as_ptr()),
         Some(&mut buffer),
-        None,
+        Some(&mut serial),
         None,
         None,
         None,
     )
     .ok()?;
     let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-    Some(String::from_utf16_lossy(&buffer[..end]).trim().to_string())
+    Some((
+        String::from_utf16_lossy(&buffer[..end]).trim().to_string(),
+        serial,
+    ))
+}
+
+/// Drive icons are cached per volume, not per letter: another stick in E:
+/// has its own icon.
+fn drive_icon_key(root: &str, serial: Option<u32>) -> String {
+    match serial {
+        Some(serial) => format!("{}|{:08x}", root, serial),
+        None => root.to_string(),
+    }
+}
+
+/// Whether a path is a UNC path or on a mapped network drive, where touching
+/// it can block for a long time if the server is unreachable.
+fn is_remote_path(path: &str) -> bool {
+    if path.starts_with("\\\\") {
+        return true;
+    }
+    let mut chars = path.chars();
+    match (chars.next(), chars.next()) {
+        (Some(letter), Some(':')) if letter.is_ascii_alphabetic() => {
+            let wide = to_wide(&format!("{}:\\", letter));
+            let drive_type = unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) };
+            drive_type == DRIVE_REMOTE
+        }
+        _ => false,
+    }
 }
 
 const DRIVE_DEFAULT_NAMES: &[(u32, &str)] = &[
@@ -223,24 +254,29 @@ fn list_drives() -> Vec<DockExtra> {
             None
         };
 
-        // Fixed and RAM disks always have media; removable, optical and mapped
-        // drives must answer a volume query or they are an empty card reader /
-        // unloaded disc / dead mapping.
-        let label = if drive_type == DRIVE_FIXED || drive_type == DRIVE_RAMDISK {
-            unsafe { drive_label(&root) }
+        // Fixed and RAM disks always have media; removable and optical drives
+        // must answer a volume query or they are an empty card reader /
+        // unloaded disc. Mapped drives are never queried: on an unreachable
+        // server the query blocks for tens of seconds.
+        let volume = if remote {
+            None
+        } else if drive_type == DRIVE_FIXED || drive_type == DRIVE_RAMDISK {
+            unsafe { drive_volume(&root) }
         } else {
-            match unsafe { drive_label(&root) } {
-                Some(label) => Some(label),
+            match unsafe { drive_volume(&root) } {
+                Some(volume) => Some(volume),
                 None => continue,
             }
         };
+        let label = volume.as_ref().map(|(label, _)| label.as_str());
+        let icon_key = drive_icon_key(&root, volume.as_ref().map(|(_, serial)| *serial));
 
         drives.push(DockExtra {
             id: format!("drive:{}", letter),
             kind: "drive".into(),
-            name: drive_display_name(label.as_deref(), unc.as_deref(), drive_type, letter),
+            name: drive_display_name(label, unc.as_deref(), drive_type, letter),
             path: root.clone(),
-            icon: icon_for_path(&root),
+            icon: cached_icon(&icon_key, || unsafe { file_icon(&root) }),
             removable: drive_type == DRIVE_REMOVABLE || drive_type == DRIVE_CDROM,
             full: false,
         });
@@ -282,10 +318,10 @@ fn parse_custom_folders(raw: &str) -> Vec<CustomFolder> {
 fn list_custom_folders(raw: &str) -> Vec<DockExtra> {
     parse_custom_folders(raw)
         .into_iter()
-        // A dead UNC path would stall `is_dir` for seconds on every poll, so
-        // only local folders are existence-checked; network folders are trusted.
+        // A dead network path would stall `is_dir` for seconds on every poll,
+        // so only local folders are existence-checked; network folders are trusted.
         .filter(|folder| {
-            folder.path.starts_with("\\\\") || std::path::Path::new(&folder.path).is_dir()
+            is_remote_path(&folder.path) || std::path::Path::new(&folder.path).is_dir()
         })
         .map(|folder| DockExtra {
             id: format!("custom:{}", folder.path.to_lowercase()),
@@ -341,8 +377,9 @@ fn query_recycle_bin_has_items() -> Option<bool> {
         .map(|_| info.i64NumItems > 0)
 }
 
-/// Whether the bin holds anything, refreshed at most once a minute: the query
-/// scans every volume and the dock polls every few seconds.
+/// Whether the bin holds anything, refreshed at most once per dock poll
+/// (10 s; 9 s here so timer jitter doesn't skip one): the query scans every
+/// volume. A failed query isn't cached and keeps the last known state.
 fn recycle_bin_full() -> bool {
     let state = RECYCLE_BIN_STATE.get_or_init(|| {
         Mutex::new(RecycleBinState {
@@ -351,11 +388,13 @@ fn recycle_bin_full() -> bool {
         })
     });
     if let Ok(guard) = state.lock() {
-        if crate::utils::get_now_ms() - guard.checked_ms < 60_000 {
+        if crate::utils::get_now_ms() - guard.checked_ms < 9_000 {
             return guard.full;
         }
     }
-    let full = query_recycle_bin_has_items().unwrap_or(false);
+    let Some(full) = query_recycle_bin_has_items() else {
+        return state.lock().map(|guard| guard.full).unwrap_or(false);
+    };
     if let Ok(mut guard) = state.lock() {
         guard.full = full;
         guard.checked_ms = crate::utils::get_now_ms();
@@ -738,6 +777,22 @@ mod tests {
             ),
             "Games (Z:)"
         );
+    }
+
+    #[test]
+    fn drive_icon_key_changes_with_the_volume() {
+        assert_eq!(drive_icon_key("E:\\", None), "E:\\");
+        assert_ne!(
+            drive_icon_key("E:\\", Some(0x1234)),
+            drive_icon_key("E:\\", Some(0x5678))
+        );
+    }
+
+    #[test]
+    fn unc_paths_are_remote() {
+        assert!(is_remote_path("\\\\server\\share\\x"));
+        assert!(!is_remote_path("relative\\folder"));
+        assert!(!is_remote_path(""));
     }
 
     #[test]

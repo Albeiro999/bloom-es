@@ -188,6 +188,8 @@ export function CompactMediaPlayer({
 	}, []);
 
 	const handleSeekEnd = useCallback(() => {
+		// Mouseup and the lost pointer capture both end a drag; seek once.
+		if (!isSeekingRef.current) return;
 		const seekPos = displayPosition;
 		isSeekingRef.current = false;
 		// Update backend refs to the seek position so extrapolation continues from there
@@ -264,6 +266,9 @@ export function CompactMediaPlayer({
 								value={displayPosition}
 								onMouseDown={handleSeekStart}
 								onTouchStart={handleSeekStart}
+								// Capture so a release outside the slider still ends the drag.
+								onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+								onLostPointerCapture={handleSeekEnd}
 								onChange={handleSeekChange}
 								onMouseUp={handleSeekEnd}
 								onTouchEnd={handleSeekEnd}

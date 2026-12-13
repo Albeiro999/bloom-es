@@ -128,7 +128,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 						alert={{
 							agent: previewAgent,
 							session: "preview",
-							project: "your-project",
+							project: t("agentIntegrations.previewProject"),
 							kind: previewKind,
 							activity: previewActivity as "thinking" | "reading" | "editing" | "running" | "working",
 							started: previewStarted,

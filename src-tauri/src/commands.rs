@@ -107,10 +107,16 @@ pub async fn shelf_open(path: String) -> Result<(), String> {
 /// references across sessions.
 #[tauri::command]
 pub async fn shelf_prune(paths: Vec<String>) -> Vec<String> {
-    paths
-        .into_iter()
-        .filter(|p| std::path::Path::new(p).exists())
-        .collect()
+    // exists() on an unreachable network path can block for tens of seconds.
+    let fallback = paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter(|p| std::path::Path::new(p).exists())
+            .collect::<Vec<String>>()
+    })
+    .await
+    .unwrap_or(fallback)
 }
 
 /// Generic document icon used as the native drag preview for shelf items that
@@ -2058,9 +2064,12 @@ pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String
     }
     let _guard = PINNED_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     if path.exists() {
-        let old = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        serde_json::from_str::<Vec<AppInfo>>(&old)
-            .map_err(|e| format!("Pinned apps file is invalid; refusing to overwrite it: {e}"))?;
+        let old = std::fs::read(&path).map_err(|e| e.to_string())?;
+        // An unreadable file is kept aside instead of blocking every save
+        // (the dock already shows the default pins for it).
+        if serde_json::from_slice::<Vec<AppInfo>>(&old).is_err() {
+            std::fs::rename(&path, path.with_extension("json.bak")).map_err(|e| e.to_string())?;
+        }
     }
     let content = serde_json::to_string(&apps).map_err(|e| e.to_string())?;
     crate::utils::atomic_write_file(&path, content.as_bytes())?;
@@ -2525,10 +2534,108 @@ pub fn open_notification_center() {
     }
 }
 
+/// Win+B focuses the notification area and Space opens its hidden-icons menu.
+fn send_tray_overflow_keys() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN, VK_SPACE,
+    };
+    let b_key = VIRTUAL_KEY(0x42); // 'B' key
+
+    let inputs = [
+        // Win+B
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_LWIN,
+                    wScan: 0,
+                    dwFlags: Default::default(),
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: b_key,
+                    wScan: 0,
+                    dwFlags: Default::default(),
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: b_key,
+                    wScan: 0,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_LWIN,
+                    wScan: 0,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+    ];
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+
+    std::thread::sleep(std::time::Duration::from_millis(150));
+
+    // Space to open the popup
+    let space_inputs = [
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_SPACE,
+                    wScan: 0,
+                    dwFlags: Default::default(),
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+        INPUT {
+            r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_SPACE,
+                    wScan: 0,
+                    dwFlags: KEYEVENTF_KEYUP,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        },
+    ];
+    unsafe {
+        SendInput(&space_inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
 #[tauri::command]
 pub fn open_system_tray() {
-    // The native taskbar is already available when the dock is disabled.
+    // With the dock disabled the native taskbar is already visible: only open
+    // its hidden-icons menu, without showing or hiding the bar.
     if !dock_enabled() {
+        tauri::async_runtime::spawn_blocking(send_tray_overflow_keys);
         return;
     }
     tauri::async_runtime::spawn_blocking(move || unsafe {
@@ -2592,95 +2699,7 @@ pub fn open_system_tray() {
             std::thread::sleep(std::time::Duration::from_millis(50));
 
             // 3. Send the Win+B and Space macro to open the tray chevron
-            use windows::Win32::UI::Input::KeyboardAndMouse::{
-                SendInput, INPUT, INPUT_0, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN,
-                VK_SPACE,
-            };
-            let b_key = VIRTUAL_KEY(0x42); // 'B' key
-
-            let inputs = [
-                // Win+B
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_LWIN,
-                            wScan: 0,
-                            dwFlags: Default::default(),
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: b_key,
-                            wScan: 0,
-                            dwFlags: Default::default(),
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: b_key,
-                            wScan: 0,
-                            dwFlags: KEYEVENTF_KEYUP,
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_LWIN,
-                            wScan: 0,
-                            dwFlags: KEYEVENTF_KEYUP,
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-            ];
-            SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-
-            std::thread::sleep(std::time::Duration::from_millis(150));
-
-            // Space to open the popup
-            let space_inputs = [
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_SPACE,
-                            wScan: 0,
-                            dwFlags: Default::default(),
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-                INPUT {
-                    r#type: windows::Win32::UI::Input::KeyboardAndMouse::INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: VK_SPACE,
-                            wScan: 0,
-                            dwFlags: KEYEVENTF_KEYUP,
-                            time: 0,
-                            dwExtraInfo: 0,
-                        },
-                    },
-                },
-            ];
-            SendInput(&space_inputs, std::mem::size_of::<INPUT>() as i32);
+            send_tray_overflow_keys();
 
             // 4. Start monitoring for the tray popup to close
             std::thread::spawn(move || {
@@ -2703,8 +2722,10 @@ pub fn open_system_tray() {
                 }
 
                 if found {
-                    // Wait for it to disappear
-                    loop {
+                    // Wait for it to disappear, but not forever: a popup stuck
+                    // "visible" would leave the taskbar shown and transparent.
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    while std::time::Instant::now() < deadline {
                         std::thread::sleep(std::time::Duration::from_millis(200));
                         let h1 = FindWindowA(overflow_class, PCSTR::null()).unwrap_or_default();
                         let h2 =
@@ -3494,12 +3515,26 @@ fn set_radio_state_sync(
                 } else {
                     RadioState::Off
                 };
-                let _ = radio.SetStateAsync(target).and_then(|op| op.join());
-                return Ok(());
+                let status = radio
+                    .SetStateAsync(target)
+                    .and_then(|op| op.join())
+                    .map_err(|e| e.to_string())?;
+                return radio_access_result(status);
             }
         }
     }
-    Ok(())
+    Err("no-adapter".to_string())
+}
+
+fn radio_access_result(status: windows::Devices::Radios::RadioAccessStatus) -> Result<(), String> {
+    use windows::Devices::Radios::RadioAccessStatus;
+    match status {
+        RadioAccessStatus::Allowed => Ok(()),
+        RadioAccessStatus::DeniedByUser | RadioAccessStatus::DeniedBySystem => {
+            Err("denied".to_string())
+        }
+        _ => Err("failed".to_string()),
+    }
 }
 
 #[tauri::command]
@@ -3742,14 +3777,27 @@ pub fn get_ram_usage() -> Result<f32, String> {
     }
 }
 
+/// Root of the Windows drive (`SystemDrive` is "C:" without the backslash).
+fn system_drive_root(system_drive: Option<String>) -> String {
+    let drive = system_drive
+        .map(|d| d.trim().trim_end_matches('\\').to_string())
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "C:".to_string());
+    format!("{drive}\\")
+}
+
 #[tauri::command]
 pub fn get_disk_space() -> Result<u64, String> {
+    let root: Vec<u16> = system_drive_root(std::env::var("SystemDrive").ok())
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     unsafe {
         let mut free_bytes = 0u64;
         let mut total_bytes = 0u64;
         let mut total_free = 0u64;
         windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
-            windows::core::w!("C:\\"),
+            windows::core::PCWSTR(root.as_ptr()),
             Some(&mut free_bytes),
             Some(&mut total_bytes),
             Some(&mut total_free),
@@ -3757,6 +3805,19 @@ pub fn get_disk_space() -> Result<u64, String> {
         .map_err(|e| format!("GetDiskFreeSpaceEx failed: {e}"))?;
         Ok(free_bytes / (1024 * 1024 * 1024))
     }
+}
+
+/// Whether a `GetIfTable2` row is a real, connected adapter. Filter layers
+/// (WFP, QoS, ...) repeat the counters of the adapter beneath them, so summing
+/// every row multiplies the speed. Bit 0 of the flags is HardwareInterface and
+/// bit 1 FilterInterface.
+fn counts_for_network_speed(flags: u8, oper_up: bool, if_type: u32) -> bool {
+    let hardware = flags & 0b01 != 0;
+    let filter = flags & 0b10 != 0;
+    hardware
+        && !filter
+        && oper_up
+        && if_type != windows::Win32::NetworkManagement::IpHelper::IF_TYPE_SOFTWARE_LOOPBACK
 }
 
 #[tauri::command]
@@ -3787,6 +3848,11 @@ pub fn get_network_speed() -> Result<(u64, u64), String> {
             table.as_ref().NumEntries as usize,
         );
         for row in rows {
+            let flags = row.InterfaceAndOperStatusFlags._bitfield;
+            let up = row.OperStatus == windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+            if !counts_for_network_speed(flags, up, row.Type) {
+                continue;
+            }
             total_in = total_in.saturating_add(row.InOctets);
             total_out = total_out.saturating_add(row.OutOctets);
         }
@@ -4795,5 +4861,56 @@ mod launch_result_tests {
         let missing = Error::from_hresult(ERROR_FILE_NOT_FOUND.to_hresult());
         let error = launch_result(Err(missing), "gone.exe").unwrap_err();
         assert!(error.contains("gone.exe"));
+    }
+}
+
+#[cfg(test)]
+mod network_speed_tests {
+    use super::counts_for_network_speed;
+    use windows::Win32::NetworkManagement::IpHelper::IF_TYPE_SOFTWARE_LOOPBACK;
+
+    const ETHERNET: u32 = 6;
+
+    #[test]
+    fn counts_only_connected_hardware_adapters() {
+        assert!(counts_for_network_speed(0b01, true, ETHERNET));
+        assert!(!counts_for_network_speed(0b01, false, ETHERNET));
+        assert!(!counts_for_network_speed(0b00, true, ETHERNET));
+    }
+
+    #[test]
+    fn skips_filter_layers_and_loopback() {
+        assert!(!counts_for_network_speed(0b11, true, ETHERNET));
+        assert!(!counts_for_network_speed(
+            0b01,
+            true,
+            IF_TYPE_SOFTWARE_LOOPBACK
+        ));
+    }
+}
+
+#[cfg(test)]
+mod radio_and_disk_tests {
+    use super::{radio_access_result, system_drive_root};
+    use windows::Devices::Radios::RadioAccessStatus;
+
+    #[test]
+    fn only_allowed_radio_access_is_ok() {
+        assert!(radio_access_result(RadioAccessStatus::Allowed).is_ok());
+        assert_eq!(
+            radio_access_result(RadioAccessStatus::DeniedByUser),
+            Err("denied".to_string())
+        );
+        assert_eq!(
+            radio_access_result(RadioAccessStatus::Unspecified),
+            Err("failed".to_string())
+        );
+    }
+
+    #[test]
+    fn system_drive_root_falls_back_to_c() {
+        assert_eq!(system_drive_root(Some("D:".to_string())), "D:\\");
+        assert_eq!(system_drive_root(Some(" ".to_string())), "C:\\");
+        assert_eq!(system_drive_root(None), "C:\\");
     }
 }

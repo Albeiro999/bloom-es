@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo } from "rea
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import "./Dock.css";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { FolderStack } from "./components/FolderStack";
@@ -751,6 +752,7 @@ const Dock = memo(function Dock() {
 			iconsRef.current = {};
 			setIconsTick((t) => t + 1);
 			pinnedApps.forEach((app) => fetchIcon(app.path, app.name));
+			for (const path of new Set(groupPathsKey ? groupPathsKey.split("\n") : [])) fetchIcon(path);
 		} catch (e) {
 			console.error("Failed to clear icon cache:", e);
 		}
@@ -771,7 +773,8 @@ const Dock = memo(function Dock() {
 				});
 				setCustomIcons((prev) => ({ ...prev, [target]: newIcon }));
 			} catch (err) {
-				const msg = typeof err === "string" ? err : t("dock.toast.setIconFailed");
+				console.error("Failed to set custom icon:", err);
+				const msg = t("dock.toast.setIconFailed");
 				if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
 				setToast(msg);
 				toastTimerRef.current = setTimeout(() => setToast(null), 4000);
@@ -830,7 +833,7 @@ const Dock = memo(function Dock() {
 		try {
 			if (app.path === "start") {
 				await invoke("open_app", { appName: "start" });
-			} else if (app.is_background && app.tray_ids?.length === 1) {
+			} else if (app.is_background && app.tray_ids?.length) {
 				await invoke("activate_tray_icon", { trayId: app.tray_ids[0] });
 			} else if (app.all_hwnds && app.all_hwnds.length > 1) {
 				// Several windows: bring the most recent forward, then cycle.
@@ -900,9 +903,12 @@ const Dock = memo(function Dock() {
 	const popupRef = useRef<HTMLDivElement>(null);
 	const folderStackRef = useRef<HTMLDivElement>(null);
 
-	const showActionError = (error: unknown) => {
+	// Backend errors are English: log them, show the generic text. `localized`
+	// marks a message already translated by the caller.
+	const showActionError = (error: unknown, localized = false) => {
+		if (!localized && error) console.error(error);
 		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-		setToast(typeof error === "string" ? error : t("dock.actionFailed"));
+		setToast(localized && typeof error === "string" ? error : t("dock.actionFailed"));
 		toastTimerRef.current = setTimeout(() => setToast(null), 5000);
 	};
 
@@ -1011,7 +1017,7 @@ const Dock = memo(function Dock() {
 				path.split(/[\\/]/).pop() ??
 				path
 		);
-		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }));
+		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }), true);
 	};
 
 	const removeGroup = (group: DockGroup) => {
@@ -1638,7 +1644,9 @@ const Dock = memo(function Dock() {
 					<div className={`dock-group-mosaic${group.apps.length === 1 ? " single" : ""}`}>
 						{group.apps.slice(0, 4).map((path) => {
 							if (dockIconStyle === "bloom") {
-								const name = findGroupApp(path)?.name ?? "";
+								const name =
+									findGroupApp(path)?.name ??
+									(path.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
 								return <BloomBadge key={path} glyph={glyphForApp(name, path)} />;
 							}
 							const icon = groupAppIcon(path);
@@ -2363,9 +2371,11 @@ const Dock = memo(function Dock() {
 						</>
 					) : contextMenu.app ? (
 						<>
-							<div className="menu-item" onClick={() => togglePin(contextMenu.app!)}>
-								{contextMenu.app.is_pinned ? t("dock.menu.unpin") : t("dock.menu.pin")}
-							</div>
+							{contextMenu.app.path !== "start" && (
+								<div className="menu-item" onClick={() => togglePin(contextMenu.app!)}>
+									{contextMenu.app.is_pinned ? t("dock.menu.unpin") : t("dock.menu.pin")}
+								</div>
+							)}
 							{contextMenu.app.is_pinned && contextMenu.app.path !== "start" && (
 								<>
 									<div className="menu-divider" />
@@ -2646,7 +2656,12 @@ function AddAppPopup({
 	}, [search]);
 
 	useEffect(() => {
-		inputRef.current?.focus();
+		// The dock window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
+		// typing, so the window is focused first.
+		getCurrentWebviewWindow()
+			.setFocus()
+			.catch(console.error)
+			.finally(() => inputRef.current?.focus());
 	}, []);
 
 	// Reset selection when search changes
@@ -2850,6 +2865,9 @@ function AddAppPopup({
 						placeholder={t("dock.addApp.searchPlaceholder")}
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
+						onMouseDown={() => {
+							void getCurrentWebviewWindow().setFocus().catch(console.error);
+						}}
 					/>
 				</div>
 				<div className="popup-apps-scroll" ref={listRef}>

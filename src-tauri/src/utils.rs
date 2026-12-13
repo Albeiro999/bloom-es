@@ -371,6 +371,23 @@ fn secondary_taskbar_target(
         })
 }
 
+/// Whether a saved secondary taskbar rectangle still lies on a secondary
+/// monitor. One saved before the monitors were rearranged does not, and
+/// restoring it would leave that taskbar off every screen. With no monitor
+/// list to check against, the saved placement is kept.
+fn saved_rect_still_on_screen(
+    rect: &windows::Win32::Foundation::RECT,
+    secondary_monitors: &[windows::Win32::Foundation::RECT],
+) -> bool {
+    secondary_monitors.is_empty()
+        || secondary_monitors.iter().any(|monitor| {
+            rect.left < monitor.right
+                && rect.right > monitor.left
+                && rect.top < monitor.bottom
+                && rect.bottom > monitor.top
+        })
+}
+
 /// Full rectangles of every monitor except the primary one.
 fn secondary_monitor_rects() -> Vec<windows::Win32::Foundation::RECT> {
     use windows::core::BOOL;
@@ -422,8 +439,9 @@ fn marker_owned_elsewhere(
 ) -> bool {
     match marker_pid {
         Some(pid) if pid == own_pid => false,
-        // A legacy or unreadable marker carries no owner: keep refusing it.
-        None => true,
+        // A legacy, empty or unreadable marker carries no owner. The
+        // single-instance mutex rules out another live Bloom, so take it over.
+        None => false,
         Some(_) => match (owner_exe, own_exe) {
             (None, _) => false,
             (Some(owner), Some(own)) => owner.eq_ignore_ascii_case(own),
@@ -590,15 +608,10 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             let contents = marker_contents(original, std::process::id(), primary, &secondaries);
             // Rewritten when a monitor added since the last hide brings another
             // taskbar, so the watchdog can restore it as well.
-            if existing.as_deref() != Some(contents.as_str()) {
-                use std::io::Write;
-                let written = std::fs::File::create(p).and_then(|mut file| {
-                    file.write_all(contents.as_bytes())?;
-                    file.sync_all()
-                });
-                if written.is_err() {
-                    return false;
-                }
+            if existing.as_deref() != Some(contents.as_str())
+                && atomic_write_file(p, contents.as_bytes()).is_err()
+            {
+                return false;
             }
         }
 
@@ -688,12 +701,21 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
         // Secondary taskbars left off-screen that no monitor could take; they
         // must not keep the marker around forever.
         let mut unplaceable_secondaries = Vec::new();
+        let secondary_monitors = if visible {
+            secondary_monitor_rects()
+        } else {
+            Vec::new()
+        };
         let saved_secondary = |hwnd: HWND| {
-            ORIGINAL_SEC_TRAY_RECTS.lock().ok().and_then(|guard| {
-                guard
-                    .as_ref()
-                    .and_then(|rects| rects.get(&(hwnd.0 as isize)).copied())
-            })
+            ORIGINAL_SEC_TRAY_RECTS
+                .lock()
+                .ok()
+                .and_then(|guard| {
+                    guard
+                        .as_ref()
+                        .and_then(|rects| rects.get(&(hwnd.0 as isize)).copied())
+                })
+                .filter(|rect| saved_rect_still_on_screen(rect, &secondary_monitors))
         };
         for &secondary_tray_hwnd in &secondary_trays {
             use windows::Win32::UI::WindowsAndMessaging::{
@@ -727,7 +749,7 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                         })
                         .collect();
                     match secondary_taskbar_target(
-                        &secondary_monitor_rects(),
+                        &secondary_monitors,
                         &occupied,
                         current.bottom - current.top,
                     ) {
@@ -1365,6 +1387,19 @@ pub fn read_settings_file(
     }
 }
 
+/// Whether settings.json was read but can never be parsed (not UTF-8 or not
+/// JSON), as opposed to a lock or I/O error that may clear on retry.
+fn settings_file_is_corrupt(read: &std::io::Result<String>) -> bool {
+    match read {
+        Ok(content) => {
+            !settings_content_is_blank(content)
+                && serde_json::from_str::<SettingsMap>(content.trim_start_matches('\u{feff}'))
+                    .is_err()
+        }
+        Err(e) => e.kind() == std::io::ErrorKind::InvalidData,
+    }
+}
+
 /// Write a complete file in the same directory and replace the old file only
 /// after the new contents are ready. A crash or write failure leaves the old file.
 pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), String> {
@@ -1469,10 +1504,22 @@ pub fn init_settings_cache(app: &tauri::AppHandle) {
         .ok()
         .map(|p| p.join("settings.json"))
     {
-        if let Ok(settings) = read_settings_file(&path) {
-            if let Ok(mut cache) = cache.lock() {
-                *cache = settings;
+        match read_settings_file(&path) {
+            Ok(settings) => {
+                if let Ok(mut cache) = cache.lock() {
+                    *cache = settings;
+                }
             }
+            // Set a corrupt file aside so Bloom starts with defaults and can
+            // save again; a transient read error leaves the file untouched.
+            Err(error) if settings_file_is_corrupt(&std::fs::read_to_string(&path)) => {
+                let moved = std::fs::rename(&path, path.with_file_name("settings.json.corrupt"));
+                crate::diagnostics::record(
+                    "settings_corrupt",
+                    &format!("{error}; moved_aside={}", moved.is_ok()),
+                );
+            }
+            Err(error) => crate::diagnostics::record("settings_unreadable", &error),
         }
     }
 }
@@ -1772,7 +1819,7 @@ mod tests {
         click_through_style, expand_env_vars, is_placed_rect, marker_contents,
         marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder, parse_marker_pid,
         parse_marker_rect, parse_marker_secondaries, parse_marker_state, relaunch_executable,
-        secondary_taskbar_target, url_shortcut_icon_line,
+        saved_rect_still_on_screen, secondary_taskbar_target, url_shortcut_icon_line,
     };
 
     #[test]
@@ -1910,6 +1957,20 @@ mod tests {
     }
 
     #[test]
+    fn a_taskbar_saved_before_the_monitors_moved_is_not_restored_there() {
+        let right = rect(1920, 0, 3840, 1080);
+        // Saved while the second monitor sat on the left; it is on the right now.
+        let stale = rect(-1920, 1032, 0, 1080);
+        assert!(!saved_rect_still_on_screen(&stale, &[right]));
+        assert!(saved_rect_still_on_screen(
+            &rect(1920, 1032, 3840, 1080),
+            &[right]
+        ));
+        // The monitors could not be listed: keep the saved placement.
+        assert!(saved_rect_still_on_screen(&stale, &[]));
+    }
+
+    #[test]
     fn only_a_running_bloom_keeps_its_marker() {
         let own = Some("bloom.exe");
         // Our own marker.
@@ -1929,8 +1990,22 @@ mod tests {
             Some("notepad.exe"),
             own
         ));
-        // Legacy markers without a pid are never taken over.
-        assert!(marker_owned_elsewhere(None, 7, None, own));
+        // Legacy markers without a pid belong to no live Bloom.
+        assert!(!marker_owned_elsewhere(None, 7, None, own));
+    }
+
+    #[test]
+    fn an_empty_or_damaged_marker_can_be_taken_over() {
+        let own = Some("bloom.exe");
+        // A power cut can leave the marker empty or half written.
+        for contents in ["", "\0\0\0\0", "abstate=1\npi"] {
+            assert!(!marker_owned_elsewhere(
+                parse_marker_pid(contents),
+                7,
+                None,
+                own
+            ));
+        }
     }
     use std::collections::HashMap;
     static TEST_SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -1974,6 +2049,24 @@ mod tests {
         );
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_unparseable_settings_count_as_corrupt() {
+        use super::settings_file_is_corrupt;
+        use std::io::{Error, ErrorKind};
+        let read = |content: &str| -> std::io::Result<String> { Ok(content.to_string()) };
+        assert!(settings_file_is_corrupt(&read("{invalid")));
+        assert!(settings_file_is_corrupt(&read("[1,2]")));
+        let not_utf8 = Error::from(ErrorKind::InvalidData);
+        assert!(settings_file_is_corrupt(&Err(not_utf8)));
+        assert!(!settings_file_is_corrupt(&read(
+            "\u{feff}{\"bloom-a\":\"true\"}"
+        )));
+        assert!(!settings_file_is_corrupt(&read("\0\0")));
+        // A locked file or I/O error may clear on retry: never set it aside.
+        let locked = Error::from(ErrorKind::PermissionDenied);
+        assert!(!settings_file_is_corrupt(&Err(locked)));
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { t, useTranslation } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
 	ChevronLeft,
 	LoaderCircle,
@@ -85,6 +86,7 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 	const [busy, setBusy] = useState<string | null>(null);
 	const [error, setError] = useState<{ ssid: string; text: string } | null>(null);
 	const scanFallback = useRef<number | null>(null);
+	const keyboardFor = useRef<HTMLInputElement | null>(null);
 
 	const refresh = useCallback(async () => {
 		try {
@@ -163,19 +165,21 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 			if (network.saved && PERSONAL.has(network.security) && !withPassword) {
 				setAskPassword(network.ssid);
 			}
-			setError({ ssid: network.ssid, text: ERROR_TEXT[code] ?? code });
+			if (!ERROR_TEXT[code]) console.error("[wifi] connect failed:", e);
+			setError({ ssid: network.ssid, text: ERROR_TEXT[code] ?? t("ui.wifiPanel.couldnTConnect") });
 		} finally {
 			setBusy(null);
 			void refresh();
 		}
 	};
 
-	const disconnect = async () => {
+	const disconnect = async (network: WifiNetwork) => {
 		try {
 			await invoke("wifi_disconnect");
 			collapse();
 		} catch (e) {
 			console.error("[wifi] disconnect failed:", e);
+			setError({ ssid: network.ssid, text: t("ui.wifiPanel.couldnTDisconnect") });
 		}
 	};
 
@@ -185,7 +189,11 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 			collapse();
 			void refresh();
 		} catch (e) {
-			setError({ ssid: network.ssid, text: ERROR_TEXT[String(e)] ?? String(e) });
+			if (!ERROR_TEXT[String(e)]) console.error("[wifi] forget failed:", e);
+			setError({
+				ssid: network.ssid,
+				text: ERROR_TEXT[String(e)] ?? t("ui.wifiPanel.couldnTConnect")
+			});
 		}
 	};
 
@@ -220,8 +228,19 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 						type="password"
 						placeholder={t("ui.wifiPanel.password")}
 						autoFocus
+						// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
+						// typing, so the window is focused first (as the timer's edit field does).
+						ref={(el) => {
+							if (!el || keyboardFor.current === el) return;
+							keyboardFor.current = el;
+							void getCurrentWebviewWindow()
+								.setFocus()
+								.then(() => el.focus())
+								.catch(console.error);
+						}}
+						onMouseDown={() => void getCurrentWebviewWindow().setFocus().catch(console.error)}
 						value={password}
-						disabled={isBusy}
+						readOnly={isBusy}
 						onChange={(e) => setPassword(e.target.value)}
 						onFocus={() => onPinChange(true)}
 						onBlur={() => onPinChange(false)}
@@ -234,7 +253,7 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 				)}
 				<div className="qp-btn-row">
 					{n.connected ? (
-						<button className="qp-btn" onClick={disconnect}>
+						<button className="qp-btn" onClick={() => void disconnect(n)}>
 							{t("ui.bluetoothPanel.disconnect")}
 						</button>
 					) : (

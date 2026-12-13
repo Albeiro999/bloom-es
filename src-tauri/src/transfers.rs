@@ -59,6 +59,9 @@ const STALE_TICKS: u32 = 30;
 const STALE_AGE: Duration = Duration::from_secs(60);
 /// Ticks to wait before starting a new folder watcher after one ended.
 const WATCHER_RETRY_TICKS: u32 = 5;
+/// How recently a file must have been written to be taken as the one a
+/// vanished partial was renamed to.
+const RENAME_WINDOW: Duration = Duration::from_secs(10);
 
 /// A transfer's progress, as sent in `transfer-update`. A download that is
 /// `done` with 0 bytes was cancelled; with bytes, it finished.
@@ -88,6 +91,42 @@ pub fn classify_partial(file_name: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Chrome and Edge sometimes download to `Unconfirmed 123456.crdownload` and
+/// only rename it to the real name at the end: that name means nothing.
+pub fn is_placeholder_name(name: &str) -> bool {
+    match (name.get(..12), name.get(12..)) {
+        (Some(prefix), Some(digits)) => {
+            prefix.eq_ignore_ascii_case("unconfirmed ")
+                && !digits.is_empty()
+                && digits.bytes().all(|b| b.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+
+/// The name shown in the Island: empty for a placeholder name.
+fn display_name(name: &str) -> String {
+    if is_placeholder_name(name) {
+        String::new()
+    } else {
+        name.to_string()
+    }
+}
+
+/// The file a vanished partial was renamed to when it isn't its expected
+/// final name: a regular file written in the last few seconds and at least as
+/// big as the partial was. Candidates are (name, size, age); the closest in
+/// size wins, then the newest.
+pub fn pick_renamed(candidates: &[(String, u64, Duration)], min_size: u64) -> Option<String> {
+    candidates
+        .iter()
+        .filter(|(name, size, age)| {
+            *size >= min_size && *age <= RENAME_WINDOW && classify_partial(name).is_none()
+        })
+        .min_by_key(|(_, size, age)| (*size, *age))
+        .map(|(name, _, _)| name.clone())
 }
 
 /// A progress bar's position as 0-100, or None when its range is unusable.
@@ -124,12 +163,13 @@ impl DownloadTracker {
 
     /// Takes the partials now in the folder (file name and size) and returns
     /// what changed: progress for each, and `done` for those that are gone.
-    /// `exists` tells whether a file is in the folder, which separates a
-    /// finished download (renamed to its final name) from a cancelled one.
+    /// `finished_name` takes a gone partial's expected final name and last
+    /// size, and returns the name of the file it became, if any: that
+    /// separates a finished download from a cancelled one.
     pub fn update(
         &mut self,
         partials: &[(String, u64)],
-        exists: impl Fn(&str) -> bool,
+        finished_name: impl Fn(&str, u64) -> Option<String>,
     ) -> Vec<TransferUpdate> {
         let mut updates = Vec::new();
         let mut seen: Vec<&str> = Vec::new();
@@ -151,7 +191,7 @@ impl DownloadTracker {
             let mut update = TransferUpdate {
                 id: file.clone(),
                 kind: "download",
-                name: name.clone(),
+                name: display_name(&name),
                 bytes: *size,
                 percent: None,
                 done: false,
@@ -176,12 +216,12 @@ impl DownloadTracker {
         gone.sort();
         for file in gone {
             if let Some((name, size, _)) = self.active.remove(&file) {
-                let finished = exists(&name);
+                let finished = finished_name(&name, size);
                 updates.push(TransferUpdate {
                     id: file,
                     kind: "download",
-                    name,
-                    bytes: if finished { size.max(1) } else { 0 },
+                    bytes: if finished.is_some() { size.max(1) } else { 0 },
+                    name: finished.unwrap_or_else(|| display_name(&name)),
                     percent: None,
                     done: true,
                 });
@@ -223,6 +263,34 @@ fn scan_partials(dir: &Path) -> Vec<(String, u64)> {
                 .and_then(|time| SystemTime::now().duration_since(time).ok())
                 .is_none_or(|age| age < STALE_AGE);
             recent.then_some((file, meta.len()))
+        })
+        .collect()
+}
+
+/// Files in the folder written or created in the last few seconds, with their
+/// size and age, for `pick_renamed`.
+fn scan_recent_files(dir: &Path) -> Vec<(String, u64, Duration)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let now = SystemTime::now();
+    let age_of = |time: std::io::Result<SystemTime>| {
+        time.ok()
+            .map(|time| now.duration_since(time).unwrap_or_default())
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            // By path, as in `scan_partials`.
+            let meta = std::fs::metadata(entry.path())
+                .ok()
+                .filter(|m| m.is_file())?;
+            let age = match (age_of(meta.modified()), age_of(meta.created())) {
+                (Some(a), Some(b)) => a.min(b),
+                (a, b) => a.or(b)?,
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (age <= RENAME_WINDOW).then_some((name, meta.len(), age))
         })
         .collect()
 }
@@ -374,10 +442,13 @@ impl Worker {
             return;
         }
         let partials = scan_partials(dir);
-        for update in self
-            .downloads
-            .update(&partials, |name| dir.join(name).exists())
-        {
+        for update in self.downloads.update(&partials, |name, size| {
+            if dir.join(name).exists() {
+                Some(name.to_string())
+            } else {
+                pick_renamed(&scan_recent_files(dir), size)
+            }
+        }) {
             send(app, &update);
         }
     }
@@ -495,7 +566,7 @@ mod tests {
     fn tracker_reports_growth() {
         let mut tracker = DownloadTracker::default();
         assert!(!tracker.is_active());
-        let first = tracker.update(&[partial("a.zip.crdownload", 100)], |_| false);
+        let first = tracker.update(&[partial("a.zip.crdownload", 100)], |_, _| None);
         assert_eq!(
             first,
             vec![TransferUpdate {
@@ -508,7 +579,7 @@ mod tests {
             }]
         );
         assert!(tracker.is_active());
-        let second = tracker.update(&[partial("a.zip.crdownload", 250)], |_| false);
+        let second = tracker.update(&[partial("a.zip.crdownload", 250)], |_, _| None);
         assert_eq!(second.len(), 1);
         assert_eq!(second[0].bytes, 250);
     }
@@ -516,21 +587,23 @@ mod tests {
     #[test]
     fn tracker_reports_finished_when_the_final_file_exists() {
         let mut tracker = DownloadTracker::default();
-        tracker.update(&[partial("a.zip.crdownload", 900)], |_| false);
-        let done = tracker.update(&[], |name| name == "a.zip");
+        tracker.update(&[partial("a.zip.crdownload", 900)], |_, _| None);
+        let done = tracker.update(&[], |name, _| (name == "a.zip").then(|| name.to_string()));
         assert_eq!(done.len(), 1);
         assert!(done[0].done);
         assert_eq!(done[0].name, "a.zip");
         assert_eq!(done[0].bytes, 900);
         assert!(!tracker.is_active());
-        assert!(tracker.update(&[], |_| true).is_empty());
+        assert!(tracker
+            .update(&[], |name, _| Some(name.to_string()))
+            .is_empty());
     }
 
     #[test]
     fn tracker_reports_cancelled_with_zero_bytes() {
         let mut tracker = DownloadTracker::default();
-        tracker.update(&[partial("a.zip.crdownload", 900)], |_| false);
-        let done = tracker.update(&[], |_| false);
+        tracker.update(&[partial("a.zip.crdownload", 900)], |_, _| None);
+        let done = tracker.update(&[], |_, _| None);
         assert_eq!(done.len(), 1);
         assert!(done[0].done);
         assert_eq!(done[0].bytes, 0);
@@ -545,10 +618,12 @@ mod tests {
                 partial("b.part", 2),
                 partial("notas.txt", 3),
             ],
-            |_| false,
+            |_, _| None,
         );
         assert_eq!(updates.len(), 2);
-        let after = tracker.update(&[partial("b.part", 5)], |name| name == "a.zip");
+        let after = tracker.update(&[partial("b.part", 5)], |name, _| {
+            (name == "a.zip").then(|| name.to_string())
+        });
         assert_eq!(after.len(), 2);
         assert!(after
             .iter()
@@ -562,21 +637,21 @@ mod tests {
     fn tracker_drops_a_partial_that_never_grows() {
         let mut tracker = DownloadTracker::default();
         let file = [partial("old.crdownload", 500)];
-        let first = tracker.update(&file, |_| false);
+        let first = tracker.update(&file, |_, _| None);
         assert_eq!(first.len(), 1);
         assert!(!first[0].done);
         for _ in 1..STALE_TICKS {
-            let same = tracker.update(&file, |_| false);
+            let same = tracker.update(&file, |_, _| None);
             assert_eq!(same.len(), 1);
             assert!(!same[0].done);
         }
-        let dropped = tracker.update(&file, |_| false);
+        let dropped = tracker.update(&file, |_, _| None);
         assert_eq!(dropped.len(), 1);
         assert!(dropped[0].done);
         assert_eq!(dropped[0].bytes, 0);
         assert!(!tracker.is_active());
-        assert!(tracker.update(&file, |_| false).is_empty());
-        assert!(tracker.update(&file, |_| false).is_empty());
+        assert!(tracker.update(&file, |_, _| None).is_empty());
+        assert!(tracker.update(&file, |_, _| None).is_empty());
     }
 
     #[test]
@@ -584,10 +659,10 @@ mod tests {
         let mut tracker = DownloadTracker::default();
         let file = [partial("old.crdownload", 500)];
         for _ in 0..=STALE_TICKS {
-            tracker.update(&file, |_| false);
+            tracker.update(&file, |_, _| None);
         }
         assert!(!tracker.is_active());
-        let grown = tracker.update(&[partial("old.crdownload", 900)], |_| false);
+        let grown = tracker.update(&[partial("old.crdownload", 900)], |_, _| None);
         assert_eq!(grown.len(), 1);
         assert!(!grown[0].done);
         assert_eq!(grown[0].bytes, 900);
@@ -599,10 +674,10 @@ mod tests {
         let mut tracker = DownloadTracker::default();
         let file = [partial("old.crdownload", 500)];
         for _ in 0..=STALE_TICKS {
-            tracker.update(&file, |_| false);
+            tracker.update(&file, |_, _| None);
         }
-        assert!(tracker.update(&[], |_| false).is_empty());
-        let again = tracker.update(&file, |_| false);
+        assert!(tracker.update(&[], |_, _| None).is_empty());
+        let again = tracker.update(&file, |_, _| None);
         assert_eq!(again.len(), 1);
         assert!(!again[0].done);
     }
@@ -643,11 +718,44 @@ mod tests {
     }
 
     #[test]
+    fn placeholder_names_are_hidden() {
+        assert!(is_placeholder_name("Unconfirmed 123456"));
+        assert!(!is_placeholder_name("Unconfirmed "));
+        assert!(!is_placeholder_name("Unconfirmed report.pdf"));
+        assert!(!is_placeholder_name("a.zip"));
+        let mut tracker = DownloadTracker::default();
+        let first = tracker.update(&[partial("Unconfirmed 42.crdownload", 10)], |_, _| None);
+        assert_eq!(first[0].name, "");
+    }
+
+    #[test]
+    fn picks_the_renamed_file_of_a_placeholder() {
+        let recent = Duration::from_secs(1);
+        let candidates = [
+            ("small.txt".to_string(), 5_u64, recent),
+            ("old.zip".to_string(), 900, Duration::from_secs(120)),
+            ("x.zip.crdownload".to_string(), 900, recent),
+            ("big.iso".to_string(), 5000, recent),
+            ("setup.exe".to_string(), 1000, recent),
+        ];
+        assert_eq!(pick_renamed(&candidates, 900), Some("setup.exe".into()));
+        assert_eq!(pick_renamed(&candidates, 6000), None);
+
+        let mut tracker = DownloadTracker::default();
+        tracker.update(&[partial("Unconfirmed 42.crdownload", 900)], |_, _| None);
+        let done = tracker.update(&[], |_, size| pick_renamed(&candidates, size));
+        assert_eq!(done[0].name, "setup.exe");
+        assert_eq!(done[0].bytes, 900);
+    }
+
+    #[test]
     fn tracker_clear_forgets_everything() {
         let mut tracker = DownloadTracker::default();
-        tracker.update(&[partial("a.part", 1)], |_| false);
+        tracker.update(&[partial("a.part", 1)], |_, _| None);
         tracker.clear();
         assert!(!tracker.is_active());
-        assert!(tracker.update(&[], |_| true).is_empty());
+        assert!(tracker
+            .update(&[], |name, _| Some(name.to_string()))
+            .is_empty());
     }
 }

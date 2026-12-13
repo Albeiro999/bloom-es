@@ -547,6 +547,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.app.copiedToClipboard` | Copied to clipboard |
 | `ui.app.fileNoLongerExistsRemovedFromShelf` | File no longer exists — removed from shelf |
 | `ui.app.couldnTOpenTheFile` | Couldn't open the file |
+| `ui.app.budLeft` | L |
+| `ui.app.budRight` | R |
 
 ## Bluetooth panel
 
@@ -697,6 +699,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.wifiPanel.locationAccessIsOff` | Location access is off |
 | `ui.wifiPanel.saved` | Saved |
 | `ui.wifiPanel.secured` | Secured |
+| `ui.wifiPanel.couldnTConnect` | Couldn't connect. Try again. |
+| `ui.wifiPanel.couldnTDisconnect` | Couldn't disconnect. |
 
 ## Device groups
 
@@ -999,6 +1003,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `preview.panels.calendar` | Calendar |
 | `preview.panels.command-center` | Command Center |
 | `preview.panels.devices` | Devices |
+| `preview.panels.notes` | Notes |
+| `preview.panels.clipboard` | Clipboard |
 
 ## Settings previews → Themes
 
@@ -1059,6 +1065,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.restart` | Restart {{agent}} |
 | `agentIntegrations.configurationNote` | Connecting adds Bloom hooks or a plugin to your agent’s user configuration. Existing hooks are preserved. Restart the agent after connecting or disconnecting; Codex also requires hook review. Start a new prompt after setup. “Test notch” checks Bloom’s display only; “Connected” means Bloom has received an event from the agent. Local Windows sessions only. |
 | `agentIntegrations.activityNote` | The activity stays in the notch while your agent works. The logo and status sit on the left, with elapsed time on the right. Click to open your usual notch panel. Completion appears for four seconds. Prompts, responses and tool arguments are never forwarded. Attention alerts leave a badge until dismissed or work resumes. |
+| `agentIntegrations.previewProject` | your-project |
 
 ## Agent Activity
 

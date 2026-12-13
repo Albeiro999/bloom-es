@@ -1,7 +1,8 @@
 import { t, useTranslation } from "../i18n";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
 	Bluetooth,
 	ChevronLeft,
@@ -62,7 +63,12 @@ const ERROR_TEXT: Record<string, string> = {
 	}
 };
 
-const errorText = (e: unknown) => ERROR_TEXT[String(e)] ?? String(e);
+const errorText = (e: unknown) => {
+	const known = ERROR_TEXT[String(e)];
+	if (known) return known;
+	console.error("[bluetooth] unknown error:", e);
+	return t("ui.bluetoothPanel.couldnTPairWithThisDevice");
+};
 
 function KindIcon({ kind }: { kind: string }) {
 	switch (kind) {
@@ -105,6 +111,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 	const [pairing, setPairing] = useState<string | null>(null);
 	const [prompt, setPrompt] = useState<BtPairingRequest | null>(null);
 	const [pin, setPin] = useState("");
+	const keyboardFor = useRef<HTMLInputElement | null>(null);
 	// Bumped when a device's look is picked, so its row shows the new pick.
 	const [, setLooksVersion] = useState(0);
 
@@ -256,6 +263,17 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 					className="qp-input"
 					placeholder={t("ui.bluetoothPanel.pinShownOnTheDevice")}
 					autoFocus
+					// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
+					// typing, so the window is focused first (as the timer's edit field does).
+					ref={(el) => {
+						if (!el || keyboardFor.current === el) return;
+						keyboardFor.current = el;
+						void getCurrentWebviewWindow()
+							.setFocus()
+							.then(() => el.focus())
+							.catch(console.error);
+					}}
+					onMouseDown={() => void getCurrentWebviewWindow().setFocus().catch(console.error)}
 					value={pin}
 					onChange={(e) => setPin(e.target.value)}
 					onKeyDown={(e) => {

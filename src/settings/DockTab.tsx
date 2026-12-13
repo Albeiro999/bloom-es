@@ -98,7 +98,7 @@ function GroupsSection({
 	const visible = query ? apps.filter((app) => normalizeText(app.name).includes(query)) : apps;
 	const appName = (path: string) =>
 		apps.find((a) => a.path.toLowerCase() === path.toLowerCase())?.name ??
-		path.split(/[\/]/).pop() ??
+		path.split(/[\\/]/).pop() ??
 		path;
 
 	const toggleApp = (path: string) =>

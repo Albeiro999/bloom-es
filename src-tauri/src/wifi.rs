@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter};
 use windows::core::{GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::NetworkManagement::WiFi::{
-    dot11_BSS_type_infrastructure, wlan_connection_mode_profile,
+    dot11_BSS_type_infrastructure, wlan_connection_mode_profile, wlan_interface_state_connected,
     wlan_intf_opcode_current_connection, wlan_notification_acm_connection_attempt_fail,
     wlan_notification_acm_connection_complete, wlan_notification_acm_disconnected,
     wlan_notification_acm_interface_arrival, wlan_notification_acm_interface_removal,
@@ -24,8 +24,8 @@ use windows::Win32::NetworkManagement::WiFi::{
     L2_NOTIFICATION_DATA, WLAN_AVAILABLE_NETWORK, WLAN_AVAILABLE_NETWORK_CONNECTED,
     WLAN_AVAILABLE_NETWORK_HAS_PROFILE, WLAN_AVAILABLE_NETWORK_LIST, WLAN_CONNECTION_ATTRIBUTES,
     WLAN_CONNECTION_NOTIFICATION_DATA, WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO_LIST,
-    WLAN_NOTIFICATION_SOURCE_ACM, WLAN_REASON_CODE_MSMSEC_BASE,
-    WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED,
+    WLAN_NOTIFICATION_SOURCE_ACM, WLAN_REASON_CODE_MSMSEC_CONNECT_BASE,
+    WLAN_REASON_CODE_MSMSEC_END,
 };
 
 /// How long to wait for Windows to report the outcome of a connection attempt.
@@ -259,9 +259,10 @@ fn profile_xml(name: &str, ssid: &[u8], security: &str, tkip: bool, key: Option<
     )
 }
 
-/// A WPA passphrase is 8-63 characters, or exactly 64 hex digits.
+/// A WPA passphrase is 8-63 bytes (not characters: "ñ" counts as two), or
+/// exactly 64 hex digits.
 fn valid_passphrase(key: &str) -> bool {
-    let len = key.chars().count();
+    let len = key.len();
     (8..=63).contains(&len) || (len == 64 && key.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
@@ -400,26 +401,29 @@ unsafe extern "system" fn on_notification(
 /// update as soon as a scan finishes or the connection changes.
 pub fn setup_wifi_notifications(app: AppHandle) {
     let _ = APP.set(app);
-    std::thread::spawn(|| {
-        let Ok(client) = Client::open() else {
-            return;
-        };
-        let rc = unsafe {
-            WlanRegisterNotification(
-                client.0,
-                WLAN_NOTIFICATION_SOURCE_ACM,
-                true,
-                Some(on_notification),
-                None,
-                None,
-                None,
-            )
-        };
-        if rc == 0 {
-            // Keep the handle open for the app's lifetime: closing it would
-            // unregister the callback.
-            std::mem::forget(client);
+    std::thread::spawn(|| loop {
+        // Bloom starts with Windows, often before the WLAN service is up, so
+        // keep retrying: connect_sync relies on these notifications.
+        if let Ok(client) = Client::open() {
+            let rc = unsafe {
+                WlanRegisterNotification(
+                    client.0,
+                    WLAN_NOTIFICATION_SOURCE_ACM,
+                    true,
+                    Some(on_notification),
+                    None,
+                    None,
+                    None,
+                )
+            };
+            if rc == 0 {
+                // Keep the handle open for the app's lifetime: closing it would
+                // unregister the callback.
+                std::mem::forget(client);
+                return;
+            }
         }
+        std::thread::sleep(Duration::from_secs(5));
     });
 }
 
@@ -427,12 +431,17 @@ pub fn setup_wifi_notifications(app: AppHandle) {
 pub fn connected_ssid() -> Option<String> {
     let client = Client::open().ok()?;
     let iface = client.interface().ok()?;
+    current_connection(&client, &iface).map(|(ssid, _)| String::from_utf8_lossy(&ssid).into_owned())
+}
+
+/// SSID of the current association and whether it's fully connected.
+fn current_connection(client: &Client, iface: &GUID) -> Option<(Vec<u8>, bool)> {
     let mut size = 0u32;
     let mut data: *mut std::ffi::c_void = std::ptr::null_mut();
     unsafe {
         let rc = WlanQueryInterface(
             client.0,
-            &iface,
+            iface,
             wlan_intf_opcode_current_connection,
             None,
             &mut size,
@@ -444,8 +453,10 @@ pub fn connected_ssid() -> Option<String> {
             (data as *const WLAN_CONNECTION_ATTRIBUTES)
                 .as_ref()
                 .map(|attrs| {
-                    String::from_utf8_lossy(ssid_bytes(&attrs.wlanAssociationAttributes.dot11Ssid))
-                        .into_owned()
+                    (
+                        ssid_bytes(&attrs.wlanAssociationAttributes.dot11Ssid).to_vec(),
+                        attrs.isState == wlan_interface_state_connected,
+                    )
                 })
         } else {
             None
@@ -569,6 +580,14 @@ fn connect_sync(ssid: &str, password: Option<&str>) -> Result<(), String> {
                 Err("wrong-password".to_string())
             }
             Ok(reason) => Err(reason_text(reason)),
+            // The notification can be missed (e.g. registration still pending);
+            // trust the interface state before undoing the profile.
+            Err(_)
+                if current_connection(&client, &iface)
+                    .is_some_and(|(ssid, up)| up && ssid == candidate.ssid_bytes) =>
+            {
+                Ok(())
+            }
             Err(_) => Err("timeout".to_string()),
         }
     };
@@ -592,11 +611,11 @@ fn connect_sync(ssid: &str, password: Option<&str>) -> Result<(), String> {
     outcome
 }
 
-/// Security failures during the key exchange, which with a typed password
-/// almost always mean the password is wrong.
+/// Security failures while connecting (the key exchange) that, with a typed
+/// password, mean the password is wrong. The codes below that range are
+/// cipher or capability mismatches, which no password fixes.
 fn is_key_mismatch(reason: u32) -> bool {
-    reason == WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED
-        || (WLAN_REASON_CODE_MSMSEC_BASE..WLAN_REASON_CODE_MSMSEC_BASE + 0x10000).contains(&reason)
+    (WLAN_REASON_CODE_MSMSEC_CONNECT_BASE..=WLAN_REASON_CODE_MSMSEC_END).contains(&reason)
 }
 
 /// Connects to a visible network. Saved and open networks need no password;
@@ -691,6 +710,10 @@ mod tests {
         assert!(valid_passphrase(&"a".repeat(63)));
         assert!(!valid_passphrase(&"a".repeat(64).replace('a', "g")));
         assert!(valid_passphrase(&"ab".repeat(32)));
+        // Measured in bytes: 62 ASCII + "ñ" is 63 characters but 64 bytes.
+        assert!(!valid_passphrase(&format!("{}ñ", "a".repeat(62))));
+        assert!(valid_passphrase(&format!("{}ñ", "a".repeat(61))));
+        assert!(valid_passphrase("ññññ"));
     }
 
     #[test]
@@ -719,10 +742,11 @@ mod tests {
 
     #[test]
     fn spots_key_mismatches() {
-        assert!(is_key_mismatch(
-            WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED
-        ));
-        assert!(is_key_mismatch(WLAN_REASON_CODE_MSMSEC_BASE + 5));
+        assert!(is_key_mismatch(294932)); // ..._PSK_MISMATCH_SUSPECTED
+        assert!(is_key_mismatch(294917)); // ..._KEY_SUCCESS_TIMEOUT
+                                          // Capability mismatches (cipher, auth) aren't a wrong password.
+        assert!(!is_key_mismatch(262175)); // ..._CAPABILITY_PROFILE_CIPHER
+        assert!(!is_key_mismatch(262162)); // ..._CAPABILITY_NETWORK
         assert!(!is_key_mismatch(0));
         assert!(!is_key_mismatch(0x30000));
     }

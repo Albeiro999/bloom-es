@@ -196,8 +196,8 @@ async function resolveLocation(): Promise<ResolvedLocation> {
 		// fall through to default
 	}
 
-	// 4. Default to Delhi
-	return { lat: DELHI_LAT, lon: DELHI_LON, city: "Delhi" };
+	// 4. Default to Delhi, without a city so the placeholder is never saved as the user's city
+	return { lat: DELHI_LAT, lon: DELHI_LON };
 }
 
 async function persistWeather(temp: number | null, condition: string): Promise<void> {
@@ -238,14 +238,19 @@ export function useWeather(enabled: boolean) {
 	const enabledRef = useRef(enabled);
 	enabledRef.current = enabled;
 
+	// Only the newest request may apply its result (a slower old one could carry the wrong unit).
+	const requestId = useRef(0);
+
 	// Core fetch + refresh logic
 	const doFetch = useCallback(
 		async (showStaleOnError = true, coords?: { lat: number; lon: number }) => {
 			if (!enabledRef.current) return;
+			const myId = ++requestId.current;
 
 			try {
 				const location = coords ? { ...coords, city: undefined } : await resolveLocation();
 				const result = await fetchWeatherForCoords(location.lat, location.lon, tempUnitRef.current);
+				if (myId !== requestId.current) return;
 
 				setTemperature(result.temperature);
 				setWeatherConditionKey(result.weatherConditionKey);

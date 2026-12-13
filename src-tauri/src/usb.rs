@@ -120,24 +120,25 @@ fn container_of(info: &DeviceInformation) -> Option<GUID> {
 }
 
 /// Whether a container holds a USB device: its devices' instance ids start
-/// with USB\ (or USBSTOR\ for storage).
-fn container_is_usb(container: &GUID) -> bool {
+/// with USB\ (or USBSTOR\ for storage). `None` if the lookup failed.
+fn container_is_usb(container: &GUID) -> Option<bool> {
     let aqs = HSTRING::from(format!("System.Devices.ContainerId:=\"{{{container:?}}}\""));
-    let Ok(found) = DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(
+    let found = DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(
         &aqs,
         &props(&[]),
         DeviceInformationKind::Device,
     )
-    .and_then(|op| op.join()) else {
-        return false;
-    };
-    (0..found.Size().unwrap_or(0))
-        .filter_map(|i| found.GetAt(i).ok())
-        .filter_map(|d| d.Id().ok())
-        .any(|id| {
-            let id = id.to_string().to_ascii_uppercase();
-            id.starts_with("USB\\") || id.starts_with("USBSTOR\\")
-        })
+    .and_then(|op| op.join())
+    .ok()?;
+    Some(
+        (0..found.Size().unwrap_or(0))
+            .filter_map(|i| found.GetAt(i).ok())
+            .filter_map(|d| d.Id().ok())
+            .any(|id| {
+                let id = id.to_string().to_ascii_uppercase();
+                id.starts_with("USB\\") || id.starts_with("USBSTOR\\")
+            }),
+    )
 }
 
 /// What one watcher shares with its callbacks.
@@ -172,10 +173,13 @@ impl Watch {
                 Some(usb) => usb,
                 None => {
                     let usb = container_is_usb(&container);
-                    if let Ok(mut c) = self.usb_containers.lock() {
-                        c.insert(key.clone(), usb);
+                    // A failed lookup isn't cached, so the next arrival retries.
+                    if let Some(usb) = usb {
+                        if let Ok(mut c) = self.usb_containers.lock() {
+                            c.insert(key.clone(), usb);
+                        }
                     }
-                    usb
+                    usb.unwrap_or(false)
                 }
             }
         };

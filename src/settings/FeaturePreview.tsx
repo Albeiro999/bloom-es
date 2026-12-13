@@ -124,9 +124,7 @@ function NotchPreview({
 	const isDevice = feature === "device";
 	const isBattery = feature === "battery";
 	const isMusic = feature === "music";
-	const visualizerEnabled =
-		(localStorage.getItem("bloom-media-visualizer-enabled") ??
-			localStorage.getItem("bloom-visualizer-enabled")) !== "false";
+	const visualizerEnabled = settings.mediaVisualizerEnabled;
 	const albumArtEnabled = localStorage.getItem("bloom-media-album-art-enabled") !== "false";
 	const isPeek = feature === "resting" && settings.notchMode === "peek";
 	const widgets =

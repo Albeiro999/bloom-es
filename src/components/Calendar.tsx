@@ -18,11 +18,14 @@ export function calendarRows(month: Date, mondayFirst = false): number {
 export function Calendar({
 	month,
 	mondayFirst = false,
-	onMonthChange
+	onMonthChange,
+	onPinChange
 }: {
 	month: Date;
 	mondayFirst?: boolean;
 	onMonthChange: (month: Date) => void;
+	/** Keeps the notch open while the month/year picker is being edited. */
+	onPinChange?: (pinned: boolean) => void;
 }) {
 	useTranslation();
 	const monthNames = Array.from({ length: 12 }, (_, month) =>
@@ -35,6 +38,13 @@ export function Calendar({
 		const interval = setInterval(() => setToday(new Date()), 60_000);
 		return () => clearInterval(interval);
 	}, []);
+	// The picker closes when focus leaves the header, so it is shown only while
+	// being edited; the cleanup also covers unmounting mid-edit.
+	useEffect(() => {
+		if (!editing || !onPinChange) return;
+		onPinChange(true);
+		return () => onPinChange(false);
+	}, [editing, onPinChange]);
 	const year = month.getFullYear();
 	const monthIndex = month.getMonth();
 	const changeMonth = (offset: number) => {

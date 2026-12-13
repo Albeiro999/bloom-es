@@ -296,10 +296,12 @@ fn compute() -> Result<String, String> {
         ((desktop >> 16) & 0xff) as u8,
     );
     let rgb = match path {
-        Some(p) => match color_of(&p)? {
-            Some(c) => c,
-            // Only black/white animation frames: use the Windows wallpaper.
-            None => match windows_path.as_deref() {
+        Some(p) => match color_of(&p) {
+            Ok(Some(c)) => c,
+            Err(e) if windows_path.as_deref() == Some(p.as_str()) => return Err(e),
+            // Only black/white animation frames, or a Wallpaper Engine preview
+            // that can't be decoded: use the Windows wallpaper.
+            _ => match windows_path.as_deref() {
                 Some(w) => color_of(w)?.unwrap_or(desktop_rgb),
                 None => desktop_rgb,
             },

@@ -646,6 +646,8 @@ function OverlayApp() {
 	const hideWindowTimeoutRef = useRef<any>(null);
 	const splashActiveRef = useRef(false);
 	const mixerExpandedRef = useRef(false);
+	// Cursor is on the volume/brightness edge: the HUD stays until the hover ends.
+	const edgeHoverRef = useRef(false);
 	const onboardingActiveRef = useRef(false);
 	const onboardingPendingRef = useRef(false);
 	const splashCompletionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -691,7 +693,7 @@ function OverlayApp() {
 	const resetHideTimeout = useCallback(() => {
 		// Keep the notch pinned while the mixer panel is open; it closes on
 		// mouse leave via the edge-hover timeout instead.
-		if (mixerExpandedRef.current) return;
+		if (mixerExpandedRef.current || edgeHoverRef.current) return;
 		if (timeoutRef.current) clearTimeout(timeoutRef.current);
 		timeoutRef.current = setTimeout(() => {
 			if (!splashActiveRef.current) setMode("idle");
@@ -725,6 +727,9 @@ function OverlayApp() {
 				setVolume(state.volume);
 				setIsMuted(state.is_muted);
 			})
+			.catch(() => {});
+		invoke<number>("get_brightness")
+			.then(setBrightness)
 			.catch(() => {});
 	}, []);
 
@@ -798,6 +803,7 @@ function OverlayApp() {
 
 		const volEdgePromise = listen<boolean>("volume-edge-hover", (event) => {
 			if (splashActiveRef.current || !volumeOverlayEnabled || !volumeEdgeEnabled) return;
+			edgeHoverRef.current = event.payload;
 			if (event.payload) {
 				setMode("volume");
 				if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -821,6 +827,7 @@ function OverlayApp() {
 
 		const brightEdgePromise = listen<boolean>("brightness-edge-hover", (event) => {
 			if (splashActiveRef.current || !brightnessOverlayEnabled || !brightnessEdgeEnabled) return;
+			edgeHoverRef.current = event.payload;
 			if (event.payload) {
 				setMode("brightness");
 				if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -851,6 +858,7 @@ function OverlayApp() {
 		);
 
 		return () => {
+			edgeHoverRef.current = false;
 			volPromise.then((fn) => fn());
 			volEdgePromise.then((fn) => fn());
 			brightPromise.then((fn) => fn());

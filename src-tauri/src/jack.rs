@@ -173,8 +173,12 @@ fn is_jack_container(container: &GUID) -> bool {
                 .map(|id| id.to_string())
                 .collect()
         });
-    // If the lookup fails, leave the endpoint out rather than guess.
-    let jack = ids.is_some_and(|ids| is_plug_container(&ids));
+    // If the lookup fails, leave the endpoint out rather than guess, and
+    // don't cache it so the next check retries.
+    let Some(ids) = ids else {
+        return false;
+    };
+    let jack = is_plug_container(&ids);
     if let Ok(mut cache) = JACK_CONTAINERS.lock() {
         cache.get_or_insert_with(HashMap::new).insert(key, jack);
     }

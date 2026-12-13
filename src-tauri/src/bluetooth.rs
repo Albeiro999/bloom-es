@@ -706,6 +706,45 @@ pub fn setup_bluetooth_notifications(app: AppHandle) {
 
 static NEARBY: Mutex<Option<HashMap<String, BtNearbyDevice>>> = Mutex::new(None);
 static NEARBY_WATCHERS: Mutex<Vec<DeviceWatcher>> = Mutex::new(Vec::new());
+/// Devices seen without a name yet, kept so a later update can name them.
+static NEARBY_UNNAMED: Mutex<Option<HashMap<String, DeviceInformation>>> = Mutex::new(None);
+/// Arrival order of bluetooth_discovery calls, and the latest one applied:
+/// a quick close-and-reopen must not end with the stop applied last.
+static DISCOVERY_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DISCOVERY_APPLIED: Mutex<u64> = Mutex::new(0);
+
+/// Adds a found device to the nearby list once it has a name.
+fn track_nearby(info: &DeviceInformation) {
+    let (Ok(id), Ok(name)) = (info.Id(), info.Name()) else {
+        return;
+    };
+    let key = id.to_string();
+    if let Ok(mut unnamed) = NEARBY_UNNAMED.lock() {
+        if let Some(unnamed) = unnamed.as_mut() {
+            if name.is_empty() {
+                unnamed.insert(key, info.clone());
+                // Unnamed advertisements (beacons, trackers) aren't pairable
+                // in any useful way; Windows' own list hides them too.
+                return;
+            }
+            unnamed.remove(&key);
+        }
+    }
+    if name.is_empty() {
+        return;
+    }
+    let device = BtNearbyDevice {
+        id: key,
+        name: name.to_string(),
+        kind: device_kind(&id),
+    };
+    if let Ok(mut nearby) = NEARBY.lock() {
+        if let Some(nearby) = nearby.as_mut() {
+            nearby.insert(device.id.clone(), device);
+        }
+    }
+    emit_nearby();
+}
 
 fn emit_nearby() {
     let list = NEARBY
@@ -724,7 +763,17 @@ fn emit_nearby() {
 /// `bluetooth-nearby` events with the full list.
 #[tauri::command]
 pub async fn bluetooth_discovery(active: bool) -> Result<(), String> {
+    let seq = DISCOVERY_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn_blocking(move || {
+        // Held for the whole call so start and stop never interleave.
+        let mut applied = DISCOVERY_APPLIED
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *applied > seq {
+            // A later call already ran; this one is stale.
+            return Ok(());
+        }
+        *applied = seq;
         com_init();
         if let Ok(mut watchers) = NEARBY_WATCHERS.lock() {
             for watcher in watchers.drain(..) {
@@ -734,6 +783,9 @@ pub async fn bluetooth_discovery(active: bool) -> Result<(), String> {
         if let Ok(mut nearby) = NEARBY.lock() {
             *nearby = active.then(HashMap::new);
         }
+        if let Ok(mut unnamed) = NEARBY_UNNAMED.lock() {
+            *unnamed = active.then(HashMap::new);
+        }
         if !active {
             return Ok(());
         }
@@ -742,30 +794,28 @@ pub async fn bluetooth_discovery(active: bool) -> Result<(), String> {
         for selector in selectors(false) {
             let watcher = watch(
                 &selector,
-                |info| {
-                    let (Ok(id), Ok(name)) = (info.Id(), info.Name()) else {
-                        return;
-                    };
-                    // Unnamed advertisements (beacons, trackers) aren't pairable
-                    // in any useful way; Windows' own list hides them too.
-                    if name.is_empty() {
-                        return;
-                    }
-                    let device = BtNearbyDevice {
-                        id: id.to_string(),
-                        name: name.to_string(),
-                        kind: device_kind(&id),
-                    };
-                    if let Ok(mut nearby) = NEARBY.lock() {
-                        if let Some(nearby) = nearby.as_mut() {
-                            nearby.insert(device.id.clone(), device);
-                        }
-                    }
-                    emit_nearby();
-                },
-                |_| {},
+                track_nearby,
                 |update| {
                     let Ok(id) = update.Id() else { return };
+                    // Only unnamed devices are refreshed: the name may come in
+                    // a later advertisement.
+                    let info = NEARBY_UNNAMED
+                        .lock()
+                        .ok()
+                        .and_then(|u| u.as_ref()?.get(&id.to_string()).cloned());
+                    if let Some(info) = info {
+                        if info.Update(update).is_ok() {
+                            track_nearby(&info);
+                        }
+                    }
+                },
+                |update| {
+                    let Ok(id) = update.Id() else { return };
+                    if let Ok(mut unnamed) = NEARBY_UNNAMED.lock() {
+                        if let Some(unnamed) = unnamed.as_mut() {
+                            unnamed.remove(&id.to_string());
+                        }
+                    }
                     if let Ok(mut nearby) = NEARBY.lock() {
                         if let Some(nearby) = nearby.as_mut() {
                             nearby.remove(&id.to_string());

@@ -666,6 +666,13 @@ unsafe extern "system" fn taskbar_event_proc(
     }
 }
 
+/// The visualizer bars and the music-reactive notch glow both feed on the
+/// audio levels; with both off nothing shows them.
+fn audio_levels_shown(app: &AppHandle) -> bool {
+    crate::utils::visualizer_enabled()
+        || get_setting_str(app, "bloom-notch-glow-reactive").as_deref() == Some("true")
+}
+
 pub fn setup_audio_visualization(app_handle: AppHandle) {
     std::thread::spawn(move || {
         use windows::Win32::Media::Audio::{
@@ -792,9 +799,10 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         }
 
                         // Skip all heavy processing if nothing is playing or
-                        // the visualizer bars are turned off (nothing shows them).
+                        // neither the visualizer bars nor the music-reactive notch
+                        // glow is on (nothing shows the levels).
                         if !ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
-                            || !crate::utils::visualizer_enabled()
+                            || !audio_levels_shown(&app_handle)
                         {
                             // Still gotta clear the buffer to avoid lag when it starts
                             loop {
@@ -1347,7 +1355,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
             Ok(con) => con,
             Err(_) => return,
         };
-        let mut last_brightness = match wmi_con.query::<WmiMonitorBrightness>() {
+        let initial_brightness = match wmi_con.query::<WmiMonitorBrightness>() {
             Ok(res) => res.first().map(|b| b.current_brightness as u32),
             Err(_) => None,
         }
@@ -1355,7 +1363,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
         // slider starts at the real value instead of a made-up 50.
         .or_else(read_physical_monitors_brightness)
         .unwrap_or(50);
-        CURRENT_BRIGHTNESS.store(last_brightness, Ordering::Relaxed);
+        CURRENT_BRIGHTNESS.store(initial_brightness, Ordering::Relaxed);
         // Brightness keys are handled by Windows or the firmware, so follow the
         // resulting changes as they happen; the overlay then appears at once.
         // Changes Bloom made itself (its slider) are skipped like the poll did.
@@ -1366,11 +1374,10 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                 let Ok(event) = event else { break };
                 let brightness = event.brightness as u32;
                 if get_now_ms() - LAST_BRIGHTNESS_CHANGE.load(Ordering::Relaxed) < 2000
-                    || brightness == last_brightness
+                    || brightness == CURRENT_BRIGHTNESS.load(Ordering::Relaxed)
                 {
                     continue;
                 }
-                last_brightness = brightness;
                 CURRENT_BRIGHTNESS.store(brightness, Ordering::Relaxed);
                 let _ = handle_brightness
                     .emit("brightness-change", BrightnessChangeEvent { brightness });
@@ -1385,8 +1392,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
             if let Ok(results) = wmi_con.query::<WmiMonitorBrightness>() {
                 if let Some(b) = results.first() {
                     let brightness = b.current_brightness as u32;
-                    if brightness != last_brightness {
-                        last_brightness = brightness;
+                    if brightness != CURRENT_BRIGHTNESS.load(Ordering::Relaxed) {
                         CURRENT_BRIGHTNESS.store(brightness, Ordering::Relaxed);
                         let _ = handle_brightness
                             .emit("brightness-change", BrightnessChangeEvent { brightness });
@@ -2364,7 +2370,13 @@ fn setup_volume_mixer_watchdog(app_handle: AppHandle) {
             .is_some_and(|m| {
                 let pos = m.position();
                 let size = m.size();
-                pt.x <= pos.x + 8 && pt.y >= pos.y && pt.y <= pos.y + size.height as i32
+                in_monitor_edge_band(
+                    pt.x,
+                    pt.y,
+                    (pos.x, pos.y, size.width as i32, size.height as i32),
+                    ScreenEdge::Left,
+                    8,
+                )
             });
         if !at_left_edge && MH_LAST_LEFT_EDGE_HOVER.swap(0, Ordering::Relaxed) != 0 {
             MH_LEFT_EXPIRY_MS.store(0, Ordering::Relaxed);
@@ -2393,16 +2405,39 @@ pub fn refresh_main_interaction(app_handle: &AppHandle) {
     update_main_interaction(app_handle, pt, now_ms(), fg_fs);
 }
 
+/// Only the capture layer of a capture tool hides Bloom: it is topmost or has
+/// no title bar. The editor left open after a snip is a normal captioned
+/// window, and cloaked windows (other desktops, suspended UWP frames) are not
+/// on screen at all.
+fn is_capture_layer(cloaked: bool, style: u32, ex_style: u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_EX_TOPMOST};
+    !cloaked && ((ex_style & WS_EX_TOPMOST.0) != 0 || (style & WS_CAPTION.0) != WS_CAPTION.0)
+}
+
 /// True while a screen-capture UI (Windows Snipping Tool) has a visible window.
 /// Bloom's notch sits exactly where that toolbar lives, so it must get out of
 /// the way even if the capture window isn't recognised as fullscreen.
 unsafe extern "system" fn capture_ui_enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    use windows::Win32::UI::WindowsAndMessaging::IsIconic;
+    use windows::Win32::UI::WindowsAndMessaging::{IsIconic, GWL_STYLE};
     let found = &mut *(lparam.0 as *mut bool);
     if *found {
         return BOOL(0);
     }
     if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return BOOL(1);
+    }
+    let mut cloaked = 0u32;
+    let is_cloaked = DwmGetWindowAttribute(
+        hwnd,
+        windows::Win32::Graphics::Dwm::DWMWA_CLOAKED,
+        &mut cloaked as *mut _ as *mut _,
+        4,
+    )
+    .is_ok()
+        && cloaked != 0;
+    let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+    let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+    if !is_capture_layer(is_cloaked, style, ex_style) {
         return BOOL(1);
     }
 
@@ -2523,11 +2558,25 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
                         if let Some(remaining) = frame.checked_sub(last_processed.elapsed()) {
                             std::thread::sleep(remaining);
                         }
-                        let cursor = unpack_cursor(MOUSE_HOOK_CURSOR.load(Ordering::Relaxed));
+                        let cursor = clamp_to_desktop(unpack_cursor(
+                            MOUSE_HOOK_CURSOR.load(Ordering::Relaxed),
+                        ));
                         process_mouse_position(&app_handle, cursor);
                         last_processed = Instant::now();
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    // The hook only fires on movement, so a pointer that stops
+                    // right after leaving a screen edge would keep that edge's
+                    // hover (and its HUD) alive until it moved again.
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        if MH_LAST_LEFT_EDGE_HOVER.load(Ordering::Relaxed) != 0
+                            || MH_LAST_RIGHT_EDGE_HOVER.load(Ordering::Relaxed) != 0
+                        {
+                            let cursor = clamp_to_desktop(unpack_cursor(
+                                MOUSE_HOOK_CURSOR.load(Ordering::Relaxed),
+                            ));
+                            process_mouse_position(&app_handle, cursor);
+                        }
+                    }
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
@@ -2554,6 +2603,39 @@ fn unpack_cursor(packed: i64) -> windows::Win32::Foundation::POINT {
     windows::Win32::Foundation::POINT {
         x: (packed as u64 >> 32) as u32 as i32,
         y: packed as u32 as i32,
+    }
+}
+
+/// The low-level hook reports where the pointer would land before Windows
+/// keeps it on the desktop, so pushing against a screen edge yields points off
+/// every monitor. Bring those back onto the nearest monitor, as Windows does
+/// with the pointer itself.
+fn clamp_to_desktop(point: windows::Win32::Foundation::POINT) -> windows::Win32::Foundation::POINT {
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let known = unsafe {
+        GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+    };
+    if known {
+        clamp_into(point, info.rcMonitor)
+    } else {
+        point
+    }
+}
+
+/// `point` moved the least distance that puts it inside `area`.
+fn clamp_into(
+    point: windows::Win32::Foundation::POINT,
+    area: windows::Win32::Foundation::RECT,
+) -> windows::Win32::Foundation::POINT {
+    windows::Win32::Foundation::POINT {
+        x: point.x.clamp(area.left, area.right - 1),
+        y: point.y.clamp(area.top, area.bottom - 1),
     }
 }
 
@@ -2679,16 +2761,48 @@ fn in_top_edge_band(cursor: windows::Win32::Foundation::POINT, scale: f64) -> bo
         .ok()
         .and_then(|g| *g)
         .unwrap_or((0, 0));
-    let mon_w = MH_CACHED_MON_SIZE
+    let (mon_w, mon_h) = MH_CACHED_MON_SIZE
         .lock()
         .ok()
         .and_then(|g| *g)
-        .map(|s| s.0 as i32)
-        .unwrap_or(1920);
+        .map(|s| (s.0 as i32, s.1 as i32))
+        .unwrap_or((1920, 1080));
 
-    cursor.y <= (mon_y + (TOP_EDGE_BAND_PX * scale) as i32)
-        && cursor.x >= mon_x
-        && cursor.x <= (mon_x + mon_w)
+    in_monitor_edge_band(
+        cursor.x,
+        cursor.y,
+        (mon_x, mon_y, mon_w, mon_h),
+        ScreenEdge::Top,
+        (TOP_EDGE_BAND_PX * scale) as i32,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum ScreenEdge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// True when `(x, y)` is inside the monitor `(mx, my, mw, mh)` and within
+/// `band` px of `edge`. Bounding by the whole monitor keeps a neighbouring
+/// monitor (e.g. one placed left of the primary) from counting as the edge.
+fn in_monitor_edge_band(
+    x: i32,
+    y: i32,
+    (mx, my, mw, mh): (i32, i32, i32, i32),
+    edge: ScreenEdge,
+    band: i32,
+) -> bool {
+    let inside = x >= mx && x < mx + mw && y >= my && y < my + mh;
+    let near = match edge {
+        ScreenEdge::Left => x <= mx + band,
+        ScreenEdge::Right => x >= mx + mw - band,
+        ScreenEdge::Top => y <= my + band,
+        ScreenEdge::Bottom => y >= my + mh - band,
+    };
+    inside && near
 }
 
 /// True once the cursor has stayed inside the top band long enough to count as
@@ -2949,9 +3063,13 @@ fn dock_edge_armed_for(
         .map(|s| (s.0 as i32, s.1 as i32))
         .unwrap_or((1920, 1080));
 
-    let in_band = cursor.y >= (mon_y + mon_h - (BOTTOM_EDGE_BAND_PX * scale) as i32)
-        && cursor.x >= mon_x
-        && cursor.x <= (mon_x + mon_w);
+    let in_band = in_monitor_edge_band(
+        cursor.x,
+        cursor.y,
+        (mon_x, mon_y, mon_w, mon_h),
+        ScreenEdge::Bottom,
+        (BOTTOM_EDGE_BAND_PX * scale) as i32,
+    );
 
     if !in_band {
         MH_DOCK_EDGE_ENTER_MS.store(0, Ordering::Relaxed);
@@ -3095,9 +3213,13 @@ fn update_dock_interaction(
     let scale = dock_win.scale_factor().unwrap_or(1.0);
     let edge_armed = dock_edge_armed_for(app_handle, cursor, now, scale)
         && dock_edge_reveals(get_setting_str(app_handle, "bloom-focus-mode").as_deref());
-    let at_bottom_edge = cursor.y >= (mon_y + mon_h - (BOTTOM_EDGE_BAND_PX * scale) as i32)
-        && cursor.x >= mon_x
-        && cursor.x <= (mon_x + mon_w);
+    let at_bottom_edge = in_monitor_edge_band(
+        cursor.x,
+        cursor.y,
+        (mon_x, mon_y, mon_w, mon_h),
+        ScreenEdge::Bottom,
+        (BOTTOM_EDGE_BAND_PX * scale) as i32,
+    );
 
     if edge_armed || in_dock_hover {
         is_hovered = true;
@@ -3311,8 +3433,13 @@ fn process_mouse_position(app_handle: &AppHandle, cursor: windows::Win32::Founda
 
         // --- Left Edge (Volume) ---
         if !fg_fs {
-            let at_left_edge =
-                cursor.x <= (mon_x + 8) && cursor.y >= mon_y && cursor.y <= (mon_y + mon_h);
+            let at_left_edge = in_monitor_edge_band(
+                cursor.x,
+                cursor.y,
+                (mon_x, mon_y, mon_w, mon_h),
+                ScreenEdge::Left,
+                8,
+            );
 
             // The collapsed card extends past the 8px edge band, so once the
             // edge hover is established, keep it alive while the cursor is
@@ -3361,8 +3488,13 @@ fn process_mouse_position(app_handle: &AppHandle, cursor: windows::Win32::Founda
 
         // --- Right Edge (Brightness) ---
         if !fg_fs {
-            let at_right_edge =
-                cursor.x >= (mon_x + mon_w - 8) && cursor.y >= mon_y && cursor.y <= (mon_y + mon_h);
+            let at_right_edge = in_monitor_edge_band(
+                cursor.x,
+                cursor.y,
+                (mon_x, mon_y, mon_w, mon_h),
+                ScreenEdge::Right,
+                8,
+            );
 
             if at_right_edge {
                 MH_RIGHT_EXPIRY_MS.store(now + 500, Ordering::Relaxed);
@@ -4666,6 +4798,23 @@ pub fn setup_display_change_monitor(app_handle: AppHandle) {
     });
 }
 
+/// Display and power notifications arrive in bursts (resolution change, wake)
+/// with intermediate monitor metrics, so only the last one of a burst
+/// repositions the windows, once its delay has passed without a newer one.
+fn schedule_display_reposition(delay_ms: u64) {
+    let token = get_now_ms();
+    LAST_DISPLAY_CHANGE_MS.store(token, Ordering::Relaxed);
+    if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get() {
+        let ah = app_handle.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+            if LAST_DISPLAY_CHANGE_MS.load(Ordering::Relaxed) == token {
+                reposition_all_windows(&ah);
+            }
+        });
+    }
+}
+
 unsafe extern "system" fn display_monitor_proc(
     hwnd: HWND,
     msg: u32,
@@ -4679,6 +4828,7 @@ unsafe extern "system" fn display_monitor_proc(
     const WM_POWERBROADCAST: u32 = 0x0218;
     const PBT_APMPOWERSTATUSCHANGE: u32 = 0x000A;
     const PBT_APMRESUMESUSPEND: u32 = 0x0007;
+    const PBT_APMRESUMEAUTOMATIC: u32 = 0x0012;
     const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 0x0320;
     const WM_SETTINGCHANGE: u32 = 0x001A;
 
@@ -4705,37 +4855,15 @@ unsafe extern "system" fn display_monitor_proc(
 
     match msg {
         WM_DISPLAYCHANGE => {
-            let now = get_now_ms();
-            let last = LAST_DISPLAY_CHANGE_MS.load(Ordering::Relaxed);
-            if now - last > 500 {
-                LAST_DISPLAY_CHANGE_MS.store(now, Ordering::Relaxed);
-                if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get() {
-                    let ah = app_handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                        reposition_all_windows(&ah);
-                    });
-                }
-            }
+            schedule_display_reposition(200);
             LRESULT(0)
         }
         WM_POWERBROADCAST => {
             let pw = wparam.0 as u32;
-            if pw == PBT_APMPOWERSTATUSCHANGE || pw == PBT_APMRESUMESUSPEND {
-                let now = get_now_ms();
-                let last = LAST_DISPLAY_CHANGE_MS.load(Ordering::Relaxed);
-                if now - last > 1000 {
-                    LAST_DISPLAY_CHANGE_MS.store(now, Ordering::Relaxed);
-                    if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get() {
-                        let ah = app_handle.clone();
-                        tauri::async_runtime::spawn(async move {
-                            // Longer delay for wake from sleep to allow display to fully initialize
-                            let delay = if pw == PBT_APMRESUMESUSPEND { 500 } else { 300 };
-                            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                            reposition_all_windows(&ah);
-                        });
-                    }
-                }
+            let resumed = pw == PBT_APMRESUMESUSPEND || pw == PBT_APMRESUMEAUTOMATIC;
+            if pw == PBT_APMPOWERSTATUSCHANGE || resumed {
+                // Longer delay for wake from sleep to allow display to fully initialize
+                schedule_display_reposition(if resumed { 500 } else { 300 });
             }
             LRESULT(0)
         }
@@ -5008,6 +5136,114 @@ mod tests {
         assert!(!dock_edge_reveals(Some("true")));
         assert!(dock_edge_reveals(Some("false")));
         assert!(dock_edge_reveals(None));
+    }
+
+    #[test]
+    fn a_pointer_pushed_past_a_screen_edge_lands_on_that_edge() {
+        use super::{clamp_into, in_monitor_edge_band, ScreenEdge};
+        use windows::Win32::Foundation::{POINT, RECT};
+        let area = RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        // What the mouse hook reports while a hand pushes against the left edge.
+        let pushed = clamp_into(POINT { x: -17, y: 540 }, area);
+        assert_eq!((pushed.x, pushed.y), (0, 540));
+        assert!(in_monitor_edge_band(
+            pushed.x,
+            pushed.y,
+            (0, 0, 1920, 1080),
+            ScreenEdge::Left,
+            8
+        ));
+        let corner = clamp_into(POINT { x: 1950, y: 1100 }, area);
+        assert_eq!((corner.x, corner.y), (1919, 1079));
+        let inside = clamp_into(POINT { x: 300, y: 200 }, area);
+        assert_eq!((inside.x, inside.y), (300, 200));
+    }
+
+    #[test]
+    fn a_monitor_left_of_the_primary_is_not_its_edge() {
+        use super::{in_monitor_edge_band, ScreenEdge};
+        let primary = (0, 0, 1920, 1080);
+        // Anywhere on the secondary monitor at (-1920, 0).
+        assert!(!in_monitor_edge_band(
+            -500,
+            540,
+            primary,
+            ScreenEdge::Left,
+            8
+        ));
+        assert!(!in_monitor_edge_band(-1, 540, primary, ScreenEdge::Left, 8));
+        assert!(!in_monitor_edge_band(-500, 0, primary, ScreenEdge::Top, 8));
+        assert!(!in_monitor_edge_band(
+            -500,
+            1079,
+            primary,
+            ScreenEdge::Bottom,
+            8
+        ));
+        // The primary's own bands still work.
+        assert!(in_monitor_edge_band(0, 540, primary, ScreenEdge::Left, 8));
+        assert!(in_monitor_edge_band(8, 540, primary, ScreenEdge::Left, 8));
+        assert!(!in_monitor_edge_band(9, 540, primary, ScreenEdge::Left, 8));
+        assert!(in_monitor_edge_band(
+            1919,
+            540,
+            primary,
+            ScreenEdge::Right,
+            8
+        ));
+        assert!(in_monitor_edge_band(960, 0, primary, ScreenEdge::Top, 8));
+        assert!(in_monitor_edge_band(
+            960,
+            1079,
+            primary,
+            ScreenEdge::Bottom,
+            8
+        ));
+    }
+
+    #[test]
+    fn a_monitor_right_of_or_above_the_primary_is_not_its_edge() {
+        use super::{in_monitor_edge_band, ScreenEdge};
+        let primary = (0, 0, 1920, 1080);
+        assert!(!in_monitor_edge_band(
+            1920,
+            540,
+            primary,
+            ScreenEdge::Right,
+            8
+        ));
+        assert!(!in_monitor_edge_band(
+            2500,
+            540,
+            primary,
+            ScreenEdge::Right,
+            8
+        ));
+        assert!(!in_monitor_edge_band(
+            960,
+            -300,
+            primary,
+            ScreenEdge::Top,
+            8
+        ));
+    }
+
+    #[test]
+    fn only_the_snipping_layer_counts_as_a_capture() {
+        use super::is_capture_layer;
+        use windows::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_EX_TOPMOST};
+        // Borderless or topmost capture layer.
+        assert!(is_capture_layer(false, 0, WS_EX_TOPMOST.0));
+        assert!(is_capture_layer(false, 0, 0));
+        // The editor left open after a snip: a normal captioned window.
+        assert!(!is_capture_layer(false, WS_CAPTION.0, 0));
+        // Cloaked windows are not on screen.
+        assert!(!is_capture_layer(true, 0, WS_EX_TOPMOST.0));
     }
 
     #[test]

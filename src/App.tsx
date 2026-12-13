@@ -578,14 +578,14 @@ function DeviceBatteryRing({ level, charging = false }: { level: number; chargin
 // Each bud's and the case's battery, for earbuds that report them: a ring
 // per part with its label underneath. Parts with no reading are left out.
 function DeviceBudsBattery({ buds }: { buds: BudsBattery }) {
-	const parts: [string, BudLevel][] = [];
-	if (buds.left) parts.push(["L", buds.left]);
-	if (buds.right) parts.push(["R", buds.right]);
-	if (buds.case) parts.push([t("ui.app.case"), buds.case]);
+	const parts: [string, string, BudLevel][] = [];
+	if (buds.left) parts.push(["left", t("ui.app.budLeft"), buds.left]);
+	if (buds.right) parts.push(["right", t("ui.app.budRight"), buds.right]);
+	if (buds.case) parts.push(["case", t("ui.app.case"), buds.case]);
 	return (
 		<div className="device-alert-buds">
-			{parts.map(([label, part]) => (
-				<div key={label} className="device-alert-bud">
+			{parts.map(([key, label, part]) => (
+				<div key={key} className="device-alert-bud">
 					<DeviceBatteryRing level={part.level} charging={part.charging} />
 					<span className="device-alert-bud-label">
 						{label}
@@ -1717,9 +1717,13 @@ function App() {
 		invoke<string[]>("shelf_prune", { paths: filePaths })
 			.then((existing) => {
 				const alive = new Set(existing);
+				const checked = new Set(filePaths);
 				setShelfItems((prev) => {
+					// Files dropped while the check ran were not checked; keep them.
 					const kept = prev.filter(
-						(i) => i.type !== "file" || (i.path !== undefined && alive.has(i.path))
+						(i) =>
+							i.type !== "file" ||
+							(i.path !== undefined && (!checked.has(i.path) || alive.has(i.path)))
 					);
 					return kept.length === prev.length ? prev : kept;
 				});
@@ -1960,14 +1964,16 @@ function App() {
 		}, delay);
 	};
 
+	// Reads refs and updates functionally: openShelfItem calls this after an
+	// await, when the render's shelfItems may miss items dropped meanwhile.
 	const removeShelfItem = (id: string) => {
-		const next = shelfItems.filter((i) => i.id !== id);
-		setShelfItems(next);
-		if (next.length === 0 && bloomMode === "shelf") {
+		const next = shelfItemsRef.current.filter((i) => i.id !== id);
+		setShelfItems((prev) => prev.filter((i) => i.id !== id));
+		if (next.length === 0 && bloomModeRef.current === "shelf") {
 			// Nothing left to show: an open notch moves to the remembered panel,
 			// a closed one to its resting mode, instead of an empty shelf.
 			clearShelfCollapse();
-			setBloomMode(isOpen ? openingPanel() : restingModeRef.current);
+			setBloomMode(isOpenRef.current ? openingPanel() : restingModeRef.current);
 		}
 	};
 
@@ -2222,6 +2228,7 @@ function App() {
 			currentIndex === -1
 				? openingPanel()
 				: panels[(currentIndex + direction + panels.length) % panels.length];
+		setDeviceAlert(null);
 		setIsOpen(true);
 		setBloomMode(nextMode);
 		return true;
@@ -2419,8 +2426,14 @@ function App() {
 
 	useEffect(() => {
 		if (isTimerRunning && timerSeconds > 0) {
+			// Subtract the seconds that actually passed, not one per tick: a late
+			// interval or a sleeping PC must not leave the countdown behind.
+			let lastTick = Date.now();
 			timerIntervalRef.current = setInterval(() => {
-				setTimerSeconds((s) => s - 1);
+				const elapsed = Math.round((Date.now() - lastTick) / 1000);
+				if (elapsed <= 0) return;
+				lastTick += elapsed * 1000;
+				setTimerSeconds((s) => Math.max(0, s - elapsed));
 			}, 1000);
 		} else if (isTimerRunning && timerSeconds === 0) {
 			setIsTimerRunning(false);
@@ -2538,6 +2551,7 @@ function App() {
 		// Clicking a live activity skips hover expansion, so enter the same
 		// interaction state as opening the ordinary notch.
 		setIsHovered(true);
+		setDeviceAlert(null);
 		setIsOpen(true);
 		setBloomMode(view);
 	};
@@ -2560,6 +2574,16 @@ function App() {
 		// releaseNotchHover only touches refs and state setters.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	// The timer's duration field pins the notch while focused. Unmounting a
+	// focused input fires no blur, so the ref callback also lets go.
+	const timerInputCallbackRef = useCallback(
+		(el: HTMLInputElement | null) => {
+			timerInputRef.current = el;
+			if (!el) setNotchPinned(false);
+		},
+		[setNotchPinned]
+	);
 
 	// In peek mode, briefly show the notch when a new track starts or playback
 	// resumes. The notch itself never switches views for media; the collapsed
@@ -2945,14 +2969,24 @@ function App() {
 		return () => clearInterval(interval);
 	}, []);
 
-	// Refresh Wi-Fi status while the command center is open so changes made
-	// outside Bloom (keyboard toggle, Windows quick settings) show up.
+	const refreshBluetoothState = useCallback(() => {
+		invoke<boolean>("get_bluetooth_state")
+			.then(setBluetoothEnabled)
+			.catch(() => {});
+	}, []);
+
+	// Refresh Wi-Fi and Bluetooth state while the command center is open so
+	// changes made outside Bloom (keyboard toggle, Windows quick settings) show up.
 	useEffect(() => {
 		if (bloomMode !== "command-center") return;
 		void refreshWifiStatus();
-		const interval = setInterval(() => void refreshWifiStatus(), 5000);
+		refreshBluetoothState();
+		const interval = setInterval(() => {
+			void refreshWifiStatus();
+			refreshBluetoothState();
+		}, 5000);
 		return () => clearInterval(interval);
-	}, [bloomMode, refreshWifiStatus]);
+	}, [bloomMode, refreshWifiStatus, refreshBluetoothState]);
 
 	// Poll system metrics for status widgets. Only the metrics a widget shows
 	// are read; with none of them placed (the default), nothing is polled.
@@ -3142,6 +3176,7 @@ function App() {
 			setTimeout(() => void refreshWifiStatus(), 800);
 		} catch (e) {
 			setWifiStatus(previous);
+			void refreshWifiStatus();
 			console.error("Failed to toggle WiFi:", e);
 		}
 	}, [wifiStatus, refreshWifiStatus]);
@@ -3154,9 +3189,10 @@ function App() {
 			await invoke("set_bluetooth_state", { enabled: newState });
 		} catch (e) {
 			setBluetoothEnabled(!newState);
+			refreshBluetoothState();
 			console.error("Failed to toggle Bluetooth:", e);
 		}
-	}, [bluetoothEnabled]);
+	}, [bluetoothEnabled, refreshBluetoothState]);
 
 	// The notch never takes focus, and native `title` tooltips only show for an
 	// active window, so the status widgets draw their own. A tooltip opens
@@ -3576,6 +3612,17 @@ function App() {
 	};
 
 	const isCalendarMode = bloomMode === "calendar";
+	// Bloom can stay up across a month change: entering the calendar starts
+	// from the current month. Layout effect so the old month never paints.
+	useLayoutEffect(() => {
+		if (!isCalendarMode) return;
+		const now = new Date();
+		setCalendarMonth((prev) =>
+			prev.getFullYear() === now.getFullYear() && prev.getMonth() === now.getMonth()
+				? prev
+				: new Date(now.getFullYear(), now.getMonth(), 1)
+		);
+	}, [isCalendarMode]);
 	// Island glow: the album art, or a flat color (fixed, Windows accent or
 	// wallpaper). It follows the music unless "always" is on.
 	const glowCss = glowColor(glowMode, { accent: glowAccent, wallpaper: glowWallpaper });
@@ -4874,6 +4921,7 @@ function App() {
 													mondayFirst={calendarMondayFirst}
 													month={calendarMonth}
 													onMonthChange={setCalendarMonth}
+													onPinChange={setNotchPinned}
 												/>
 											</div>
 
@@ -4925,7 +4973,7 @@ function App() {
 																<span className="timer-edit-underline" aria-hidden="true" />
 																{isEditingTimer && (
 																	<input
-																		ref={timerInputRef}
+																		ref={timerInputCallbackRef}
 																		className="timer-edit-input"
 																		type="text"
 																		inputMode="numeric"
@@ -4947,7 +4995,11 @@ function App() {
 																				setIsEditingTimer(false);
 																			}
 																		}}
-																		onBlur={() => commitTimerEdit(false)}
+																		onFocus={() => setNotchPinned(true)}
+																		onBlur={() => {
+																			commitTimerEdit(false);
+																			setNotchPinned(false);
+																		}}
 																		onWheel={(e) => e.stopPropagation()}
 																	/>
 																)}

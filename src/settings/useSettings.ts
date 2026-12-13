@@ -596,6 +596,17 @@ export function useSettings() {
 		},
 		"bloom-theme-saturation": { set: setThemeSaturation, defaultValue: 0.5 },
 		"bloom-theme-brightness": { set: setThemeBrightness, defaultValue: 0.15 },
+		"bloom-status-widgets": {
+			set: (v) => {
+				try {
+					const parsed = JSON.parse(String(v));
+					if (parsed && Array.isArray(parsed.left) && Array.isArray(parsed.right)) {
+						setStatusWidgets(parsed);
+					}
+				} catch {}
+			},
+			defaultValue: JSON.stringify({ left: ["weather"], right: ["battery"] })
+		},
 		"bloom-weather-city": {
 			set: (v) => {
 				citySearchArmedRef.current = false;
