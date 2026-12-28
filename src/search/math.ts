@@ -10,12 +10,20 @@ const FUNCTIONS: Record<string, (x: number) => number> = {
 };
 const CONSTANTS: Record<string, number> = { pi: Math.PI, e: Math.E };
 
+/** Letters whose stroke or missing dot is not an accent for Unicode. */
+const STROKED: Record<string, string> = { đ: "d", ł: "l", ø: "o", ı: "i" };
+
 /** Lower-cases and drops accents one character at a time, so positions in the
  * result still point at the same place in the original text. */
 export function plain(text: string): string {
 	// Most names have no accents to drop, and this runs for every one on each key.
 	if (/^[ -~]*$/.test(text)) return text.toLowerCase();
-	return Array.from(text, (char) => Array.from(char.normalize("NFD"))[0].toLowerCase()).join("");
+	return Array.from(text, (char) => {
+		// A Korean syllable comes apart into its letters: all of them would look the same.
+		if (/[\uac00-\ud7a3]/.test(char)) return char;
+		const letter = Array.from(char.normalize("NFD"))[0].toLowerCase();
+		return STROKED[letter] ?? letter;
+	}).join("");
 }
 
 /** What the user's country puts between thousands: "." in Bolivia, "," in Mexico. */
@@ -44,7 +52,7 @@ const clean = (n: number) => Number(n.toPrecision(12));
 /** The result of an arithmetic expression, or null when the text is not one. */
 export function calculate(input: string, locale?: string): number | null {
 	const group = groupMark(locale);
-	const text = plain(input)
+	const text = plain(input.replace(/²/g, "^2").replace(/³/g, "^3").normalize("NFKC"))
 		.trim()
 		.replace(/=$/, "")
 		.replace(/×/g, "*")
@@ -53,7 +61,7 @@ export function calculate(input: string, locale?: string): number | null {
 		.replace(/√/g, "sqrt")
 		.replace(/π/g, "pi")
 		.replace(/([\d)])\s*x\s*(?=[\d(.,-])/g, "$1*")
-		.replace(/%\s*(?:de|of|di)\s+/g, "%*");
+		.replace(/%\s*(?:de|of|di|von|van|от)\s+/g, "%*");
 	if (text.length > 200) return null;
 	const tokens = text.match(/\d[\d.,]*|[.,]\d+|[a-z]+|[-+*/^()%]|\S/g);
 	// A lone number or word is something to search for, not a sum.
@@ -172,6 +180,43 @@ define("temperature", 1, "°C", "c celsius centigrado centigrados");
 define("temperature", 1, "°F", "f fahrenheit");
 define("temperature", 1, "K", "kelvin");
 
+/** The names `Intl` knows, for the units of other languages: "kilometer" → "Kilometer". */
+const INTL_UNITS: Record<string, string> = {
+	millimeter: "mm",
+	centimeter: "cm",
+	meter: "m",
+	kilometer: "km",
+	inch: "in",
+	foot: "ft",
+	yard: "yd",
+	mile: "mi",
+	gram: "g",
+	kilogram: "kg",
+	ounce: "oz",
+	pound: "lb",
+	milliliter: "ml",
+	liter: "l",
+	gallon: "gal",
+	second: "s",
+	minute: "min",
+	hour: "h",
+	day: "d",
+	week: "wk"
+};
+const localUnits: Record<string, Record<string, Unit>> = {};
+function unitsOf(locale: string) {
+	const known: Record<string, Unit> = {};
+	for (const [unit, symbol] of Object.entries(INTL_UNITS)) {
+		const names = new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" });
+		// One, two and five: in Russian or Polish each is another word.
+		for (const count of [1, 2, 5]) {
+			const name = names.formatToParts(count).find(({ type }) => type === "unit");
+			if (name) known[plain(name.value.trim())] = UNITS[symbol];
+		}
+	}
+	return known;
+}
+
 export interface Conversion {
 	value: number;
 	from: string;
@@ -181,14 +226,17 @@ export interface Conversion {
 
 /** "10 km a millas", "72 f in c", "3 GB en MB"; null when it is not one. */
 export function convertUnits(input: string, locale?: string): Conversion | null {
-	const match = /^(-?\d[\d.,]*)\s*([a-z°/]+)\s+(?:a|en|to|in)\s+([a-z°/]+)$/.exec(
-		plain(input).trim()
-	);
+	const match =
+		/^(-?\d[\d.,]*)\s*([\p{L}°/]+)\s+(?:a|à|en|to|in|em|para|nach|zu|naar|na|в)\s+([\p{L}°/]+)$/u.exec(
+			plain(input.normalize("NFKC")).trim()
+		);
 	if (!match) return null;
 	const size = parseNumber(match[1].replace("-", ""), groupMark(locale));
 	const value = match[1].startsWith("-") ? -size : size;
-	const from = UNITS[match[2]];
-	const to = UNITS[match[3]];
+	const unit = (name: string) =>
+		UNITS[name] ?? (locale ? (localUnits[locale] ??= unitsOf(locale))[name] : undefined);
+	const from = unit(match[2]);
+	const to = unit(match[3]);
 	if (!from || !to || from === to || from[0] !== to[0] || !Number.isFinite(value)) return null;
 	let result = (value * from[1]) / to[1];
 	if (from[0] === "temperature") {

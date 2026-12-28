@@ -23,7 +23,7 @@ import { PETALS } from "../components/BloomFlower";
 import { t, useTranslation } from "../i18n";
 import { RELEASES_URL } from "../updater";
 import { Switch } from "./controls";
-import { HOTKEY_LABEL_KEYS } from "./types";
+import { hotkeyLabel } from "./types";
 import type { useSettings } from "./useSettings";
 import {
 	CapturesDemo,
@@ -184,7 +184,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 				{
 					wide: true,
 					line: t("settings.news.search.line", {
-						keys: t(HOTKEY_LABEL_KEYS[settings.searchHotkey])
+						keys: hotkeyLabel(settings.searchHotkey)
 					})
 				}
 			)}

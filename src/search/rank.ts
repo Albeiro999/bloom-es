@@ -12,6 +12,9 @@ export interface Match {
 	ranges: Range[];
 }
 
+/** Written without spaces between words: any part of it can be the start of one. */
+const UNSPACED = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
+
 const NONE: Match = { score: 0, ranges: [] };
 
 export function match(query: string, label: string): Match {
@@ -40,7 +43,7 @@ export function match(query: string, label: string): Match {
 			return hit(0.75, ...lit);
 		}
 	}
-	if (q.length > 1) {
+	if (q.length > 1 || UNSPACED.test(q)) {
 		const initials = starts.map((at) => text[at]).join("");
 		if (initials.startsWith(q)) {
 			return hit(0.7, ...starts.slice(0, q.length).map((at) => span(at, 1)));
@@ -71,7 +74,13 @@ export const matchScore = (query: string, label: string) => match(query, label).
 export function keywordScore(query: string, words: string): number {
 	const known = plain(words).split(/[^\p{L}\p{N}]+/u);
 	const parts = plain(query).trim().split(/\s+/);
-	if (!parts[0] || !parts.every((part) => known.some((word) => word.startsWith(part)))) return 0;
+	if (
+		!parts[0] ||
+		!parts.every((part) =>
+			known.some((word) => (UNSPACED.test(part) ? word.includes(part) : word.startsWith(part)))
+		)
+	)
+		return 0;
 	return parts.every((part) => known.includes(part)) ? 0.74 : 0.66;
 }
 

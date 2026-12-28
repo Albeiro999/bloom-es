@@ -18,7 +18,9 @@ body {
 	position: relative;
 	pointer-events: auto;
 	/* Handled by backend ignore_cursor_events */
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-family:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), Roboto,
+		Helvetica, Arial, sans-serif;
 	/* What floats over the bar: menus, the preview of the windows, folder stacks.
 	   Their shadow stays off the icons below. */
 	--pop-shadow: 0 2px 24px -4px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.2);

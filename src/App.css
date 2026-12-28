@@ -113,11 +113,8 @@ img {
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
 	font-family:
-		"Inter Variable",
-		-apple-system,
-		BlinkMacSystemFont,
-		"Segoe UI",
-		sans-serif;
+		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
 
 	transition: --notch-bg 0.3s ease;
 }
@@ -1731,7 +1728,6 @@ img {
 	);
 }
 
-
 .main-row,
 .expanded-music-container {
 	position: relative;
@@ -2195,7 +2191,6 @@ img {
 .light-mode .slider-track-premium:hover {
 	background: rgba(0, 0, 0, 0.18);
 }
-
 
 /* ===== Immersive Media Player (iPhone Dynamic Island style) ===== */
 

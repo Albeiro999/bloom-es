@@ -36,6 +36,7 @@ import {
 	ACTION_IDS,
 	ACTION_WORDS,
 	CLOSES_ALL,
+	isSearchUrl,
 	SETTINGS_PAGES,
 	type ActionId
 } from "../search/sources";
@@ -200,7 +201,10 @@ export function Launcher(props: LauncherProps) {
 	const [history] = useState(readHistory);
 	const [settings] = useState(() => ({
 		files: localStorage.getItem("bloom-search-files") !== "false",
-		engine: localStorage.getItem("bloom-search-engine") ?? "google",
+		engine:
+			[localStorage.getItem("bloom-search-url") ?? ""].find(isSearchUrl) ??
+			localStorage.getItem("bloom-search-engine") ??
+			"google",
 		hour12: localStorage.getItem("bloom-time-format-24h") !== "true",
 		focusMode: localStorage.getItem("bloom-focus-mode") === "true"
 	}));

@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode, SVGProps } from "react";
+import { t } from "../i18n";
 
 export interface WidgetConfig {
 	left: string[];
@@ -24,14 +25,26 @@ export const SEARCH_HOTKEYS = [
 	"ctrl+shift+space"
 ] as const;
 
-/** The name of each one, as "Alt + Espacio". */
-export const HOTKEY_LABEL_KEYS: Record<string, string> = {
+const HOTKEY_LABEL_KEYS: Record<string, string> = {
 	"alt+space": "settings.plus.search.keys.altSpace",
 	"ctrl+space": "settings.plus.search.keys.ctrlSpace",
 	"ctrl+alt+space": "settings.plus.search.keys.ctrlAltSpace",
 	"win+alt+space": "settings.plus.search.keys.winAltSpace",
 	"ctrl+shift+space": "settings.plus.search.keys.ctrlShiftSpace"
 };
+
+/** Its name, as "Alt + Espacio". */
+export const hotkeyLabel = (hotkey: string) =>
+	HOTKEY_LABEL_KEYS[hotkey]
+		? t(HOTKEY_LABEL_KEYS[hotkey])
+		: hotkey
+				.split("+")
+				.map((key) =>
+					/^(?:shift|space)$/.test(key)
+						? t(`settings.plus.search.keys.${key}`)
+						: key.charAt(0).toUpperCase() + key.slice(1)
+				)
+				.join(" + ");
 
 /** Web engines for «Buscar en la web» (`bloom-search-engine`). */
 export const SEARCH_ENGINES = ["google", "bing", "duckduckgo", "brave"] as const;

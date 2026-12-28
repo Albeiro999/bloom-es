@@ -18,7 +18,7 @@ import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { saveSettings } from "../saveSettings";
 import { settleRemovals } from "../hooks/useUndoableRemoval";
-import { claimSearchHotkey } from "../searchHotkey";
+import { claimSearchHotkey, isHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
@@ -155,6 +155,7 @@ export function useSettings() {
 	const [searchEnabled, setSearchEnabled] = useState(false);
 	const [searchHotkey, setSearchHotkey] = useState<string>(SEARCH_HOTKEYS[0]);
 	const [searchEngine, setSearchEngine] = useState<string>(SEARCH_ENGINES[0]);
+	const [searchUrl, setSearchUrl] = useState("");
 	const [searchFiles, setSearchFiles] = useState(true);
 	const [searchHotkeyNotice, setSearchHotkeyNotice] = useState<
 		"in-use" | "invalid" | "replaced" | null
@@ -491,8 +492,9 @@ export function useSettings() {
 			);
 			apply(getVal("bloom-search-enabled"), setSearchEnabled, readBool);
 			apply(getVal("bloom-search-hotkey"), setSearchHotkey, (v) =>
-				pick(v, SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])
+				isHotkey(v) ? v : SEARCH_HOTKEYS[0]
 			);
+			apply(getVal("bloom-search-url"), setSearchUrl, (v) => v);
 			apply(getVal("bloom-search-engine"), setSearchEngine, (v) =>
 				pick(v, SEARCH_ENGINES, SEARCH_ENGINES[0])
 			);
@@ -606,7 +608,7 @@ export function useSettings() {
 	};
 	/** A value on its way back from being saved is older than the one in hand. */
 	const unlessMoving =
-		<T,>(key: string, set: (value: T) => void) =>
+		<T>(key: string, set: (value: T) => void) =>
 		(value: T) => {
 			if (!soon.current.has(key)) set(value);
 		};
@@ -797,9 +799,10 @@ export function useSettings() {
 		"bloom-weather-enabled": { set: setWeatherEnabled, defaultValue: true },
 		"bloom-search-enabled": { set: setSearchEnabled, defaultValue: false },
 		"bloom-search-hotkey": {
-			set: (v: unknown) => setSearchHotkey(pick(String(v), SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])),
+			set: (v: unknown) => setSearchHotkey(isHotkey(String(v)) ? String(v) : SEARCH_HOTKEYS[0]),
 			defaultValue: SEARCH_HOTKEYS[0]
 		},
+		"bloom-search-url": { set: (v: unknown) => setSearchUrl(String(v)), defaultValue: "" },
 		"bloom-search-engine": {
 			set: (v: unknown) => setSearchEngine(pick(String(v), SEARCH_ENGINES, SEARCH_ENGINES[0])),
 			defaultValue: SEARCH_ENGINES[0]
@@ -1103,6 +1106,11 @@ export function useSettings() {
 	const changeSearchEngine = (value: string) => {
 		setSearchEngine(value);
 		void saveSetting("bloom-search-engine", value);
+	};
+
+	const changeSearchUrl = (value: string) => {
+		setSearchUrl(value);
+		void saveSetting("bloom-search-url", value);
 	};
 
 	const toggleSearchFiles = () => flipSetting(searchFiles, setSearchFiles, "bloom-search-files");
@@ -1947,6 +1955,8 @@ export function useSettings() {
 		changeSearchHotkey,
 		searchHotkeyNotice,
 		searchEngine,
+		searchUrl,
+		changeSearchUrl,
 		changeSearchEngine,
 		searchFiles,
 		toggleSearchFiles,

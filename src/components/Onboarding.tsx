@@ -37,6 +37,7 @@ import {
 import { saveSettings } from "../saveSettings";
 import { claimSearchHotkey } from "../searchHotkey";
 import { ModeSegments } from "../settings/controls";
+import { hotkeyLabel } from "../settings/types";
 import { hexToHsl } from "../theme";
 import { padRect, type RegionRect } from "../windowRegion";
 import { BloomFlower } from "./BloomFlower";
@@ -299,9 +300,6 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 		onRegion([padRect({ x, y, width, height }, SHADOW), ...(points ? [arrow] : [])]);
 	}, [x, y, width, height, step]);
 
-	const searchKeys = values["bloom-search-hotkey"].replace(/\+(\w)/g, (_, key) =>
-		key.toUpperCase()
-	);
 	const finishTips: Tip[] = [
 		[Undo2, "quit"],
 		...(values["bloom-search-enabled"] === "true"
@@ -359,7 +357,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 											<Icon size={16} />
 										</span>
 										{t(`onboarding.${step}.${id}`, {
-											keys: t(`settings.plus.search.keys.${searchKeys}`)
+											keys: hotkeyLabel(values["bloom-search-hotkey"])
 										})}
 									</li>
 								))}

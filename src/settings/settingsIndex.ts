@@ -66,6 +66,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("notch", "search-enabled", "settings.plus.search.title", "settings.plus.search.desc", "buscar lanzador spotlight raycast search launcher"),
 	row("notch", "search-hotkey", "settings.plus.search.hotkey", "settings.plus.search.hotkeyDesc", "tecla teclado alt espacio buscador shortcut"),
 	row("notch", "search-files", "settings.plus.search.files", "settings.plus.search.filesDesc", "carpetas buscador files"),
+	row("notch", "search-url", "settings.plus.search.url", "settings.plus.search.urlDesc", "buscador propio direccion baidu naver yandex ecosia engine address"),
 	row("notch", "search-engine", "settings.plus.search.engine", undefined, "google bing duckduckgo brave internet navegador buscador"),
 	row("notch", "calendar-timer", "settings.notch.calendar", "settings.notch.calendarDesc", "fecha dia agenda calendar"),
 	row("notch", "reminders", "settings.plus.reminders.title", "settings.plus.reminders.desc", "avisos tareas alarma recordar repetir todos los dias cada semana mes diario pastilla cumpleanos reminders"),

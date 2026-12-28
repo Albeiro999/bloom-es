@@ -28,7 +28,12 @@ describe("Escape en la Isla", () => {
 	});
 	test("deja la tecla a quien ya la usó, a la escritura con IME y al Buscador", () => {
 		const left: string[] = [];
-		for (const extra of [{ defaultPrevented: true }, { isComposing: true }, { keyCode: 229 }, { key: "a" }])
+		for (const extra of [
+			{ defaultPrevented: true },
+			{ isComposing: true },
+			{ keyCode: 229 },
+			{ key: "a" }
+		])
 			expect(escapeStep(key(extra), "calendar", true, exit(left))).toBeNull();
 		expect(escapeStep(key(), "search", true)).toBeNull();
 		expect(escapeStep(key(), "status", false)).toBeNull();

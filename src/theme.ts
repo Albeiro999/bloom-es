@@ -255,7 +255,7 @@ export async function applyTheme(
 
 			root.style.setProperty("--bloom-bg", hexToRgba(finalBgColor, op));
 			root.style.setProperty("--bloom-bg-expanded", hexToRgba(finalBgColor, opExpanded));
-		root.style.setProperty("--bloom-bg-solid", finalBgColor);
+			root.style.setProperty("--bloom-bg-solid", finalBgColor);
 			root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
 			root.style.setProperty(
 				"--bloom-text-muted",
@@ -316,7 +316,17 @@ const THEME_DEFAULTS: Record<string, string> = {
 	"bloom-theme-animated": "off"
 };
 
+/** The same Chinese character is drawn another way in Japan: the font goes by the languages of
+ * Windows. */
+const CJK_FONTS: Record<string, string> = {
+	ja: '"Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI"',
+	ko: '"Malgun Gothic", "Microsoft YaHei UI", "Yu Gothic UI"',
+	zh: '"Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"'
+};
+
 export function initTheme() {
+	const asian = navigator.languages.find((language) => language.slice(0, 2) in CJK_FONTS) ?? "zh";
+	document.documentElement.style.setProperty("--bloom-cjk", CJK_FONTS[asian.slice(0, 2)]);
 	// Memory first: painting must not depend on a cache write having succeeded
 	// (e.g. localStorage quota).
 	const saved = getBootSettings();

@@ -9,6 +9,7 @@ export async function saveSettings(entries: Record<string, string>): Promise<voi
 	try {
 		await invoke("save_settings_batch", { entries });
 	} catch {
-		for (const [key, value] of Object.entries(entries)) await invoke("save_setting", { key, value });
+		for (const [key, value] of Object.entries(entries))
+			await invoke("save_setting", { key, value });
 	}
 }

@@ -252,9 +252,20 @@
 					"ctrlSpace": "Ctrl + Espacio",
 					"ctrlAltSpace": "Ctrl + Alt + Espacio",
 					"winAltSpace": "Win + Alt + Espacio",
-					"ctrlShiftSpace": "Ctrl + Mayús + Espacio"
+					"ctrlShiftSpace": "Ctrl + Mayús + Espacio",
+					"shift": "Mayús",
+					"space": "Espacio"
 				},
-				"replaced": "Otro programa ya usaba el atajo anterior, así que el Buscador se abre con este."
+				"replaced": "Otro programa ya usaba el atajo anterior, así que el Buscador se abre con este.",
+				"record": "Otro…",
+				"recording": "Pulsa las teclas…",
+				"clash": {
+					"altGr": "En algunos teclados, esas teclas son AltGr y escriben caracteres como @ o €.",
+					"ime": "Windows también usa esas teclas para cambiar el idioma del teclado."
+				},
+				"url": "Tu propio buscador",
+				"urlDesc": "Su dirección, con %s donde va lo que buscas. Déjalo vacío para usar el de arriba",
+				"urlInvalid": "Esa dirección no sirve: tiene que empezar con https:// e incluir %s."
 			},
 			"reminders": {
 				"title": "Recordatorios",

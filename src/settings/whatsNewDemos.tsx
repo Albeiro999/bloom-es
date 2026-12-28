@@ -35,7 +35,7 @@ import { lensScale } from "../dockLens";
 import { getLocale, t } from "../i18n";
 import { ThemeScene } from "./ThemeScene";
 import { paintOf, THEMES } from "./themes";
-import { HOTKEY_LABEL_KEYS } from "./types";
+import { hotkeyLabel } from "./types";
 import type { useSettings } from "./useSettings";
 
 const WeatherScene = lazy(() =>
@@ -252,7 +252,7 @@ export function SearchDemo({ live, settings }: DemoProps) {
 	return (
 		<>
 			<div className="demo-keys" key={`keys-${step}`}>
-				{t(HOTKEY_LABEL_KEYS[settings.searchHotkey])
+				{hotkeyLabel(settings.searchHotkey)
 					.split(" + ")
 					.map((key) => (
 						<kbd key={key}>{key}</kbd>

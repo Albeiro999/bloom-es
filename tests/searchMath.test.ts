@@ -66,6 +66,15 @@ describe("convertUnits", () => {
 		expect(convertUnits("2,5 h a min")?.result).toBe(150);
 		expect(convertUnits("14 days to weeks")?.to).toBe("wk");
 	});
+	test("knows the units and the words of the language of Windows", () => {
+		expect(convertUnits("10 Kilometer in Meilen", "de-DE")?.result).toBeCloseTo(6.21371, 4);
+		expect(convertUnits("2 heures en minutes", "fr-FR")?.result).toBe(120);
+		expect(convertUnits("3 quilômetros para metros", "pt-BR")?.result).toBe(3000);
+		expect(convertUnits("１０ ｋｍ to ｍ")?.result).toBe(10000);
+		expect(calculate("１２＋３")).toBe(15);
+		expect(calculate("5²")).toBe(25);
+		expect(calculate("20% von 300")).toBe(60);
+	});
 	test("refuses mixed kinds and unknown units", () => {
 		expect(convertUnits("10 km a kg")).toBeNull();
 		expect(convertUnits("10 gatos a perros")).toBeNull();
@@ -77,4 +86,7 @@ test("plain keeps every character in its place", () => {
 	const text = "Reunión MAÑANA 🎉 ok";
 	expect(plain(text)).toBe("reunion manana 🎉 ok");
 	expect(plain(text).length).toBe(text.length);
+	const others = "Łódź Đà Nẵng Tromsø Iğdır İzmir 카카오톡 微信 ライン";
+	expect(plain(others)).toBe("lodz da nang tromso igdir izmir 카카오톡 微信 ライン");
+	expect(plain(others).length).toBe(others.length);
 });

@@ -598,7 +598,12 @@ const Dock = memo(function Dock() {
 	// standard maximized window is in the foreground, so the reserved strip no
 	// longer looks like a cut-out around the centered pill.
 	const isAdaptive =
-		dockAdaptive && effectiveDockMode === "fixed" && isMaximized && isExpanded && !isHidden && isVisible;
+		dockAdaptive &&
+		effectiveDockMode === "fixed" &&
+		isMaximized &&
+		isExpanded &&
+		!isHidden &&
+		isVisible;
 	// Nearly full width: 24px margin per side.
 	const adaptiveWidth = viewportWidth - 48;
 
@@ -773,8 +778,7 @@ const Dock = memo(function Dock() {
 				.then(setInstalledApps)
 				.catch(() => {});
 		const init = async () => {
-			const settings: any =
-				getBootSettings() ?? (await invoke("load_settings").catch(() => ({})));
+			const settings: any = getBootSettings() ?? (await invoke("load_settings").catch(() => ({})));
 			const getVal = (key: string, fallback: string | null = null) => {
 				const val = settings[key];
 				if (val !== undefined && val !== null) return String(val);
@@ -1078,9 +1082,7 @@ const Dock = memo(function Dock() {
 			// Background/tray-only apps belong to the first dock in
 			// per-display list mode; pinned apps stay on every dock.
 			const running =
-				dockPerMonitorApps && !isFirstDock
-					? merged.filter((app) => !app.is_background)
-					: merged;
+				dockPerMonitorApps && !isFirstDock ? merged.filter((app) => !app.is_background) : merged;
 			setActiveApps((prev) => (sameRunningApps(prev, running) ? prev : running));
 
 			setActiveOrder((prev) => {
@@ -1879,8 +1881,9 @@ const Dock = memo(function Dock() {
 		const hidden = hiddenBackgroundPaths.includes(app.path.toLowerCase());
 		const file = fileOfApp(app);
 		// Windows' own desktop and Bloom are not theirs to end.
-		const canEnd =
-			!/(^|[\\/])(explorer|bloom)(\.exe)?$|^com\.sehaz\.bloom$|^bloom-settings$/i.test(app.path);
+		const canEnd = !/(^|[\\/])(explorer|bloom)(\.exe)?$|^com\.sehaz\.bloom$|^bloom-settings$/i.test(
+			app.path
+		);
 		return [
 			hung && hwnds.includes(hung)
 				? [
@@ -2639,7 +2642,8 @@ const Dock = memo(function Dock() {
 	const handleDragEnd = (app: AppInfo, info: PanInfo) => {
 		const onto = pinOnto.current?.key === dropTargetKey ? dropTargetKey : null;
 		// Let go before the mark showed, or in one quick move: it wanted that place.
-		const drag = !onto && (strayed.current || !isTremble(info)) ? pinDragAt(app, info.point.x) : null;
+		const drag =
+			!onto && (strayed.current || !isTremble(info)) ? pinDragAt(app, info.point.x) : null;
 		leaveOnto();
 		if (drag) movePin(app, drag.onto ?? drag.to);
 		setIsDragging(false);

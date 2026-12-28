@@ -7,6 +7,7 @@ import {
 	ACTION_IDS,
 	ACTION_WORDS,
 	SETTINGS_PAGES,
+	isSearchUrl,
 	siteAddress,
 	webSearch
 } from "../src/search/sources";
@@ -59,11 +60,30 @@ describe("web", () => {
 			url: "https://www.bing.com/search?q=gato%20%26%20perro%3F"
 		});
 	});
+	test("or in one's own, when it is an address with a place for it", () => {
+		expect(webSearch("https://www.ecosia.org/search?q=%s", "a&b $&")).toEqual({
+			engine: "ecosia.org",
+			url: "https://www.ecosia.org/search?q=a%26b%20%24%26"
+		});
+		for (const url of ["", "ecosia.org/?q=%s", "https://ecosia.org/?q=", "javascript:alert('%s')"])
+			expect(isSearchUrl(url)).toBe(false);
+	});
 	test("Google when the setting says something else", () => {
 		expect(webSearch("nope", "x").url).toBe("https://www.google.com/search?q=x");
 	});
 	test("knows an address from plain text", () => {
 		expect(siteAddress("youtube.com")).toBe("https://youtube.com");
+		for (const site of [
+			"bbc.co.uk",
+			"allegro.pl",
+			"naver.co.kr",
+			"yandex.ru",
+			"baidu.cn",
+			"sapo.pt"
+		])
+			expect(siteAddress(site)).toBe(`https://${site}`);
+		for (const file of ["README.md", "main.py", "lib.rs", "build.sh", "app.js", "index.ts"])
+			expect(siteAddress(file)).toBeNull();
 		expect(siteAddress("www.gob.bo/inicio")).toBe("https://www.gob.bo/inicio");
 		expect(siteAddress("http://192.168.0.1")).toBe("http://192.168.0.1");
 		for (const text of ["informe.docx", "hola", "3.5", "a.b c.com", "javascript:alert(1)"])

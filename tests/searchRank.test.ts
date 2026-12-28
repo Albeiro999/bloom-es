@@ -44,6 +44,15 @@ describe("matching", () => {
 	});
 });
 
+describe("other languages", () => {
+	test("finds a part of a word written without spaces", () => {
+		expect(matchScore("信", "微信")).toBeGreaterThan(0.5);
+		expect(matchScore("톡", "카카오톡")).toBeGreaterThan(0.5);
+		expect(matchScore("가", "카카오톡")).toBe(0);
+		expect(matchScore("lodz", "Łódź")).toBe(1);
+	});
+});
+
 describe("habit", () => {
 	test("breaks ties and fades with time", () => {
 		const history = remember(remember({}, "Steam", 0), "Steam", 0);

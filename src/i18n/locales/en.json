@@ -263,9 +263,20 @@
 					"ctrlSpace": "Ctrl + Space",
 					"ctrlAltSpace": "Ctrl + Alt + Space",
 					"winAltSpace": "Win + Alt + Space",
-					"ctrlShiftSpace": "Ctrl + Shift + Space"
+					"ctrlShiftSpace": "Ctrl + Shift + Space",
+					"shift": "Shift",
+					"space": "Space"
 				},
-				"replaced": "Another app was already using the previous shortcut, so Search now opens with this one."
+				"replaced": "Another app was already using the previous shortcut, so Search now opens with this one.",
+				"record": "Your own…",
+				"recording": "Press the keys…",
+				"clash": {
+					"altGr": "On some keyboards, these keys are AltGr and type characters such as @ or €.",
+					"ime": "Windows also uses these keys to change the keyboard language."
+				},
+				"url": "Your own search engine",
+				"urlDesc": "Its address, with %s where your words go. Leave it empty to use the one above",
+				"urlInvalid": "That address can't be used: it has to start with https:// and include %s."
 			},
 			"reminders": {
 				"title": "Reminders",

@@ -314,7 +314,9 @@ const playTimerChime = () => {
 /** Something is using the microphone or the camera: which one, not only by its color. */
 function PrivacyIcon({ kind }: { kind: "camera" | "mic" }) {
 	const Icon = kind === "camera" ? Camera : Mic;
-	return <Icon className={`privacy-dot is-${kind}`} size={11} strokeWidth={2.6} aria-hidden="true" />;
+	return (
+		<Icon className={`privacy-dot is-${kind}`} size={11} strokeWidth={2.6} aria-hidden="true" />
+	);
 }
 
 function BatteryIcon({
@@ -825,10 +827,7 @@ function App() {
 	// Width the hovered status strip needs so neither side runs into the clock.
 	const [statusFitWidth, setStatusFitWidth] = useState(0);
 	const measureStatusFit = useRef(() => {});
-	const statusFitObserver = useMemo(
-		() => new ResizeObserver(() => measureStatusFit.current()),
-		[]
-	);
+	const statusFitObserver = useMemo(() => new ResizeObserver(() => measureStatusFit.current()), []);
 	const [showPowerPulse, setShowPowerPulse] = useState(false);
 	const [showLowBatteryPulse, setShowLowBatteryPulse] = useState(false);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
@@ -904,12 +903,20 @@ function App() {
 		if (isCharging || batteryLevel > lowBatteryThreshold) {
 			lowBatteryPulseShownRef.current = false;
 		}
-	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, effectiveNotchMode, triggerEventPeek]);
+	}, [
+		batteryLevel,
+		isCharging,
+		lowBatteryThreshold,
+		isReady,
+		effectiveNotchMode,
+		triggerEventPeek
+	]);
 
 	// Turning focus on says what it does, once the Island is folded: the Dock is gone.
 	useEffect(() => {
 		if (!isReady) return;
-		if (focusWasOn.current !== null && focusWasOn.current !== focusMode) setShowFocusPulse(focusMode);
+		if (focusWasOn.current !== null && focusWasOn.current !== focusMode)
+			setShowFocusPulse(focusMode);
 		focusWasOn.current = focusMode;
 	}, [focusMode, isReady]);
 	useEffect(() => {
@@ -1435,9 +1442,7 @@ function App() {
 	const remindersEnabled = useFlag("bloom-reminders-enabled");
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
-	const connectedDevices = useConnectedDevices(
-		isNotch && settingsDevicesPanelEnabled
-	);
+	const connectedDevices = useConnectedDevices(isNotch && settingsDevicesPanelEnabled);
 	const [settingsTimerSoundEnabled, setSettingsTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -1634,9 +1639,7 @@ function App() {
 				setDockMode(loadedDockMode);
 				setDockMonitorModes(parseMonitorModes(getVal(DOCK_MONITOR_MODES_KEY, "{}")));
 				setDockEnabled(getVal("bloom-dock-enabled", "true") === "true");
-				setMediaAllDisplays(
-					getVal(NOTCH_MEDIA_ALL_DISPLAYS_KEY, "true") !== "false"
-				);
+				setMediaAllDisplays(getVal(NOTCH_MEDIA_ALL_DISPLAYS_KEY, "true") !== "false");
 
 				if (windowLabel === "main") {
 					const firstRun = localStorage.getItem("bloom-first-run") === null;
@@ -2774,8 +2777,16 @@ function App() {
 		shelfShown.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
 	const agentBubbleVisible =
 		visibleUnread.length > 0 && !agentSessionsExpanded && !isOpen && isVisible && !isHidden;
-	const musicBubbleRevealed = useRegionGatedReveal(showMusicBubble, appliedRegionSeq, sentRegionSeq);
-	const shelfBubbleRevealed = useRegionGatedReveal(showShelfBubble, appliedRegionSeq, sentRegionSeq);
+	const musicBubbleRevealed = useRegionGatedReveal(
+		showMusicBubble,
+		appliedRegionSeq,
+		sentRegionSeq
+	);
+	const shelfBubbleRevealed = useRegionGatedReveal(
+		showShelfBubble,
+		appliedRegionSeq,
+		sentRegionSeq
+	);
 	const agentBubbleRevealed = useRegionGatedReveal(
 		agentBubbleVisible,
 		appliedRegionSeq,
@@ -4568,9 +4579,7 @@ function App() {
 																<TitleMarquee title={mediaInfo.title} />
 																<span className="premium-artist">{mediaInfo.artist}</span>
 																{lyrics}
-																<span className="sr-only">
-																	{t("notch.music.openSourceApp")}
-																</span>
+																<span className="sr-only">{t("notch.music.openSourceApp")}</span>
 															</button>
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
@@ -4963,19 +4972,21 @@ function App() {
 																</AnimatePresence>
 																{newRelease && !isHovered && <div className="update-dot" />}
 																{privacyKind && !isHovered && <PrivacyIcon kind={privacyKind} />}
-																{focusMode && !isOpen && (!statusStripShown || showCompactMusicIcons) && (
-																	<button
-																		type="button"
-																		className="focus-moon"
-																		aria-label={t("notch.status.focusOff")}
-																		onClick={(e) => {
-																			e.stopPropagation();
-																			toggleFocusMode();
-																		}}
-																	>
-																		<Moon size={11} strokeWidth={2.4} />
-																	</button>
-																)}
+																{focusMode &&
+																	!isOpen &&
+																	(!statusStripShown || showCompactMusicIcons) && (
+																		<button
+																			type="button"
+																			className="focus-moon"
+																			aria-label={t("notch.status.focusOff")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				toggleFocusMode();
+																			}}
+																		>
+																			<Moon size={11} strokeWidth={2.4} />
+																		</button>
+																	)}
 															</div>
 
 															{/* Right: album art on a retained music session, otherwise status widgets */}
