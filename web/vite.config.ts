@@ -1,10 +1,44 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 import { version } from "../package.json";
+import { render } from "./render";
+import { en } from "./text/en";
+import { es } from "./text/es";
 
 const root = import.meta.dirname;
+
+// Set to "no" for a release without that way of installing.
+const offer = {
+	winget: process.env.BLOOM_WINGET !== "no",
+	portable: process.env.BLOOM_PORTABLE !== "no"
+};
+// Before the page is drawn, and only the Spanish one: it sends to English whoever does not
+// read Spanish. Robots stay, or Google would lose the Spanish page.
+const toEnglish = `try {
+	const chosen = localStorage.getItem("web-language");
+	const reads = chosen || (navigator.language.startsWith("es") ? "es" : "en");
+	if (reads === "en" && !/bot|crawl|spider|slurp|preview/i.test(navigator.userAgent))
+		location.replace("en/" + location.search + location.hash);
+} catch {}`;
+
+/** For search engines: only what is true, with no ratings. */
+const software = (words: typeof es) => ({
+	"@context": "https://schema.org",
+	"@type": "SoftwareApplication",
+	name: "Bloom Plus",
+	description: words.description,
+	url: words.url,
+	inLanguage: words.lang,
+	applicationCategory: "UtilitiesApplication",
+	operatingSystem: "Windows 10, Windows 11",
+	softwareVersion: version,
+	license: "https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE",
+	downloadUrl: `https://github.com/Albeiro999/bloom-es/releases/download/v${version}/Bloom-Plus_${version}_x64-setup.exe`,
+	offers: { "@type": "Offer", price: 0, priceCurrency: "USD" }
+});
 
 // The site of Bloom Plus. Its Island, Dock and Settings are the program's own
 // code, from ../src, so they are always the ones of this version.
@@ -25,6 +59,34 @@ export default defineConfig({
 				/[\\/]src[\\/].*\.tsx$/.test(id)
 					? code.replace(/"\/((?:bloom[\w-]*|windows-11)\.png|agents\/[\w-]+\.svg)"/g, '"../$1"')
 					: undefined
+		},
+		{
+			// One template and two languages: index.html, and en/index.html filled with it.
+			name: "bloom-languages",
+			transformIndexHtml: {
+				order: "pre",
+				handler(html, { filename }) {
+					const page = path.relative(root, filename).replaceAll("\\", "/");
+					if (page !== "index.html" && page !== "en/index.html") return;
+					const words = page === "index.html" ? es : en;
+					const template =
+						words === es ? html : readFileSync(path.join(root, "index.html"), "utf8");
+					return {
+						html: render(template, words, offer),
+						tags: [
+							...(words === es
+								? [{ tag: "script", injectTo: "head" as const, children: toEnglish }]
+								: []),
+							{
+								tag: "script",
+								attrs: { type: "application/ld+json" },
+								injectTo: "head" as const,
+								children: JSON.stringify(software(words))
+							}
+						]
+					};
+				}
+			}
 		},
 		{
 			name: "bloom-version",
@@ -53,7 +115,7 @@ export default defineConfig({
 		emptyOutDir: true,
 		chunkSizeWarningLimit: 800,
 		rollupOptions: {
-			input: ["index.html", "pc/isla.html", "pc/dock.html", "pc/ajustes.html"].map((page) =>
+			input: ["index.html", "en/index.html", "pc/isla.html", "pc/dock.html", "pc/ajustes.html"].map((page) =>
 				path.join(root, page)
 			)
 		}

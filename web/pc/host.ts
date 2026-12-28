@@ -3,6 +3,7 @@
 // that Windows gives them in the real program.
 import type { AppInfo } from "../../src/dockApps";
 import type { RegionRect } from "../../src/windowRegion";
+import { text } from "../text";
 
 /** The windows of Bloom that the page shows. */
 export type Label = "main" | "dock" | "settings";
@@ -71,11 +72,11 @@ export function setClock(minutes: number) {
 const program = (name: string, path: string): Program => ({ name, path });
 const FILES = "C:\\Program Files\\";
 
-export const EXPLORER = program("Explorador de archivos", "C:\\Windows\\explorer.exe");
+export const EXPLORER = program(text.explorer, "C:\\Windows\\explorer.exe");
 export const CHROME = program("Google Chrome", `${FILES}Google\\Chrome\\Application\\chrome.exe`);
 export const WHATSAPP = program("WhatsApp", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App");
 export const SPOTIFY = program("Spotify", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify");
-export const NOTEPAD = program("Bloc de notas", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App");
+export const NOTEPAD = program(text.notepad, "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App");
 export const CODE = program("Visual Studio Code", `${FILES}Microsoft VS Code\\Code.exe`);
 
 const PINNED = [
@@ -132,10 +133,10 @@ const INSTALLED = [
 		"PyCharm",
 		"Docker Desktop",
 		"Postman",
-		"Calculadora",
+		text.calculator,
 		"Paint",
-		"Fotos",
-		"Cámara",
+		text.photos,
+		text.camera,
 		"7-Zip",
 		"WinRAR",
 		"Claude",
@@ -333,21 +334,12 @@ export function answer(url: string): unknown {
 	return null;
 }
 
-const DOCUMENTS = [
-	"Informe final.docx",
-	"Informe de ventas.xlsx",
-	"Fotos del Illimani",
-	"Presupuesto de la casa.xlsx",
-	"Apuntes de cálculo.pdf",
-	"Receta de salteñas.docx",
-	"Canciones para el viaje",
-	"Currículum.pdf"
-];
+const DOCUMENTS = text.files;
 
 const file = (name: string, i: number) => ({
 	name,
-	path: `C:\\Users\\vos\\Documentos\\${name}`,
-	folder: "Documentos",
+	path: `C:\\Users\\${text.user}\\${text.documents}\\${name}`,
+	folder: text.documents,
 	is_dir: !name.includes("."),
 	icon: null,
 	modified: Date.now() - i * 86400000
@@ -458,25 +450,28 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	get_active_window_hwnd: frontWindow,
 	toggle_desktop: toggleDesktop,
 	hide_notch_for_capture: () => null,
-	get_dock_extras: () => [
-		{
-			id: "downloads",
-			kind: "folder",
-			name: "Descargas",
-			path: "C:\\Users\\vos\\Descargas",
-			icon: null,
-			removable: false
-		},
-		{
-			id: "recycle-bin",
-			kind: "recycle-bin",
-			name: "Papelera de reciclaje",
-			path: "",
-			icon: null,
-			removable: false,
-			full: recycled
-		}
-	],
+	get_dock_extras: async () => {
+		const { tile } = await import("../flower");
+		return [
+			{
+				id: "downloads",
+				kind: "folder",
+				name: text.downloads,
+				path: `C:\\Users\\${text.user}\\${text.downloads}`,
+				icon: tile(text.downloads),
+				removable: false
+			},
+			{
+				id: "recycle-bin",
+				kind: "recycle-bin",
+				name: text.recycleBin,
+				path: "",
+				icon: tile(text.recycleBin),
+				removable: false,
+				full: recycled
+			}
+		];
+	},
 	get_dock_drives: () => [],
 	get_monitors: () => [],
 	get_window_monitor: () => null,
@@ -507,8 +502,8 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		page.brightness(brightness);
 	},
 	get_audio_outputs: () => [
-		{ id: "speakers", name: "Parlantes", is_default: true },
-		{ id: "buds", name: "Auriculares", is_default: false }
+		{ id: "speakers", name: text.speakers, is_default: true },
+		{ id: "buds", name: text.headphones, is_default: false }
 	],
 	get_audio_sessions: () => [],
 	media_play_pause: () => page.playPause(),
@@ -518,16 +513,20 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 
 	get_system_accent_color: () => "#7d6bff",
 	get_wallpaper_color: () => "#a45cf0",
-	get_wifi_status: () => ({ enabled: wifiOn, connected: wifiOn, ssid: wifiOn ? "Casa" : null }),
+	get_wifi_status: () => ({
+		enabled: wifiOn,
+		connected: wifiOn,
+		ssid: wifiOn ? text.wifiHome : null
+	}),
 	set_wifi_state: ({ enabled }) => {
 		wifiOn = enabled;
 	},
 	wifi_list_networks: () => ({
 		location_denied: false,
 		networks: [
-			{ ssid: "Casa", signal: 92, security: "wpa2", connected: true, saved: true },
-			{ ssid: "Vecinos", signal: 48, security: "wpa2", connected: false, saved: false },
-			{ ssid: "Plaza", signal: 30, security: "open", connected: false, saved: false }
+			{ ssid: text.wifiHome, signal: 92, security: "wpa2", connected: true, saved: true },
+			{ ssid: text.wifiNeighbors, signal: 48, security: "wpa2", connected: false, saved: false },
+			{ ssid: text.wifiSquare, signal: 30, security: "open", connected: false, saved: false }
 		]
 	}),
 	get_bluetooth_state: () => bluetoothOn,
@@ -537,7 +536,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	bluetooth_list_devices: () => [
 		{
 			id: "buds",
-			name: "Auriculares",
+			name: text.headphones,
 			kind: "audio",
 			form: "stem-buds",
 			connected: true,
@@ -546,7 +545,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		},
 		{
 			id: "mouse",
-			name: "Mouse",
+			name: text.mouse,
 			kind: "mouse",
 			form: null,
 			connected: true,
@@ -594,7 +593,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 			installed: false,
 			needs_update: false,
 			verified_at: null,
-			path: `C:\\Users\\vos\\.${agent}`
+			path: `C:\\Users\\${text.user}\\.${agent}`
 		}))
 	}),
 	agent_alerts_quiet: () => false,

@@ -8,6 +8,9 @@ type TauriInvoke = (command: string, args?: Record<string, unknown>) => Promise<
 const label = document.documentElement.dataset.window as Label;
 const host = (window.parent as unknown as { bloomHost: Host }).bloomHost;
 
+// The words of this window are those of the page around it.
+document.documentElement.lang = window.parent.document.documentElement.lang;
+
 mockWindows(label, "main", "dock", "settings");
 mockIPC((command, args) => host.call(label, command, args), { shouldMockEvents: true });
 

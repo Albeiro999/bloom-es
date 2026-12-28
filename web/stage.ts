@@ -2,13 +2,14 @@
 // rest of the screen stays clickable: a clip-path does the same to an iframe.
 import type { RegionRect } from "../src/windowRegion";
 import { emit, host, page, type Label } from "./pc/host";
+import { text } from "./text";
 
 (window as unknown as { bloomHost: typeof host }).bloomHost = host;
 
 const PAGES: Record<Label, [file: string, title: string]> = {
-	main: ["pc/isla.html", "La Isla de Bloom, funcionando"],
-	dock: ["pc/dock.html", "El Dock de Bloom, funcionando"],
-	settings: ["pc/ajustes.html", "Los Ajustes de Bloom, funcionando"]
+	main: ["pc/isla.html", text.frameMain],
+	dock: ["pc/dock.html", text.frameDock],
+	settings: ["pc/ajustes.html", text.frameSettings]
 };
 
 const frames = new Map<Label, HTMLIFrameElement>();
@@ -20,7 +21,8 @@ export function placeWindow(label: Label, where: Element): Promise<void> {
 	frame.title = title;
 	// The keyboard would stop where nothing shows it: the page's own buttons move them.
 	if (label !== "settings") frame.tabIndex = -1;
-	frame.src = file;
+	// From en/ the pages of the windows are a folder up.
+	frame.src = text.root + file;
 	frames.set(label, frame);
 	return new Promise((done) => {
 		const before = page.ready;

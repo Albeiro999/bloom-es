@@ -1,6 +1,7 @@
 // "Amanece en flor": a song made for this page and synthesised on the spot, without any
 // audio file. One clock moves it all: what sounds, the verses and the visualizer.
 import { PETALS } from "../src/components/BloomFlower";
+import { text } from "./text";
 
 // ── The score ──
 
@@ -483,11 +484,16 @@ const COVER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" wid
 <path fill="#2b1460" opacity=".42" d="M158 188L180 218 194 210 226 244 243 237 272 264 300 278V300H176L188 266 170 244 178 226z"/>
 </svg>`;
 
+let sung = 0;
+
 export const SONG = {
-	title: "Amanece en flor",
+	title: text.songTitle,
 	artist: "Bloom Plus",
 	durationMs: Math.round(LENGTH * 1000),
-	lyrics: VERSES.map(([start, , words]) => stamp(start) + words).join("\n"),
+	lyrics: VERSES.map(([start, , words]) => {
+		// The breath has no words in any language.
+		return stamp(start) + (words && text.lyrics[sung++]);
+	}).join("\n"),
 	cover: `data:image/svg+xml,${encodeURIComponent(COVER)}`
 };
 
