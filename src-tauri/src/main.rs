@@ -15,9 +15,11 @@ mod dock_extras;
 mod errors;
 mod i18n;
 mod jack;
+mod keyboard_layout;
 mod launcher;
 mod media_session;
 mod monitors;
+mod network;
 mod night_light;
 mod onboarding;
 mod privacy_watch;
@@ -38,6 +40,7 @@ mod updater;
 mod usb;
 mod utils;
 mod wallpaper;
+mod weather;
 mod wifi;
 mod window_region;
 
@@ -261,11 +264,13 @@ fn main() {
             set_brightness,
             get_battery_saver_state,
             open_battery_saver_settings,
+            battery::get_battery_details,
             get_system_accent_color,
             wallpaper::get_wallpaper_color,
             get_cpu_usage,
             get_ram_usage,
             get_disk_space,
+            get_network_speed,
             system::get_system_snapshot,
             export_settings_to_file,
             import_settings_from_file,
@@ -283,6 +288,7 @@ fn main() {
             profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
+            wifi::wifi_list_networks,
             wifi::wifi_scan,
             wifi::wifi_connect,
             wifi::wifi_disconnect,
@@ -319,6 +325,12 @@ fn main() {
             quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures,
+            keyboard_layout::get_keyboard_layout,
+            keyboard_layout::cycle_keyboard_layout,
+            system::get_system_locale_defaults,
+            weather::fetch_weather_met_norway,
+            network::get_network_status,
+            battery::get_battery_saver_active,
             backup::export_full_backup,
             backup::inspect_full_backup,
             backup::apply_full_backup
@@ -421,6 +433,9 @@ fn main() {
             clipboard_history::start(app.handle().clone());
             profiles::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
+            network::start(app.handle().clone());
+            battery::start(app.handle().clone());
+            keyboard_layout::start(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

@@ -24,6 +24,63 @@ pub struct SystemSnapshot {
     pub gpu_percent: Option<u32>,
 }
 
+/// How Windows writes things in the user's region, for a Bloom that hasn't been
+/// told otherwise.
+#[derive(Clone, Serialize, Debug, PartialEq)]
+pub struct SystemLocaleDefaults {
+    locale_tag: String,
+    use_24h: bool,
+    /// 0 is Sunday, 1 Monday and 6 Saturday, as in JavaScript.
+    first_day_of_week: u8,
+    temp_unit: &'static str,
+    wind_unit: &'static str,
+}
+
+/// Whether a time format ("H:mm", "h:mm tt") counts to 24. What is between
+/// quotes is text: "HH'h'mm".
+fn is_24h(format: &str) -> bool {
+    format.split('\'').step_by(2).any(|part| part.contains('H'))
+}
+
+/// Windows counts the days from Monday.
+fn day_from_sunday(windows_day: u32) -> u8 {
+    ((windows_day + 1) % 7) as u8
+}
+
+/// The unit of the wind by region, as the Unicode CLDR has it.
+fn wind_unit(region: &str, us_measures: bool) -> &'static str {
+    match region {
+        "GB" | "US" => "mph",
+        "FI" | "KR" | "NO" | "PL" | "RU" | "SE" => "ms",
+        _ if us_measures => "mph",
+        _ => "kmh",
+    }
+}
+
+#[tauri::command]
+pub fn get_system_locale_defaults() -> SystemLocaleDefaults {
+    use windows::core::PCWSTR;
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_IMEASURE, LOCALE_SISO3166CTRYNAME,
+        LOCALE_SNAME, LOCALE_STIMEFORMAT,
+    };
+    // No name is the user's own region, with what they changed in it.
+    let info = |kind: u32| {
+        let mut buffer = [0u16; 128];
+        let written = unsafe { GetLocaleInfoEx(PCWSTR::null(), kind, Some(&mut buffer)) };
+        let end = usize::try_from(written - 1).unwrap_or(0);
+        String::from_utf16_lossy(&buffer[..end])
+    };
+    let us_measures = info(LOCALE_IMEASURE) == "1";
+    SystemLocaleDefaults {
+        locale_tag: info(LOCALE_SNAME),
+        use_24h: is_24h(&info(LOCALE_STIMEFORMAT)),
+        first_day_of_week: day_from_sunday(info(LOCALE_IFIRSTDAYOFWEEK).parse().unwrap_or(0)),
+        temp_unit: if us_measures { "f" } else { "c" },
+        wind_unit: wind_unit(&info(LOCALE_SISO3166CTRYNAME), us_measures),
+    }
+}
+
 // PDH handles are raw pointers, so keep them as `usize` in the static. Only the
 // System panel queries them, and they close once nobody does.
 #[derive(Default)]
@@ -350,6 +407,22 @@ pub async fn get_system_snapshot() -> Result<SystemSnapshot, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_region_says_how_it_writes_the_time() {
+        assert!(is_24h("HH:mm:ss"));
+        assert!(is_24h("H:mm"));
+        assert!(is_24h("HH'h'mm"));
+        assert!(!is_24h("h:mm:ss tt"));
+        assert!(!is_24h("hh 'H' mm tt"));
+        assert_eq!([0, 5, 6].map(day_from_sunday), [1, 6, 0]);
+        assert_eq!(wind_unit("BO", false), "kmh");
+        assert_eq!(wind_unit("GB", false), "mph");
+        assert_eq!(wind_unit("NO", false), "ms");
+        assert_eq!(wind_unit("LR", true), "mph");
+        let here = get_system_locale_defaults();
+        assert!(!here.locale_tag.is_empty() && here.first_day_of_week < 7);
+    }
 
     #[test]
     fn gpu_adds_up_the_programs_of_each_engine() {
