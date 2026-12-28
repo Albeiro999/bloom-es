@@ -1,7 +1,7 @@
 import { t, useTranslation } from "../i18n";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Folder, HardDrive, Trash2 } from "lucide-react";
 import { BloomBadge } from "../components/BloomBadge";
 import { EdgeSurface } from "../components/EdgeSurface";
@@ -197,7 +197,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 					<span>{selectedName}</span>
 				</div>
 			)}
-			<motion.div
+			<m.div
 				className={
 					"dock dock-impacted dock-expanded settings-preview-dock" +
 					(settings.dockIconOnly ? " dock-icon-only" : "") +
@@ -236,7 +236,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 						</>
 					)}
 				</div>
-			</motion.div>
+			</m.div>
 		</div>
 	);
 }

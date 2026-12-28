@@ -7,7 +7,7 @@ import {
 	type ReactNode
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { motion, useIsPresent } from "framer-motion";
+import { m, useIsPresent } from "framer-motion";
 import { File, Folder, LayoutGrid, SquareArrowOutUpRight } from "lucide-react";
 import { layoutRect } from "../dockGeometry";
 import { stepGrid, stepIndex } from "../dockMenuNav";
@@ -190,7 +190,7 @@ export function FolderStack({
 				? t("ui.dock.folderEmpty")
 				: null;
 	return (
-		<motion.div
+		<m.div
 			ref={rootRef}
 			className={`folder-stack ${grid ? "folder-stack-grid" : "folder-stack-fan"} ${mono ? "folder-stack-mono" : ""}`}
 			tabIndex={-1}
@@ -266,6 +266,6 @@ export function FolderStack({
 					<span className="folder-stack-name">{t("ui.dock.openAll")}</span>
 				</button>
 			)}
-		</motion.div>
+		</m.div>
 	);
 }

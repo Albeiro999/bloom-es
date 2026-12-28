@@ -1,6 +1,6 @@
 import { t, useTranslation, getLocale } from "../i18n";
 import { useEffect, useState, type CSSProperties } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
 	ArrowUpDown,
 	BatteryFull,
@@ -73,10 +73,6 @@ const ROW_SCENES: Record<string, Feature> = {
 	"overlays:brightness-position": "brightness",
 	"overlays:brightness-edge-hover": "brightness"
 };
-
-export function hasPreview(tab: SettingsTab): boolean {
-	return tab in getFEATURES();
-}
 
 interface FeaturePreviewProps {
 	tab: SettingsTab;
@@ -180,7 +176,7 @@ function NotchPreview({
 	if (isMusic && !settings.musicModeEnabled)
 		return <div className="settings-preview-empty">{t("ui.featurePreview.musicModeIsOff")}</div>;
 	return (
-		<motion.div
+		<m.div
 			className={`bloom settings-preview-notch${isPlayer ? " expanded" : ""}`}
 			initial={{
 				y: settings.notchMode === "fixed" ? -12 : -80,
@@ -219,7 +215,7 @@ function NotchPreview({
 					onVolumeExpandedChange={setVolumeExpanded}
 				/>
 			) : isDevice ? (
-				<motion.div
+				<m.div
 					className="device-alert"
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1 }}
@@ -230,7 +226,7 @@ function NotchPreview({
 						<span className="device-alert-name">{t("ui.featurePreview.flashDrive")}</span>
 						<span className="device-alert-status">{t("ui.featurePreview.pluggedIn")}</span>
 					</div>
-				</motion.div>
+				</m.div>
 			) : isBattery ? (
 				<div className="main-row">
 					<div className="main-row-inner">
@@ -304,7 +300,7 @@ function NotchPreview({
 					</div>
 				</div>
 			)}
-		</motion.div>
+		</m.div>
 	);
 }
 

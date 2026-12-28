@@ -1,4 +1,4 @@
-@import "@fontsource-variable/inter/wght.css";
+@import "./fonts.css";
 
 /* Buttons that open the app playing the media. Reset first so the element
    rules that follow (album art, track info) keep control of the look. */

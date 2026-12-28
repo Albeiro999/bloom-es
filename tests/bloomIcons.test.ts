@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { vividPair } from "../src/bloomIcons/iconColors";
 import { BLOOM_APPS, bloomLook, bloomLookOf } from "../src/bloomIcons/match";
 import { PETALS } from "../src/bloomIcons/petals";
+import { loadAllSymbols } from "../src/bloomIcons/symbols";
 
 const id = (name: string, path?: string) => bloomLook(name, path).app?.id ?? null;
 
@@ -22,6 +23,17 @@ describe("catalog", () => {
 			}
 			for (const exe of app.exe ?? []) expect(exe).toBe(exe.toLowerCase().replace(/\.exe$/, ""));
 		}
+	});
+
+	test("every program has its drawing, and only them", async () => {
+		const drawn = (await loadAllSymbols()).flatMap(Object.entries);
+		expect(drawn.map(([id]) => id).sort()).toEqual(BLOOM_APPS.map((app) => app.id).sort());
+		for (const [, symbol] of drawn) expect(symbol).toBeTruthy();
+	});
+
+	test("the same program gives the same look, until its flower is changed", () => {
+		expect(bloomLook("Spotify")).toBe(bloomLook("Spotify"));
+		expect(bloomLook("Spotify", null, { spotify: { color: "red" } })).not.toBe(bloomLook("Spotify"));
 	});
 
 	test("the Dock's own items have their icon", () => {

@@ -1,6 +1,19 @@
 import { useState } from "react";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 
+/** "7-Zip (Árabe)" → " 7 zip arabe ", so names only match whole words. */
+export const words = (text: string) =>
+	` ${text
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}+#]+/u)
+		.filter(Boolean)
+		.join(" ")} `;
+
+/** What a program is remembered by: its name, however it is written. */
+export const programKey = (name: string) => words(name).trim();
+
 /** What the user changed in a program's flower; what is missing stays automatic. */
 export interface FlowerChoice {
 	/** Id in the catalog, or REAL_ICON. */

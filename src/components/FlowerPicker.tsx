@@ -1,4 +1,4 @@
-import { motion, useIsPresent } from "framer-motion";
+import { m, useIsPresent } from "framer-motion";
 import { Search } from "lucide-react";
 import {
 	memo,
@@ -235,7 +235,7 @@ export function FlowerPicker({
 			}}
 			onClick={(e) => e.stopPropagation()}
 		>
-			<motion.div
+			<m.div
 				className="flower-panel"
 				style={{ transformOrigin: `${x - left}px calc(100% + ${MARGIN}px)` }}
 				initial={{ opacity: 0, scale: 0.94, y: 4 }}
@@ -315,7 +315,7 @@ export function FlowerPicker({
 						</>
 					)}
 				</div>
-			</motion.div>
+			</m.div>
 		</div>
 	);
 }

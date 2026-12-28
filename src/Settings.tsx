@@ -1,9 +1,11 @@
 import { t, useTranslation, initI18n } from "./i18n";
+import { Motion } from "./components/Motion";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { fillMirror } from "./hooks/settingsMirror";
 import { hasNews } from "./updater";
 import {
 	StrictMode,
+	Suspense,
 	useState,
 	useEffect,
 	useRef,
@@ -12,7 +14,6 @@ import {
 	type SyntheticEvent
 } from "react";
 import { createRoot } from "react-dom/client";
-import { MotionConfig } from "framer-motion";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Effect } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
@@ -30,24 +31,51 @@ import {
 	Sparkles,
 	X
 } from "lucide-react";
-import { IntegrationsTab } from "./settings/IntegrationsTab";
-import { WhatsNewTab } from "./settings/WhatsNewTab";
+import { loadedAhead } from "./loadedAhead";
 import { SettingsSearch } from "./settings/SettingsSearch";
-import {
-	useSettings,
-	GeneralTab,
-	AppearanceTab,
-	NotchTab,
-	DockTab,
-	OverlaysTab,
-	AboutTab
-} from "./settings/index";
-import type { SettingsTab } from "./settings/index";
+import { useSettings } from "./settings/useSettings";
+import { GeneralTab } from "./settings/GeneralTab";
+import type { SettingsTab } from "./settings/types";
 import { revealRow } from "./settings/SettingRow";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { initTheme } from "./theme";
-import { FeaturePreview, hasPreview } from "./settings/FeaturePreview";
 import "./Settings.css";
+
+const [WhatsNewTab, loadWhatsNew] = loadedAhead(
+	async () => (await import("./settings/WhatsNewTab")).WhatsNewTab
+);
+const [AppearanceTab, loadAppearance] = loadedAhead(
+	async () => (await import("./settings/AppearanceTab")).AppearanceTab
+);
+const [NotchTab, loadNotch] = loadedAhead(
+	async () => (await import("./settings/NotchTab")).NotchTab
+);
+const [DockTab, loadDock] = loadedAhead(async () => (await import("./settings/DockTab")).DockTab);
+const [OverlaysTab, loadOverlays] = loadedAhead(
+	async () => (await import("./settings/OverlaysTab")).OverlaysTab
+);
+const [IntegrationsTab, loadIntegrations] = loadedAhead(
+	async () => (await import("./settings/IntegrationsTab")).IntegrationsTab
+);
+const [AboutTab, loadAbout] = loadedAhead(
+	async () => (await import("./settings/AboutTab")).AboutTab
+);
+const [FeaturePreview, loadPreview] = loadedAhead(
+	async () => (await import("./settings/FeaturePreview")).FeaturePreview
+);
+/** Each tab comes the first time it is opened. The first one is already here. */
+const LOAD: Record<SettingsTab, () => Promise<unknown>> = {
+	whatsnew: loadWhatsNew,
+	general: async () => {},
+	appearance: loadAppearance,
+	notch: loadNotch,
+	dock: loadDock,
+	overlays: loadOverlays,
+	integrations: loadIntegrations,
+	about: loadAbout
+};
+/** The tabs with scenes of their own (see FeaturePreview). */
+const PREVIEWED: SettingsTab[] = ["general", "appearance", "notch", "dock", "overlays"];
 
 const appWindow = getCurrentWebviewWindow();
 
@@ -134,6 +162,13 @@ function SettingsApp() {
 		document.title = t("settings.title");
 	}, [locale]);
 	const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+	// The one asked for last. The one open stays until it is here.
+	const wantedTab = useRef<SettingsTab>("general");
+	const openTab = useCallback(async (tab: SettingsTab) => {
+		wantedTab.current = tab;
+		await LOAD[tab]();
+		if (wantedTab.current === tab) setActiveTab(tab);
+	}, []);
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const [previewFocus, setPreviewFocus] = useState("");
 	const contentRef = useRef<HTMLDivElement>(null);
@@ -144,7 +179,7 @@ function SettingsApp() {
 	useEffect(() => {
 		if (autoOpenedRef.current || !isLoaded || !appVersion) return;
 		autoOpenedRef.current = true;
-		if (hasNews(whatsNewSeen, appVersion)) setActiveTab("whatsnew");
+		if (hasNews(whatsNewSeen, appVersion)) void openTab("whatsnew");
 	}, [isLoaded, appVersion, whatsNewSeen]);
 	useEffect(() => {
 		if (activeTab === "whatsnew" && isLoaded && appVersion && whatsNewSeen !== appVersion)
@@ -154,9 +189,10 @@ function SettingsApp() {
 	// Jump to a tab and, if given, to the row with that data-preview-id.
 	const pendingRowRef = useRef<string | null>(null);
 	const [goToTick, setGoToTick] = useState(0);
-	const onGoTo = useCallback((tab: string, previewId?: string) => {
+	const onGoTo = useCallback(async (tab: string, previewId?: string) => {
+		await openTab(tab as SettingsTab);
+		if (wantedTab.current !== tab) return;
 		pendingRowRef.current = previewId ?? null;
-		setActiveTab(tab as SettingsTab);
 		setGoToTick((n) => n + 1);
 	}, []);
 	useEffect(() => {
@@ -271,7 +307,7 @@ function SettingsApp() {
 					<span>Bloom Plus</span>
 				</div>
 				<SettingsSearch onGoTo={onGoTo} />
-				<Sidebar active={activeTab} onSelect={setActiveTab} />
+				<Sidebar active={activeTab} onSelect={(tab) => void openTab(tab)} />
 			</aside>
 
 			<main
@@ -285,12 +321,12 @@ function SettingsApp() {
 						<h1>{t(`settings.tabs.${activeTab}`)}</h1>
 						<p>{getTAB_COPY()[activeTab]}</p>
 					</div>
-					{hasPreview(activeTab) && (
+					{PREVIEWED.includes(activeTab) && (
 						<button
 							type="button"
 							className="settings-button"
 							aria-pressed={previewOpen}
-							onClick={() => setPreviewOpen(!previewOpen)}
+							onClick={() => void loadPreview().then(() => setPreviewOpen(!previewOpen))}
 						>
 							<MonitorPlay size={14} strokeWidth={1.75} aria-hidden="true" />
 							{t("ui.featurePreview.preview")}
@@ -306,13 +342,15 @@ function SettingsApp() {
 						<X size={16} strokeWidth={1.75} aria-hidden="true" />
 					</button>
 				</header>
-				{previewOpen && hasPreview(activeTab) && (
-					<FeaturePreview
-						key={activeTab}
-						tab={activeTab}
-						settings={settings}
-						focus={previewFocus}
-					/>
+				{previewOpen && PREVIEWED.includes(activeTab) && (
+					<Suspense>
+						<FeaturePreview
+							key={activeTab}
+							tab={activeTab}
+							settings={settings}
+							focus={previewFocus}
+						/>
+					</Suspense>
 				)}
 				<div
 					className="settings-content"
@@ -366,50 +404,52 @@ function SettingsApp() {
 						</div>
 					)}
 					<div key={activeTab} className="settings-page">
-						{activeTab === "whatsnew" && <WhatsNewTab settings={settings} onGoTo={onGoTo} />}
-						{activeTab === "general" && <GeneralTab settings={settings} />}
-						{activeTab === "appearance" && (
-							<AppearanceTab
-								themeMode={settings.themeMode}
-								handleThemeModeChange={settings.handleThemeModeChange}
-								themeColor={settings.themeColor}
-								handleThemeColorChange={settings.handleThemeColorChange}
-								themeOpacity={settings.themeOpacity}
-								handleOpacityChange={settings.handleOpacityChange}
-								themeBlur={settings.themeBlur}
-								handleBlurChange={settings.handleBlurChange}
-								themeAnimated={settings.themeAnimated}
-								handleAnimatedChange={settings.handleAnimatedChange}
-								themeSaturation={settings.themeSaturation}
-								handleSaturationChange={settings.handleSaturationChange}
-								themeBrightness={settings.themeBrightness}
-								handleBrightnessChange={settings.handleBrightnessChange}
-								cornersEnabled={settings.cornersEnabled}
-								toggleCorners={settings.toggleCorners}
-								edgeShineEnabled={settings.edgeShineEnabled}
-								toggleEdgeShine={settings.toggleEdgeShine}
-								scale={settings.scale}
-								handleScaleChange={settings.handleScaleChange}
-							/>
-						)}
-						{activeTab === "notch" && <NotchTab settings={settings} />}
-						{activeTab === "dock" && <DockTab settings={settings} />}
-						{activeTab === "overlays" && <OverlaysTab settings={settings} />}
-						{activeTab === "integrations" && (
-							<IntegrationsTab
-								agentAlertsEnabled={settings.agentAlertsEnabled}
-								onToggleAgentAlerts={settings.toggleAgentAlerts}
-							/>
-						)}
-						{activeTab === "about" && (
-							<AboutTab
-								appVersion={settings.appVersion}
-								exportStatus={settings.exportStatus}
-								importStatus={settings.importStatus}
-								handleExportSettings={settings.handleExportSettings}
-								handleImportSettings={settings.handleImportSettings}
-							/>
-						)}
+						<Suspense>
+							{activeTab === "whatsnew" && <WhatsNewTab settings={settings} onGoTo={onGoTo} />}
+							{activeTab === "general" && <GeneralTab settings={settings} />}
+							{activeTab === "appearance" && (
+								<AppearanceTab
+									themeMode={settings.themeMode}
+									handleThemeModeChange={settings.handleThemeModeChange}
+									themeColor={settings.themeColor}
+									handleThemeColorChange={settings.handleThemeColorChange}
+									themeOpacity={settings.themeOpacity}
+									handleOpacityChange={settings.handleOpacityChange}
+									themeBlur={settings.themeBlur}
+									handleBlurChange={settings.handleBlurChange}
+									themeAnimated={settings.themeAnimated}
+									handleAnimatedChange={settings.handleAnimatedChange}
+									themeSaturation={settings.themeSaturation}
+									handleSaturationChange={settings.handleSaturationChange}
+									themeBrightness={settings.themeBrightness}
+									handleBrightnessChange={settings.handleBrightnessChange}
+									cornersEnabled={settings.cornersEnabled}
+									toggleCorners={settings.toggleCorners}
+									edgeShineEnabled={settings.edgeShineEnabled}
+									toggleEdgeShine={settings.toggleEdgeShine}
+									scale={settings.scale}
+									handleScaleChange={settings.handleScaleChange}
+								/>
+							)}
+							{activeTab === "notch" && <NotchTab settings={settings} />}
+							{activeTab === "dock" && <DockTab settings={settings} />}
+							{activeTab === "overlays" && <OverlaysTab settings={settings} />}
+							{activeTab === "integrations" && (
+								<IntegrationsTab
+									agentAlertsEnabled={settings.agentAlertsEnabled}
+									onToggleAgentAlerts={settings.toggleAgentAlerts}
+								/>
+							)}
+							{activeTab === "about" && (
+								<AboutTab
+									appVersion={settings.appVersion}
+									exportStatus={settings.exportStatus}
+									importStatus={settings.importStatus}
+									handleExportSettings={settings.handleExportSettings}
+									handleImportSettings={settings.handleImportSettings}
+								/>
+							)}
+						</Suspense>
 					</div>
 				</div>
 			</main>
@@ -421,11 +461,11 @@ void fillMirror().then(async () => {
 	await initI18n();
 	createRoot(document.getElementById("root") as HTMLElement).render(
 		<StrictMode>
-			<MotionConfig reducedMotion="user">
+			<Motion>
 				<ErrorBoundary name="settings">
 					<SettingsApp />
 				</ErrorBoundary>
-			</MotionConfig>
+			</Motion>
 		</StrictMode>
 	);
 });

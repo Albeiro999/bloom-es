@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import { t, useTranslation } from "../i18n";
 import { formatMB, type Transfer } from "../transfers";
 import "./TransferProgress.css";
@@ -39,7 +39,7 @@ export function TransferProgress({
 		}
 	}
 	return (
-		<motion.div
+		<m.div
 			className="transfer-progress"
 			role={notice !== null ? "status" : undefined}
 			aria-live={notice !== null ? "polite" : "off"}
@@ -59,6 +59,6 @@ export function TransferProgress({
 					/>
 				</span>
 			)}
-		</motion.div>
+		</m.div>
 	);
 }

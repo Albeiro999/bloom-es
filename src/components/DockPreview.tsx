@@ -1,4 +1,4 @@
-import { motion, useIsPresent } from "framer-motion";
+import { m, useIsPresent } from "framer-motion";
 import { X } from "lucide-react";
 import {
 	useEffect,
@@ -70,7 +70,7 @@ export function DockPreview({ windows, name, icon, onPick, onClose }: DockPrevie
 			style={{ pointerEvents: present ? undefined : "none" }}
 			onClick={(e) => e.stopPropagation()}
 		>
-			<motion.div
+			<m.div
 				className="dock-preview-panel"
 				initial={{ opacity: 0, y: 6 }}
 				animate={{ opacity: 1, y: 0 }}
@@ -119,7 +119,7 @@ export function DockPreview({ windows, name, icon, onPick, onClose }: DockPrevie
 						</div>
 					);
 				})}
-			</motion.div>
+			</m.div>
 		</div>
 	);
 }

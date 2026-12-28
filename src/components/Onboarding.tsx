@@ -6,7 +6,7 @@ import {
 	type ComponentType,
 	type CSSProperties
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
@@ -27,6 +27,7 @@ import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
+import { Motion } from "./Motion";
 import {
 	ONBOARDING_DEFAULTS,
 	onboardingValues,
@@ -128,7 +129,15 @@ interface OnboardingProps {
 }
 
 /** The welcome of a new installation, and the guide that Settings repeats. */
-export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
+export function Onboarding(props: OnboardingProps) {
+	return (
+		<Motion>
+			<Welcome {...props} />
+		</Motion>
+	);
+}
+
+function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
 	const { locale } = useTranslation();
 	const reduceMotion = useReducedMotion();
 	const [index, setIndex] = useState(0);
@@ -312,7 +321,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 	const tips = step === "finish" ? finishTips.slice(0, askAutostart ? 2 : 3) : TIPS[step];
 
 	return (
-		<motion.section
+		<m.section
 			className="onboarding"
 			role="dialog"
 			aria-labelledby="onboarding-title"
@@ -335,7 +344,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 			<div className={`onboarding-card${opening ? " is-opening" : ""}`} style={{ zoom: fit }}>
 				{points && <Arrow key={step} down={step === "dock"} />}
 				<AnimatePresence mode="wait" initial={false}>
-					<motion.div
+					<m.div
 						key={step}
 						className={`onboarding-page is-${step}`}
 						exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.11 } }}
@@ -456,7 +465,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 								</label>
 							</div>
 						)}
-					</motion.div>
+					</m.div>
 				</AnimatePresence>
 				{error && (
 					<p className="onboarding-error" role="alert">
@@ -499,6 +508,6 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 					</button>
 				</footer>
 			</div>
-		</motion.section>
+		</m.section>
 	);
 }

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { layoutRect, menuInputRect } from "../dockGeometry";
@@ -216,7 +216,7 @@ export function DockMenu({
 				if (at.sub === null) setAt(NOWHERE);
 			}}
 		>
-			<motion.div
+			<m.div
 				className="menu-panel"
 				style={{ transformOrigin: `${x - left}px calc(100% + ${MARGIN}px)` }}
 				initial={{ opacity: 0, scale: 0.94, y: 4 }}
@@ -231,10 +231,10 @@ export function DockMenu({
 				>
 					{list(groups, (row) => ({ row, sub: null }))}
 				</div>
-			</motion.div>
+			</m.div>
 			<AnimatePresence>
 				{submenu && (
-					<motion.div
+					<m.div
 						key={at.row}
 						ref={flyoutRef}
 						className={`menu-panel menu-flyout${flyout.toLeft ? " to-left" : ""}`}
@@ -248,7 +248,7 @@ export function DockMenu({
 						onMouseEnter={() => clearTimeout(crossing.current)}
 					>
 						{list(submenu, (sub) => ({ row: at.row, sub }))}
-					</motion.div>
+					</m.div>
 				)}
 			</AnimatePresence>
 		</div>

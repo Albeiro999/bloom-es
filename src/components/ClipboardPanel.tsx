@@ -1,6 +1,6 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import {
 	AtSign,
 	Check,
@@ -21,6 +21,7 @@ import {
 	searchEntries,
 	type ClipEntry
 } from "../clipboardHistory";
+import { useFlip } from "../hooks/useFlip";
 import { getLocale, t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
 import { UndoBar } from "./UndoBar";
@@ -121,6 +122,7 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 
 	const now = Date.now();
 	const shown = searchEntries(items, query ?? "");
+	useFlip(listRef, "li", [shown.map(({ text }) => text).join("\n")]);
 	const removed = before ? before.filter((item) => !items.includes(item)).length : 0;
 
 	/** Up and down go through the rows (and the search above them), Delete deletes. */
@@ -209,14 +211,13 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 			<div className="qp-body">
 				{shown.length > 0 ? (
 					<ul ref={listRef} className="qp-list" onWheel={(e) => e.stopPropagation()}>
-						<AnimatePresence initial={false}>
+						<AnimatePresence initial={false} mode="popLayout">
 							{shown.map(({ text, at }) => {
 								const kind = clipKind(text);
 								const Icon = kind === "color" ? null : ICONS[kind];
 								return (
-									<motion.li
+									<m.li
 										key={text}
-										layout="position"
 										initial={{ opacity: 0, y: -6 }}
 										animate={{ opacity: 1, y: 0 }}
 										exit={{ opacity: 0, transition: { duration: 0.11 } }}
@@ -264,7 +265,7 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 												<X />
 											</button>
 										</span>
-									</motion.li>
+									</m.li>
 								);
 							})}
 						</AnimatePresence>
