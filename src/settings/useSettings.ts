@@ -16,8 +16,9 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
+import { saveSettings } from "../saveSettings";
 import { settleRemovals } from "../hooks/useUndoableRemoval";
-import { claimSearchHotkey } from "../searchHotkey";
+import { claimSearchHotkey, isHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
@@ -29,9 +30,11 @@ import {
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
 import {
+	parseActiveStyle,
 	parseIconStyle,
 	parseIconTone,
 	type BloomIconTone,
+	type DockActiveStyle,
 	type DockIconStyle
 } from "../dockIconStyle";
 import { parseBadges } from "../dockBadges";
@@ -127,7 +130,12 @@ export function useSettings() {
 	);
 	const saveQueue = useRef<Promise<void>>(Promise.resolve());
 	const saveFailed = useRef(false);
+	// What a slider or the color picker goes through, waiting to be saved.
+	const soon = useRef(new Map<string, string>());
+	const soonTimer = useRef<number | undefined>(undefined);
+	const saveSoonNow = useRef(() => {});
 	const flushPendingSaves = useCallback(async () => {
+		saveSoonNow.current();
 		settleRemovals();
 		await waitForPendingSaves(() => saveQueue.current);
 		return !saveFailed.current;
@@ -147,6 +155,7 @@ export function useSettings() {
 	const [searchEnabled, setSearchEnabled] = useState(false);
 	const [searchHotkey, setSearchHotkey] = useState<string>(SEARCH_HOTKEYS[0]);
 	const [searchEngine, setSearchEngine] = useState<string>(SEARCH_ENGINES[0]);
+	const [searchUrl, setSearchUrl] = useState("");
 	const [searchFiles, setSearchFiles] = useState(true);
 	const [searchHotkeyNotice, setSearchHotkeyNotice] = useState<
 		"in-use" | "invalid" | "replaced" | null
@@ -156,6 +165,7 @@ export function useSettings() {
 	const [lyricsEnabled, setLyricsEnabled] = useState(false);
 	const [notchWeatherEnabled, setNotchWeatherEnabled] = useState(false);
 	const [privacyIndicator, setPrivacyIndicator] = useState(false);
+	const [statusAlways, setStatusAlways] = useState(false);
 	const [capturesEnabled, setCapturesEnabled] = useState(false);
 	const [controlButtons, setControlButtons] = useState(DEFAULT_CONTROL_BUTTONS);
 	const [dockLens, setDockLens] = useState(false);
@@ -275,6 +285,9 @@ export function useSettings() {
 	);
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
+	);
+	const [dockActiveStyle, setDockActiveStyle] = useState<DockActiveStyle>(() =>
+		parseActiveStyle(localStorage.getItem("bloom-dock-active-style"))
 	);
 	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
 		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
@@ -479,8 +492,9 @@ export function useSettings() {
 			);
 			apply(getVal("bloom-search-enabled"), setSearchEnabled, readBool);
 			apply(getVal("bloom-search-hotkey"), setSearchHotkey, (v) =>
-				pick(v, SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])
+				isHotkey(v) ? v : SEARCH_HOTKEYS[0]
 			);
+			apply(getVal("bloom-search-url"), setSearchUrl, (v) => v);
 			apply(getVal("bloom-search-engine"), setSearchEngine, (v) =>
 				pick(v, SEARCH_ENGINES, SEARCH_ENGINES[0])
 			);
@@ -490,6 +504,7 @@ export function useSettings() {
 			apply(getVal("bloom-lyrics-enabled"), setLyricsEnabled, readBool);
 			apply(getVal("bloom-notch-weather-enabled"), setNotchWeatherEnabled, readBool);
 			apply(getVal("bloom-privacy-indicator"), setPrivacyIndicator, readBool);
+			apply(getVal("bloom-notch-status-always"), setStatusAlways, readBool);
 			apply(getVal("bloom-captures-enabled"), setCapturesEnabled, readBool);
 			apply(getVal("bloom-control-buttons"), setControlButtons, cleanControlButtons);
 			apply(getVal("bloom-dock-lens"), setDockLens, readBool);
@@ -508,6 +523,7 @@ export function useSettings() {
 			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-icon-style"), setDockIconStyle, parseIconStyle);
+			apply(getVal("bloom-dock-active-style"), setDockActiveStyle, parseActiveStyle);
 			apply(getVal("bloom-dock-icon-tone"), setDockIconTone, parseIconTone);
 			apply(getVal("bloom-dock-badges"), setDockBadges, parseBadges);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
@@ -573,12 +589,40 @@ export function useSettings() {
 	// write. A failed save reloads the page from persisted values and leaves a
 	// visible error instead of keeping an optimistic control value on screen.
 	const saveSetting = (key: string, value: string | null): Promise<boolean> => {
+		saveSoonNow.current();
+		return enqueueSave({ [key]: value }, () => invoke<void>("save_setting", { key, value }));
+	};
+
+	/** For what changes on every frame of a drag: the last value, every 80 ms at most. */
+	const saveSoon = (entries: Record<string, string>) => {
+		for (const [key, value] of Object.entries(entries)) soon.current.set(key, value);
+		soonTimer.current ??= window.setTimeout(() => saveSoonNow.current(), 80);
+	};
+	saveSoonNow.current = () => {
+		window.clearTimeout(soonTimer.current);
+		soonTimer.current = undefined;
+		if (!soon.current.size) return;
+		const entries = Object.fromEntries(soon.current);
+		soon.current.clear();
+		void enqueueSave(entries, () => saveSettings(entries));
+	};
+	/** A value on its way back from being saved is older than the one in hand. */
+	const unlessMoving =
+		<T>(key: string, set: (value: T) => void) =>
+		(value: T) => {
+			if (!soon.current.has(key)) set(value);
+		};
+
+	const enqueueSave = (
+		entries: Record<string, string | null>,
+		write: () => Promise<void>
+	): Promise<boolean> => {
 		const operation = saveQueue.current.then(async () => {
 			if (saveFailed.current) return false;
 			try {
-				await invoke<void>("save_setting", { key, value });
+				await write();
 			} catch (error) {
-				console.error(`Failed to save ${key}:`, error);
+				console.error(`Failed to save ${Object.keys(entries).join(", ")}:`, error);
 				saveFailed.current = true;
 				sessionStorage.setItem("bloom-settings-save-error", "true");
 				sessionStorage.setItem("bloom-settings-save-error-detail", String(error));
@@ -588,8 +632,10 @@ export function useSettings() {
 				return false;
 			}
 			try {
-				if (value === null) localStorage.removeItem(key);
-				else localStorage.setItem(key, value);
+				for (const [key, value] of Object.entries(entries)) {
+					if (value === null) localStorage.removeItem(key);
+					else localStorage.setItem(key, value);
+				}
 				sessionStorage.removeItem("bloom-settings-save-error");
 				sessionStorage.removeItem("bloom-settings-save-error-detail");
 			} catch (error) {
@@ -666,17 +712,27 @@ export function useSettings() {
 			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "smart"
 		},
-		"bloom-dock-edge-delay": { set: setDockEdgeDelay, defaultValue: 200 },
+		"bloom-dock-edge-delay": {
+			set: unlessMoving("bloom-dock-edge-delay", setDockEdgeDelay),
+			defaultValue: 200
+		},
 		"bloom-notch-mode": {
 			set: (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "fixed"
 		},
-		"bloom-notch-edge-delay": { set: setNotchEdgeDelay, defaultValue: 200 },
+		"bloom-notch-edge-delay": {
+			set: unlessMoving("bloom-notch-edge-delay", setNotchEdgeDelay),
+			defaultValue: 200
+		},
 		"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
 		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
 		"bloom-dock-icon-style": {
 			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
 			defaultValue: "system"
+		},
+		"bloom-dock-active-style": {
+			set: (v) => setDockActiveStyle(parseActiveStyle(String(v))),
+			defaultValue: "line"
 		},
 		"bloom-dock-icon-tone": {
 			set: (v) => setDockIconTone(parseIconTone(String(v))),
@@ -743,9 +799,10 @@ export function useSettings() {
 		"bloom-weather-enabled": { set: setWeatherEnabled, defaultValue: true },
 		"bloom-search-enabled": { set: setSearchEnabled, defaultValue: false },
 		"bloom-search-hotkey": {
-			set: (v: unknown) => setSearchHotkey(pick(String(v), SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])),
+			set: (v: unknown) => setSearchHotkey(isHotkey(String(v)) ? String(v) : SEARCH_HOTKEYS[0]),
 			defaultValue: SEARCH_HOTKEYS[0]
 		},
+		"bloom-search-url": { set: (v: unknown) => setSearchUrl(String(v)), defaultValue: "" },
 		"bloom-search-engine": {
 			set: (v: unknown) => setSearchEngine(pick(String(v), SEARCH_ENGINES, SEARCH_ENGINES[0])),
 			defaultValue: SEARCH_ENGINES[0]
@@ -756,6 +813,7 @@ export function useSettings() {
 		"bloom-lyrics-enabled": { set: setLyricsEnabled, defaultValue: false },
 		"bloom-notch-weather-enabled": { set: setNotchWeatherEnabled, defaultValue: false },
 		"bloom-privacy-indicator": { set: setPrivacyIndicator, defaultValue: false },
+		"bloom-notch-status-always": { set: setStatusAlways, defaultValue: false },
 		"bloom-captures-enabled": { set: setCapturesEnabled, defaultValue: false },
 		"bloom-control-buttons": {
 			set: (v: unknown) => setControlButtons(cleanControlButtons(String(v ?? ""))),
@@ -799,7 +857,10 @@ export function useSettings() {
 		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
 		"bloom-show-update-indicator": { set: setShowUpdateIndicator, defaultValue: true },
 		"bloom-time-format-24h": { set: setTimeFormat24h, defaultValue: false },
-		"bloom-low-battery-threshold": { set: setLowBatteryThreshold, defaultValue: 20 },
+		"bloom-low-battery-threshold": {
+			set: unlessMoving("bloom-low-battery-threshold", setLowBatteryThreshold),
+			defaultValue: 20
+		},
 		"bloom-scale": { set: setScale, defaultValue: 1 },
 		"bloom-temp-unit": {
 			set: (v) => setTempUnitFahrenheit(v === "fahrenheit"),
@@ -819,8 +880,14 @@ export function useSettings() {
 			defaultValue: DEFAULT_BRIGHTNESS_SIDE
 		},
 		"bloom-theme-mode": { set: setThemeMode, defaultValue: "dark" },
-		"bloom-theme-color": { set: setThemeColor, defaultValue: "#007aff" },
-		"bloom-theme-opacity": { set: setThemeOpacity, defaultValue: 0.8 },
+		"bloom-theme-color": {
+			set: unlessMoving("bloom-theme-color", setThemeColor),
+			defaultValue: "#007aff"
+		},
+		"bloom-theme-opacity": {
+			set: unlessMoving("bloom-theme-opacity", setThemeOpacity),
+			defaultValue: 0.8
+		},
 		"bloom-theme-blur": {
 			set: (v) => setThemeBlur(parseBlur(String(v))),
 			defaultValue: 20
@@ -829,8 +896,14 @@ export function useSettings() {
 			set: (v) => setThemeAnimated(parseAnimated(String(v))),
 			defaultValue: "off"
 		},
-		"bloom-theme-saturation": { set: setThemeSaturation, defaultValue: 0.5 },
-		"bloom-theme-brightness": { set: setThemeBrightness, defaultValue: 0.15 },
+		"bloom-theme-saturation": {
+			set: unlessMoving("bloom-theme-saturation", setThemeSaturation),
+			defaultValue: 0.5
+		},
+		"bloom-theme-brightness": {
+			set: unlessMoving("bloom-theme-brightness", setThemeBrightness),
+			defaultValue: 0.15
+		},
 		"bloom-status-widgets": {
 			set: (v) => {
 				try {
@@ -1035,6 +1108,11 @@ export function useSettings() {
 		void saveSetting("bloom-search-engine", value);
 	};
 
+	const changeSearchUrl = (value: string) => {
+		setSearchUrl(value);
+		void saveSetting("bloom-search-url", value);
+	};
+
 	const toggleSearchFiles = () => flipSetting(searchFiles, setSearchFiles, "bloom-search-files");
 	const toggleReminders = () =>
 		flipSetting(remindersEnabled, setRemindersEnabled, "bloom-reminders-enabled");
@@ -1044,6 +1122,8 @@ export function useSettings() {
 		if (notchWeatherEnabled && enabledPanelCount <= 1) return;
 		flipSetting(notchWeatherEnabled, setNotchWeatherEnabled, "bloom-notch-weather-enabled");
 	};
+	const toggleStatusAlways = () =>
+		flipSetting(statusAlways, setStatusAlways, "bloom-notch-status-always");
 	const togglePrivacyIndicator = () =>
 		flipSetting(privacyIndicator, setPrivacyIndicator, "bloom-privacy-indicator");
 	const toggleCaptures = () =>
@@ -1363,6 +1443,12 @@ export function useSettings() {
 		saveSetting("bloom-dock-icon-style", next);
 	};
 
+	const handleDockActiveStyleChange = (style: string) => {
+		const next = parseActiveStyle(style);
+		setDockActiveStyle(next);
+		saveSetting("bloom-dock-active-style", next);
+	};
+
 	const handleDockIconToneChange = (tone: BloomIconTone) => {
 		setDockIconTone(tone);
 		saveSetting("bloom-dock-icon-tone", tone);
@@ -1552,17 +1638,17 @@ export function useSettings() {
 
 	const handleDockEdgeDelayChange = (val: number) => {
 		setDockEdgeDelay(val);
-		saveSetting("bloom-dock-edge-delay", val.toString());
+		saveSoon({ "bloom-dock-edge-delay": val.toString() });
 	};
 
 	const handleNotchEdgeDelayChange = (val: number) => {
 		setNotchEdgeDelay(val);
-		saveSetting("bloom-notch-edge-delay", val.toString());
+		saveSoon({ "bloom-notch-edge-delay": val.toString() });
 	};
 
 	const handleThresholdChange = (val: number) => {
 		setLowBatteryThreshold(val);
-		saveSetting("bloom-low-battery-threshold", val.toString());
+		saveSoon({ "bloom-low-battery-threshold": val.toString() });
 	};
 
 	const handleScaleChange = (val: number) => {
@@ -1595,28 +1681,25 @@ export function useSettings() {
 	};
 
 	const handleThemeColorChange = (color: string) => {
+		const hsl = hexToHsl(color);
 		setThemeColor(color);
-		saveSetting("bloom-theme-color", color);
-
-		try {
-			const hsl = hexToHsl(color);
-			setThemeSaturation(hsl.s / 100);
-			saveSetting("bloom-theme-saturation", String(hsl.s / 100));
-			setThemeBrightness(hsl.l / 100);
-			saveSetting("bloom-theme-brightness", String(hsl.l / 100));
-		} catch (e) {
-			console.error("Failed to parse custom color HSL:", e);
-		}
+		setThemeSaturation(hsl.s / 100);
+		setThemeBrightness(hsl.l / 100);
+		saveSoon({
+			"bloom-theme-color": color,
+			"bloom-theme-saturation": String(hsl.s / 100),
+			"bloom-theme-brightness": String(hsl.l / 100)
+		});
 	};
 
 	const handleOpacityChange = (value: number) => {
 		setThemeOpacity(value);
-		saveSetting("bloom-theme-opacity", String(value));
+		saveSoon({ "bloom-theme-opacity": String(value) });
 	};
 
 	const handleBlurChange = (value: number) => {
 		setThemeBlur(value);
-		saveSetting("bloom-theme-blur", String(value));
+		saveSoon({ "bloom-theme-blur": String(value) });
 	};
 
 	const handleAnimatedChange = (value: string) => {
@@ -1627,12 +1710,12 @@ export function useSettings() {
 
 	const handleSaturationChange = (value: number) => {
 		setThemeSaturation(value);
-		saveSetting("bloom-theme-saturation", String(value));
+		saveSoon({ "bloom-theme-saturation": String(value) });
 	};
 
 	const handleBrightnessChange = (value: number) => {
 		setThemeBrightness(value);
-		saveSetting("bloom-theme-brightness", String(value));
+		saveSoon({ "bloom-theme-brightness": String(value) });
 	};
 
 	// ── City search ──
@@ -1872,6 +1955,8 @@ export function useSettings() {
 		changeSearchHotkey,
 		searchHotkeyNotice,
 		searchEngine,
+		searchUrl,
+		changeSearchUrl,
 		changeSearchEngine,
 		searchFiles,
 		toggleSearchFiles,
@@ -1885,6 +1970,8 @@ export function useSettings() {
 		toggleNotchWeather,
 		privacyIndicator,
 		togglePrivacyIndicator,
+		statusAlways,
+		toggleStatusAlways,
 		capturesEnabled,
 		toggleCaptures,
 		controlButtons,
@@ -1932,6 +2019,8 @@ export function useSettings() {
 		dockIconOnly,
 		toggleDockIconOnly,
 		dockIconStyle,
+		dockActiveStyle,
+		handleDockActiveStyleChange,
 		dockIconTone,
 		handleDockIconToneChange,
 		handleDockIconStyleChange,

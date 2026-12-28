@@ -97,14 +97,14 @@ export function MediaSeekBar({
 		invoke("media_seek", { positionMs: seekPos }).catch(() => {});
 	}, [displayPosition]);
 
-	const progressPercent = durationMs > 0 ? (displayPosition / durationMs) * 100 : 0;
+	const progress = durationMs > 0 ? displayPosition / durationMs : 0;
 
 	if (durationMs <= 0) return null;
 	return (
 		<div className="cmp-row cmp-row-progress">
 			<span className="cmp-time">{formatTime(displayPosition)}</span>
 			<div className="cmp-track-bar">
-				<div className="cmp-track-fill" style={{ width: `${progressPercent}%` }} />
+				<div className="cmp-track-fill" style={{ transform: `scaleX(${progress})` }} />
 				{seekEnabled && (
 					<input
 						type="range"

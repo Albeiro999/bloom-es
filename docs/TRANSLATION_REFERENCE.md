@@ -177,6 +177,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.iconTone` | Bloom icon finish |
 | `settings.dock.perMonitorApps` | Apps by display |
 | `settings.dock.perMonitorAppsDesc` | Each Dock shows the apps open on its display; pinned ones are on all of them |
+| `settings.dock.activeStyle` | App in use |
+| `settings.dock.activeStyleDesc` | How the Dock marks the app you are using |
 
 ## Settings → Dock → Icon Tones
 
@@ -186,6 +188,16 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.iconTones.porcelain` | Porcelain |
 | `settings.dock.iconTones.night` | Night |
 | `settings.dock.iconTones.silver` | Silver |
+
+## Settings → Dock → Active Styles
+
+| Reference key | English text |
+| --- | --- |
+| `settings.dock.activeStyles.line` | Line |
+| `settings.dock.activeStyles.dot` | Dot |
+| `settings.dock.activeStyles.pill` | Pill |
+| `settings.dock.activeStyles.glow` | Glow |
+| `settings.dock.activeStyles.none` | None |
 
 ## Settings → Notch
 
@@ -248,6 +260,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.widgets.ram` | RAM |
 | `settings.widgets.disk` | Disk |
 | `settings.widgets.net` | Network |
+| `settings.widgets.date` | Date |
 
 ## Settings → Overlays
 
@@ -324,6 +337,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.search.files` | Include files |
 | `settings.plus.search.filesDesc` | Finds your documents by name |
 | `settings.plus.search.replaced` | Another app was already using the previous shortcut, so Search now opens with this one. |
+| `settings.plus.search.record` | Your own… |
+| `settings.plus.search.recording` | Press the keys… |
+| `settings.plus.search.url` | Your own search engine |
+| `settings.plus.search.urlDesc` | Its address, with %s where your words go. Leave it empty to use the one above |
+| `settings.plus.search.urlInvalid` | That address can't be used: it has to start with https:// and include %s. |
 
 ## Settings → Plus → Search → Keys
 
@@ -334,6 +352,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.search.keys.ctrlAltSpace` | Ctrl + Alt + Space |
 | `settings.plus.search.keys.winAltSpace` | Win + Alt + Space |
 | `settings.plus.search.keys.ctrlShiftSpace` | Ctrl + Shift + Space |
+| `settings.plus.search.keys.shift` | Shift |
+| `settings.plus.search.keys.space` | Space |
+
+## Settings → Plus → Search → Clash
+
+| Reference key | English text |
+| --- | --- |
+| `settings.plus.search.clash.altGr` | On some keyboards, these keys are AltGr and type characters such as @ or €. |
+| `settings.plus.search.clash.ime` | Windows also uses these keys to change the keyboard language. |
 
 ## Settings → Plus → Reminders
 
@@ -366,8 +393,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.privacy.title` | Privacy dot |
-| `settings.plus.privacy.desc` | Orange while an app uses the microphone, green while it uses the camera |
+| `settings.plus.privacy.title` | Privacy indicator |
+| `settings.plus.privacy.desc` | A microphone or a camera by the clock while an app uses it |
 
 ## Settings → Plus → Captures
 
@@ -466,6 +493,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.plus.widgets.title` | Next to the clock |
 | `settings.plus.widgets.none` | Nothing here yet |
+| `settings.plus.widgets.always` | Always show |
+| `settings.plus.widgets.alwaysDesc` | Not only when the pointer is over the Island. Your music still comes first |
 
 ## Settings → Plus → Media Layout
 
@@ -529,6 +558,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.look.modes.light` | Light |
 | `settings.plus.look.modes.custom` | My color |
 | `settings.plus.look.modes.adaptive` | Windows color |
+| `settings.plus.look.modes.system` | Same as Windows |
 
 ## Settings → Plus → About
 
@@ -749,6 +779,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `dock.menu.notResponding` | Not responding |
 | `dock.menu.endProgram` | End task |
 | `dock.menu.endProgramConfirm` | Are you sure? Unsaved work will be lost |
+| `dock.menu.runAsAdmin` | Run as administrator |
+| `dock.menu.ctrlShiftClick` | Ctrl + Shift + click |
+| `dock.menu.openLocation` | Open file location |
+| `dock.menu.endTask` | End task |
+| `dock.menu.power` | Shut down or sign out |
+| `dock.menu.powerConfirm` | Are you sure? Click again |
+| `dock.menu.showDesktop` | Show desktop |
 
 ## Dock → Options
 
@@ -812,6 +849,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.status.charging` | Charging |
 | `notch.status.onBattery` | On battery |
 | `notch.status.updateTo` | Bloom Plus {{version}} is out.<br>Click to download it. |
+| `notch.status.focusOff` | Focus mode is on: no notices and the Dock hidden.<br>Click to turn it off. |
 
 ## Notch → Music controls
 
@@ -904,7 +942,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.notConnected` | Not connected |
 | `notch.commandCenter.bluetooth` | Bluetooth |
 | `notch.commandCenter.focusDnd` | Focus mode: {{state}} |
-| `notch.commandCenter.focusHint` | {{state}} — Right-click for Windows notifications |
+| `notch.commandCenter.focusHint` | {{state}} — No notices and the Dock hidden. Right-click for Windows notifications |
 | `notch.commandCenter.energySaver` | Energy saver: {{state}} — Click to open Settings |
 | `notch.commandCenter.systemTray` | System tray |
 | `notch.commandCenter.notificationCenter` | Notification center |
@@ -1842,6 +1880,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `onboarding.finish.menu` | Right-click the Dock for more options |
 | `onboarding.finish.quit` | If you quit Bloom, the Windows taskbar comes back |
 | `onboarding.finish.done` | Let's bloom |
+| `onboarding.finish.autostart` | Open Bloom when you turn on your PC? |
+| `onboarding.finish.autostartYes` | Yes |
+| `onboarding.finish.autostartNo` | Not now |
 
 ## Welcome and setup
 

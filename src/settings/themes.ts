@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { saveSettings } from "../saveSettings";
 import { hexToHsl } from "../theme";
 
 /** The values that make up a look: the same ones the rows of Appearance change. */
@@ -57,16 +57,21 @@ let last = 0;
 let saving = Promise.resolve();
 
 /**
- * Saves a look one value at a time, the mode at the end: by then its color is
- * in place. When another one is chosen meanwhile, the rest of this is left out.
+ * Saves a look, the mode at the end: by then its color is in place. When
+ * another one is chosen meanwhile, this one is left out.
  */
 export function applyLook({ mode, ...values }: Partial<Look>): Promise<void> {
 	const turn = ++last;
 	const saved = saving.then(async () => {
-		for (const [key, value] of Object.entries({ ...values, mode })) {
-			if (turn !== last) return;
-			await invoke("save_setting", { key: `bloom-theme-${key}`, value: String(value) });
-		}
+		if (turn !== last) return;
+		await saveSettings(
+			Object.fromEntries(
+				Object.entries({ ...values, mode }).map(([key, value]) => [
+					`bloom-theme-${key}`,
+					String(value)
+				])
+			)
+		);
 	});
 	saving = saved.catch(() => {});
 	return saved;

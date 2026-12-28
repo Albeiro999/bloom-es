@@ -111,14 +111,28 @@ const ENGINES: Record<string, { name: string; url: string }> = {
 	brave: { name: "Brave", url: "https://search.brave.com/search?q=" }
 };
 
-/** The chosen web engine; Google when the setting says something else. */
+/** An address of one's own, with %s where the words go. */
+export const isSearchUrl = (url: string) => /^https?:\/\/[^\s/?#]+\/\S*%s\S*$/i.test(url);
+
+/** The chosen web engine, or one's own address; Google when the setting says something else. */
 export function webSearch(engine: string, query: string): { engine: string; url: string } {
+	const words = encodeURIComponent(query);
+	if (isSearchUrl(engine))
+		return {
+			engine: new URL(engine).hostname.replace(/^www\./, ""),
+			url: engine.split("%s").join(words)
+		};
 	const { name, url } = ENGINES[engine] ?? ENGINES.google;
-	return { engine: name, url: url + encodeURIComponent(query) };
+	return { engine: name, url: url + words };
 }
 
+// Every country but the ones that are more often a file: .md, .py, .rs and .sh.
 const SITE_ENDINGS =
-	"com|net|org|edu|gov|gob|io|dev|app|ai|tv|me|gg|bo|ar|br|cl|co|ec|es|eu|mx|pe|uk|us|uy|ve";
+	"com|net|org|edu|gov|gob|info|biz|dev|app|xyz|online|site|store|shop|blog|cloud|tech|" +
+	"a[cdefgilmoqrstuwxz]|b[abdefghijmnorstvwyz]|c[acdfghiklmnoruvwxyz]|d[ejkmoz]|e[ceghrstu]|" +
+	"f[ijkmor]|g[adefghilmnpqrstuwy]|h[kmnrtu]|i[delmnoqrst]|j[emop]|k[eghimnprwyz]|" +
+	"l[abcikrstuvy]|m[aceghklmnopqrstuvwxyz]|n[acefgilopruz]|om|p[aefghklmnrstw]|qa|r[eouw]|" +
+	"s[abcdegiklmnorstuvxyz]|t[cdfghjklmnortvwz]|u[agksyz]|v[aceginu]|w[fs]|y[et]|z[amw]";
 const SITE = new RegExp(
 	`^(?:https?://\\S+|www\\.\\S+|(?:[\\w-]+\\.)+(?:${SITE_ENDINGS})(?:[/?#]\\S*)?)$`,
 	"i"

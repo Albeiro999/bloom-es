@@ -129,7 +129,9 @@ export function Calendar({
 					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEditing(false);
 				}}
 				onKeyDown={(event) => {
-					if (event.key === "Escape") setEditing(false);
+					if (event.key !== "Escape" || !editing) return;
+					event.preventDefault();
+					setEditing(false);
 				}}
 			>
 				{editing ? (

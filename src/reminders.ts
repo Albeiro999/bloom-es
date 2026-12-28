@@ -1,5 +1,6 @@
 // Reminders shown in the notch. Kept as one JSON setting, soonest first.
 import { getLocale, t } from "./i18n";
+import { namesForeignDay, sayInKnownWords } from "./reminderWords";
 import { plain } from "./search/math";
 import { askedWithoutTime, HALF, parseWhen, WEEKDAYS, weekdayOf } from "./search/time";
 
@@ -445,6 +446,17 @@ function saidRanges(input: string, label: string): Draft["said"] {
 	return said;
 }
 
+/** Making them costs more than using them, and each key typed reads the text again. */
+const phrases = new Map<string, RegExp>();
+const phraseOf = (pattern: string) => {
+	let phrase = phrases.get(pattern);
+	if (!phrase) {
+		phrase = new RegExp(`(?:^|\\s)(?:${pattern})(?=$|[\\s,;]|\\.(?!\\d))`, "g");
+		phrases.set(pattern, phrase);
+	}
+	return phrase;
+};
+
 /**
  * Reads "pagar la luz el 5 de enero a las 10". On top of what `parseWhen` knows
  * it takes dates ("el 28", "january 5"), spans ("en 3 días"), parts of the day
@@ -452,13 +464,16 @@ function saidRanges(input: string, label: string): Draft["said"] {
  * horas"). `picked` is the day chosen in the calendar, for a text that says no day.
  */
 export function readDraft(input: string, now: Date, picked: number | null = null): Draft {
+	if (!input.trim()) {
+		const later = picked !== null && picked > startOfDay(now);
+		return { text: "", at: later ? atHour(picked, 9) : null, said: [] };
+	}
 	const asked = askedWithoutTime(input);
 	const request = asked?.kind === "reminder" ? asked.text : input.trim();
 	// "alas 8", "a las8"
 	let text = request.replace(/(^|\s)(a|para)\s?(las?)\s?(?=\d)/gi, "$1$2 $3 ");
 	const cut: Cut = (pattern, by = () => "") => {
-		const phrase = new RegExp(`(?:^|\\s)(?:${pattern})(?=$|[\\s,;]|\\.(?!\\d))`, "g");
-		for (const match of plain(text).matchAll(phrase)) {
+		for (const match of plain(text).matchAll(phraseOf(pattern))) {
 			const words = by(match);
 			if (words === null) continue;
 			const rest = text.slice(match.index + match[0].length);
@@ -491,6 +506,18 @@ export function readDraft(input: string, now: Date, picked: number | null = null
 				? "^\\s+(?!(?:al?|con|en|del?|por|para|y|o|el|la|hs?|[ap]m|at|with|in|on|and|to|the)\\b)[a-z]"
 				: `^\\s+(?:[a-z]+s|${UNIT})\\b`
 		).test(restOf(m));
+	const raw = (m: RegExpExecArray) => text.slice(m.index, m.index + m[0].length);
+	sayInKnownWords(
+		getLocale(),
+		(pattern, by) =>
+			cutAll(pattern, (m) => {
+				const ours = by(m);
+				return ours === null || plain(ours) === m[0].trim() ? null : write(m, ours);
+			}),
+		raw
+	);
+	if (!SAYS_DAY.test(plain(text)) && namesForeignDay(text))
+		return { text: request.charAt(0).toLocaleUpperCase() + request.slice(1), at: null, said: [] };
 	if (getLocale() === "es") {
 		// "Llamar a Dom", "a dom." (a domicilio), "Dom Pérignon" and "SAB de CV" are not days.
 		const short = Object.keys(SHORT_DAYS).join("|");

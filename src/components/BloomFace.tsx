@@ -16,17 +16,28 @@ export function BloomFace() {
 		return () => clearInterval(timer);
 	}, []);
 	useEffect(() => {
-		const look = ({ clientX, clientY }: PointerEvent) => {
+		// A mouse can report its place a thousand times a second: once a frame is enough.
+		let frame = 0;
+		let at = { x: 0, y: 0 };
+		const draw = () => {
+			frame = 0;
 			const { left, top, width, height } = face.current!.getBoundingClientRect();
-			const x = clientX - left - width / 2;
-			const y = clientY - top - height * 0.42;
+			const x = at.x - left - width / 2;
+			const y = at.y - top - height * 0.42;
 			// All the way to one side once the pointer is a flower away.
 			const share = 1 / Math.max(width, Math.hypot(x, y));
 			face.current!.style.setProperty("--look-x", (x * share).toFixed(2));
 			face.current!.style.setProperty("--look-y", (y * share).toFixed(2));
 		};
+		const look = ({ clientX, clientY }: PointerEvent) => {
+			at = { x: clientX, y: clientY };
+			frame ||= requestAnimationFrame(draw);
+		};
 		window.addEventListener("pointermove", look);
-		return () => window.removeEventListener("pointermove", look);
+		return () => {
+			window.removeEventListener("pointermove", look);
+			cancelAnimationFrame(frame);
+		};
 	}, []);
 	return (
 		<svg ref={face} className="bloom-face" viewBox="0 0 100 100" aria-hidden="true">

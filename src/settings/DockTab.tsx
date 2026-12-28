@@ -33,6 +33,7 @@ import {
 } from "../dockExtras";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
+import { ACTIVE_STYLES } from "../dockIconStyle";
 import { EdgeDelayRange, ModeSegments, Switch } from "./controls";
 import { IconTonePicker } from "./IconTonePicker";
 import { DisplayRows } from "./DisplayRows";
@@ -519,6 +520,24 @@ export function DockTab({ settings }: { settings: Settings }) {
 								<option value="system">{t("settings.dock.iconStyleSystem")}</option>
 								<option value="mono">{t("settings.dock.iconStyleMono")}</option>
 								<option value="bloom">{t("settings.dock.iconStyleBloom")}</option>
+							</select>
+						</SettingRow>
+						<SettingRow
+							previewId="active-app"
+							icon={AppWindow}
+							label={t("settings.dock.activeStyle")}
+							desc={t("settings.dock.activeStyleDesc")}
+						>
+							<select
+								className="settings-select"
+								value={settings.dockActiveStyle}
+								onChange={(e) => settings.handleDockActiveStyleChange(e.target.value)}
+							>
+								{ACTIVE_STYLES.map((style) => (
+									<option key={style} value={style}>
+										{t(`settings.dock.activeStyles.${style}`)}
+									</option>
+								))}
 							</select>
 						</SettingRow>
 						<SettingRow

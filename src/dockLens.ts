@@ -52,22 +52,25 @@ export function createDockLens(dock: () => HTMLElement | null) {
 	let pointer: number | null = null;
 	let frame = 0;
 	let last = 0;
+	/** The wrapper around an icon never grows, so its centre is steady: measured
+	 * once, and again when the row changes. */
+	let icons: { icon: HTMLElement; centre: number; width: number }[] | null = null;
+	const measure = () =>
+		[...(dock()?.querySelectorAll<HTMLElement>(".dock-icon") ?? [])].map((icon) => {
+			const wrapper = icon.parentElement!;
+			const box = wrapper.getBoundingClientRect();
+			return { icon, centre: box.left + box.width / 2, width: wrapper.offsetWidth };
+		});
 
 	const draw = (now: number) => {
 		const next = lensFrame(state, pointer, last ? now - last : 16);
-		const icons = [...(dock()?.querySelectorAll<HTMLElement>(".dock-icon") ?? [])];
-		// Every measurement first and every change after, so a frame lays out once.
-		// The wrapper around the icon never grows, so its centre is steady.
-		const scales = icons.map((icon) => {
-			const wrapper = icon.parentElement!;
-			const box = wrapper.getBoundingClientRect();
+		icons ??= measure();
+		for (const { icon, centre, width } of icons) {
 			// In a row that shrank to fit, the lens reaches as many icons as in any other.
-			const distance = ((box.left + box.width / 2 - next.x) * 36) / wrapper.offsetWidth;
-			return 1 + (lensScale(distance) - 1) * next.strength;
-		});
-		icons.forEach((icon, i) => {
-			icon.style.scale = scales[i] === 1 ? "" : scales[i].toFixed(4);
-		});
+			const distance = ((centre - next.x) * 36) / width;
+			const scale = 1 + (lensScale(distance) - 1) * next.strength;
+			icon.style.scale = scale === 1 ? "" : scale.toFixed(4);
+		}
 		const settled = next.x === state.x && next.strength === state.strength;
 		state = next;
 		last = settled ? 0 : now;
@@ -80,6 +83,7 @@ export function createDockLens(dock: () => HTMLElement | null) {
 	return {
 		/** The pointer is over the dock, at window position `x`. */
 		move(x: number) {
+			if (pointer === null) icons = null;
 			pointer = x;
 			wake();
 		},
@@ -88,14 +92,16 @@ export function createDockLens(dock: () => HTMLElement | null) {
 			pointer = null;
 			if (state.strength > 0) wake();
 		},
-		/** The icons moved under a pointer that is still. */
+		/** The icons moved, or there are others. */
 		refresh() {
+			icons = null;
 			if (pointer !== null) wake();
 		},
 		stop() {
 			cancelAnimationFrame(frame);
 			frame = last = 0;
 			pointer = null;
+			icons = null;
 			state = { x: 0, strength: 0 };
 			dock()
 				?.querySelectorAll<HTMLElement>(".dock-icon")

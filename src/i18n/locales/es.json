@@ -130,7 +130,16 @@
 				"silver": "Plata"
 			},
 			"perMonitorApps": "Programas por pantalla",
-			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos"
+			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos",
+			"activeStyle": "Programa en uso",
+			"activeStyleDesc": "Cómo marca el Dock el programa que estás usando",
+			"activeStyles": {
+				"line": "Línea",
+				"dot": "Punto",
+				"pill": "Píldora",
+				"glow": "Luz",
+				"none": "Nada"
+			}
 		},
 		"notch": {
 			"behavior": "Cuándo se muestra",
@@ -186,7 +195,8 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disco",
-			"net": "Red"
+			"net": "Red",
+			"date": "Fecha"
 		},
 		"overlays": {
 			"volume": "Barra de volumen",
@@ -242,9 +252,20 @@
 					"ctrlSpace": "Ctrl + Espacio",
 					"ctrlAltSpace": "Ctrl + Alt + Espacio",
 					"winAltSpace": "Win + Alt + Espacio",
-					"ctrlShiftSpace": "Ctrl + Mayús + Espacio"
+					"ctrlShiftSpace": "Ctrl + Mayús + Espacio",
+					"shift": "Mayús",
+					"space": "Espacio"
 				},
-				"replaced": "Otro programa ya usaba el atajo anterior, así que el Buscador se abre con este."
+				"replaced": "Otro programa ya usaba el atajo anterior, así que el Buscador se abre con este.",
+				"record": "Otro…",
+				"recording": "Pulsa las teclas…",
+				"clash": {
+					"altGr": "En algunos teclados, esas teclas son AltGr y escriben caracteres como @ o €.",
+					"ime": "Windows también usa esas teclas para cambiar el idioma del teclado."
+				},
+				"url": "Tu propio buscador",
+				"urlDesc": "Su dirección, con %s donde va lo que buscas. Déjalo vacío para usar el de arriba",
+				"urlInvalid": "Esa dirección no sirve: tiene que empezar con https:// e incluir %s."
 			},
 			"reminders": {
 				"title": "Recordatorios",
@@ -265,8 +286,8 @@
 				"unit": "Unidad de temperatura"
 			},
 			"privacy": {
-				"title": "Punto de privacidad",
-				"desc": "Naranja si un programa usa el micrófono, verde si usa la cámara"
+				"title": "Indicador de privacidad",
+				"desc": "Un micrófono o una cámara junto al reloj mientras un programa los usa"
 			},
 			"captures": {
 				"title": "Capturas de pantalla",
@@ -341,7 +362,9 @@
 			},
 			"widgets": {
 				"title": "Junto al reloj",
-				"none": "Nada por ahora"
+				"none": "Nada por ahora",
+				"always": "Mostrar siempre",
+				"alwaysDesc": "No solo al pasar el puntero por la Isla. Tu música sigue teniendo prioridad"
 			},
 			"mediaLayout": {
 				"classic": "La carátula grande al lado de los controles",
@@ -369,7 +392,8 @@
 					"dark": "Oscuro",
 					"light": "Claro",
 					"custom": "Mi color",
-					"adaptive": "Color de Windows"
+					"adaptive": "Color de Windows",
+					"system": "Igual que Windows"
 				},
 				"color": "Color",
 				"colorDesc": "Tiñe el fondo y los botones",
@@ -564,7 +588,14 @@
 			"changeFlower": "Cambiar flor…",
 			"notResponding": "No responde",
 			"endProgram": "Finalizar programa",
-			"endProgramConfirm": "¿Seguro? Se perderá lo que no guardaste"
+			"endProgramConfirm": "¿Seguro? Se perderá lo que no guardaste",
+			"runAsAdmin": "Ejecutar como administrador",
+			"ctrlShiftClick": "Ctrl + Mayús + clic",
+			"openLocation": "Abrir ubicación",
+			"endTask": "Finalizar tarea",
+			"power": "Apagar o cerrar sesión",
+			"powerConfirm": "¿Seguro? Haz clic otra vez",
+			"showDesktop": "Mostrar escritorio"
 		},
 		"options": {
 			"openSettings": "Abrir ajustes",
@@ -606,7 +637,8 @@
 			"lowBattery": "Batería baja",
 			"charging": "Cargando",
 			"onBattery": "Con batería",
-			"updateTo": "Ya salió Bloom Plus {{version}}.\nHaz clic para descargarlo."
+			"updateTo": "Ya salió Bloom Plus {{version}}.\nHaz clic para descargarlo.",
+			"focusOff": "La concentración está activada: sin avisos y con el Dock guardado.\nHaz clic para desactivarla."
 		},
 		"music": {
 			"artAlt": "Carátula",
@@ -678,7 +710,7 @@
 			"notConnected": "Sin conexión",
 			"bluetooth": "Bluetooth",
 			"focusDnd": "Concentración: {{state}}",
-			"focusHint": "{{state}} — Clic derecho para las notificaciones de Windows",
+			"focusHint": "{{state}} — Sin avisos y con el Dock guardado. Clic derecho para las notificaciones de Windows",
 			"energySaver": "Ahorro de energía: {{state}} — Haz clic para abrir Ajustes",
 			"systemTray": "Bandeja del sistema",
 			"notificationCenter": "Centro de notificaciones",
@@ -1439,7 +1471,10 @@
 			"settings": "Los Ajustes están en el Centro de control de la Isla",
 			"menu": "Haz clic derecho en el Dock para ver más opciones",
 			"quit": "Si cierras Bloom, vuelve la barra de tareas de Windows",
-			"done": "¡A florecer!"
+			"done": "¡A florecer!",
+			"autostart": "¿Abrir Bloom al encender la PC?",
+			"autostartYes": "Sí",
+			"autostartNo": "Ahora no"
 		},
 		"next": "Continuar",
 		"skip": "Omitir",

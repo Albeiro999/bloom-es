@@ -118,13 +118,16 @@ export function measureLayoutElements(selectors: [string, number][]): RegionRect
  * Feeds the rectangles a window needs into `nextRegion` and calls `send` with
  * the region whenever it changes, recomputing on its own when a held region
  * expires or the display scale changes. Rectangles are clipped to the window
- * first. Meant to live as long as its window.
+ * first. `dispose` lets go of its timer and its listener; a later call takes
+ * them up again.
  */
 export function createRegionSender(send: (rects: RegionRect[]) => void, holdMs = 700) {
 	let state: RegionState = { key: "", current: [], held: [] };
 	let latest: RegionRect[] = [];
 	let timer: ReturnType<typeof setTimeout> | null = null;
+	let stopListening: (() => void) | null = null;
 	const update = (wanted: RegionRect[]) => {
+		stopListening ??= onPixelRatioChange(() => update(latest));
 		latest = wanted;
 		const current = wanted
 			.map((r) => clipToWindow(r, window.innerWidth, window.innerHeight))
@@ -138,8 +141,13 @@ export function createRegionSender(send: (rects: RegionRect[]) => void, holdMs =
 				? null
 				: setTimeout(() => update(latest), next.nextExpiry - performance.now() + 5);
 	};
-	onPixelRatioChange(() => update(latest));
-	return update;
+	const dispose = () => {
+		if (timer) clearTimeout(timer);
+		timer = null;
+		stopListening?.();
+		stopListening = null;
+	};
+	return Object.assign(update, { dispose });
 }
 
 function regionKey(rects: RegionRect[]): string {

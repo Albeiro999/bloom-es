@@ -98,7 +98,7 @@ export function PreviewMediaPlayer({
 			<div className={layout === "compact" ? "cmp-volume-track" : "slider-track-premium"}>
 				<div
 					className={layout === "compact" ? "cmp-volume-fill" : "slider-progress-fill"}
-					style={{ width: `${volume * 100}%` }}
+					style={{ transform: `scaleX(${volume})` }}
 				/>
 				<input
 					type="range"
@@ -155,7 +155,7 @@ export function PreviewMediaPlayer({
 						<div className="cmp-track-bar">
 							<div
 								className="cmp-track-fill"
-								style={{ width: `${(position / duration) * 100}%` }}
+								style={{ transform: `scaleX(${position / duration})` }}
 							/>
 							<input
 								className="cmp-seek"

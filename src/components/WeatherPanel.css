@@ -6,7 +6,7 @@
 	inset: 36px 8px 8px;
 	overflow: hidden;
 	isolation: isolate;
-	border-radius: 14px;
+	border-radius: var(--radius-card, 10px);
 	background: #14224a;
 	color: #fff;
 	font-size: 10.5px;

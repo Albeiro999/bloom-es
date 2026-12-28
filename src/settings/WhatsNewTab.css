@@ -109,6 +109,10 @@
 	grid-template: auto 1fr / minmax(0, 1fr) auto;
 	align-items: start;
 	gap: 10px 12px;
+	/* Only the cards in sight are worked out; the margin is for the focus ring. */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 210px;
+	overflow-clip-margin: 6px;
 }
 
 .news-stage {

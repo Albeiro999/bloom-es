@@ -252,6 +252,11 @@ export function RemindersList(props: RemindersListProps) {
 	const pending = useRef(new Map<string, { timer: number; reminder: Reminder }>());
 	const doneRef = useRef(onDone);
 	doneRef.current = onDone;
+	// The first reading makes its patterns: before the first key.
+	useEffect(() => {
+		const idle = requestIdleCallback(() => readDraft("a", new Date()));
+		return () => cancelIdleCallback(idle);
+	}, []);
 
 	// What was ticked is done as soon as the panel closes, before it leaves the
 	// list: otherwise one that is due would pop up on the way out.

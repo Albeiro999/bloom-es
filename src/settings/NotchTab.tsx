@@ -27,11 +27,14 @@ import {
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
+import { isSearchUrl } from "../search/sources";
+import { hotkeyClash } from "../searchHotkey";
 import { ControlButtons } from "./ControlButtons";
+import { HotkeyPicker } from "./HotkeyPicker";
 import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
-import { HOTKEY_LABEL_KEYS, MAX_CONTROL_BUTTONS, SEARCH_ENGINES, SEARCH_HOTKEYS } from "./types";
+import { MAX_CONTROL_BUTTONS, SEARCH_ENGINES } from "./types";
 import type { NotchPanelChoice, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
@@ -157,6 +160,7 @@ export function NotchTab({ settings }: { settings: Settings }) {
 			? { disabled: true, title: t("ui.notchTab.atLeastOnePanel") }
 			: undefined;
 	const widgets = [...statusWidgets.left, ...statusWidgets.right];
+	const clash = hotkeyClash(settings.searchHotkey);
 	const widgetNames = widgets
 		.filter((id) => id !== "weather" || settings.weatherEnabled)
 		.map((id) => t(`settings.widgets.${id}`));
@@ -217,7 +221,16 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					label={t("settings.plus.widgets.title")}
 					desc={widgetNames.join(", ") || t("settings.plus.widgets.none")}
 					more={
-						<StatusWidgetConfig value={statusWidgets} onChange={settings.handleWidgetsChange} />
+						<>
+							<StatusWidgetConfig value={statusWidgets} onChange={settings.handleWidgetsChange} />
+							<SettingRow
+								previewId="status-always"
+								label={t("settings.plus.widgets.always")}
+								desc={t("settings.plus.widgets.alwaysDesc")}
+							>
+								<Switch checked={settings.statusAlways} onChange={settings.toggleStatusAlways} />
+							</SettingRow>
+						</>
 					}
 				/>
 				<SettingRow
@@ -246,21 +259,17 @@ export function NotchTab({ settings }: { settings: Settings }) {
 									settings.searchHotkeyNotice ? undefined : t("settings.plus.search.hotkeyDesc")
 								}
 							>
-								<select
-									className="settings-select"
+								<HotkeyPicker
 									value={settings.searchHotkey}
-									aria-invalid={
-										/in-use|invalid/.test(settings.searchHotkeyNotice ?? "") || undefined
-									}
-									onChange={(e) => void settings.changeSearchHotkey(e.target.value)}
-								>
-									{SEARCH_HOTKEYS.map((hotkey) => (
-										<option key={hotkey} value={hotkey}>
-											{t(HOTKEY_LABEL_KEYS[hotkey])}
-										</option>
-									))}
-								</select>
+									invalid={/in-use|invalid/.test(settings.searchHotkeyNotice ?? "")}
+									onChange={(hotkey) => void settings.changeSearchHotkey(hotkey)}
+								/>
 							</SettingRow>
+							{clash && (
+								<p className="setting-note" role="status">
+									{t(`settings.plus.search.clash.${clash}`)}
+								</p>
+							)}
 							{settings.searchHotkeyNotice && (
 								<p
 									className={
@@ -291,6 +300,36 @@ export function NotchTab({ settings }: { settings: Settings }) {
 									))}
 								</select>
 							</SettingRow>
+							<SettingRow
+								previewId="search-url"
+								label={t("settings.plus.search.url")}
+								desc={t("settings.plus.search.urlDesc")}
+							>
+								<input
+									key={settings.searchUrl}
+									type="url"
+									className="settings-input"
+									placeholder="https://…?q=%s"
+									spellCheck={false}
+									aria-label={t("settings.plus.search.url")}
+									aria-invalid={
+										(settings.searchUrl !== "" && !isSearchUrl(settings.searchUrl)) || undefined
+									}
+									defaultValue={settings.searchUrl}
+									onBlur={(e) => {
+										const url = e.target.value.trim();
+										if (url !== settings.searchUrl) settings.changeSearchUrl(url);
+									}}
+									onKeyDown={(e) => {
+										if (e.key === "Enter" && !isImeComposing(e)) e.currentTarget.blur();
+									}}
+								/>
+							</SettingRow>
+							{settings.searchUrl !== "" && !isSearchUrl(settings.searchUrl) && (
+								<p className="setting-warning" role="alert">
+									{t("settings.plus.search.urlInvalid")}
+								</p>
+							)}
 						</>
 					}
 				>

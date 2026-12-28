@@ -141,7 +141,16 @@
 				"silver": "Silver"
 			},
 			"perMonitorApps": "Apps by display",
-			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them"
+			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them",
+			"activeStyle": "App in use",
+			"activeStyleDesc": "How the Dock marks the app you are using",
+			"activeStyles": {
+				"line": "Line",
+				"dot": "Dot",
+				"pill": "Pill",
+				"glow": "Glow",
+				"none": "None"
+			}
 		},
 		"notch": {
 			"behavior": "When to show it",
@@ -197,7 +206,8 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disk",
-			"net": "Network"
+			"net": "Network",
+			"date": "Date"
 		},
 		"overlays": {
 			"volume": "Volume bar",
@@ -253,9 +263,20 @@
 					"ctrlSpace": "Ctrl + Space",
 					"ctrlAltSpace": "Ctrl + Alt + Space",
 					"winAltSpace": "Win + Alt + Space",
-					"ctrlShiftSpace": "Ctrl + Shift + Space"
+					"ctrlShiftSpace": "Ctrl + Shift + Space",
+					"shift": "Shift",
+					"space": "Space"
 				},
-				"replaced": "Another app was already using the previous shortcut, so Search now opens with this one."
+				"replaced": "Another app was already using the previous shortcut, so Search now opens with this one.",
+				"record": "Your own…",
+				"recording": "Press the keys…",
+				"clash": {
+					"altGr": "On some keyboards, these keys are AltGr and type characters such as @ or €.",
+					"ime": "Windows also uses these keys to change the keyboard language."
+				},
+				"url": "Your own search engine",
+				"urlDesc": "Its address, with %s where your words go. Leave it empty to use the one above",
+				"urlInvalid": "That address can't be used: it has to start with https:// and include %s."
 			},
 			"reminders": {
 				"title": "Reminders",
@@ -276,8 +297,8 @@
 				"unit": "Temperature unit"
 			},
 			"privacy": {
-				"title": "Privacy dot",
-				"desc": "Orange while an app uses the microphone, green while it uses the camera"
+				"title": "Privacy indicator",
+				"desc": "A microphone or a camera by the clock while an app uses it"
 			},
 			"captures": {
 				"title": "Screenshots",
@@ -352,7 +373,9 @@
 			},
 			"widgets": {
 				"title": "Next to the clock",
-				"none": "Nothing here yet"
+				"none": "Nothing here yet",
+				"always": "Always show",
+				"alwaysDesc": "Not only when the pointer is over the Island. Your music still comes first"
 			},
 			"mediaLayout": {
 				"classic": "Large album art next to the controls",
@@ -380,7 +403,8 @@
 					"dark": "Dark",
 					"light": "Light",
 					"custom": "My color",
-					"adaptive": "Windows color"
+					"adaptive": "Windows color",
+					"system": "Same as Windows"
 				},
 				"color": "Color",
 				"colorDesc": "Tints the background and the buttons",
@@ -564,7 +588,14 @@
 			"changeFlower": "Change flower…",
 			"notResponding": "Not responding",
 			"endProgram": "End task",
-			"endProgramConfirm": "Are you sure? Unsaved work will be lost"
+			"endProgramConfirm": "Are you sure? Unsaved work will be lost",
+			"runAsAdmin": "Run as administrator",
+			"ctrlShiftClick": "Ctrl + Shift + click",
+			"openLocation": "Open file location",
+			"endTask": "End task",
+			"power": "Shut down or sign out",
+			"powerConfirm": "Are you sure? Click again",
+			"showDesktop": "Show desktop"
 		},
 		"options": {
 			"openSettings": "Open Settings",
@@ -606,7 +637,8 @@
 			"lowBattery": "Low battery",
 			"charging": "Charging",
 			"onBattery": "On battery",
-			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it."
+			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it.",
+			"focusOff": "Focus mode is on: no notices and the Dock hidden.\nClick to turn it off."
 		},
 		"music": {
 			"artAlt": "Album art",
@@ -678,7 +710,7 @@
 			"notConnected": "Not connected",
 			"bluetooth": "Bluetooth",
 			"focusDnd": "Focus mode: {{state}}",
-			"focusHint": "{{state}} — Right-click for Windows notifications",
+			"focusHint": "{{state}} — No notices and the Dock hidden. Right-click for Windows notifications",
 			"energySaver": "Energy saver: {{state}} — Click to open Settings",
 			"systemTray": "System tray",
 			"notificationCenter": "Notification center",
@@ -1439,7 +1471,10 @@
 			"settings": "Settings are in the Island's Control Center",
 			"menu": "Right-click the Dock for more options",
 			"quit": "If you quit Bloom, the Windows taskbar comes back",
-			"done": "Let's bloom"
+			"done": "Let's bloom",
+			"autostart": "Open Bloom when you turn on your PC?",
+			"autostartYes": "Yes",
+			"autostartNo": "Not now"
 		},
 		"next": "Continue",
 		"skip": "Skip",

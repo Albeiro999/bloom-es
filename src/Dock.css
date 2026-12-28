@@ -18,7 +18,9 @@ body {
 	position: relative;
 	pointer-events: auto;
 	/* Handled by backend ignore_cursor_events */
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-family:
+		-apple-system, BlinkMacSystemFont, "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), Roboto,
+		Helvetica, Arial, sans-serif;
 	/* What floats over the bar: menus, the preview of the windows, folder stacks.
 	   Their shadow stays off the icons below. */
 	--pop-shadow: 0 2px 24px -4px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.2);
@@ -73,8 +75,12 @@ body {
 	align-items: center;
 	justify-content: center;
 	gap: 12px;
-	padding: 8px 8px;
-	border-radius: 18px 18px 0 0;
+	/* What is inside follows the curve of the bar: its radius less the padding. */
+	--radius-shell: 18px;
+	--pad-shell: 8px;
+	--radius-card: max(4px, calc(var(--radius-shell) - var(--pad-shell)));
+	padding: var(--pad-shell);
+	border-radius: var(--radius-shell) var(--radius-shell) 0 0;
 	/* Painted by the .edge-surface child (see components/EdgeSurface.css). */
 	--surface-bg: var(--bloom-bg, rgba(0, 0, 0, 0.8));
 	/* A restrained rim with a brighter, light-catching top edge. */
@@ -87,6 +93,8 @@ body {
 	z-index: 2;
 	transform-origin: bottom center;
 	pointer-events: auto;
+	/* Not `paint`: the lens, the badges and the previews stick out. */
+	contain: layout style;
 	transition: padding 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 	overflow: visible;
 	/* Re-enable pointer events for the dock itself */
@@ -143,7 +151,7 @@ body {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	border-radius: 12px;
+	border-radius: var(--radius-card, 10px);
 	background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.05) 100%);
 	color: var(--bloom-text, white);
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
@@ -287,6 +295,78 @@ body {
 	background: white;
 	border-radius: 50%;
 	box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+}
+
+/* The program in front: a lighter place behind its icon, and what the user chose
+   in Settings under it, around it or behind it. */
+.dock-icon-wrapper.is-front > .dock-icon {
+	isolation: isolate;
+}
+
+.dock-icon-wrapper.is-front > .dock-icon::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: -3px;
+	border-radius: calc(var(--radius-card, 10px) + 3px);
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+	pointer-events: none;
+}
+
+.dock-icon-wrapper.is-front.front-pill > .dock-icon::before {
+	inset: -4px -5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--bloom-text, white) 26%, transparent);
+}
+
+.dock-icon-wrapper.is-front.front-glow > .dock-icon::before {
+	background: none;
+	box-shadow: 0 0 14px 2px color-mix(in srgb, var(--bloom-text, white) 60%, transparent);
+}
+
+.dock-icon-wrapper.front-line .window-dots .active-indicator:first-child {
+	width: 16px;
+	border-radius: 2px;
+}
+
+.dock-icon-wrapper.front-line .window-dots .active-indicator + .active-indicator {
+	display: none;
+}
+
+.dock-icon-wrapper.front-dot .window-dots {
+	bottom: -5px;
+}
+
+.dock-icon-wrapper.front-dot .window-dots .active-indicator {
+	width: 6px;
+	height: 6px;
+}
+
+/* The end of the bar shows the desktop, like the corner of the taskbar. */
+.dock-desktop-corner {
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: 7px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.dock-desktop-corner::after {
+	content: "";
+	position: absolute;
+	inset: 14px 2px 14px auto;
+	width: 2px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--bloom-text, white) 45%, transparent);
+	opacity: 0;
+	transition: opacity 140ms ease;
+}
+
+.dock-desktop-corner:hover::after,
+.dock-desktop-corner:focus-visible::after {
+	opacity: 1;
 }
 
 /* Unread messages: a circle for one digit, a capsule from two on, always
@@ -660,7 +740,7 @@ body {
 	position: absolute;
 	/* The icon is centred in its place, which keeps its height when the row shrinks. */
 	inset: calc(15px - 18px * var(--fit, 1)) -3px;
-	border-radius: 12px;
+	border-radius: calc(var(--radius-card, 10px) + 3px);
 	box-shadow: 0 0 0 2px color-mix(in srgb, var(--bloom-text, white) 55%, transparent);
 	pointer-events: none;
 }
@@ -683,4 +763,41 @@ body {
 
 .dock-icon-wrapper.dock-insert-after::after {
 	right: -5px;
+}
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.dock,
+	.tooltip {
+		outline: 1px solid CanvasText;
+	}
+
+	.active-indicator {
+		forced-color-adjust: none;
+		background: CanvasText;
+		box-shadow: none;
+	}
+
+	.window-dots .active-indicator.background-indicator {
+		background: GrayText;
+	}
+
+	.dock-icon-wrapper.is-front > .dock-icon::before {
+		outline: 2px solid Highlight;
+	}
+
+	.dock-badge {
+		border: 1px solid CanvasText;
+	}
+}
+
+/* Windows has "Transparency effects" turned off. */
+@media (prefers-reduced-transparency: reduce) {
+	.dock-container {
+		--surface-bg: var(--bloom-bg-solid, black);
+		--bloom-bg: var(--bloom-bg-solid, black);
+		--bloom-bg-expanded: var(--bloom-bg-solid, black);
+		--bloom-blur: 0px;
+	}
 }

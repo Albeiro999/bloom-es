@@ -16,6 +16,7 @@ import {
 import type { AppInfo, TrayApp } from "../dockApps";
 import { parseIconStyle, parseIconTone } from "../dockIconStyle";
 import { t, useTranslation } from "../i18n";
+import { startScreenshot } from "../screenshot";
 import { AnswerCard } from "../search/AnswerCard";
 import { ACTION_ICONS, PAGE_ICONS } from "../search/icons";
 import { FLOWERS_KEY, parseFlowers } from "../bloomIcons/flowers";
@@ -35,6 +36,7 @@ import {
 	ACTION_IDS,
 	ACTION_WORDS,
 	CLOSES_ALL,
+	isSearchUrl,
 	SETTINGS_PAGES,
 	type ActionId
 } from "../search/sources";
@@ -84,6 +86,7 @@ interface QuickState {
 // What the last opening knew, so the next one is complete from its first frame.
 let installed: AppInfo[] = [];
 let known: Programs | null = null;
+let customIcons: Record<string, string> = {};
 
 const list = <T,>(command: string, args?: Record<string, unknown>) =>
 	invoke<T[]>(command, args).catch((e): T[] => {
@@ -111,6 +114,9 @@ async function loadPrograms(show: (programs: Programs) => void): Promise<Program
 	void scan.then(join);
 	return join();
 }
+
+/** Learns the programs ahead, so the first opening already finds them all. */
+export const warmLauncher = () => void loadPrograms(() => {});
 
 function readHistory(): SearchHistory {
 	try {
@@ -195,14 +201,17 @@ export function Launcher(props: LauncherProps) {
 	const [history] = useState(readHistory);
 	const [settings] = useState(() => ({
 		files: localStorage.getItem("bloom-search-files") !== "false",
-		engine: localStorage.getItem("bloom-search-engine") ?? "google",
+		engine:
+			[localStorage.getItem("bloom-search-url") ?? ""].find(isSearchUrl) ??
+			localStorage.getItem("bloom-search-engine") ??
+			"google",
 		hour12: localStorage.getItem("bloom-time-format-24h") !== "true",
 		focusMode: localStorage.getItem("bloom-focus-mode") === "true"
 	}));
 	const [look, setLook] = useState<IconLook>(() => ({
 		style: parseIconStyle(localStorage.getItem("bloom-dock-icon-style")),
 		tone: parseIconTone(localStorage.getItem("bloom-dock-icon-tone")),
-		custom: {},
+		custom: customIcons,
 		flowers: parseFlowers(localStorage.getItem(FLOWERS_KEY))
 	}));
 	const [reads, setReads] = useState(0);
@@ -220,6 +229,10 @@ export function Launcher(props: LauncherProps) {
 		latest.current.onClose(restore);
 	}).current;
 
+	useLayoutEffect(() => {
+		if (present) field.current?.focus();
+	}, [present]);
+
 	useEffect(() => {
 		if (!present) return;
 		closed.current = false;
@@ -233,17 +246,18 @@ export function Launcher(props: LauncherProps) {
 		load();
 		invoke<QuickState>("get_quick_state").then(setQuick).catch(console.error);
 		invoke<Record<string, string>>("get_custom_icons")
-			.then((custom) => setLook((now) => ({ ...now, custom })))
+			.then((custom) => {
+				customIcons = custom;
+				setLook((now) => ({ ...now, custom }));
+			})
 			.catch(console.error);
 		const scanned = listen("installed-apps-updated", load);
 		// The first search is answered before every folder has been read.
 		const read = listen("search-files-ready", () => setReads((count) => count + 1));
 		// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
-		// typing, so the window is focused first.
-		void getCurrentWebviewWindow()
-			.setFocus()
-			.then(() => field.current?.focus())
-			.catch(console.error);
+		// typing, so the window is focused too. The field is already waiting (see
+		// below): the first keys are not lost while Windows answers.
+		void getCurrentWebviewWindow().setFocus().catch(console.error);
 		// Another window took over: the keyboard is already where the user wants it.
 		const lost = () => close(false);
 		window.addEventListener("blur", lost);
@@ -382,7 +396,7 @@ export function Launcher(props: LauncherProps) {
 		if (id === "lock") void call("lock_windows");
 		else if (id === "sleep" || CLOSES_ALL.includes(id)) void call("power_action", { action: id });
 		// Once it has folded, so the notch is not in the picture.
-		else if (id === "screenshot") window.setTimeout(() => void call("start_screenshot"), 400);
+		else if (id === "screenshot") void startScreenshot();
 		else if (id === "darkMode") void call("set_windows_dark_mode", { dark: !quick?.dark_mode });
 		else if (id === "microphone") void call("set_mic_muted", { muted: !quick?.mic_muted });
 		else if (id === "keepAwake") void call("set_keep_awake", { on: !quick?.keep_awake });

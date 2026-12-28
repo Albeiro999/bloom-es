@@ -24,7 +24,9 @@
 
 body {
 	margin: 0;
-	font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+	font-family:
+		"Segoe UI Variable Text", "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), system-ui,
+		sans-serif;
 	color: var(--text-color);
 	user-select: none;
 	overflow: hidden;
@@ -332,6 +334,15 @@ body {
 	border: 1px solid var(--line);
 	border-radius: var(--radius-group);
 	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.05));
+	/* Out of sight, its rows are not worked out. */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 260px;
+	overflow-clip-margin: 8px;
+}
+
+/* The list of cities opens past the edge of its group. */
+.setting-group:has(.city-dropdown) {
+	content-visibility: visible;
 }
 
 .setting-group + .setting-group {
@@ -1078,7 +1089,7 @@ body {
 	height: 16px;
 	border-radius: 50%;
 	background: var(--text-color);
-	color: var(--bloom-bg-expanded, #17181c);
+	color: var(--bloom-bg-solid, #17181c);
 	opacity: 0;
 	transition: opacity 140ms ease;
 }
@@ -1883,5 +1894,35 @@ body {
 	/* The highlight still has to show which row it was. */
 	.setting-highlight::after {
 		opacity: 1;
+	}
+}
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.slider {
+		border: 1px solid ButtonText;
+	}
+
+	.slider::before {
+		top: 1px;
+		left: 1px;
+		forced-color-adjust: none;
+		background: ButtonText;
+	}
+
+	.toggle-switch input:checked + .slider {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background: Highlight;
+	}
+
+	.toggle-switch input:checked + .slider::before {
+		background: HighlightText;
+	}
+
+	.settings-container .segments button[aria-checked="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
 	}
 }

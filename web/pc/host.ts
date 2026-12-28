@@ -151,9 +151,13 @@ let pins: Program[] = PINNED;
 let open: PretendWindow[] = [];
 let nextWindow = 100;
 
+/** The window in front of the others, or 0. */
+const frontWindow = () => [...open].reverse().find(({ minimized }) => !minimized)?.hwnd ?? 0;
+
 const windowsChanged = (opened?: PretendWindow) => {
 	page.windows(open, opened);
 	emit("windows-changed");
+	emit("active-window-changed", frontWindow());
 };
 
 const asApp = (item: Program): AppInfo & { all_hwnds: [number, string][] } => {
@@ -206,10 +210,18 @@ export function closeWindow(hwnd: number) {
 	windowsChanged();
 }
 
+/** The windows that showing the desktop put away, to bring them back. */
+let putAway: number[] = [];
+const toggleDesktop = () => {
+	const shown = open.filter(({ minimized }) => !minimized).map(({ hwnd }) => hwnd);
+	if (shown.length) shown.forEach(minimizeWindow);
+	else putAway.forEach(showWindow);
+	putAway = shown;
+};
+
 /** Back in front, or out of the way when it already is, as the taskbar does. */
 const toggleWindow = (hwnd: number, toggle = true) => {
-	const front = [...open].reverse().find(({ minimized }) => !minimized);
-	if (toggle && front?.hwnd === hwnd) minimizeWindow(hwnd);
+	if (toggle && frontWindow() === hwnd) minimizeWindow(hwnd);
 	else showWindow(hwnd);
 };
 
@@ -395,6 +407,9 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	load_settings: readSettings,
 	settings_file_readable: () => true,
 	save_setting: ({ key, value }) => set(key, String(value)),
+	save_settings_batch: ({ entries }) => {
+		for (const [key, value] of Object.entries(entries)) set(key, String(value));
+	},
 	get_onboarding_completed: () => true,
 	user_is_here: () => true,
 
@@ -437,6 +452,12 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	focus_window: ({ hwnd, toggle }) => toggleWindow(hwnd, toggle),
 	focus_app_windows: ({ hwnds, toggle }) => toggleWindow(hwnds[0], toggle),
 	close_window: ({ hwnd }) => closeWindow(hwnd),
+	close_single_window: ({ hwnd }) => closeWindow(hwnd),
+	terminate_app_windows: ({ hwnds }) => hwnds.forEach(closeWindow),
+	launch_app_as_admin: ({ path }) => launch(path),
+	get_active_window_hwnd: frontWindow,
+	toggle_desktop: toggleDesktop,
+	hide_notch_for_capture: () => null,
 	get_dock_extras: () => [
 		{
 			id: "downloads",

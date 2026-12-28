@@ -1,7 +1,7 @@
 import { t, useTranslation } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Laptop, LoaderCircle, MonitorSmartphone, Zap } from "lucide-react";
+import { Laptop, LoaderCircle, MonitorSmartphone, TriangleAlert, Zap } from "lucide-react";
 import { DeviceArt } from "../devices/DeviceArt";
 import { deviceArtFor } from "../devices/deviceArtFor";
 import {
@@ -66,6 +66,7 @@ function Meter({ label, part, low }: { label?: string; part: BudLevel; low: bool
 			<span className="bh-meter-value">
 				{label && <span className="bh-meter-label">{label}</span>}
 				{part.level}%{part.charging && <Zap className="bh-meter-bolt" />}
+				{low && <TriangleAlert className="bh-meter-bolt" />}
 			</span>
 			<span className="bh-meter-bar">
 				<span style={{ width: `${Math.max(4, part.level)}%` }} />

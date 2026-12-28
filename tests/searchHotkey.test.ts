@@ -13,7 +13,7 @@ webview.window = {
 		}
 	}
 };
-const { claimSearchHotkey } = await import("../src/searchHotkey");
+const { claimSearchHotkey, hotkeyClash, hotkeyOf, isHotkey } = await import("../src/searchHotkey");
 
 beforeEach(() => {
 	saved = "alt+space";
@@ -38,4 +38,29 @@ test("with none free, the chosen one stays and the failure is told", async () =>
 	taken = ["alt+space", "ctrl+alt+space", "win+alt+space", "ctrl+shift+space"];
 	await expect(claimSearchHotkey("alt+space")).rejects.toBe("in-use");
 	expect(saved).toBe("alt+space");
+});
+
+const keys = (keyCode: number, held = "") => ({
+	keyCode,
+	ctrlKey: held.includes("c"),
+	altKey: held.includes("a"),
+	shiftKey: held.includes("s"),
+	metaKey: held.includes("w")
+});
+
+test("takes a shortcut from the keys that are down", () => {
+	expect(hotkeyOf(keys(75, "ca"))).toBe("ctrl+alt+k");
+	expect(hotkeyOf(keys(116, "sw"))).toBe("shift+win+f5");
+	expect(hotkeyOf(keys(32, "a"))).toBe("alt+space");
+	// Only held keys, only Shift, nothing held, and a key that is not one of them.
+	for (const pressed of [keys(17, "c"), keys(75, "s"), keys(75), keys(13, "c")])
+		expect(hotkeyOf(pressed)).toBeNull();
+});
+
+test("knows what is a shortcut and what else it does", () => {
+	expect(["alt+space", "ctrl+shift+9", "win+tab"].every(isHotkey)).toBe(true);
+	expect(["", "shift+a", "ctrl+", "ctrl+f13", "alt+ñ", "k"].some(isHotkey)).toBe(false);
+	expect(hotkeyClash("ctrl+alt+e")).toBe("altGr");
+	expect(hotkeyClash("ctrl+space")).toBe("ime");
+	expect(hotkeyClash("alt+space")).toBeNull();
 });

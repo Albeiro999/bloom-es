@@ -93,7 +93,11 @@ img {
 	--surface-edge: var(--bloom-text, white);
 	--surface-light: white;
 	isolation: isolate;
-	border-radius: 0 0 18px 18px;
+	/* What is inside follows the curve of the Island: its radius less the padding. */
+	--radius-shell: 18px;
+	--pad-shell: 8px;
+	--radius-card: max(4px, calc(var(--radius-shell) - var(--pad-shell)));
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	border: none;
 	color: var(--bloom-text, white);
 	pointer-events: auto;
@@ -104,14 +108,13 @@ img {
 	flex-direction: column;
 	position: relative;
 	box-sizing: border-box;
+	/* What changes inside is laid out alone. Not `paint`: the flares stick out. */
+	contain: layout style;
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
 	font-family:
-		"Inter Variable",
-		-apple-system,
-		BlinkMacSystemFont,
-		"Segoe UI",
-		sans-serif;
+		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
 
 	transition: --notch-bg 0.3s ease;
 }
@@ -165,7 +168,7 @@ img {
 	overflow: hidden;
 	padding: 0 12px;
 	box-sizing: border-box;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 }
 
 .media-details {
@@ -175,53 +178,6 @@ img {
 	position: relative;
 	display: block;
 	/* So block-level child behaves completely normally */
-}
-
-.marquee-content {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	font-size: 11px;
-	color: rgba(255, 255, 255, 0.9);
-	font-weight: 500;
-	white-space: nowrap;
-	width: max-content;
-	min-width: 100%;
-}
-
-.marquee-content.should-animate {
-	/* Use a nice easing for the hold at ends */
-	animation: marquee-scroll 8s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
-}
-
-@keyframes marquee-scroll {
-	0%,
-	15% {
-		transform: translateX(0);
-	}
-
-	85%,
-	100% {
-		transform: translateX(min(0px, calc(100cqw - 100%)));
-	}
-}
-
-.marquee-content .dot {
-	opacity: 0.4;
-	font-size: 8px;
-	flex-shrink: 0;
-}
-
-.marquee-content .title,
-.marquee-content .artist {
-	display: inline-block;
-	/* remove truncation so it can expand fully and scroll */
-	white-space: nowrap;
-}
-
-.marquee-content .artist {
-	opacity: 0.6;
 }
 
 .time-center {
@@ -558,21 +514,49 @@ img {
    says which program and opens Windows' privacy settings. */
 .privacy-dot {
 	display: block;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: #ff9f0a;
+	color: #ff9f0a;
 }
 
 .privacy-dot.is-camera {
-	background: #32d74b;
+	color: #32d74b;
+}
+
+.light-mode .privacy-dot {
+	color: #b35c00;
+}
+
+.light-mode .privacy-dot.is-camera {
+	color: #1b7a2f;
 }
 
 .time-center > .privacy-dot {
 	position: absolute;
 	top: 50%;
-	left: calc(100% + 5px);
-	margin-top: -3.5px;
+	left: calc(100% + 4px);
+	margin-top: -5.5px;
+}
+
+/* Focus mode is on: a click turns it off. */
+.focus-moon {
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 1px);
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	margin-top: -9px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--bloom-text, white);
+	opacity: 0.75;
+	cursor: pointer;
+}
+
+.focus-moon:hover {
+	opacity: 1;
 }
 
 /* A panel's place in the notch. Its content starts below the clock row, which
@@ -667,9 +651,8 @@ img {
 	transform: scaleY(0.1);
 	opacity: 0.5;
 	will-change: transform;
-	transition:
-		transform 90ms linear,
-		opacity 0.3s ease;
+	/* The levels arrive 30 times a second: in between there is nothing to draw. */
+	transition: opacity 0.3s ease;
 }
 
 .visualizer-horizontal.is-playing .bar-horizontal {
@@ -821,54 +804,6 @@ img {
 	opacity: 0.7;
 }
 
-/* Volume Blob Styles */
-.volume-blob-container {
-	filter: drop-shadow(0 0 20px rgba(168, 85, 247, 0.5));
-}
-
-.volume-blob-wrapper {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.volume-blob {
-	filter: blur(0.5px);
-}
-
-.volume-blob-glow {
-	filter: blur(8px);
-}
-
-.volume-blob-body {
-	filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.6));
-}
-
-/* Floating particles */
-.volume-particles {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	pointer-events: none;
-}
-
-.volume-particle {
-	position: absolute;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle,
-		rgba(255, 255, 255, 0.8) 0%,
-		rgba(168, 85, 247, 0.4) 70%,
-		transparent 100%
-	);
-	filter: blur(1px);
-}
-
 .screen-corner {
 	position: absolute;
 	width: 38px;
@@ -916,7 +851,7 @@ img {
 	gap: 16px;
 	color: var(--bloom-text, white);
 	box-sizing: border-box;
-	border-radius: 0 0 28px 28px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 	background: transparent;
 	margin-top: 1px;
@@ -1091,7 +1026,7 @@ img {
 
 .calendar-day.today {
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-weight: 600;
 }
 
@@ -1342,7 +1277,7 @@ img {
 	justify-content: center;
 	gap: 7px;
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-family: inherit;
 	font-size: 12px;
 	font-weight: 600;
@@ -1400,11 +1335,6 @@ img {
 .timer-preset-segment.active {
 	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
 	color: var(--bloom-text, white);
-}
-
-.bloom.calendar-mode {
-	padding-top: 4px;
-	border-radius: 0 0 28px 28px !important;
 }
 
 /* Compact Premium Expanded Music */
@@ -1562,8 +1492,15 @@ img {
 	display: inline-block;
 }
 
-.premium-title.marquee {
-	animation: marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+/* A long title passes twice and rests; the pointer over it brings it back. */
+.premium-title.marquee,
+.cmp-marquee {
+	animation: marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) 2;
+}
+
+:is(.premium-title-wrap, .cmp-marquee-wrap):hover > :is(.marquee, .cmp-marquee) {
+	animation-name: marquee-scroll-again;
+	animation-iteration-count: infinite;
 }
 
 @keyframes marquee-scroll {
@@ -1667,12 +1604,14 @@ img {
 .slider-progress-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 3px;
 	pointer-events: none;
-	transition: width 0.1s ease-out;
+	transform-origin: left;
+	transition: transform 0.1s ease-out;
 }
 
 .premium-slider {
@@ -1723,21 +1662,6 @@ img {
 	opacity: 1 !important;
 }
 
-.glow-cursor {
-	pointer-events: none;
-	position: absolute;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle,
-		rgba(255, 255, 255, 0.8) 0%,
-		rgba(168, 85, 247, 0.4) 70%,
-		transparent 100%
-	);
-	filter: blur(1px);
-}
-
 /* Ambient Glow Behind Notch content */
 .notch-ambient-glow {
 	position: absolute;
@@ -1748,19 +1672,30 @@ img {
 	overflow: hidden;
 	pointer-events: none;
 	z-index: 0;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 }
 
-.notch-ambient-glow img {
+/* Pulses with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
+.notch-glow-light {
+	width: 100%;
+	height: 100%;
+}
+
+.notch-ambient-glow[data-reactive] .notch-glow-light {
+	opacity: var(--notch-glow-level, 1);
+}
+
+.notch-glow-art,
+.notch-glow-art canvas {
+	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: blur(30px) saturate(1.5);
 }
 
 /* The artwork's colour comes from the cover, on the left, and leaves the text
    on the notch's own colour. */
-.notch-ambient-glow:has(img)::after {
+.notch-ambient-glow:has(canvas)::after {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -1772,7 +1707,7 @@ img {
 	);
 }
 
-.light-mode .notch-ambient-glow:has(img)::after {
+.light-mode .notch-ambient-glow:has(canvas)::after {
 	background: linear-gradient(
 		100deg,
 		color-mix(in srgb, var(--notch-bg) 55%, transparent) 0%,
@@ -1792,12 +1727,6 @@ img {
 		transparent 100%
 	);
 }
-
-/* Pulse with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
-.notch-ambient-glow[data-reactive] {
-	filter: opacity(var(--notch-glow-level, 1));
-}
-
 
 .main-row,
 .expanded-music-container {
@@ -1828,7 +1757,7 @@ img {
 	display: flex;
 	flex-direction: column;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 }
 
@@ -2150,7 +2079,7 @@ img {
 	flex-direction: column;
 	gap: 6px;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 }
 
@@ -2226,7 +2155,7 @@ img {
 	border: none;
 	border-radius: 999px;
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-size: 11px;
 	font-weight: 600;
 	cursor: pointer;
@@ -2246,10 +2175,6 @@ img {
 	border-top: 1px solid var(--bloom-border);
 }
 
-.light-mode .marquee-content {
-	color: var(--bloom-text);
-}
-
 .light-mode .music-controls svg,
 .light-mode .notch-status-icons svg,
 .light-mode .weather-notch svg {
@@ -2266,7 +2191,6 @@ img {
 .light-mode .slider-track-premium:hover {
 	background: rgba(0, 0, 0, 0.18);
 }
-
 
 /* ===== Immersive Media Player (iPhone Dynamic Island style) ===== */
 
@@ -2357,11 +2281,8 @@ img {
 	display: inline-block;
 }
 
-.cmp-marquee {
-	animation: cmp-marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
-}
-
-@keyframes cmp-marquee-scroll {
+/* The same, by another name: that is what starts it over. */
+@keyframes marquee-scroll-again {
 	0%,
 	12% {
 		transform: translateX(0);
@@ -2479,12 +2400,14 @@ img {
 .cmp-track-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 2px;
 	pointer-events: none;
-	transition: width 0.1s linear;
+	transform-origin: left;
+	transition: transform 0.1s linear;
 }
 
 .cmp-seek {
@@ -2542,12 +2465,14 @@ img {
 .cmp-volume-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 2px;
 	pointer-events: none;
-	transition: width 0.1s ease-out;
+	transform-origin: left;
+	transition: transform 0.1s ease-out;
 }
 
 .cmp-volume-slider {
@@ -2622,5 +2547,39 @@ img {
 	.shelf-notice,
 	.shelf-tile-preview img {
 		animation: none;
+	}
+}
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.bloom {
+		outline: 1px solid CanvasText;
+	}
+
+	.calendar-day.today {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	.privacy-dot,
+	.update-dot {
+		forced-color-adjust: none;
+		color: CanvasText;
+	}
+
+	.update-dot {
+		background: Highlight;
+	}
+}
+
+/* Windows has "Transparency effects" turned off. */
+@media (prefers-reduced-transparency: reduce) {
+	.bloom {
+		--surface-bg: var(--bloom-bg-solid, black);
+		--bloom-bg: var(--bloom-bg-solid, black);
+		--bloom-bg-expanded: var(--bloom-bg-solid, black);
+		--bloom-blur: 0px;
 	}
 }
