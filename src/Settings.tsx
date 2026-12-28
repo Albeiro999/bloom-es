@@ -417,8 +417,8 @@ function SettingsApp() {
 	);
 }
 
-void fillMirror().then(() => {
-	initI18n();
+void fillMirror().then(async () => {
+	await initI18n();
 	createRoot(document.getElementById("root") as HTMLElement).render(
 		<StrictMode>
 			<MotionConfig reducedMotion="user">

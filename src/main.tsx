@@ -6,8 +6,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { fillMirror } from "./hooks/settingsMirror";
 import { initI18n } from "./i18n";
 
-void fillMirror().then(() => {
-	initI18n();
+void fillMirror().then(async () => {
+	await initI18n();
 	ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
 		<React.StrictMode>
 			<MotionConfig reducedMotion="user">

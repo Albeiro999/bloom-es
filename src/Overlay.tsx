@@ -1236,8 +1236,8 @@ function LetGo() {
 	return <StartOver />;
 }
 
-void fillMirror().then(() => {
-	initI18n();
+void fillMirror().then(async () => {
+	await initI18n();
 	createRoot(document.getElementById("root")!).render(
 		<StrictMode>
 			<ErrorBoundary name="overlay" fallback={<LetGo />}>

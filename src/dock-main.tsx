@@ -9,8 +9,8 @@ import "./Dock.css";
 
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-void fillMirror().then(() => {
-	initI18n();
+void fillMirror().then(async () => {
+	await initI18n();
 	ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
 		<React.StrictMode>
 			<MotionConfig reducedMotion="user">

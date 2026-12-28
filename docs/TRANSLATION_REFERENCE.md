@@ -77,6 +77,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.language` | Language |
 | `settings.general.languageDesc` | Bloom's display language |
 | `settings.general.languageSystem` | System default |
+| `settings.general.languagePartial` | Partly translated |
+| `settings.general.languageMissing` | {{percent}}% translated so far; the rest shows in English. |
+| `settings.general.languageHelp` | Help translate Bloom |
 | `settings.general.launchAtLogin` | Launch at Login |
 | `settings.general.launchAtLoginDesc` | Open Bloom automatically |
 | `settings.general.updateIndicator` | Update Indicator |

@@ -1,10 +1,4 @@
 import en from "./locales/en.json";
-import it from "./locales/it.json";
-import ru from "./locales/ru.json";
-import fr from "./locales/fr.json";
-import es from "./locales/es.json";
-import ptBR from "./locales/pt-BR.json";
-import ptPT from "./locales/pt-PT.json";
 import { createTranslator } from "./engine";
 
 export const LOCALES = [
@@ -19,15 +13,35 @@ export const LOCALES = [
 export type LocaleCode = (typeof LOCALES)[number]["code"];
 export type LanguageSetting = "system" | LocaleCode;
 
-export const translator = createTranslator(en, {
-	en,
-	it,
-	ru,
-	fr,
-	es,
-	"pt-BR": ptBR,
-	"pt-PT": ptPT
-});
+export const translator = createTranslator(en, {});
+
+/** Each one is a file of its own: a window reads English and the language in use. */
+const CATALOGS: Record<Exclude<LocaleCode, "en">, () => Promise<{ default: unknown }>> = {
+	it: () => import("./locales/it.json"),
+	ru: () => import("./locales/ru.json"),
+	fr: () => import("./locales/fr.json"),
+	es: () => import("./locales/es.json"),
+	"pt-BR": () => import("./locales/pt-BR.json"),
+	"pt-PT": () => import("./locales/pt-PT.json")
+};
+
+let wanted: LocaleCode = "en";
+
+/** Changes the language, at once if it was read before. False if another one was asked for since. */
+export async function switchLocale(locale: LocaleCode): Promise<boolean> {
+	wanted = locale;
+	if (locale !== "en" && !translator.has(locale)) {
+		try {
+			translator.add(locale, (await CATALOGS[locale]()).default);
+		} catch (error) {
+			// Its messages show in English.
+			console.error(`Could not load the language ${locale}:`, error);
+		}
+		if (wanted !== locale) return false;
+	}
+	translator.setLocale(locale);
+	return true;
+}
 
 function matchLocale(language: string): LocaleCode | undefined {
 	const normalized = language.trim().replace(/_/g, "-").toLowerCase();

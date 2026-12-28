@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
+import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
 import {
 	ONBOARDING_DEFAULTS,
@@ -126,7 +127,7 @@ interface OnboardingProps {
 
 /** The welcome of a new installation, and the guide that Settings repeats. */
 export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
-	useTranslation();
+	const { locale } = useTranslation();
 	const reduceMotion = useReducedMotion();
 	const [index, setIndex] = useState(0);
 	const step = STEPS[index];
@@ -321,7 +322,11 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 			transition={{ duration: reduceMotion ? 0 : closing ? 0.16 : 0.42, ease: EASE_OUT }}
 			onKeyDown={(e) => {
 				if (e.key === "Escape") void close();
-				else if (e.key === "Enter" && (e.target as Element).tagName !== "BUTTON") next();
+				else if (
+					e.key === "Enter" &&
+					!/^(BUTTON|SELECT|OPTION)$/.test((e.target as Element).tagName)
+				)
+					next();
 				else return;
 				e.preventDefault();
 			}}
@@ -356,6 +361,17 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 									</li>
 								))}
 							</ul>
+						)}
+						{step === "welcome" && (
+							<select
+								className="onboarding-language"
+								aria-label={t("settings.general.language")}
+								value={locale}
+								// The change comes back from the backend, for every window at once.
+								onChange={(e) => save({ "bloom-language": e.target.value })}
+							>
+								<LanguageOptions />
+							</select>
 						)}
 						{step === "style" && <StyleCards picked={style} onPick={pickStyle} />}
 						{step === "preferences" && (

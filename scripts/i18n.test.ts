@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { createTranslator } from "../src/i18n/engine";
-import { resolveLanguage, normalizeLanguageSetting } from "../src/i18n/runtime";
+import {
+	resolveLanguage,
+	normalizeLanguageSetting,
+	switchLocale,
+	translator
+} from "../src/i18n/runtime";
 import { sanitizeCatalog, validateCatalog, type Catalog } from "../src/i18n/catalog";
 import { createInstance } from "i18next";
+import { outdated } from "./i18n-outdated";
 import en from "../src/i18n/locales/en.json";
 import ru from "../src/i18n/locales/ru.json";
 
@@ -183,4 +189,43 @@ describe("English counted messages", () => {
 		expect(tr.tCount("ui.app.connectedCount", 1)).toBe("1 connected");
 		expect(tr.tCount("ui.app.connectedCount", 2)).toBe("2 connected");
 	});
+});
+
+describe("languages on demand", () => {
+	test("a language is read when asked for, and is immediate from then on", async () => {
+		expect(translator.has("es")).toBe(false);
+		await switchLocale("es");
+		expect(translator.t("common.cancel")).toBe("Cancelar");
+		void switchLocale("en");
+		void switchLocale("es");
+		expect(translator.getLocale()).toBe("es");
+	});
+
+	test("the last one asked for wins, whichever is read first", async () => {
+		const late = switchLocale("ru");
+		await switchLocale("en");
+		expect(await late).toBe(false);
+		expect(translator.getLocale()).toBe("en");
+	});
+});
+
+test("a translation is outdated when its English changed and it did not", () => {
+	const en = (text: string) =>
+		new Map([
+			["title", text],
+			["items_other", "{{count}} items"]
+		]);
+	const fr = (text: string) =>
+		new Map([
+			["title", text],
+			["items_many", "{{count}} objets"]
+		]);
+	const first = outdated(en("Settings"), fr("Réglages"), {});
+	expect(first.keys).toEqual([]);
+	expect(outdated(en("Settings"), fr("Réglages"), first.sources).keys).toEqual([]);
+	const second = outdated(en("Preferences"), fr("Réglages"), first.sources);
+	expect(second.keys).toEqual(["title"]);
+	// It goes on saying so until somebody touches the translation.
+	expect(outdated(en("Preferences"), fr("Réglages"), second.sources).keys).toEqual(["title"]);
+	expect(outdated(en("Preferences"), fr("Préférences"), second.sources).keys).toEqual([]);
 });

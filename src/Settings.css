@@ -490,6 +490,26 @@ body {
 	line-height: 1.45;
 }
 
+/* Beside a row, under its text. */
+.setting-item + .setting-note {
+	padding-left: 44px;
+}
+
+.setting-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.setting-link:hover {
+	color: var(--text-color);
+}
+
 .setting-warning {
 	color: var(--danger);
 }
@@ -703,6 +723,19 @@ body {
 		color: var(--text-color);
 		position-area: block-end span-inline-start;
 		position-try-fallbacks: block-start span-inline-start;
+	}
+
+	.settings-select optgroup {
+		margin-top: 4px;
+		padding-top: 6px;
+		border-top: 1px solid var(--bloom-border);
+		color: var(--text-muted);
+		font-size: 11px;
+		font-weight: 500;
+	}
+
+	.settings-select optgroup option {
+		color: var(--text-color);
 	}
 
 	.settings-select option {

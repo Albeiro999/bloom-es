@@ -31,7 +31,7 @@
 	--muted: color-mix(in srgb, var(--ink) 84%, transparent);
 }
 
-.onboarding :is(button, input) {
+.onboarding :is(button, input, select) {
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
@@ -116,6 +116,79 @@
 .onboarding-page.is-welcome {
 	justify-content: center;
 	padding-top: 20px;
+}
+
+.onboarding-language {
+	position: absolute;
+	top: 18px;
+	right: 18px;
+	height: 28px;
+	max-width: 190px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--fill);
+	font-size: 12px;
+}
+
+.onboarding-language:hover {
+	background: var(--fill-hover);
+}
+
+.onboarding-language :is(option, optgroup) {
+	background: var(--panel);
+	color: var(--ink);
+}
+
+/* In the page: the window only draws and takes clicks where the card is. */
+@supports (appearance: base-select) {
+	.onboarding-language,
+	.onboarding-language::picker(select) {
+		appearance: base-select;
+	}
+
+	.onboarding-language {
+		align-items: center;
+	}
+
+	.onboarding-language::picker(select) {
+		max-height: 260px;
+		margin-top: 4px;
+		padding: 4px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--panel);
+		color: var(--ink);
+		position-area: block-end span-inline-start;
+	}
+
+	.onboarding-language::picker-icon {
+		font-size: 9px;
+		opacity: 0.6;
+	}
+
+	.onboarding-language optgroup {
+		margin-top: 4px;
+		padding-top: 6px;
+		border-top: 1px solid var(--line);
+		background: none;
+		color: var(--muted);
+		font-size: 11px;
+	}
+
+	.onboarding-language option {
+		color: var(--ink);
+		font-size: 12px;
+		min-height: 28px;
+		padding: 0 14px 0 8px;
+		border-radius: 8px;
+		background: none;
+	}
+
+	.onboarding-language option:is(:hover, :focus-visible) {
+		outline: none;
+		background: var(--fill-hover);
+	}
 }
 
 /* The flower lights up the card. */

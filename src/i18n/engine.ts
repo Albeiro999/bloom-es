@@ -28,6 +28,10 @@ export function createTranslator(english: Catalog, catalogs: Record<string, unkn
 		instance,
 		t,
 		tCount: (key: string, count: number, params?: Params) => t(key, { ...params, count }),
+		has: (locale: string) => instance.hasResourceBundle(locale, "translation"),
+		add: (locale: string, catalog: unknown) => {
+			instance.addResourceBundle(locale, "translation", sanitizeCatalog(english, catalog));
+		},
 		getLocale: () => instance.language,
 		setLocale: (locale: string) => {
 			void instance.changeLanguage(locale);
