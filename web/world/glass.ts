@@ -228,6 +228,11 @@ void main() {
 
 export type Color = readonly [number, number, number];
 
+export const hex = (color: string): Color => {
+	const full = /^#(.)(.)(.)$/.test(color) ? color.replace(/[^#]/g, "$&$&") : color;
+	return [1, 3, 5].map((i) => Number.parseInt(full.slice(i, i + 2), 16) / 255) as unknown as Color;
+};
+
 export interface Look {
 	/** Light to deep. */
 	tint: Color;
