@@ -418,6 +418,31 @@ pub fn note_listed_windows(apps: &[AppInfo]) {
     }
 }
 
+pub fn listed_windows() -> Vec<isize> {
+    LISTED_WINDOWS
+        .lock()
+        .map(|listed| listed.keys().copied().collect())
+        .unwrap_or_default()
+}
+
+/// The window the dock lists for this one: a dialog counts as the program window
+/// it belongs to.
+pub fn dock_window_of(hwnd: HWND) -> HWND {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOTOWNER};
+    if LISTED_WINDOWS
+        .lock()
+        .is_ok_and(|listed| listed.contains_key(&(hwnd.0 as isize)))
+    {
+        return hwnd;
+    }
+    let owner = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) };
+    if unsafe { IsWindowVisible(owner) }.as_bool() {
+        owner
+    } else {
+        hwnd
+    }
+}
+
 /// The path of a window's program, asked once per window. `None` when its
 /// process can't be opened.
 unsafe fn window_program(hwnd: HWND, process_id: u32) -> Option<String> {
@@ -628,6 +653,15 @@ unsafe extern "system" fn focus_event_proc(
     let my_pid = std::process::id();
     let mut pid = 0u32;
     windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    // Of Bloom's own windows only the settings are in the dock. With any other
+    // in front, the last program stays the active one.
+    let app = WINDOW_CHANGE_APP_HANDLE.get();
+    if pid != my_pid || app.is_some_and(|app| crate::commands::is_settings_hwnd(app, hwnd)) {
+        if let Some(app) = app {
+            let active = dock_window_of(hwnd).0 as u64;
+            emit_to_role(app, WindowRole::Dock, "active-window-changed", active);
+        }
+    }
     if pid == my_pid {
         return;
     }
@@ -2044,12 +2078,23 @@ fn start_visibility_worker(app_handle: AppHandle) {
             }
 
             let scan_now = now_ms();
+            let expected_until = CAPTURE_EXPECTED_UNTIL.load(Ordering::Relaxed);
+            let expected = scan_now < expected_until;
+            if expected_until != 0 && !expected {
+                // It never started: look again, to bring the notch back.
+                CAPTURE_EXPECTED_UNTIL.store(0, Ordering::Relaxed);
+                CAPTURE_RECHECK.store(true, Ordering::Relaxed);
+            }
             if CAPTURE_RECHECK.load(Ordering::Relaxed)
                 && scan_now - CAPTURE_LAST_SCAN_MS.load(Ordering::Relaxed) >= 400
             {
                 CAPTURE_RECHECK.store(false, Ordering::Relaxed);
                 CAPTURE_LAST_SCAN_MS.store(scan_now, Ordering::Relaxed);
-                let active = is_capture_ui_present();
+                let present = is_capture_ui_present();
+                if present {
+                    CAPTURE_EXPECTED_UNTIL.store(0, Ordering::Relaxed);
+                }
+                let active = present || expected;
                 if active != CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) {
                     CAPTURE_UI_ACTIVE.store(active, Ordering::Relaxed);
                     apply_capture_ui_state(&app_handle, active);
@@ -2512,6 +2557,8 @@ static MH_APPLIED_HUD_CONFIG: AtomicU8 = AtomicU8::new(u8::MAX);
 static POINTER_COVERED: AtomicBool = AtomicBool::new(false);
 static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_RECHECK: AtomicBool = AtomicBool::new(true);
+/// Until when the notch stays out of the way of a capture that is about to start.
+static CAPTURE_EXPECTED_UNTIL: AtomicI64 = AtomicI64::new(0);
 static CAPTURE_LAST_SCAN_MS: AtomicI64 = AtomicI64::new(0);
 
 pub fn dock_popup_allowed() -> bool {
@@ -4633,6 +4680,29 @@ fn is_capture_ui_present() -> bool {
         );
     }
     found
+}
+
+/// Hides the notch for a capture that is about to start, and returns once the
+/// screen shows without it. It comes back when the capture ends, or by itself if
+/// none starts.
+pub fn hide_notch_for_capture(app: &AppHandle) -> Result<(), String> {
+    CAPTURE_EXPECTED_UNTIL.store(now_ms() + 3_000, Ordering::Relaxed);
+    if !CAPTURE_UI_ACTIVE.swap(true, Ordering::Relaxed) {
+        apply_capture_ui_state(app, true);
+    }
+    for label in
+        crate::monitors::labels_for_role_with_windows(app, crate::monitors::WindowRole::Notch)
+    {
+        // Hiding is queued on the main thread; this answer comes after it.
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.is_visible();
+        }
+    }
+    // The frame being drawn may still have it; the one after doesn't.
+    for _ in 0..2 {
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn apply_capture_ui_state(app: &AppHandle, active: bool) {

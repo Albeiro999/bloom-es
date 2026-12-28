@@ -699,6 +699,14 @@ fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), 
 /// `shell:AppsFolder\<AUMID>` (Store apps) fail without it. Blocking-pool
 /// threads may have no COM (or be MTA), so the call runs on a fresh STA thread.
 unsafe fn shell_open(target: &str) -> Result<(), String> {
+    shell_execute("open", target, None)
+}
+
+unsafe fn shell_execute(
+    verb: &'static str,
+    target: &str,
+    args: Option<String>,
+) -> Result<(), String> {
     let owned = target.to_string();
     std::thread::spawn(move || {
         use windows::Win32::System::Com::{
@@ -710,13 +718,15 @@ unsafe fn shell_open(target: &str) -> Result<(), String> {
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
         let com_initialized =
             CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-        let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-        let wide_target: Vec<u16> = owned.encode_utf16().chain(std::iter::once(0)).collect();
+        let verb = windows::core::HSTRING::from(verb);
+        let file = windows::core::HSTRING::from(&owned);
+        let args = windows::core::HSTRING::from(args.unwrap_or_default());
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
-            lpVerb: windows::core::PCWSTR(wide_open.as_ptr()),
-            lpFile: windows::core::PCWSTR(wide_target.as_ptr()),
+            lpVerb: windows::core::PCWSTR(verb.as_ptr()),
+            lpFile: windows::core::PCWSTR(file.as_ptr()),
+            lpParameters: windows::core::PCWSTR(args.as_ptr()),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
@@ -732,46 +742,60 @@ unsafe fn shell_open(target: &str) -> Result<(), String> {
 
 /// Opens a file path, shortcut, or shell application id through the shell.
 fn launch_path(path: &str) -> Result<(), String> {
-    unsafe {
-        // Shortcuts and shell app ids must be launched through the shell itself so
-        // that arguments (Chrome/Edge PWAs) and package identities (Store apps) survive.
-        let shell_target = if path.to_lowercase().ends_with(".lnk") {
-            Some(path.to_string())
-        } else if is_aumid_path(path) {
-            let id = path.trim().trim_start_matches("shell:AppsFolder\\");
-            Some(format!("shell:AppsFolder\\{}", id))
-        } else {
-            None
-        };
+    unsafe { shell_open(&launch_target(path)) }
+}
 
-        if let Some(target) = shell_target {
-            return shell_open(&target);
-        }
+/// What to give the shell to open `path`.
+fn launch_target(path: &str) -> String {
+    // Shortcuts and shell app ids must be launched through the shell itself so
+    // that arguments (Chrome/Edge PWAs) and package identities (Store apps) survive.
+    let shell_target = if path.to_lowercase().ends_with(".lnk") {
+        Some(path.to_string())
+    } else if is_aumid_path(path) {
+        let id = path.trim().trim_start_matches("shell:AppsFolder\\");
+        Some(format!("shell:AppsFolder\\{}", id))
+    } else {
+        None
+    };
 
-        if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
-            return shell_open(&uwp_cmd);
-        }
-
-        use std::path::Path;
-        // AppsFolder entries of classic programs can be saved as a path under a
-        // known-folder GUID (`{7C5A40EF-…}\\Steam\\Steam.exe`), which
-        // ShellExecute cannot open. Resolve it to the real file first.
-        let mut final_path = if path.starts_with('{') {
-            crate::tray::resolve_path(path)
-                .filter(|resolved| Path::new(resolved).exists())
-                .unwrap_or_else(|| path.to_string())
-        } else {
-            path.to_string()
-        };
-
-        // An app installed by Squirrel moves to a new version folder when it
-        // updates (Discord, Slack, GitHub Desktop).
-        if let Some(moved) = crate::utils::moved_squirrel_exe(&final_path) {
-            final_path = moved;
-        }
-
-        shell_open(&final_path)
+    if let Some(target) = shell_target {
+        return target;
     }
+
+    if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
+        return uwp_cmd;
+    }
+
+    use std::path::Path;
+    // AppsFolder entries of classic programs can be saved as a path under a
+    // known-folder GUID (`{7C5A40EF-…}\\Steam\\Steam.exe`), which
+    // ShellExecute cannot open. Resolve it to the real file first.
+    let mut final_path = if path.starts_with('{') {
+        unsafe { crate::tray::resolve_path(path) }
+            .filter(|resolved| Path::new(resolved).exists())
+            .unwrap_or_else(|| path.to_string())
+    } else {
+        path.to_string()
+    };
+
+    // An app installed by Squirrel moves to a new version folder when it
+    // updates (Discord, Slack, GitHub Desktop).
+    if let Some(moved) = crate::utils::moved_squirrel_exe(&final_path) {
+        final_path = moved;
+    }
+
+    final_path
+}
+
+/// Opens a program as administrator. Windows asks the user first; saying no is
+/// not an error.
+#[tauri::command]
+pub async fn launch_app_as_admin(path: String, args: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        shell_execute("runas", &launch_target(&path), args)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// The current title of a top-level window, or an empty string.
@@ -1096,6 +1120,28 @@ fn last_focused_window() -> Option<HWND> {
     unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(last)) }
         .as_bool()
         .then_some(last)
+}
+
+pub(crate) fn is_settings_hwnd(app: &AppHandle, hwnd: HWND) -> bool {
+    app.get_webview_window("settings")
+        .and_then(|window| window.hwnd().ok())
+        .is_some_and(|settings| settings.0 == hwnd.0)
+}
+
+/// The window in front, as the dock lists it, or the last one that was while one
+/// of Bloom's has the focus. `0` without any.
+#[tauri::command]
+pub async fn get_active_window_hwnd(app: AppHandle) -> u64 {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let front = unsafe { GetForegroundWindow() };
+    let mut process_id = 0u32;
+    unsafe { GetWindowThreadProcessId(front, Some(&mut process_id)) };
+    let active = if process_id == std::process::id() && !is_settings_hwnd(&app, front) {
+        last_focused_window()
+    } else {
+        Some(front)
+    };
+    active.map_or(0, |hwnd| crate::services::dock_window_of(hwnd).0 as u64)
 }
 
 fn is_dock_hwnd(hwnd: isize) -> bool {
@@ -3899,6 +3945,32 @@ pub async fn close_window(hwnd: isize) -> Result<(), String> {
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Closes one window the way its own close button does. A bare WM_CLOSE, which
+/// some programs take as closing all of theirs, is for windows without a button.
+#[tauri::command]
+pub async fn close_single_window(hwnd: u64) -> Result<(), String> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, PostMessageW, GWL_STYLE, SC_CLOSE, WM_CLOSE, WM_SYSCOMMAND, WS_SYSMENU,
+    };
+    let window = HWND(hwnd as *mut _);
+    let has_button = unsafe { GetWindowLongW(window, GWL_STYLE) } as u32 & WS_SYSMENU.0 != 0;
+    let (message, command) = if has_button {
+        (WM_SYSCOMMAND, SC_CLOSE as usize)
+    } else {
+        (WM_CLOSE, 0)
+    };
+    unsafe { PostMessageW(Some(window), message, WPARAM(command), LPARAM(0)) }
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn hide_notch_for_capture(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::hide_notch_for_capture(&app))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 fn is_monitor_setting_key(key: &str) -> bool {

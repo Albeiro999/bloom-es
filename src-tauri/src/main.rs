@@ -196,6 +196,10 @@ fn main() {
             shelf_prune,
             shelf_open,
             get_active_windows,
+            get_active_window_hwnd,
+            launch_app_as_admin,
+            close_single_window,
+            commands::hide_notch_for_capture,
             get_tray_apps,
             show_tray_context_menu,
             activate_tray_icon,
@@ -302,6 +306,8 @@ fn main() {
             quick_actions::power_action,
             quick_actions::hung_window,
             quick_actions::end_hung_program,
+            quick_actions::terminate_app_windows,
+            quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures
         ])
