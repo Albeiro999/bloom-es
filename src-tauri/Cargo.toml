@@ -94,7 +94,6 @@ tauri-plugin-autostart = "2.5.1"
 tauri-plugin-clipboard-manager = "2"
 # Releases use signed raw NSIS/MSI installers, so ZIP extraction is unnecessary.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
-wmi = "0.14"
 tokio = { version = "1", features = ["time", "sync"] }
 webview2-com = "0.39"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "ico", "webp", "gif"] }

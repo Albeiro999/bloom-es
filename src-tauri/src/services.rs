@@ -19,7 +19,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_RBUTTONDOWN,
     WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
-use wmi::{COMLibrary, WMIConnection};
 
 use crate::monitors::{emit_to_role, labels_for_role, MonitorInfo, WindowRole};
 
@@ -714,52 +713,75 @@ unsafe extern "system" fn focus_event_proc(
     if !crate::utils::dock_previews_enabled() {
         return;
     }
-    std::thread::spawn(move || {
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextW, IsIconic, IsWindow};
-
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let hwnd = HWND(hwnd_raw as *mut _);
-        unsafe {
-            if !IsWindow(Some(hwnd)).as_bool() || IsIconic(hwnd).as_bool() {
-                return;
-            }
-        }
-
-        // Skip fullscreen windows (games, video players): capturing them can hitch.
-        if crate::utils::is_window_fullscreen(hwnd) {
-            return;
-        }
-
-        let mut text = [0u16; 2];
-        unsafe {
-            if GetWindowTextW(hwnd, &mut text) == 0 {
-                return;
-            }
-        }
-
-        // Refresh at most once per window every two seconds
-        if let Some(cache) = crate::state::THUMBNAIL_CACHE.get() {
-            if let Ok(guard) = cache.lock() {
-                if let Some((_, ts)) = guard.get(&hwnd_raw) {
-                    if crate::utils::get_now_ms() - ts < 2000 {
-                        return;
-                    }
-                }
-            }
-        }
-
-        if THUMB_CAPTURE_IN_FLIGHT.swap(true, Ordering::Relaxed) {
-            return;
-        }
-        let _guard = ThumbnailCaptureGuard;
-
-        if let Some(img) = crate::utils::capture_hwnd_to_base64(hwnd, 320, 200) {
-            cache_thumbnail(hwnd_raw, img);
-        }
-    });
+    queue_thumbnail(hwnd_raw, 200, 2000);
 }
 
-static THUMB_CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+/// The windows to capture: which, when, and how old (ms) its cached image has
+/// to be for it to be worth it.
+static THUMBNAILS: OnceLock<Sender<(isize, Instant, i64)>> = OnceLock::new();
+
+/// Has the thumbnail worker capture a window in `delay_ms`, once its animation
+/// has ended. Asking again meanwhile changes nothing.
+fn queue_thumbnail(hwnd: isize, delay_ms: u64, max_age_ms: i64) {
+    let worker = THUMBNAILS.get_or_init(|| {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || run_thumbnail_worker(&rx));
+        tx
+    });
+    let due = Instant::now() + Duration::from_millis(delay_ms);
+    let _ = worker.send((hwnd, due, max_age_ms));
+}
+
+fn run_thumbnail_worker(rx: &std::sync::mpsc::Receiver<(isize, Instant, i64)>) {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut waiting = BTreeMap::<isize, (Instant, i64)>::new();
+    loop {
+        let next = waiting
+            .iter()
+            .map(|(hwnd, (due, max_age))| (*due, *hwnd, *max_age))
+            .min();
+        let asked = match next {
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some((due, ..)) => rx.recv_timeout(due.saturating_duration_since(Instant::now())),
+        };
+        match (asked, next) {
+            (Ok((hwnd, due, max_age)), _) => {
+                let wanted = waiting.entry(hwnd).or_insert((due, max_age));
+                wanted.1 = wanted.1.min(max_age);
+            }
+            (Err(RecvTimeoutError::Timeout), Some((_, hwnd, max_age))) => {
+                waiting.remove(&hwnd);
+                refresh_thumbnail(hwnd, max_age);
+            }
+            _ => return,
+        }
+    }
+}
+
+fn refresh_thumbnail(hwnd_raw: isize, max_age_ms: i64) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextW, IsIconic};
+    let hwnd = HWND(hwnd_raw as *mut _);
+    let mut text = [0u16; 2];
+    // Capturing a fullscreen window (a game, a video) can make it hitch.
+    if unsafe { IsIconic(hwnd).as_bool() || GetWindowTextW(hwnd, &mut text) == 0 }
+        || crate::utils::is_window_fullscreen(hwnd)
+    {
+        return;
+    }
+    let fresh = crate::state::THUMBNAIL_CACHE.get().is_some_and(|cache| {
+        cache.lock().is_ok_and(|cache| {
+            cache
+                .get(&hwnd_raw)
+                .is_some_and(|(_, at)| crate::utils::get_now_ms() - at < max_age_ms)
+        })
+    });
+    if fresh {
+        return;
+    }
+    if let Some(img) = crate::utils::capture_hwnd_to_base64(hwnd, 320, 200) {
+        cache_thumbnail(hwnd_raw, img);
+    }
+}
 
 const MAX_CACHED_THUMBNAILS: usize = 15;
 
@@ -799,14 +821,6 @@ pub fn cache_thumbnail(hwnd: isize, image: String) {
     trim_thumbnail_cache(&mut guard, hwnd, |key| unsafe {
         IsWindow(Some(HWND(key as *mut _))).as_bool()
     });
-}
-
-struct ThumbnailCaptureGuard;
-
-impl Drop for ThumbnailCaptureGuard {
-    fn drop(&mut self) {
-        THUMB_CAPTURE_IN_FLIGHT.store(false, Ordering::Relaxed);
-    }
 }
 
 unsafe extern "system" fn thumbnail_capture_proc(
@@ -854,33 +868,7 @@ unsafe extern "system" fn thumbnail_capture_proc(
         return;
     }
 
-    let mut text = [0u16; 512];
-    let len = windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(hwnd, &mut text);
-    if len == 0 {
-        return;
-    }
-
-    let hwnd_raw = hwnd.0 as isize;
-
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(150));
-
-        // Skip if another capture refreshed this window very recently
-        if let Some(cache) = crate::state::THUMBNAIL_CACHE.get() {
-            if let Ok(guard) = cache.lock() {
-                if let Some((_, ts)) = guard.get(&hwnd_raw) {
-                    if crate::utils::get_now_ms() - ts < 300 {
-                        return;
-                    }
-                }
-            }
-        }
-
-        let hwnd = HWND(hwnd_raw as *mut _);
-        if let Some(img) = crate::utils::capture_hwnd_to_base64(hwnd, 320, 200) {
-            cache_thumbnail(hwnd_raw, img);
-        }
-    });
+    queue_thumbnail(hwnd.0 as isize, 150, 300);
 }
 
 unsafe extern "system" fn taskbar_event_proc(
@@ -939,6 +927,7 @@ pub(crate) fn wake_visualizer() {
 /// and the glow that follows the music, and both are part of the notch.
 fn audio_levels_wanted(app: &AppHandle) -> bool {
     ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
+        && !away()
         && labels_for_role(WindowRole::Notch).iter().any(|label| {
             window_state(label).notch_visible
                 && crate::monitors::binding_for_label(label)
@@ -1569,9 +1558,12 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                     }
                 }
                 // Sleeps until there is something to do.
-                next_command = rx
-                    .recv_timeout(POLL.saturating_sub(last_poll.elapsed()))
-                    .ok();
+                next_command = if away() {
+                    rx.recv().ok()
+                } else {
+                    rx.recv_timeout(POLL.saturating_sub(last_poll.elapsed()))
+                        .ok()
+                };
                 if matches!(next_command, Some(SystemCommand::VolumeChanged)) {
                     // A slider or a key held down changes it many times in a row.
                     std::thread::sleep(std::time::Duration::from_millis(30));
@@ -1581,61 +1573,224 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
     });
 
     let handle_brightness = app_handle.clone();
-    std::thread::spawn(move || {
-        let wmi_con = COMLibrary::new()
-            .and_then(|com_lib| WMIConnection::with_namespace_path("root\\WMI", com_lib))
-            .ok();
-        let initial_brightness = wmi_con
-            .as_ref()
-            .and_then(|wmi_con| wmi_con.query::<WmiMonitorBrightness>().ok())
-            .and_then(|res| res.first().map(|b| b.current_brightness as u32))
-            // A desktop has no WMI brightness: ask the monitor itself, so the
-            // slider starts at the real value instead of a made-up 50.
-            .or_else(read_physical_monitors_brightness)
-            .unwrap_or(50);
-        BRIGHTNESS_READ
-            .call_once(|| CURRENT_BRIGHTNESS.store(initial_brightness, Ordering::Relaxed));
-        let Some(wmi_con) = wmi_con else { return };
-        // Brightness keys are handled by Windows or the firmware, so follow the
-        // resulting changes as they happen; the overlay then appears at once.
-        // Changes Bloom made itself (its slider) are skipped like the poll did.
-        if let Ok(events) = wmi_con.raw_notification::<WmiMonitorBrightnessEvent>(
-            "SELECT * FROM WmiMonitorBrightnessEvent",
-        ) {
-            for event in events {
-                let Ok(event) = event else { break };
-                let brightness = event.brightness as u32;
-                if get_now_ms() - LAST_BRIGHTNESS_CHANGE.load(Ordering::Relaxed) < 2000
-                    || brightness == CURRENT_BRIGHTNESS.load(Ordering::Relaxed)
-                {
-                    continue;
-                }
-                CURRENT_BRIGHTNESS.store(brightness, Ordering::Relaxed);
-                emit_brightness_change(&handle_brightness, brightness);
-            }
-        }
-        // Fall back to polling when the subscription is unavailable or ends.
-        loop {
-            if get_now_ms() - LAST_BRIGHTNESS_CHANGE.load(Ordering::Relaxed) < 2000 {
-                std::thread::sleep(std::time::Duration::from_millis(500));
-                continue;
-            }
-            if let Ok(results) = wmi_con.query::<WmiMonitorBrightness>() {
-                if let Some(b) = results.first() {
-                    let brightness = b.current_brightness as u32;
-                    if brightness != CURRENT_BRIGHTNESS.load(Ordering::Relaxed) {
-                        CURRENT_BRIGHTNESS.store(brightness, Ordering::Relaxed);
-                        emit_brightness_change(&handle_brightness, brightness);
-                    }
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(1500));
-        }
-    });
+    std::thread::spawn(move || follow_brightness(&handle_brightness));
 
     start_visibility_worker(app_handle.clone());
 
     tx
+}
+
+/// Connects to the WMI classes about brightness. COM must be initialized on
+/// this thread.
+unsafe fn connect_wmi() -> Option<windows::Win32::System::Wmi::IWbemServices> {
+    use windows::core::BSTR;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    use windows::Win32::System::Wmi::{IWbemLocator, WbemLocator};
+    let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_ALL).ok()?;
+    let none = BSTR::new();
+    let services = locator
+        .ConnectServer(
+            &BSTR::from("root\\WMI"),
+            &none,
+            &none,
+            &none,
+            0,
+            &none,
+            None,
+        )
+        .ok()?;
+    allow_wmi_calls(&services);
+    Some(services)
+}
+
+/// Without impersonation on the proxy, WMI rejects the calls with
+/// WBEM_E_ACCESS_DENIED whenever process-wide COM security was not initialized
+/// for it.
+/// Each interface has its own proxy: pass the one that will be called.
+unsafe fn allow_wmi_calls(proxy: impl windows::core::Param<windows::core::IUnknown>) {
+    use windows::Win32::System::Com::{
+        CoSetProxyBlanket, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
+    };
+    // 10 = RPC_C_AUTHN_WINNT, 0 = RPC_C_AUTHZ_NONE (Win32_System_Rpc is not enabled).
+    let _ = CoSetProxyBlanket(
+        proxy,
+        10,
+        0,
+        windows::core::PCWSTR::null(),
+        RPC_C_AUTHN_LEVEL_CALL,
+        RPC_C_IMP_LEVEL_IMPERSONATE,
+        None,
+        EOAC_NONE,
+    );
+}
+
+/// Waits for the next row of a WMI query and reads one of its byte columns.
+/// `None` once there are no more.
+unsafe fn next_wmi_byte(
+    rows: &windows::Win32::System::Wmi::IEnumWbemClassObject,
+    column: windows::core::PCWSTR,
+) -> Option<u32> {
+    use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_UI1};
+    use windows::Win32::System::Wmi::WBEM_INFINITE;
+    let mut row = [None];
+    let mut returned = 0u32;
+    rows.Next(WBEM_INFINITE, &mut row, &mut returned)
+        .ok()
+        .ok()?;
+    let mut value = VARIANT::default();
+    row[0].take()?.Get(column, 0, &mut value, None, None).ok()?;
+    let inner = &value.Anonymous.Anonymous;
+    let byte = (inner.vt == VT_UI1).then(|| u32::from(inner.Anonymous.bVal));
+    let _ = VariantClear(&mut value);
+    byte
+}
+
+/// Runs a WMI query and reads a byte column of its first row.
+unsafe fn first_wmi_byte(
+    wmi: &windows::Win32::System::Wmi::IWbemServices,
+    query: &str,
+    column: windows::core::PCWSTR,
+) -> Option<u32> {
+    use windows::core::BSTR;
+    use windows::Win32::System::Wmi::{WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY};
+    let rows = wmi
+        .ExecQuery(
+            &BSTR::from("WQL"),
+            &BSTR::from(query),
+            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+            None,
+        )
+        .ok()?;
+    allow_wmi_calls(&rows);
+    next_wmi_byte(&rows, column)
+}
+
+/// Brightness of a laptop's own panel. A desktop has none.
+unsafe fn panel_brightness(wmi: &windows::Win32::System::Wmi::IWbemServices) -> Option<u32> {
+    let query = "SELECT CurrentBrightness FROM WmiMonitorBrightness";
+    first_wmi_byte(wmi, query, windows::core::w!("CurrentBrightness"))
+}
+
+/// The thread of `follow_brightness`, which sleeps on a PC without a panel.
+static BRIGHTNESS_FOLLOWER: OnceLock<std::thread::Thread> = OnceLock::new();
+
+/// Reads the brightness Bloom starts with, then follows the panel's.
+fn follow_brightness(app: &AppHandle) {
+    let _ = BRIGHTNESS_FOLLOWER.set(std::thread::current());
+    let _com = crate::com::ComGuard::mta();
+    loop {
+        let wmi = unsafe { connect_wmi() };
+        let panel = wmi
+            .as_ref()
+            .and_then(|wmi| unsafe { panel_brightness(wmi) });
+        BRIGHTNESS_READ.call_once(|| {
+            // A desktop has no WMI brightness: ask the monitor itself, so the
+            // slider starts at the real value instead of a made-up 50.
+            let initial = panel.or_else(read_physical_monitors_brightness);
+            CURRENT_BRIGHTNESS.store(initial.unwrap_or(50), Ordering::Relaxed);
+        });
+        if let (Some(wmi), Some(_)) = (wmi, panel) {
+            unsafe { follow_panel_brightness(app, &wmi) };
+        }
+        // Nothing to follow until the displays change: a laptop's lid opens.
+        std::thread::park();
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Brightness keys are handled by Windows or the firmware, so follow the
+/// resulting changes as they happen; the overlay then appears at once.
+unsafe fn follow_panel_brightness(
+    app: &AppHandle,
+    wmi: &windows::Win32::System::Wmi::IWbemServices,
+) {
+    use windows::core::BSTR;
+    use windows::Win32::System::Wmi::{WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY};
+    let changed = |brightness: u32| {
+        // Changes Bloom made itself (its slider) don't open the overlay.
+        if get_now_ms() - LAST_BRIGHTNESS_CHANGE.load(Ordering::Relaxed) >= 2000
+            && CURRENT_BRIGHTNESS.swap(brightness, Ordering::Relaxed) != brightness
+        {
+            emit_brightness_change(app, brightness);
+        }
+    };
+    if let Ok(events) = wmi.ExecNotificationQuery(
+        &BSTR::from("WQL"),
+        &BSTR::from("SELECT * FROM WmiMonitorBrightnessEvent"),
+        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+        None,
+    ) {
+        allow_wmi_calls(&events);
+        while let Some(brightness) = next_wmi_byte(&events, windows::core::w!("Brightness")) {
+            changed(brightness);
+        }
+    }
+    // Fall back to polling when the subscription is unavailable or ends.
+    while let Some(brightness) = panel_brightness(wmi) {
+        changed(brightness);
+        std::thread::sleep(Duration::from_millis(1500));
+        while away() {
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    }
+}
+
+/// Nobody sees Bloom: the session is locked (1) or its displays are off (2).
+static AWAY: AtomicU8 = AtomicU8::new(0);
+const AWAY_LOCKED: u8 = 1;
+const AWAY_DISPLAY_OFF: u8 = 2;
+
+pub(crate) fn away() -> bool {
+    AWAY.load(Ordering::Relaxed) != 0
+}
+
+/// Notes why nobody sees Bloom, or that it no longer holds, and returns whether
+/// that began (`Some(true)`) or ended (`Some(false)`) the absence.
+fn note_away(reasons: &AtomicU8, reason: u8, holds: bool) -> Option<bool> {
+    let before = if holds {
+        reasons.fetch_or(reason, Ordering::Relaxed)
+    } else {
+        reasons.fetch_and(!reason, Ordering::Relaxed)
+    };
+    let after = if holds {
+        before | reason
+    } else {
+        before & !reason
+    };
+    ((before == 0) != (after == 0)).then_some(after != 0)
+}
+
+/// Stops the work done for the screen while nobody sees it, and picks it up
+/// after. The workers look at `away` by themselves; the docks' pages sleep. The
+/// Island's doesn't: reminders and the timer live in it.
+fn set_away(reason: u8, holds: bool) {
+    let Some(left) = note_away(&AWAY, reason, holds) else {
+        return;
+    };
+    crate::diagnostics::record("away", if left { "began" } else { "ended" });
+    let Some(app) = DISPLAY_MONITOR_HANDLE.get() else {
+        return;
+    };
+    if !left {
+        wake_cursor_worker();
+        wake_visualizer();
+        if let Some(tx) = COMMAND_SENDER.get() {
+            let _ = tx.send(SystemCommand::VolumeChanged);
+        }
+        schedule_display_reposition(500);
+    }
+    tauri::async_runtime::spawn(async move {
+        for label in labels_for_role(WindowRole::Dock) {
+            if !left {
+                wake_webview(app, &label);
+            } else if let Some(window) = app.get_webview_window(&label) {
+                sleep_window(&window);
+            }
+        }
+        if !left {
+            schedule_window_change();
+        }
+    });
 }
 
 static VISIBILITY_UPDATES: OnceLock<SyncSender<()>> = OnceLock::new();
@@ -1719,6 +1874,10 @@ fn start_visibility_worker(app_handle: AppHandle) {
         loop {
             if SHUTTING_DOWN.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(150));
+                continue;
+            }
+            if away() {
+                let _ = receiver.recv();
                 continue;
             }
             let started = Instant::now();
@@ -2483,56 +2642,13 @@ pub fn setup_brightness_worker() {
     let _ = BRIGHTNESS_SENDER.set(tx);
     std::thread::spawn(move || unsafe {
         // Direct WMI COM + DXVA2 implementation (zero child processes spawned).
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CoUninitialize, CLSCTX_ALL,
-            COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
-        };
         use windows::Win32::System::Variant::{VariantClear, VARENUM, VARIANT};
-        use windows::Win32::System::Wmi::{
-            IWbemClassObject, IWbemLocator, WbemLocator, WBEM_GENERIC_FLAG_TYPE,
-        };
+        use windows::Win32::System::Wmi::{IWbemClassObject, WBEM_GENERIC_FLAG_TYPE};
 
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-
-        let locator: IWbemLocator = match CoCreateInstance(&WbemLocator, None, CLSCTX_ALL) {
-            Ok(l) => l,
-            Err(_) => {
-                CoUninitialize();
-                return;
-            }
+        let _com = crate::com::ComGuard::mta();
+        let Some(services) = connect_wmi() else {
+            return;
         };
-        let ns = windows::core::BSTR::from("root\\WMI");
-        let empty_bstr = windows::core::BSTR::new();
-        let services = match locator.ConnectServer(
-            &ns,
-            &empty_bstr,
-            &empty_bstr,
-            &empty_bstr,
-            0,
-            &empty_bstr,
-            None,
-        ) {
-            Ok(s) => s,
-            Err(_) => {
-                CoUninitialize();
-                return;
-            }
-        };
-
-        // Without impersonation on the proxy, WMI rejects the query with
-        // WBEM_E_ACCESS_DENIED whenever process-wide COM security was not
-        // initialized for it, so every write was silently dropped.
-        // 10 = RPC_C_AUTHN_WINNT, 0 = RPC_C_AUTHZ_NONE (Win32_System_Rpc is not enabled).
-        let _ = CoSetProxyBlanket(
-            &services,
-            10,
-            0,
-            windows::core::PCWSTR::null(),
-            RPC_C_AUTHN_LEVEL_CALL,
-            RPC_C_IMP_LEVEL_IMPERSONATE,
-            None,
-            EOAC_NONE,
-        );
 
         // GetMethod only works on the class definition; on an instance it
         // fails with WBEM_E_ILLEGAL_OPERATION. Resolve the input signature once.
@@ -2632,7 +2748,6 @@ pub fn setup_brightness_worker() {
             // 2. Desktop external monitor via Physical Monitor API (DXVA2 DDC/CI)
             set_physical_monitors_brightness(brightness, &mut silent_monitors);
         }
-        CoUninitialize();
     });
 }
 
@@ -4963,6 +5078,10 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
             let mut pending = false;
             let mut unseen_until = last_frame;
             while !SHUTTING_DOWN.load(Ordering::Relaxed) {
+                if away() {
+                    let _ = receiver.recv();
+                    continue;
+                }
                 let wait = if pending || Instant::now() < unseen_until {
                     EDGE_POLL
                 } else {
@@ -5126,7 +5245,7 @@ fn run_mouse_hook_thread() {
                 }
                 // Every movement goes through the hook before it reaches the game.
                 // The cursor worker still looks at the pointer without it.
-                if POINTER_COVERED.load(Ordering::Relaxed) && !bloom_in_front() {
+                if away() || (POINTER_COVERED.load(Ordering::Relaxed) && !bloom_in_front()) {
                     if let Some(old) = hook.take() {
                         let _ = UnhookWindowsHookEx(old);
                     }
@@ -7090,6 +7209,14 @@ pub fn setup_display_change_monitor(app_handle: AppHandle) {
 
     std::thread::spawn(|| unsafe {
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::System::Power::{
+            RegisterPowerSettingNotification, UnregisterPowerSettingNotification,
+        };
+        use windows::Win32::System::RemoteDesktop::{
+            WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+            NOTIFY_FOR_THIS_SESSION,
+        };
+        use windows::Win32::System::SystemServices::GUID_SESSION_DISPLAY_STATUS;
         use windows::Win32::UI::WindowsAndMessaging::*;
 
         let taskbar_created =
@@ -7126,18 +7253,46 @@ pub fn setup_display_change_monitor(app_handle: AppHandle) {
             None,
         );
 
-        if hwnd.is_err() {
+        let Ok(hwnd) = hwnd else {
             return;
-        }
+        };
+        DISPLAY_MONITOR_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
 
         TASKBAR_HOOKS.with_borrow_mut(|hooks| follow_native_taskbar(hooks));
+
+        // The session's displays and not the console's: over remote desktop the
+        // PC's own can be off while Bloom is in use.
+        let display = RegisterPowerSettingNotification(
+            windows::Win32::Foundation::HANDLE(hwnd.0),
+            &GUID_SESSION_DISPLAY_STATUS,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        );
+        let session = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        if session.is_ok() {
+            let _ = WTSUnRegisterSessionNotification(hwnd);
+        }
+        if let Ok(display) = display {
+            let _ = UnregisterPowerSettingNotification(display);
+        }
+        let _ = DestroyWindow(hwnd);
     });
+}
+
+static DISPLAY_MONITOR_HWND: AtomicIsize = AtomicIsize::new(0);
+
+/// Bloom is closing: ends the thread above, which takes back what it registered.
+pub fn stop_display_change_monitor() {
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let hwnd = HWND(DISPLAY_MONITOR_HWND.swap(0, Ordering::Relaxed) as *mut _);
+    if !hwnd.is_invalid() {
+        let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    }
 }
 
 /// Display and power notifications arrive in bursts (resolution change, wake)
@@ -7157,27 +7312,31 @@ fn schedule_display_reposition(delay_ms: u64) {
     }
 }
 
-/// Whether a WM_SETTINGCHANGE lParam names a display metric that can change
-/// window geometry, monitor DPI or text scaling.
-unsafe fn setting_change_is_display_metric(lparam: windows::Win32::Foundation::LPARAM) -> bool {
-    if lparam.0 == 0 {
-        return false;
-    }
+/// What a WM_SETTINGCHANGE is about, from its lParam.
+unsafe fn setting_change_name(lparam: LPARAM) -> String {
     let ptr = lparam.0 as *const u16;
-    let mut len = 0usize;
-    while len < 64 {
-        let unit = unsafe { *ptr.add(len) };
-        if unit == 0 {
-            break;
-        }
-        len += 1;
+    if ptr.is_null() {
+        return String::new();
     }
-    if len == 0 || len >= 64 {
-        return false;
-    }
-    let name = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) });
-    name.eq_ignore_ascii_case("WindowMetrics") || name.eq_ignore_ascii_case("WorkArea")
+    let name = (0..64)
+        .map(|i| unsafe { *ptr.add(i) })
+        .take_while(|&unit| unit != 0);
+    String::from_utf16_lossy(&name.collect::<Vec<_>>())
 }
+
+/// Whether `color` is another than the last one told.
+fn is_new_accent(last: &Mutex<String>, color: &str) -> bool {
+    let mut last = last
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let changed = *last != color;
+    if changed {
+        color.clone_into(&mut last);
+    }
+    changed
+}
+
+static LAST_ACCENT: Mutex<String> = Mutex::new(String::new());
 
 unsafe extern "system" fn display_monitor_proc(
     hwnd: HWND,
@@ -7186,6 +7345,8 @@ unsafe extern "system" fn display_monitor_proc(
     lparam: windows::Win32::Foundation::LPARAM,
 ) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::Foundation::LRESULT;
+    use windows::Win32::System::Power::POWERBROADCAST_SETTING;
+    use windows::Win32::System::SystemServices::GUID_SESSION_DISPLAY_STATUS;
     use windows::Win32::UI::WindowsAndMessaging::*;
 
     const WM_DISPLAYCHANGE: u32 = 0x007E;
@@ -7257,12 +7418,35 @@ unsafe extern "system" fn display_monitor_proc(
             }
             LRESULT(0)
         }
+        WM_CLOSE => {
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        WM_WTSSESSION_CHANGE => {
+            match wparam.0 as u32 {
+                WTS_SESSION_LOCK => set_away(AWAY_LOCKED, true),
+                WTS_SESSION_UNLOCK => set_away(AWAY_LOCKED, false),
+                _ => {}
+            }
+            LRESULT(0)
+        }
         WM_DISPLAYCHANGE => {
             schedule_display_reposition(200);
+            if let Some(thread) = BRIGHTNESS_FOLLOWER.get() {
+                thread.unpark();
+            }
             LRESULT(0)
         }
         WM_POWERBROADCAST => {
             let pw = wparam.0 as u32;
+            if pw == PBT_POWERSETTINGCHANGE && lparam.0 != 0 {
+                let setting = &*(lparam.0 as *const POWERBROADCAST_SETTING);
+                if setting.PowerSetting == GUID_SESSION_DISPLAY_STATUS {
+                    // 0 is off, 1 on and 2 dimmed.
+                    set_away(AWAY_DISPLAY_OFF, setting.Data[0] == 0);
+                }
+                return LRESULT(1);
+            }
             let resumed = pw == PBT_APMRESUMESUSPEND || pw == PBT_APMRESUMEAUTOMATIC;
             if pw == PBT_APMPOWERSTATUSCHANGE || resumed {
                 // Longer delay for wake from sleep to allow display to fully initialize
@@ -7271,7 +7455,20 @@ unsafe extern "system" fn display_monitor_proc(
             LRESULT(0)
         }
         WM_DWMCOLORIZATIONCOLORCHANGED | WM_SETTINGCHANGE => {
-            if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get() {
+            let name = if msg == WM_SETTINGCHANGE {
+                setting_change_name(lparam)
+            } else {
+                String::new()
+            };
+            // Display resolution/DPI/text scaling changes arrive as
+            // WM_SETTINGCHANGE ("WindowMetrics") and work-area changes
+            // ("WorkArea"). Reconcile all windows, AppBars and overlays so
+            // every display uses its new geometry without a restart.
+            if name.eq_ignore_ascii_case("WindowMetrics") || name.eq_ignore_ascii_case("WorkArea") {
+                schedule_display_reposition(250);
+            }
+            let about_color = msg != WM_SETTINGCHANGE || name == "ImmersiveColorSet";
+            if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get().filter(|_| about_color) {
                 let color_hex = if let Some(c) = crate::commands::get_windows_accent_color() {
                     c
                 } else {
@@ -7292,14 +7489,8 @@ unsafe extern "system" fn display_monitor_proc(
                         "#0078d4".to_string()
                     }
                 };
-                let _ = app_handle.emit("system-accent-changed", color_hex);
-
-                // Display resolution/DPI/text scaling changes arrive as
-                // WM_SETTINGCHANGE ("WindowMetrics") and work-area changes
-                // ("WorkArea"). Reconcile all windows, AppBars and overlays so
-                // every display uses its new geometry without a restart.
-                if msg == WM_SETTINGCHANGE && setting_change_is_display_metric(lparam) {
-                    schedule_display_reposition(250);
+                if is_new_accent(&LAST_ACCENT, &color_hex) {
+                    let _ = app_handle.emit("system-accent-changed", color_hex);
                 }
             }
             DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -7892,6 +8083,49 @@ mod tests {
         let mut menu = idle;
         menu.menu_open = true;
         assert!(!dock_rests(&menu, false, true));
+    }
+
+    #[test]
+    #[ignore = "needs a display that says its size"]
+    fn reads_what_wmi_says_of_a_display() {
+        let _com = crate::com::ComGuard::mta();
+        let query = "SELECT MaxHorizontalImageSize FROM WmiMonitorBasicDisplayParams";
+        let width = unsafe {
+            let wmi = super::connect_wmi().unwrap();
+            super::first_wmi_byte(&wmi, query, windows::core::w!("MaxHorizontalImageSize"))
+        };
+        assert!(width.is_some(), "WMI gave nothing");
+    }
+
+    #[test]
+    fn being_away_ends_when_no_reason_is_left() {
+        use super::{note_away, AWAY_DISPLAY_OFF, AWAY_LOCKED};
+        let reasons = std::sync::atomic::AtomicU8::new(0);
+        // Windows says the display is on when Bloom starts.
+        assert_eq!(note_away(&reasons, AWAY_DISPLAY_OFF, false), None);
+        assert_eq!(note_away(&reasons, AWAY_LOCKED, true), Some(true));
+        assert_eq!(note_away(&reasons, AWAY_DISPLAY_OFF, true), None);
+        assert_eq!(note_away(&reasons, AWAY_DISPLAY_OFF, false), None);
+        assert_eq!(note_away(&reasons, AWAY_LOCKED, false), Some(false));
+    }
+
+    #[test]
+    fn an_accent_is_told_once() {
+        let last = std::sync::Mutex::new(String::new());
+        assert!(super::is_new_accent(&last, "#0078d4"));
+        assert!(!super::is_new_accent(&last, "#0078d4"));
+        assert!(super::is_new_accent(&last, "#ff0000"));
+    }
+
+    #[test]
+    fn a_setting_change_says_what_it_is_about() {
+        use windows::Win32::Foundation::LPARAM;
+        let name = windows::core::w!("ImmersiveColorSet");
+        unsafe {
+            let about = super::setting_change_name(LPARAM(name.0 as isize));
+            assert_eq!(about, "ImmersiveColorSet");
+            assert_eq!(super::setting_change_name(LPARAM(0)), "");
+        }
     }
 
     #[test]

@@ -1668,24 +1668,48 @@ fn packaged_exe_icon(path: &str) -> Option<String> {
     icon_from_aumid(&aumid)
 }
 
-/// Command line of a process, via WMI. Used to identify PWAs hosted inside browser processes.
+/// Command line of a process. Used to identify PWAs hosted inside browser processes.
 fn process_command_line(pid: u32) -> Option<String> {
-    use serde::Deserialize;
-    #[derive(Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Win32Process {
-        command_line: Option<String>,
+    use windows::Wdk::System::Threading::{
+        NtQueryInformationProcess, ProcessCommandLineInformation,
+    };
+    use windows::Win32::Foundation::{CloseHandle, UNICODE_STRING};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut size = 0u32;
+        let null = std::ptr::null_mut();
+        let _ =
+            NtQueryInformationProcess(process, ProcessCommandLineInformation, null, 0, &mut size);
+        // A UNICODE_STRING, aligned as one, and the text it points to.
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8).max(2)];
+        let read = NtQueryInformationProcess(
+            process,
+            ProcessCommandLineInformation,
+            buffer.as_mut_ptr().cast(),
+            (buffer.len() * 8) as u32,
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        read.ok().ok()?;
+        let line = &*buffer.as_ptr().cast::<UNICODE_STRING>();
+        (!line.Buffer.is_null()).then(|| {
+            let text = std::slice::from_raw_parts(line.Buffer.0, usize::from(line.Length) / 2);
+            String::from_utf16_lossy(text)
+        })
     }
+}
 
-    let com = wmi::COMLibrary::new().ok()?;
-    let connection = wmi::WMIConnection::new(com).ok()?;
-    let results: Vec<Win32Process> = connection
-        .raw_query(format!(
-            "SELECT CommandLine FROM Win32_Process WHERE ProcessId = {}",
-            pid
-        ))
-        .ok()?;
-    results.into_iter().next().and_then(|p| p.command_line)
+#[cfg(test)]
+mod command_line_tests {
+    #[test]
+    fn reads_the_command_line_of_a_process() {
+        let mine = super::process_command_line(std::process::id()).unwrap();
+        let program = std::env::args().next().unwrap();
+        assert!(mine.contains(&program), "{mine}");
+        // Without access to it there is nothing to read.
+        assert_eq!(super::process_command_line(4), None);
+    }
 }
 
 fn pwa_icon_from_command_line(process_path: &str, command_line: &str) -> Option<String> {

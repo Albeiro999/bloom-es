@@ -515,6 +515,7 @@ fn main() {
             set_taskbar_visibility(true, true);
             NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
             set_native_osd_suppressed(false);
+            stop_display_change_monitor();
         }
     });
 }

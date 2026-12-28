@@ -40,6 +40,12 @@ use crate::com::ComGuard;
 
 const PROP_CONNECTED: &str = "System.Devices.Aep.IsConnected";
 const PROP_CONTAINER: &str = "System.Devices.Aep.ContainerId";
+/// What a device is, as `BluetoothClassOfDevice` and `BluetoothLEAppearance`
+/// number it. Windows lists them without opening the device.
+const PROP_CLASS_MAJOR: &str = "System.Devices.Aep.Bluetooth.Cod.Major";
+const PROP_CLASS_MINOR: &str = "System.Devices.Aep.Bluetooth.Cod.Minor";
+const PROP_LE_CATEGORY: &str = "System.Devices.Aep.Bluetooth.Le.Appearance.Category";
+const PROP_LE_SUBCATEGORY: &str = "System.Devices.Aep.Bluetooth.Le.Appearance.Subcategory";
 /// The battery level Windows shows in Settings, on the device's PnP nodes.
 const PROP_BATTERY: &str = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
 /// How long Windows waits for the user to answer a pairing prompt.
@@ -205,7 +211,25 @@ fn le_form(category: u16, subcategory: u16) -> Option<&'static str> {
     }
 }
 
-/// A device's kind and, for audio devices, its form.
+/// `device_type` from what the listing already brought, when it says.
+fn listed_type(info: &DeviceInformation) -> Option<(&'static str, Option<&'static str>)> {
+    let code = |key| prop::<u16>(info, key);
+    let found = if let (Some(major), Some(minor)) = (code(PROP_CLASS_MAJOR), code(PROP_CLASS_MINOR))
+    {
+        let raw = u32::from(major) << 8 | u32::from(minor) << 2;
+        (classic_kind(raw), classic_form(raw))
+    } else {
+        let category = code(PROP_LE_CATEGORY)?;
+        let subcategory = code(PROP_LE_SUBCATEGORY).unwrap_or(0);
+        (
+            le_kind(category, subcategory),
+            le_form(category, subcategory),
+        )
+    };
+    (found.0 != "other").then_some(found)
+}
+
+/// A device's kind and, for audio devices, its form. Opens the device.
 fn device_type(id: &HSTRING) -> (&'static str, Option<&'static str>) {
     if let Ok(device) = BluetoothDevice::FromIdAsync(id).and_then(|op| op.join()) {
         if let Ok(raw) = device.ClassOfDevice().and_then(|c| c.RawValue()) {
@@ -340,14 +364,21 @@ fn list_sync() -> Vec<BtDevice> {
     for selector in selectors(true) {
         for info in find_all(
             &selector,
-            &[PROP_CONNECTED, PROP_CONTAINER],
+            &[
+                PROP_CONNECTED,
+                PROP_CONTAINER,
+                PROP_CLASS_MAJOR,
+                PROP_CLASS_MINOR,
+                PROP_LE_CATEGORY,
+                PROP_LE_SUBCATEGORY,
+            ],
             DeviceInformationKind::AssociationEndpoint,
         ) {
             let Ok(id) = info.Id() else { continue };
             let name = info.Name().map(|n| n.to_string()).unwrap_or_default();
             let connected = prop::<bool>(&info, PROP_CONNECTED).unwrap_or(false);
             let container = prop::<GUID>(&info, PROP_CONTAINER);
-            let (kind, form) = device_type(&id);
+            let (kind, form) = listed_type(&info).unwrap_or_else(|| device_type(&id));
             let device = BtDevice {
                 id: id.to_string(),
                 name,
@@ -598,11 +629,6 @@ fn follow_up_buds(id: String, name: String) {
     });
 }
 
-fn notify_paired_change(tx: &Sender<()>) {
-    emit("bluetooth-changed", ());
-    let _ = tx.send(());
-}
-
 fn watch(
     selector: &HSTRING,
     on_added: impl Fn(&DeviceInformation) + Send + Sync + 'static,
@@ -660,6 +686,7 @@ pub fn setup_bluetooth_notifications(app: AppHandle) {
                 // Coalesce classic and LE updates for the same physical device.
                 std::thread::sleep(Duration::from_millis(250));
                 while changed_rx.try_recv().is_ok() {}
+                emit("bluetooth-changed", ());
                 let current = list_sync();
                 if started.elapsed() >= Duration::from_secs(5) {
                     for change in connection_changes(&previous, &current) {
@@ -685,9 +712,9 @@ pub fn setup_bluetooth_notifications(app: AppHandle) {
             let removed_tx = changed_tx.clone();
             if let Ok(watcher) = watch(
                 &selector,
-                move |_| notify_paired_change(&added_tx),
-                move |_| notify_paired_change(&updated_tx),
-                move |_| notify_paired_change(&removed_tx),
+                move |_| added_tx.send(()).unwrap_or(()),
+                move |_| updated_tx.send(()).unwrap_or(()),
+                move |_| removed_tx.send(()).unwrap_or(()),
             ) {
                 watchers.push(watcher);
             }
