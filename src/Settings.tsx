@@ -25,10 +25,10 @@ import {
 	Palette,
 	PanelBottom,
 	PanelTop,
-	Plug,
 	Settings,
 	SlidersVertical,
 	Sparkles,
+	Wrench,
 	X
 } from "lucide-react";
 import { loadedAhead } from "./loadedAhead";
@@ -54,8 +54,8 @@ const [DockTab, loadDock] = loadedAhead(async () => (await import("./settings/Do
 const [OverlaysTab, loadOverlays] = loadedAhead(
 	async () => (await import("./settings/OverlaysTab")).OverlaysTab
 );
-const [IntegrationsTab, loadIntegrations] = loadedAhead(
-	async () => (await import("./settings/IntegrationsTab")).IntegrationsTab
+const [ToolsTab, loadTools] = loadedAhead(
+	async () => (await import("./settings/ToolsTab")).ToolsTab
 );
 const [AboutTab, loadAbout] = loadedAhead(
 	async () => (await import("./settings/AboutTab")).AboutTab
@@ -71,7 +71,7 @@ const LOAD: Record<SettingsTab, () => Promise<unknown>> = {
 	notch: loadNotch,
 	dock: loadDock,
 	overlays: loadOverlays,
-	integrations: loadIntegrations,
+	tools: loadTools,
 	about: loadAbout
 };
 /** The tabs with scenes of their own (see FeaturePreview). */
@@ -80,15 +80,17 @@ const PREVIEWED: SettingsTab[] = ["general", "appearance", "notch", "dock", "ove
 const appWindow = getCurrentWebviewWindow();
 
 const TABS: { id: SettingsTab; icon: typeof Settings; startsGroup?: boolean }[] = [
-	{ id: "whatsnew", icon: Sparkles },
 	{ id: "general", icon: Settings },
 	{ id: "appearance", icon: Palette, startsGroup: true },
 	{ id: "notch", icon: PanelTop },
 	{ id: "dock", icon: PanelBottom },
 	{ id: "overlays", icon: SlidersVertical },
-	{ id: "integrations", icon: Plug, startsGroup: true },
-	{ id: "about", icon: Info }
+	{ id: "tools", icon: Wrench },
+	{ id: "about", icon: Info, startsGroup: true },
+	{ id: "whatsnew", icon: Sparkles }
 ];
+/** With news nobody has seen, they go first. */
+const TABS_WITH_NEWS = [TABS[TABS.length - 1], ...TABS.slice(0, -1)];
 
 function getTAB_COPY(): Record<SettingsTab, string> {
 	return {
@@ -98,23 +100,25 @@ function getTAB_COPY(): Record<SettingsTab, string> {
 		notch: t("ui.settings.chooseWhatAppearsAtTheTopOfYourScreen"),
 		dock: t("ui.settings.shapeTheTaskbarReplacementAroundYourWorkflow"),
 		overlays: t("ui.settings.keepQuickControlsVisibleOnlyWhenYouNeedThem"),
-		integrations: t("ui.settings.connectYourAppsAndServicesToBloom"),
+		tools: t("settings.plus.tools.copy"),
 		about: t("ui.settings.versionUpdatesAndYourSettingsData")
 	};
 }
 
 /** The list of tabs. Only the open one takes the Tab key; the arrows go through the rest. */
 function Sidebar({
+	tabs,
 	active,
 	onSelect
 }: {
+	tabs: typeof TABS;
 	active: SettingsTab;
 	onSelect: (tab: SettingsTab) => void;
 }) {
 	const list = useRef<HTMLDivElement>(null);
 	const onKeyDown = (e: KeyboardEvent) => {
-		const at = TABS.findIndex(({ id }) => id === active);
-		const last = TABS.length - 1;
+		const at = tabs.findIndex(({ id }) => id === active);
+		const last = tabs.length - 1;
 		const to = {
 			ArrowDown: at === last ? 0 : at + 1,
 			ArrowUp: at === 0 ? last : at - 1,
@@ -123,7 +127,7 @@ function Sidebar({
 		}[e.key];
 		if (to === undefined) return;
 		e.preventDefault();
-		onSelect(TABS[to].id);
+		onSelect(tabs[to].id);
 		list.current?.querySelectorAll("button")[to]?.focus();
 	};
 	return (
@@ -135,7 +139,7 @@ function Sidebar({
 			aria-label={t("settings.title")}
 			onKeyDown={onKeyDown}
 		>
-			{TABS.map(({ id, icon: Icon, startsGroup }) => (
+			{tabs.map(({ id, icon: Icon, startsGroup }) => (
 				<button
 					key={id}
 					type="button"
@@ -175,11 +179,15 @@ function SettingsApp() {
 	const settings = useSettings();
 	const { markWhatsNewSeen, whatsNewSeen, appVersion, isLoaded } = settings;
 	const autoOpenedRef = useRef(false);
+	const [newsFirst, setNewsFirst] = useState(false);
 	// Starts in "Novedades" while its news were not seen. After an update the splash opens this window.
 	useEffect(() => {
 		if (autoOpenedRef.current || !isLoaded || !appVersion) return;
 		autoOpenedRef.current = true;
-		if (hasNews(whatsNewSeen, appVersion)) void openTab("whatsnew");
+		if (!hasNews(whatsNewSeen, appVersion)) return;
+		// They stay there until the window closes, though opening them marks them as seen.
+		setNewsFirst(true);
+		void openTab("whatsnew");
 	}, [isLoaded, appVersion, whatsNewSeen]);
 	useEffect(() => {
 		if (activeTab === "whatsnew" && isLoaded && appVersion && whatsNewSeen !== appVersion)
@@ -307,7 +315,11 @@ function SettingsApp() {
 					<span>Bloom Plus</span>
 				</div>
 				<SettingsSearch onGoTo={onGoTo} />
-				<Sidebar active={activeTab} onSelect={(tab) => void openTab(tab)} />
+				<Sidebar
+					tabs={newsFirst ? TABS_WITH_NEWS : TABS}
+					active={activeTab}
+					onSelect={(tab) => void openTab(tab)}
+				/>
 			</aside>
 
 			<main
@@ -434,12 +446,7 @@ function SettingsApp() {
 							{activeTab === "notch" && <NotchTab settings={settings} />}
 							{activeTab === "dock" && <DockTab settings={settings} />}
 							{activeTab === "overlays" && <OverlaysTab settings={settings} />}
-							{activeTab === "integrations" && (
-								<IntegrationsTab
-									agentAlertsEnabled={settings.agentAlertsEnabled}
-									onToggleAgentAlerts={settings.toggleAgentAlerts}
-								/>
-							)}
+							{activeTab === "tools" && <ToolsTab settings={settings} />}
 							{activeTab === "about" && (
 								<AboutTab
 									appVersion={settings.appVersion}
@@ -447,6 +454,7 @@ function SettingsApp() {
 									importStatus={settings.importStatus}
 									handleExportSettings={settings.handleExportSettings}
 									handleImportSettings={settings.handleImportSettings}
+									onGoTo={onGoTo}
 								/>
 							)}
 						</Suspense>

@@ -27,6 +27,22 @@ export function Switch({
 	);
 }
 
+/** One that lives inside another feature brings it along: alone it would show nowhere. */
+export const inside = (home: boolean, toggleHome: () => void, on: boolean, toggle: () => void) =>
+	[
+		() => {
+			if (!home) toggleHome();
+			if (home || !on) toggle();
+		},
+		home && on
+	] as const;
+
+/** For the switch of a panel: the Island needs one at least, so the last one stays on. */
+export const lastPanel = (on: boolean, enabledPanelCount: number) =>
+	on && enabledPanelCount <= 1
+		? { disabled: true, title: t("ui.notchTab.atLeastOnePanel") }
+		: undefined;
+
 /** Two or three choices, always in sight. */
 export function Segments<T extends string>({
 	value,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -8,6 +8,7 @@ import {
 	ClipboardCopy,
 	FileDown,
 	LoaderCircle,
+	ShieldCheck,
 	Tag,
 	Upload,
 	WifiOff
@@ -20,6 +21,10 @@ import { SettingRow } from "./SettingRow";
 import { gatherReport } from "./supportReport";
 import "./AboutTab.css";
 
+const PrivacyLicenses = lazy(async () => ({
+	default: (await import("./PrivacyLicenses")).PrivacyLicenses
+}));
+
 const ORIGINAL_URL = "https://github.com/little-systems/bloom";
 const ORIGINAL_AUTHOR_URL = "https://github.com/SehajveerSingh2005";
 
@@ -29,6 +34,7 @@ interface AboutTabProps {
 	importStatus: string;
 	handleExportSettings: () => void;
 	handleImportSettings: () => void;
+	onGoTo: (tab: string, previewId?: string) => void;
 }
 
 function Person({ name, title, url }: { name: string; title: string; url: string }) {
@@ -154,9 +160,11 @@ export function AboutTab({
 	exportStatus,
 	importStatus,
 	handleExportSettings,
-	handleImportSettings
+	handleImportSettings,
+	onGoTo
 }: AboutTabProps) {
 	useTranslation();
+	const [privacyOpen, setPrivacyOpen] = useState(false);
 	const exportLabel =
 		{
 			exporting: t("settings.about.exporting"),
@@ -170,6 +178,13 @@ export function AboutTab({
 			error: t("ui.aboutTab.importFailedCheckTheFileAndTryAgain")
 		}[importStatus] ?? t("settings.about.import");
 
+	if (privacyOpen) {
+		return (
+			<Suspense>
+				<PrivacyLicenses onBack={() => setPrivacyOpen(false)} onGoTo={onGoTo} />
+			</Suspense>
+		);
+	}
 	return (
 		<>
 			<div className="about-header">
@@ -237,6 +252,14 @@ export function AboutTab({
 
 			<div className="setting-group-label">{t("settings.plus.about.support")}</div>
 			<div className="setting-group">
+				<SettingRow
+					previewId="about-privacy"
+					icon={ShieldCheck}
+					label={t("settings.privacy.title")}
+					desc={t("settings.privacy.desc")}
+					action
+					onClick={() => setPrivacyOpen(true)}
+				/>
 				<ReportRow version={appVersion} />
 			</div>
 		</>

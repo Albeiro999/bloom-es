@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type ComponentType } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { listen } from "../tauriEvent";
 import {
 	Sun,
@@ -16,7 +17,14 @@ import {
 	type LucideProps
 } from "lucide-react";
 import { t, useTranslation } from "../i18n";
-import { askIpPlace, FORECAST_FIELDS, readForecast, type Forecast, type Place } from "../weather";
+import {
+	askIpPlace,
+	FORECAST_FIELDS,
+	mayAskIpPlace,
+	readForecast,
+	type Forecast,
+	type Place
+} from "../weather";
 import { getBootSettings } from "./settingsBus";
 import { useSettingsSync } from "./useSettingsSync";
 
@@ -83,7 +91,7 @@ export function conditionKeyForCode(code: number): string {
 	return WMO_CODES[code] || "weather.conditions.unknown";
 }
 
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
 // Where the IP address says the PC is, asked at most once a day. It is not a
 // setting: without the `bloom-` prefix it stays out of settings.json, exports
@@ -160,9 +168,22 @@ function lookUpIpPlace(): Promise<Place | null> {
 	return ipLookup;
 }
 
+/** The user asks for the city of their connection, in place of the chosen one. */
+export async function findMyCity(): Promise<Place | null> {
+	for (const [key, value] of [
+		["bloom-weather-lat", null],
+		["bloom-weather-lon", null],
+		["bloom-weather-ip-allowed", "true"]
+	])
+		await invoke("save_setting", { key, value });
+	const place = await lookUpIpPlace();
+	void emit("weather-refresh");
+	return place;
+}
+
 /**
- * Where the weather is for: the city chosen in Settings or, without one, where
- * the IP address says. Null when nobody knows, instead of guessing a place.
+ * Where the weather is for: the city chosen in Settings or, if the user asked for
+ * it, the one of their connection. Null when nobody knows, instead of guessing.
  */
 async function resolvePlace(): Promise<Place | null> {
 	const settings = (getBootSettings() ??
@@ -173,6 +194,7 @@ async function resolvePlace(): Promise<Place | null> {
 	if (Number.isFinite(lat) && Number.isFinite(lon)) {
 		return { lat, lon, city: settings["bloom-weather-city"] ?? "" };
 	}
+	if (!mayAskIpPlace(settings)) return null;
 	const saved = savedIpPlace();
 	if (saved && Date.now() - saved.at < IP_LOCATION_TTL_MS) return saved;
 	return (await lookUpIpPlace()) ?? saved;
@@ -316,7 +338,7 @@ export function useWeather(enabled: boolean) {
 	// Listen for instant refresh from Settings
 	useEffect(() => (enabled ? onPlaceChange(doFetch) : undefined), [enabled, doFetch]);
 
-	// Now, when the unit changes, every 30 minutes and when the internet comes back
+	// Now, when the unit changes, every hour and when the internet comes back
 	useEffect(() => {
 		if (!enabled) return;
 		doFetch();
@@ -339,7 +361,7 @@ export function useWeather(enabled: boolean) {
 }
 
 /** The forecast is asked for only by the open panel, and kept this long. */
-const FORECAST_FRESH_MS = 30 * 60 * 1000;
+const FORECAST_FRESH_MS = REFRESH_INTERVAL_MS;
 /** Without a connection, an older one is still better than nothing up to here. */
 const FORECAST_USABLE_MS = 3 * 60 * 60 * 1000;
 

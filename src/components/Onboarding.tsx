@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
+import { findMyCity } from "../hooks/useWeather";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
 import { Motion } from "./Motion";
@@ -114,6 +115,38 @@ function Arrow({ down }: { down: boolean }) {
 				</g>
 			))}
 		</svg>
+	);
+}
+
+/** The city of the weather: Bloom only looks for it when asked. */
+function CityRow() {
+	const [city, setCity] = useState(() => localStorage.getItem("bloom-weather-city"));
+	const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+	const find = async () => {
+		setState("busy");
+		const place = await findMyCity().catch(() => null);
+		setState(place ? "idle" : "failed");
+		if (place) setCity(place.city);
+	};
+	return (
+		<div role="group" aria-label={t("onboarding.preferences.city")}>
+			<span role="status">
+				<b>{t("onboarding.preferences.city")}</b>
+				<small>
+					{state === "failed"
+						? t("onboarding.preferences.cityFailed")
+						: city || t("onboarding.preferences.cityText")}
+				</small>
+			</span>
+			<button
+				type="button"
+				className="onboarding-find"
+				disabled={state === "busy"}
+				onClick={() => void find()}
+			>
+				{t(state === "busy" ? "settings.plus.about.checking" : "settings.plus.weather.find")}
+			</button>
+		</div>
 	);
 }
 
@@ -463,6 +496,7 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 										onChange={toggleAutostart}
 									/>
 								</label>
+								<CityRow />
 							</div>
 						)}
 					</m.div>

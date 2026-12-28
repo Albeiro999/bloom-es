@@ -222,7 +222,7 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 const COMMAND_CENTER_WIDTH = 375;
 const COMMAND_CENTER_HEIGHT = 274;
 const WEATHER_WIDTH = 380;
-const WEATHER_HEIGHT = 260;
+const WEATHER_HEIGHT = 274;
 const SEARCH_WIDTH = 520;
 const SEARCH_MIN_HEIGHT = 56;
 const REMINDER_CARD = { width: 360, height: 92 };
@@ -1613,7 +1613,10 @@ function App() {
 		weatherIcon: WeatherIcon,
 		cityName,
 		tempUnit
-	} = useWeather(settingsWeatherEnabled);
+	} = useWeather(
+		settingsWeatherEnabled &&
+			[...statusWidgets.left, ...statusWidgets.right].includes("weather")
+	);
 
 	useEffect(() => {
 		if (!windowLabel) return;

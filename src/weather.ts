@@ -41,24 +41,28 @@ export interface Place {
 	city: string;
 }
 
-// Both answer `latitude`, `longitude` and `city`. Each turns connections away
-// at times, so the weather does not depend on one alone.
-const IP_PLACE_URLS = ["https://get.geojs.io/v1/ip/geo.json", "https://ipapi.co/json/"];
-
-/** Where the IP address says the PC is, from the first service that knows. */
+/** Where GeoJS says the internet connection is. */
 export async function askIpPlace(): Promise<Place | null> {
-	for (const url of IP_PLACE_URLS) {
-		try {
-			const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-			const { latitude, longitude, city } = await response.json();
-			const lat = parseFloat(latitude);
-			const lon = parseFloat(longitude);
-			if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon, city: city ?? "" };
-		} catch {
-			// The next one may answer.
-		}
+	try {
+		const response = await fetch("https://get.geojs.io/v1/ip/geo.json", {
+			signal: AbortSignal.timeout(8000)
+		});
+		const { latitude, longitude, city } = await response.json();
+		const lat = parseFloat(latitude);
+		const lon = parseFloat(longitude);
+		return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon, city: city ?? "" } : null;
+	} catch {
+		return null;
 	}
-	return null;
+}
+
+/**
+ * Whether the user let Bloom ask where their connection is. Before there was a
+ * permission it was asked without one: who already has a city from it keeps it.
+ */
+export function mayAskIpPlace(settings: Record<string, unknown>): boolean {
+	const allowed = settings["bloom-weather-ip-allowed"];
+	return allowed == null ? !!settings["bloom-weather-city"] : String(allowed) === "true";
 }
 
 /** What Open-Meteo answers to `FORECAST_FIELDS`. */

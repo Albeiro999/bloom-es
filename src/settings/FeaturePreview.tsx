@@ -130,12 +130,12 @@ function NotchPreview({
 	});
 	const renderWidget = (id: string) => {
 		if (id === "weather")
-			return settings.weatherEnabled ? (
+			return (
 				<span className="passive-feature settings-preview-widget" key={id}>
 					<CloudSun size={12} />
 					{settings.tempUnitFahrenheit ? "72°F" : "22°C"}
 				</span>
-			) : null;
+			);
 		if (id === "battery")
 			return (
 				<span className="passive-feature settings-preview-widget" key={id}>

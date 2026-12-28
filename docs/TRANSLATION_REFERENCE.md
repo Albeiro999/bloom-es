@@ -55,9 +55,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.tabs.notch` | Island |
 | `settings.tabs.dock` | Dock |
 | `settings.tabs.overlays` | Volume and brightness |
-| `settings.tabs.integrations` | Integrations |
 | `settings.tabs.about` | About |
 | `settings.tabs.whatsnew` | What's new |
+| `settings.tabs.tools` | Tools |
 
 ## Settings → Groups
 
@@ -235,7 +235,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.glowAlwaysDesc` | Even when no music is playing |
 | `settings.notch.compactGlow` | Album art glow |
 | `settings.notch.compactGlowDesc` | Around the thumbnail, while the Island is closed |
-| `settings.notch.weather` | Temperature next to the clock |
 | `settings.notch.cityClear` | Clear city |
 | `settings.notch.notes` | Quick notes |
 | `settings.notch.notesDesc` | Jot something down without opening another app |
@@ -384,12 +383,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.plus.weather.desc` | The next hours and days, over the Andes |
 | `settings.plus.weather.panel` | Weather panel |
-| `settings.plus.weather.placeIt` | Add “Weather” under “Next to the clock” to see it |
 | `settings.plus.weather.city` | City |
-| `settings.plus.weather.cityDesc` | Clear it to use the city of your internet connection |
-| `settings.plus.weather.auto` | Automatic |
-| `settings.plus.weather.autoDesc` | Taken from your internet connection; type another city if it's not yours |
 | `settings.plus.weather.unit` | Temperature unit |
+| `settings.plus.weather.cityFor` | The place the weather is for |
+| `settings.plus.weather.type` | Type your city |
+| `settings.plus.weather.find` | Find it by my connection |
+| `settings.plus.weather.findDesc` | Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off |
+| `settings.plus.weather.findFailed` | Couldn't find it. Type your city above |
 
 ## Settings → Plus → Privacy
 
@@ -598,6 +598,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.day.title` | Daily greeting |
 | `settings.plus.day.desc` | Once a day, when you start using your PC: the date, the weather and your reminders |
 
+## Settings → Plus → Tools
+
+| Reference key | English text |
+| --- | --- |
+| `settings.plus.tools.copy` | Search, notes, reminders, screenshots and your coding agents |
+| `settings.plus.tools.keep` | Write down and remember |
+
 ## Settings → Themes
 
 | Reference key | English text |
@@ -750,6 +757,68 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.behavior.useDefault` | As above ({{mode}}) |
 | `settings.behavior.behaviorFor` | Behavior on {{display}} |
+
+## Settings → Privacy
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.title` | Privacy &amp; licenses |
+| `settings.privacy.desc` | What leaves your PC, how to turn it off, and what Bloom is made with |
+| `settings.privacy.leaves` | What leaves your PC |
+| `settings.privacy.promise` | Bloom has no account, ads or telemetry. Your notes, reminders, clipboard, screenshots and files stay on your PC. Only this goes out, and like any website, whoever receives it sees your IP address. |
+| `settings.privacy.change` | Change |
+| `settings.privacy.credits` | Credits |
+| `settings.privacy.brands` | The names, logos and icons of programs and services belong to their owners. Bloom shows them only to tell them apart and is not affiliated with any of them. |
+| `settings.privacy.licenses` | Licenses |
+| `settings.privacy.licensesText` | Bloom Plus is free software under the GPL-3.0 license, and it is made with the work of all these projects. Each name opens its page. |
+| `settings.privacy.npm` | Interface |
+| `settings.privacy.crates` | Engine |
+| `settings.privacy.seeSource` | see its page |
+
+## Settings → Privacy → Weather
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.weather.title` | Weather |
+| `settings.privacy.weather.text` | To Open-Meteo: the coordinates of your city, every hour, and what you type when you look for one. To turn it off, remove “Weather” from next to the clock and turn off its panel |
+
+## Settings → Privacy → Place
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.place.title` | Your city by your connection |
+| `settings.privacy.place.text` | To GeoJS: only your IP address, and only if you ask for it. Choosing or clearing the city turns it off |
+
+## Settings → Privacy → Lyrics
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.lyrics.title` | Song lyrics |
+| `settings.privacy.lyrics.text` | To LRCLIB: the title, artist and length of what's playing, only with synced lyrics on |
+
+## Settings → Privacy → Updates
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.updates.title` | New versions |
+| `settings.privacy.updates.text` | To GitHub: asks which version is the latest, and sends nothing about you |
+
+## Settings → Privacy → Search
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.search.title` | Search the web |
+| `settings.privacy.search.text` | To the search engine you choose: your words, only when you pick “Search the web”. It opens in your browser |
+
+## Settings → Privacy → Credit Of
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.creditOf.openMeteo` | Weather data, CC BY 4.0 |
+| `settings.privacy.creditOf.geoNames` | City names and places, CC BY 4.0 |
+| `settings.privacy.creditOf.geoJs` | The city of a connection |
+| `settings.privacy.creditOf.lrclib` | Synced lyrics |
+| `settings.privacy.creditOf.inter` | The typeface, SIL Open Font License 1.1 |
 
 ## Dock → Tray
 
@@ -1269,6 +1338,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `weather.panel.failed` | Couldn't load the weather. |
 | `weather.panel.retry` | Try again |
 | `weather.panel.readAt` | Updated at {{time}} |
+| `weather.panel.source` | Weather data by Open-Meteo |
 
 ## Overlays → Volume
 
@@ -1620,7 +1690,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.settings.chooseWhatAppearsAtTheTopOfYourScreen` | What lives at the top edge of your screen |
 | `ui.settings.shapeTheTaskbarReplacementAroundYourWorkflow` | Your taskbar, your way |
 | `ui.settings.keepQuickControlsVisibleOnlyWhenYouNeedThem` | The bars that appear when you change them |
-| `ui.settings.connectYourAppsAndServicesToBloom` | Follow your coding agents from the Island |
 | `ui.settings.versionUpdatesAndYourSettingsData` | Version, updates and a copy of your settings |
 | `ui.settings.changesCouldNotBeSavedYourSavedSettingsHaveBeen` | Couldn't save your changes. Your saved settings are back in place. |
 | `ui.settings.dismissSaveError` | Close this message |
@@ -1861,6 +1930,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `onboarding.preferences.title` | Final touches |
 | `onboarding.preferences.text` | This is how Bloom will look from now on. |
+| `onboarding.preferences.city` | City for the weather |
+| `onboarding.preferences.cityText` | Bloom doesn't look for it on its own |
+| `onboarding.preferences.cityFailed` | Couldn't find it. Type it later in Settings |
 
 ## Welcome and setup → Preferences → Modes
 

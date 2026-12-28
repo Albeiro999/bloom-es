@@ -1,0 +1,65 @@
+.settings-container .privacy-back {
+	margin-bottom: 18px;
+}
+
+.privacy-text {
+	margin: 0 4px 10px;
+	color: var(--text-muted);
+	font-size: 12px;
+	line-height: 1.5;
+	text-wrap: pretty;
+}
+
+.privacy .setting-group + .privacy-text {
+	margin-top: 10px;
+}
+
+.privacy-list {
+	margin: 0;
+	padding: 6px 14px;
+	list-style: none;
+}
+
+.privacy-list li {
+	display: flex;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 6px 0;
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.privacy-list span {
+	color: var(--text-muted);
+	text-align: right;
+}
+
+.settings-container .privacy-link {
+	flex: none;
+	align-self: flex-start;
+	border-radius: 4px;
+	color: var(--text-color);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+	text-underline-offset: 3px;
+}
+
+.settings-container .privacy-link:hover {
+	text-decoration-color: currentColor;
+}
+
+.privacy-licenses + .privacy-licenses {
+	margin-top: 10px;
+}
+
+.privacy-licenses summary {
+	padding: 12px 14px;
+	border-radius: inherit;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.privacy-licenses summary:focus-visible {
+	outline: 2px solid var(--bloom-accent, #007aff);
+	outline-offset: -2px;
+}

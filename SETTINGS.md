@@ -4,7 +4,7 @@
 
 `bloom-agent-alerts-enabled` is a string boolean, default `"true"`, controlling
 Claude Code, Codex and OpenCode live activities and notch notifications. Each agent must also be
-connected in Settings → Integrations. Hooks/plugins live in the agent's own user
+connected in Settings → Tools. Hooks/plugins live in the agent's own user
 configuration; bridge details live under `agents/` in Bloom's app config directory.
 See [agent integration details](integrations/README.md).
 
@@ -84,7 +84,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 
 ### Search
 
-Opens with a global shortcut, or from the magnifier in the notch. Finds apps, open windows, actions, Windows settings pages and files, and answers sums, conversions, timers and reminders. Turn it on in Settings → Island → Search.
+Opens with a global shortcut, or from the magnifier in the notch. Finds apps, open windows, actions, Windows settings pages and files, and answers sums, conversions, timers and reminders. Turn it on in Settings → Tools.
 
 | Key                    | Type                                                                                             | Default       | Description                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -115,9 +115,10 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 
 | Key                              | Type                         | Default     | Description                                                                        |
 | -------------------------------- | ---------------------------- | ----------- | ---------------------------------------------------------------------------------- |
-| `bloom-weather-enabled`          | `"true"` / `"false"`         | `"true"`    | Show weather widget in the notch status bar.                                       |
+| `bloom-weather-enabled`          | `"true"` / `"false"`         | `"true"`    | Show the temperature next to the clock. Settings → Island → Next to the clock writes it when its Weather widget is added or removed. |
 | `bloom-notch-weather-enabled`    | `"true"` / `"false"`         | `"false"`   | Show the Weather panel in the notch: the next hours and days (Open-Meteo).         |
-| `bloom-weather-city`             | string                       | `""`        | Manually set city name for weather. Empty string = auto-detect via IP geolocation. |
+| `bloom-weather-city`             | string                       | `""`        | City of the weather. Without one there is no weather, unless `bloom-weather-ip-allowed` is on. |
+| `bloom-weather-ip-allowed`       | `"true"` / `"false"`         | `"false"`   | Ask GeoJS, once a day, for the city of the internet connection. Turned on by "Find it by my connection" in the welcome or in Settings → Island → Weather; clearing the city turns it off. Not set, it counts as on for who already had a city found that way. |
 | `bloom-weather-lat`              | number string                | (auto)      | Latitude coordinate for weather. Set automatically when a city is selected.        |
 | `bloom-weather-lon`              | number string                | (auto)      | Longitude coordinate for weather. Set automatically when a city is selected.       |
 | `bloom-weather-cached-temp`      | number string                | (none)      | Cached temperature value shown before next API fetch.                              |

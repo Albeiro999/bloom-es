@@ -1,56 +1,35 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import {
 	Activity,
-	Archive,
 	Calendar,
-	Camera,
-	ClipboardList,
 	Clock,
 	CloudSun,
-	Download,
 	Eye,
 	Headphones,
+	LocateFixed,
 	MapPin,
 	Mic,
 	MicVocal,
 	MousePointerClick,
 	Music,
-	Search,
 	SlidersHorizontal,
 	Sparkles,
-	StickyNote,
 	Sunrise,
 	SunSnow,
-	Thermometer,
 	X
 } from "lucide-react";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
+import { findMyCity } from "../hooks/useWeather";
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
-import { isSearchUrl } from "../search/sources";
-import { hotkeyClash } from "../searchHotkey";
 import { ControlButtons } from "./ControlButtons";
-import { HotkeyPicker } from "./HotkeyPicker";
-import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
+import { EdgeDelayRange, lastPanel, ModeSegments, Segments, Switch } from "./controls";
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
-import { MAX_CONTROL_BUTTONS, SEARCH_ENGINES } from "./types";
+import { MAX_CONTROL_BUTTONS } from "./types";
 import type { NotchPanelChoice, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
-
-const HOTKEY_NOTICE_KEYS = {
-	"in-use": "settings.plus.search.inUse",
-	invalid: "settings.plus.search.invalid",
-	replaced: "settings.plus.search.replaced"
-};
-
-const ENGINE_NAMES: Record<(typeof SEARCH_ENGINES)[number], string> = {
-	google: "Google",
-	bing: "Bing",
-	duckduckgo: "DuckDuckGo",
-	brave: "Brave"
-};
 
 const GLOW_LABEL_KEYS = {
 	album: "settings.notch.glowAlbum",
@@ -65,7 +44,7 @@ const GLOW_LABEL_KEYS = {
 	white: "settings.notch.glowWhite"
 };
 
-/** City by name, with the matches below it. Empty is the one of the internet connection. */
+/** City by name, with the matches below it. */
 function CityField({ settings }: { settings: Settings }) {
 	const { cityName, citySearchResults: cities } = settings;
 	const listId = useId();
@@ -94,7 +73,7 @@ function CityField({ settings }: { settings: Settings }) {
 				aria-activedescendant={open ? `${listId}-${active}` : undefined}
 				autoComplete="off"
 				spellCheck={false}
-				placeholder={t("settings.plus.weather.auto")}
+				placeholder={t("settings.plus.weather.type")}
 				value={cityName}
 				onChange={(e) => settings.setCityName(e.target.value)}
 				onKeyDown={onKeyDown}
@@ -136,6 +115,31 @@ function CityField({ settings }: { settings: Settings }) {
 	);
 }
 
+/** The city of the internet connection: only when it is asked for. */
+function MyCityRow() {
+	const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+	const find = () => {
+		setState("busy");
+		void findMyCity()
+			.catch(() => null)
+			.then((place) => setState(place ? "idle" : "failed"));
+	};
+	return (
+		<SettingRow
+			previewId="weather-my-city"
+			icon={LocateFixed}
+			label={t("settings.plus.weather.find")}
+			desc={t(
+				state === "failed" ? "settings.plus.weather.findFailed" : "settings.plus.weather.findDesc"
+			)}
+		>
+			<button type="button" className="settings-button" disabled={state === "busy"} onClick={find}>
+				{t(state === "busy" ? "settings.plus.about.checking" : "settings.plus.about.checkAction")}
+			</button>
+		</SettingRow>
+	);
+}
+
 export function NotchTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { notchMode, statusWidgets, enabledPanelCount } = settings;
@@ -154,16 +158,9 @@ export function NotchTab({ settings }: { settings: Settings }) {
 		{ panel: "clipboard", label: t("preview.panels.clipboard"), on: settings.clipboardPanelEnabled }
 	];
 	const defaultPanel = panels.find(({ panel, on }) => on && panel === settings.notchDefaultPanel);
-	// The Island needs at least one panel, so the last one stays on.
-	const lastOne = (on: boolean) =>
-		on && enabledPanelCount <= 1
-			? { disabled: true, title: t("ui.notchTab.atLeastOnePanel") }
-			: undefined;
+	const lastOne = (on: boolean) => lastPanel(on, enabledPanelCount);
 	const widgets = [...statusWidgets.left, ...statusWidgets.right];
-	const clash = hotkeyClash(settings.searchHotkey);
-	const widgetNames = widgets
-		.filter((id) => id !== "weather" || settings.weatherEnabled)
-		.map((id) => t(`settings.widgets.${id}`));
+	const widgetNames = widgets.map((id) => t(`settings.widgets.${id}`));
 
 	return (
 		<>
@@ -243,100 +240,6 @@ export function NotchTab({ settings }: { settings: Settings }) {
 				</SettingRow>
 			</div>
 
-			<div className="setting-group">
-				<SettingRow
-					previewId="search-enabled"
-					icon={Search}
-					label={t("settings.plus.search.title")}
-					desc={t("settings.plus.search.desc")}
-					on={settings.searchEnabled}
-					more={
-						<>
-							<SettingRow
-								previewId="search-hotkey"
-								label={t("settings.plus.search.hotkey")}
-								desc={
-									settings.searchHotkeyNotice ? undefined : t("settings.plus.search.hotkeyDesc")
-								}
-							>
-								<HotkeyPicker
-									value={settings.searchHotkey}
-									invalid={/in-use|invalid/.test(settings.searchHotkeyNotice ?? "")}
-									onChange={(hotkey) => void settings.changeSearchHotkey(hotkey)}
-								/>
-							</SettingRow>
-							{clash && (
-								<p className="setting-note" role="status">
-									{t(`settings.plus.search.clash.${clash}`)}
-								</p>
-							)}
-							{settings.searchHotkeyNotice && (
-								<p
-									className={
-										settings.searchHotkeyNotice === "replaced" ? "setting-note" : "setting-warning"
-									}
-									role="alert"
-								>
-									{t(HOTKEY_NOTICE_KEYS[settings.searchHotkeyNotice])}
-								</p>
-							)}
-							<SettingRow
-								previewId="search-files"
-								label={t("settings.plus.search.files")}
-								desc={t("settings.plus.search.filesDesc")}
-							>
-								<Switch checked={settings.searchFiles} onChange={settings.toggleSearchFiles} />
-							</SettingRow>
-							<SettingRow previewId="search-engine" label={t("settings.plus.search.engine")}>
-								<select
-									className="settings-select"
-									value={settings.searchEngine}
-									onChange={(e) => settings.changeSearchEngine(e.target.value)}
-								>
-									{SEARCH_ENGINES.map((engine) => (
-										<option key={engine} value={engine}>
-											{ENGINE_NAMES[engine]}
-										</option>
-									))}
-								</select>
-							</SettingRow>
-							<SettingRow
-								previewId="search-url"
-								label={t("settings.plus.search.url")}
-								desc={t("settings.plus.search.urlDesc")}
-							>
-								<input
-									key={settings.searchUrl}
-									type="url"
-									className="settings-input"
-									placeholder="https://…?q=%s"
-									spellCheck={false}
-									aria-label={t("settings.plus.search.url")}
-									aria-invalid={
-										(settings.searchUrl !== "" && !isSearchUrl(settings.searchUrl)) || undefined
-									}
-									defaultValue={settings.searchUrl}
-									onBlur={(e) => {
-										const url = e.target.value.trim();
-										if (url !== settings.searchUrl) settings.changeSearchUrl(url);
-									}}
-									onKeyDown={(e) => {
-										if (e.key === "Enter" && !isImeComposing(e)) e.currentTarget.blur();
-									}}
-								/>
-							</SettingRow>
-							{settings.searchUrl !== "" && !isSearchUrl(settings.searchUrl) && (
-								<p className="setting-warning" role="alert">
-									{t("settings.plus.search.urlInvalid")}
-								</p>
-							)}
-						</>
-					}
-				>
-					<Switch checked={settings.searchEnabled} onChange={() => void settings.toggleSearch()} />
-				</SettingRow>
-			</div>
-
 			<h2 className="setting-group-label">{t("ui.notchTab.panels")}</h2>
 			<div className="setting-group">
 				<SettingRow
@@ -347,13 +250,6 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					on={settings.calendarEnabled}
 					more={
 						<>
-							<SettingRow
-								previewId="reminders"
-								label={t("settings.plus.reminders.title")}
-								desc={t("settings.plus.reminders.desc")}
-							>
-								<Switch checked={settings.remindersEnabled} onChange={settings.toggleReminders} />
-							</SettingRow>
 							<SettingRow
 								previewId="notch-timer"
 								label={t("settings.notch.timer")}
@@ -446,43 +342,6 @@ export function NotchTab({ settings }: { settings: Settings }) {
 						checked={settings.devicesPanelEnabled}
 						onChange={settings.toggleDevicesPanel}
 						{...lastOne(settings.devicesPanelEnabled)}
-					/>
-				</SettingRow>
-				<SettingRow
-					previewId="notes"
-					icon={StickyNote}
-					label={t("settings.notch.notes")}
-					desc={t("settings.notch.notesDesc")}
-				>
-					<Switch
-						checked={settings.notesPanelEnabled}
-						onChange={settings.toggleNotesPanel}
-						{...lastOne(settings.notesPanelEnabled)}
-					/>
-				</SettingRow>
-				<SettingRow
-					previewId="clipboard"
-					icon={ClipboardList}
-					label={t("settings.notch.clipboard")}
-					desc={t("settings.notch.clipboardDesc")}
-					on={settings.clipboardPanelEnabled}
-					more={
-						<SettingRow
-							previewId="clipboard-persist"
-							label={t("settings.notch.clipboardPersist")}
-							desc={t("settings.notch.clipboardPersistDesc")}
-						>
-							<Switch
-								checked={settings.clipboardPersist}
-								onChange={settings.toggleClipboardPersist}
-							/>
-						</SettingRow>
-					}
-				>
-					<Switch
-						checked={settings.clipboardPanelEnabled}
-						onChange={settings.toggleClipboardPanel}
-						{...lastOne(settings.clipboardPanelEnabled)}
 					/>
 				</SettingRow>
 			</div>
@@ -614,18 +473,6 @@ export function NotchTab({ settings }: { settings: Settings }) {
 			<h2 className="setting-group-label">{t("settings.groups.weather")}</h2>
 			<div className="setting-group">
 				<SettingRow
-					previewId="weather-status"
-					icon={Thermometer}
-					label={t("settings.notch.weather")}
-					desc={
-						settings.weatherEnabled && !widgets.includes("weather")
-							? t("settings.plus.weather.placeIt")
-							: undefined
-					}
-				>
-					<Switch checked={settings.weatherEnabled} onChange={settings.toggleWeather} />
-				</SettingRow>
-				<SettingRow
 					previewId="notch-weather-panel"
 					icon={CloudSun}
 					label={t("settings.plus.weather.panel")}
@@ -641,12 +488,11 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					previewId="weather-city"
 					icon={MapPin}
 					label={t("settings.plus.weather.city")}
-					desc={t(
-						settings.cityName ? "settings.plus.weather.cityDesc" : "settings.plus.weather.autoDesc"
-					)}
+					desc={t("settings.plus.weather.cityFor")}
 				>
 					<CityField settings={settings} />
 				</SettingRow>
+				<MyCityRow />
 				<SettingRow previewId="weather-unit" icon={SunSnow} label={t("settings.plus.weather.unit")}>
 					<Segments
 						value={settings.tempUnitFahrenheit ? "f" : "c"}
@@ -656,37 +502,6 @@ export function NotchTab({ settings }: { settings: Settings }) {
 						]}
 						onChange={settings.toggleTempUnit}
 					/>
-				</SettingRow>
-			</div>
-
-			<h2 className="setting-group-label">{t("settings.plus.filesGroup")}</h2>
-			<div className="setting-group">
-				<SettingRow
-					previewId="captures"
-					icon={Camera}
-					label={t("settings.plus.captures.title")}
-					desc={t("settings.plus.captures.desc")}
-				>
-					<Switch checked={settings.capturesEnabled} onChange={settings.toggleCaptures} />
-				</SettingRow>
-				<SettingRow
-					previewId="transfers"
-					icon={Download}
-					label={t("settings.notch.transfers")}
-					desc={t("settings.notch.transfersDesc")}
-				>
-					<Switch
-						checked={settings.notchTransfersEnabled}
-						onChange={settings.toggleNotchTransfers}
-					/>
-				</SettingRow>
-				<SettingRow
-					previewId="keep-items"
-					icon={Archive}
-					label={t("ui.notchTab.keepItems")}
-					desc={t("ui.notchTab.keepShelfItemsAfterBloomCloses")}
-				>
-					<Switch checked={settings.shelfPersist} onChange={settings.toggleShelfPersist} />
 				</SettingRow>
 			</div>
 		</>

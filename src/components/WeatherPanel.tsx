@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { PointerEvent } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { conditionKeyForCode, useForecast, weatherIconForCode } from "../hooks/useWeather";
 import { useFlag } from "../hooks/useFlag";
 import { getLocale, t, useTranslation } from "../i18n";
@@ -201,6 +202,13 @@ export function WeatherPanel({ onOpenSettings }: WeatherPanelProps) {
 						<Hours hours={ahead.hours} clock24h={clock24h} />
 						<Days days={ahead.days} now={forecast.temperature} />
 					</div>
+					<button
+						type="button"
+						className="wx-source"
+						onClick={() => void openUrl("https://open-meteo.com/")}
+					>
+						{t("weather.panel.source")}
+					</button>
 				</>
 			) : (
 				<div className="wx-notice" role="status">
