@@ -1,13 +1,39 @@
-import { ArrowRightLeft, Bell, Check, CornerDownLeft, Timer } from "lucide-react";
+import {
+	ArrowRightLeft,
+	Bell,
+	CalendarDays,
+	Check,
+	Clock,
+	CornerDownLeft,
+	Fingerprint,
+	Hash,
+	KeyRound,
+	Timer,
+	type LucideIcon
+} from "lucide-react";
 import type { Row } from "./results";
 import { parseTimer } from "./time";
 
 const HOUR = 3600;
 
+const ABOUT_ICONS: Partial<Record<NonNullable<Row["about"]>, LucideIcon>> = {
+	zone: Clock,
+	epoch: Clock,
+	date: CalendarDays,
+	uuid: Fingerprint,
+	password: KeyRound,
+	base64: Hash,
+	sha256: Hash
+};
+
 /** What the answer is about, drawn with its own value: the minutes of a timer on
  * a dial, the day of a reminder on a calendar page. */
 function AnswerArt({ row, locale }: { row: Row; locale: string }) {
 	const { action } = row;
+	if (row.swatch)
+		return <span className="launcher-swatch" style={{ backgroundColor: row.swatch }} />;
+	const About = row.about && ABOUT_ICONS[row.about];
+	if (About) return <About size={19} strokeWidth={2} />;
 	if (action.kind === "timer") {
 		return (
 			<svg className="launcher-dial" viewBox="0 0 42 42">

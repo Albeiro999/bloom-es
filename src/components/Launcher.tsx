@@ -1,9 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useIsPresent } from "framer-motion";
-import { CornerDownLeft, FolderOpen, Globe, Search, SquarePlus, X } from "lucide-react";
+import {
+	AppWindow,
+	CalendarDays,
+	ClipboardPaste,
+	Copy,
+	CornerDownLeft,
+	Ellipsis,
+	FolderOpen,
+	Globe,
+	PanelTop,
+	PencilLine,
+	RefreshCw,
+	Search,
+	Shield,
+	Smile,
+	SquarePlus,
+	TextQuote,
+	Trash2,
+	X,
+	type LucideIcon
+} from "lucide-react";
 import {
 	useEffect,
 	useLayoutEffect,
@@ -13,17 +33,37 @@ import {
 	type KeyboardEvent,
 	type MouseEvent
 } from "react";
+import { parseHistory, type ClipEntry } from "../clipboardHistory";
 import type { AppInfo, TrayApp } from "../dockApps";
 import { parseIconStyle, parseIconTone } from "../dockIconStyle";
 import { t, useTranslation } from "../i18n";
 import { startScreenshot } from "../screenshot";
 import { AnswerCard } from "../search/AnswerCard";
+import {
+	convertCurrency,
+	downloadRates,
+	isStale,
+	ONLINE_KEY,
+	savedRates
+} from "../search/currency";
+import {
+	addRecent,
+	emojiQuery,
+	loadEmoji,
+	parseTone,
+	readRecent,
+	RECENT_KEY,
+	TONE_KEY,
+	type Emoji
+} from "../search/emoji";
 import { ACTION_ICONS, PAGE_ICONS } from "../search/icons";
 import { FLOWERS_KEY, parseFlowers } from "../bloomIcons/flowers";
+import { hashedText, sha256 } from "../search/proCalc";
 import { ProgramIcon, type IconLook } from "../search/ProgramIcon";
 import { joinPrograms, pinnedPrograms } from "../search/programs";
 import { remember, type Range, type SearchHistory } from "../search/rank";
 import {
+	actionRows,
 	buildRows,
 	recentPrograms,
 	suggestions,
@@ -33,13 +73,27 @@ import {
 	type SearchData
 } from "../search/results";
 import {
+	dropSnippet,
+	fillSnippet,
+	needsClipboard,
+	parseSnippets,
+	putSnippet,
+	SNIPPET_MAX,
+	SNIPPETS_KEY,
+	type Snippet
+} from "../search/snippets";
+import {
 	ACTION_IDS,
 	ACTION_WORDS,
 	CLOSES_ALL,
 	isSearchUrl,
+	PANEL_IDS,
+	PANELS,
 	SETTINGS_PAGES,
-	type ActionId
+	type ActionId,
+	type PanelId
 } from "../search/sources";
+import { parseShortcuts, SHORTCUTS_KEY } from "../search/webShortcuts";
 import { ShelfTypeIcon } from "./ShelfTypeIcon";
 import "./Launcher.css";
 
@@ -50,6 +104,13 @@ export interface LauncherProps {
 	onHeightChange: (height: number) => void;
 	onStartTimer: (seconds: number) => void;
 	onAddReminder: (text: string, at: number, every?: string) => void;
+	/** Opens a panel of the Island, after `onClose`. Without it, the window gets a
+	 * cancelable "bloom-open-panel" event: whoever takes it cancels it, closes the
+	 * search and opens the panel. */
+	onOpenPanel?: (panel: PanelId) => void;
+	/** The clipboard history as the Island has it. Without it, only the one saved in
+	 * the local storage is known. */
+	clipboard?: ClipEntry[];
 }
 
 // Sizes shared with Launcher.css. The height comes from them, not from
@@ -127,6 +188,18 @@ function readHistory(): SearchHistory {
 	}
 }
 
+/** Kept in settings.json too, or the next start would take it out of here. */
+function saveSetting(key: string, value: string) {
+	localStorage.setItem(key, value);
+	invoke("save_setting", { key, value }).catch((e) => console.error(`${key} not saved:`, e));
+}
+
+function savedClips(): ClipEntry[] {
+	return localStorage.getItem("bloom-clipboard-persist") === "true"
+		? parseHistory(localStorage.getItem("bloom-clipboard-history"))
+		: [];
+}
+
 /** Same rules as a click on the Dock, except that it never minimizes. */
 async function openProgram(app: AppInfo) {
 	if (app.is_background && app.tray_ids) {
@@ -162,8 +235,27 @@ function Title({ text, ranges }: { text: string; ranges: Range[] }) {
 	);
 }
 
+const KIND_ICONS: Partial<Record<Action["kind"], LucideIcon>> = {
+	newWindow: SquarePlus,
+	admin: Shield,
+	closeWindow: X,
+	end: X,
+	reveal: FolderOpen,
+	copy: Copy,
+	paste: ClipboardPaste,
+	panel: PanelTop,
+	snippet: TextQuote,
+	saveSnippet: TextQuote,
+	dropSnippet: Trash2,
+	fill: PencilLine,
+	rates: RefreshCw,
+	window: AppWindow
+};
+const PANEL_ICONS: Partial<Record<PanelId, LucideIcon>> = { calendar: CalendarDays };
+
 function RowIcon({ row, look }: { row: Row; look: IconLook }) {
 	const { action } = row;
+	if (row.glyph) return <span className="launcher-glyph is-emoji">{row.glyph}</span>;
 	if (action.kind === "program" || action.kind === "window") {
 		return <ProgramIcon app={action.app} look={look} />;
 	}
@@ -172,7 +264,9 @@ function RowIcon({ row, look }: { row: Row; look: IconLook }) {
 			? ACTION_ICONS[action.id]
 			: action.kind === "page"
 				? PAGE_ICONS[action.id]
-				: Globe;
+				: action.kind === "paste" && action.emoji
+					? Smile
+					: (action.kind === "panel" && PANEL_ICONS[action.id]) || KIND_ICONS[action.kind] || Globe;
 	return (
 		<span className="launcher-glyph">
 			{action.kind === "file" ? (
@@ -196,6 +290,16 @@ export function Launcher(props: LauncherProps) {
 	const [quick, setQuick] = useState<QuickState | null>(null);
 	/** Null: the first row, whatever it is. */
 	const [chosen, setChosen] = useState<string | null>(null);
+	/** The result whose actions are shown instead of the list. */
+	const [opened, setOpened] = useState<string | null>(null);
+	const [emoji, setEmoji] = useState<Emoji[]>();
+	const [digest, setDigest] = useState<{ text: string; hex: string }>();
+	const [rates, setRates] = useState(savedRates);
+	const [snippets, setSnippets] = useState<Snippet[]>([]);
+	const [saved, setSaved] = useState<{ clips: ClipEntry[]; recentEmoji: string[] }>({
+		clips: [],
+		recentEmoji: []
+	});
 	const [ctrl, setCtrl] = useState(false);
 	const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
 	const [history] = useState(readHistory);
@@ -206,7 +310,14 @@ export function Launcher(props: LauncherProps) {
 			localStorage.getItem("bloom-search-engine") ??
 			"google",
 		hour12: localStorage.getItem("bloom-time-format-24h") !== "true",
-		focusMode: localStorage.getItem("bloom-focus-mode") === "true"
+		focusMode: localStorage.getItem("bloom-focus-mode") === "true",
+		shortcuts: parseShortcuts(localStorage.getItem(SHORTCUTS_KEY)),
+		tone: parseTone(localStorage.getItem(TONE_KEY)),
+		clipboard: localStorage.getItem("bloom-notch-clipboard-enabled") === "true",
+		panels: PANEL_IDS.filter((id) => {
+			const { key, on } = PANELS[id];
+			return key === null || (localStorage.getItem(key) ?? String(on)) === "true";
+		})
 	}));
 	const [look, setLook] = useState<IconLook>(() => ({
 		style: parseIconStyle(localStorage.getItem("bloom-dock-icon-style")),
@@ -239,7 +350,10 @@ export function Launcher(props: LauncherProps) {
 		done.current = false;
 		setText("");
 		setChosen(null);
+		setOpened(null);
 		setNotice(null);
+		setSnippets(parseSnippets(localStorage.getItem(SNIPPETS_KEY)));
+		setSaved({ clips: savedClips(), recentEmoji: readRecent() });
 		const load = () => {
 			fresh.current = loadPrograms(setPrograms);
 		};
@@ -270,8 +384,13 @@ export function Launcher(props: LauncherProps) {
 	}, [present, close]);
 
 	const query = text.trim();
-	const wantsFiles = settings.files && query.length > 1;
+	const wantsEmoji = emojiQuery(query) !== null;
+	const hashed = hashedText(query);
+	const wantsFiles = settings.files && query.length > 1 && !wantsEmoji;
 	const waitingFiles = wantsFiles && found.query !== query;
+	/** What is asked for is still being made: Enter must not search for it instead. */
+	const waiting =
+		waitingFiles || (wantsEmoji && !emoji) || (hashed !== null && digest?.text !== hashed);
 	useEffect(() => {
 		if (!wantsFiles || !present) return;
 		let current = true;
@@ -284,6 +403,34 @@ export function Launcher(props: LauncherProps) {
 			window.clearTimeout(timer);
 		};
 	}, [query, wantsFiles, present, reads]);
+
+	useEffect(() => {
+		if (!wantsEmoji || emoji) return;
+		loadEmoji()
+			.then(setEmoji)
+			.catch((e) => {
+				console.error("Emoji not loaded:", e);
+				setEmoji([]);
+			});
+	}, [wantsEmoji, emoji]);
+
+	useEffect(() => {
+		if (hashed === null) return;
+		let current = true;
+		sha256(hashed)
+			.then((hex) => current && setDigest({ text: hashed, hex }))
+			.catch(console.error);
+		return () => {
+			current = false;
+		};
+	}, [hashed]);
+
+	// Once a day at most, only when an exchange is asked for and the user turned it on.
+	const wantsRates = present && isStale(rates) && convertCurrency(query, rates) !== null;
+	useEffect(() => {
+		if (wantsRates && localStorage.getItem(ONLINE_KEY) === "true")
+			downloadRates().then(setRates).catch(console.error);
+	}, [wantsRates]);
 
 	const things = useMemo(() => {
 		/** What each switch is set to now; one that is not known cannot be offered. */
@@ -308,11 +455,18 @@ export function Launcher(props: LauncherProps) {
 				label: t(`notch.search.pages.${id}`),
 				detail: t("notch.search.windowsSettings"),
 				words
+			})),
+			panels: settings.panels.map((id) => ({
+				id,
+				label: t(`searchPro.panel.${id}`),
+				detail: t("searchPro.panelOf"),
+				words: PANELS[id].words
 			}))
 		};
 	}, [locale, quick, settings]);
 
-	const rows = useMemo(() => {
+	const { clipboard } = props;
+	const results = useMemo(() => {
 		const data: SearchData = {
 			...settings,
 			...things,
@@ -321,10 +475,34 @@ export function Launcher(props: LauncherProps) {
 			history,
 			programs: programs?.all ?? [],
 			pinned: programs?.pinned ?? [],
-			files: wantsFiles ? found.files : []
+			files: wantsFiles ? found.files : [],
+			snippets,
+			clips: settings.clipboard ? (clipboard ?? saved.clips) : [],
+			emoji,
+			recentEmoji: saved.recentEmoji,
+			rates,
+			digest
 		};
 		return query ? buildRows(data) : [...recentPrograms(data), ...suggestions()];
-	}, [query, things, programs, found, wantsFiles, history, settings]);
+	}, [
+		query,
+		things,
+		programs,
+		found,
+		wantsFiles,
+		history,
+		settings,
+		snippets,
+		clipboard,
+		saved,
+		emoji,
+		rates,
+		digest
+	]);
+	const owner = results.find((row) => row.id === opened && row.actions?.length);
+	const rows = useMemo(() => (owner ? actionRows(owner) : results), [owner, results]);
+	/** Rows one below the other, and not the programs shown before typing. */
+	const listed = query !== "" || !!owner;
 
 	const selected = Math.max(
 		0,
@@ -334,13 +512,14 @@ export function Launcher(props: LauncherProps) {
 	const tiles = rows.length - 3;
 
 	// A program installed since the last scan is not found until the next one.
-	const unknown = present && query.length > 2 && !waitingFiles && !rows.some((row) => row.strong);
+	const unknown =
+		present && query.length > 2 && !wantsEmoji && !waiting && !results.some((row) => row.strong);
 	useEffect(() => {
 		if (unknown) invoke("refresh_installed_apps").catch(console.error);
 	}, [unknown]);
 
 	const extra = rows[0].verb ? CARD_EXTRA : 0;
-	const height = query
+	const height = listed
 		? Math.min(MAX_HEIGHT, FIELD + extra + rows.length * ROW + PAD)
 		: FIELD + TRIES + (tiles || !programs ? TILES : 0);
 	const shown = useRef(0);
@@ -362,8 +541,22 @@ export function Launcher(props: LauncherProps) {
 		enterWaits.current = false;
 		setText(value);
 		setChosen(null);
+		setOpened(null);
 		setNotice(null);
 		box.current?.scrollTo(0, 0);
+	};
+
+	const showActions = (row: Row) => {
+		enterWaits.current = false;
+		setOpened(row.id);
+		setChosen(null);
+		setNotice(null);
+		box.current?.scrollTo(0, 0);
+	};
+	const hideActions = () => {
+		setChosen(opened);
+		setOpened(null);
+		setNotice(null);
 	};
 
 	/** Moves with the keyboard, and keeps the row in sight. */
@@ -412,7 +605,7 @@ export function Launcher(props: LauncherProps) {
 		if (closed.current || done.current) return;
 		const action: Action = (other && row.secondary) || row.action;
 		// A held key or a double press is not a second answer.
-		if (action.kind === "command" && CLOSES_ALL.includes(action.id)) {
+		if (row.danger || (action.kind === "command" && CLOSES_ALL.includes(action.id))) {
 			if (notice?.id !== row.id) {
 				askedAt.current = performance.now();
 				setNotice({ id: row.id, text: t("notch.search.confirm") });
@@ -420,8 +613,9 @@ export function Launcher(props: LauncherProps) {
 			}
 			if (performance.now() - askedAt.current < 500) return;
 		}
-		if (/^(?:app|action|page|file):/.test(row.id)) {
-			localStorage.setItem(HISTORY_KEY, JSON.stringify(remember(readHistory(), row.id)));
+		const { id } = owner ?? row;
+		if (/^(?:app|action|page|panel|file):/.test(id) && !row.danger) {
+			localStorage.setItem(HISTORY_KEY, JSON.stringify(remember(readHistory(), id)));
 		}
 		const say = (word: string) => {
 			done.current = true;
@@ -443,7 +637,94 @@ export function Launcher(props: LauncherProps) {
 				setNotice({ id: row.id, text: t("notch.search.failed") });
 			}
 		};
+		const failed = (e: unknown) => {
+			console.error(`${row.title} failed:`, e);
+			setNotice({ id: row.id, text: t("searchPro.failed") });
+		};
+		/** The keyboard goes back first, and the text to the window that has it. When
+		 * there is none it stays copied. `back`: how far from the end the caret goes. */
+		const paste = (text: string, back = 0) => {
+			close(true);
+			invoke("paste_text", { text, back }).catch((e) => {
+				console.error("Not pasted:", e);
+				writeText(text).catch(console.error);
+			});
+		};
+		const keepSnippets = (list: Snippet[]) => {
+			setSnippets(list);
+			saveSetting(SNIPPETS_KEY, JSON.stringify(list));
+		};
 		switch (action.kind) {
+			case "admin":
+				void leave(invoke("launch_app_as_admin", { path: action.path, args: null }));
+				break;
+			case "closeWindow":
+				close(true);
+				invoke("close_single_window", { hwnd: action.hwnd }).catch(console.error);
+				break;
+			case "end":
+				close(true);
+				invoke("terminate_app_windows", { hwnds: action.hwnds }).catch(console.error);
+				break;
+			case "panel": {
+				const { onOpenPanel } = latest.current;
+				const event = new CustomEvent("bloom-open-panel", {
+					cancelable: true,
+					detail: action.id
+				});
+				if (onOpenPanel) {
+					close(false);
+					onOpenPanel(action.id);
+				} else if (window.dispatchEvent(event)) failed("no one opens the panels");
+				break;
+			}
+			case "paste":
+				if (action.emoji) {
+					const recent = addRecent(readRecent(), action.emoji);
+					localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+				}
+				if (action.tone !== undefined) saveSetting(TONE_KEY, String(action.tone));
+				paste(action.text);
+				break;
+			case "snippet": {
+				const { snippet, copy } = action;
+				const fill = (clipboard: string) => {
+					if (closed.current) return;
+					const { text, back } = fillSnippet(snippet.text, {
+						now: new Date(),
+						locale: things.locale,
+						hour12: settings.hour12,
+						clipboard
+					});
+					if (copy) void writeText(text).then(() => say(t("notch.search.copied")), failed);
+					else paste(text, back);
+				};
+				if (needsClipboard(snippet.text)) readText().then(fill, failed);
+				else fill("");
+				break;
+			}
+			case "saveSnippet": {
+				const list = putSnippet(snippets, action.snippet);
+				if (list === snippets) {
+					failed("too many snippets");
+					break;
+				}
+				keepSnippets(list);
+				say(t("notch.search.saved"));
+				break;
+			}
+			case "dropSnippet":
+				keepSnippets(dropSnippet(snippets, action.name));
+				hideActions();
+				break;
+			case "rates":
+				saveSetting(ONLINE_KEY, "true");
+				setNotice({ id: row.id, text: t("searchPro.updating") });
+				downloadRates().then((fresh) => {
+					setRates(fresh);
+					hideActions();
+				}, failed);
+				break;
 			case "fill":
 				write(action.text);
 				break;
@@ -494,10 +775,14 @@ export function Launcher(props: LauncherProps) {
 
 	// Enter came before the files, with nothing better than the web to open yet.
 	useEffect(() => {
-		if (waitingFiles || !enterWaits.current) return;
+		if (waiting || !enterWaits.current) return;
 		enterWaits.current = false;
 		run(current);
-	}, [waitingFiles]);
+	}, [waiting]);
+
+	// The rest of the name that is being typed. The right arrow writes it.
+	const [lit] = current.ranges;
+	const rest = query && lit?.[0] === 0 && lit[1] === text.length ? current.title.slice(lit[1]) : "";
 
 	const onKeyDown = (e: KeyboardEvent) => {
 		e.stopPropagation();
@@ -513,20 +798,27 @@ export function Launcher(props: LauncherProps) {
 					: Math.min(tiles - 1, Math.floor(((selected - tiles + 0.5) * tiles) / 3))
 			);
 		if (e.key === "Escape") {
-			if (text) write("");
+			if (owner) hideActions();
+			else if (text) write("");
 			else close(true);
 		} else if (e.key === "Enter") {
 			if (e.repeat) return e.preventDefault();
-			if (waitingFiles && !current.strong && !chosen) enterWaits.current = true;
+			if (waiting && !current.strong && !chosen) enterWaits.current = true;
 			else run(current, e.ctrlKey);
-		} else if (e.key === "Tab") {
+		} else if (e.key === "Tab" || (e.key.toLowerCase() === "k" && e.ctrlKey && !e.altKey)) {
+			// The same key goes back.
+			if (owner) hideActions();
+			else if (current.actions) showActions(current);
+			if (owner || current.actions || e.key !== "Tab") return e.preventDefault();
 			const { action } = current;
 			if (action.kind === "fill" || action.kind === "copy") write(action.text);
 			else if (!current.verb && action.kind !== "web") write(current.title);
 		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-			if (!query && tiles > 0) across();
+			if (!listed && tiles > 0) across();
 			else move(selected + (e.key === "ArrowDown" ? 1 : -1));
-		} else if (!query && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+		} else if (rest && e.key === "ArrowRight" && field.current?.selectionStart === text.length) {
+			write(current.title);
+		} else if (!listed && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
 			move(selected + (e.key === "ArrowRight" ? 1 : -1));
 		} else return;
 		e.preventDefault();
@@ -546,9 +838,6 @@ export function Launcher(props: LauncherProps) {
 		},
 		onClick: (e: MouseEvent) => run(row, e.ctrlKey)
 	});
-
-	const [lit] = current.ranges;
-	const rest = query && lit?.[0] === 0 && lit[1] === text.length ? current.title.slice(lit[1]) : "";
 
 	return (
 		<div
@@ -584,7 +873,7 @@ export function Launcher(props: LauncherProps) {
 						aria-autocomplete="both"
 						autoComplete="off"
 						spellCheck={false}
-						maxLength={300}
+						maxLength={/^sn\s/i.test(text) ? SNIPPET_MAX + 100 : 300}
 						onChange={(e) => write(e.target.value)}
 					/>
 				</div>
@@ -602,14 +891,16 @@ export function Launcher(props: LauncherProps) {
 
 			<div
 				ref={box}
-				key={query ? "list" : "empty"}
+				key={owner ? "actions" : query ? "list" : "empty"}
 				id="launcher-list"
-				className={query ? "launcher-list" : "launcher-empty"}
+				className={listed ? "launcher-list" : "launcher-empty"}
 				style={{ height: height - FIELD }}
 				role="listbox"
-				aria-label={t("notch.search.results")}
+				aria-label={
+					owner ? t("searchPro.actionsOf", { name: owner.title }) : t("notch.search.results")
+				}
 			>
-				{!query && (
+				{!listed && (
 					<>
 						<div className="launcher-recent" role="group">
 							{rows.slice(0, tiles).map((row, index) => (
@@ -630,13 +921,28 @@ export function Launcher(props: LauncherProps) {
 						</div>
 					</>
 				)}
-				{query &&
+				{listed &&
 					rows.map((row, index) => {
 						const said = notice?.id === row.id ? notice.text : undefined;
+						const more = index === selected && row.actions && (
+							<button
+								type="button"
+								tabIndex={-1}
+								title={`${t("searchPro.actions")} (Tab)`}
+								aria-label={t("searchPro.actions")}
+								onClick={(e) => {
+									e.stopPropagation();
+									showActions(row);
+								}}
+							>
+								<Ellipsis size={15} strokeWidth={2.1} />
+							</button>
+						);
 						if (row.verb) {
 							return (
 								<div key={row.id} {...option(row, index, "launcher-card")}>
 									<AnswerCard row={row} locale={locale} done={said} />
+									{more}
 								</div>
 							);
 						}
@@ -647,8 +953,12 @@ export function Launcher(props: LauncherProps) {
 						return (
 							<div
 								key={row.id}
-								{...option(row, index, "launcher-row")}
-								aria-description={also && `Ctrl + Enter: ${also}`}
+								{...option(row, index, `launcher-row${row.danger ? " is-danger" : ""}`)}
+								aria-description={
+									[also && `Ctrl + Enter: ${also}`, row.actions && `Tab: ${t("searchPro.actions")}`]
+										.filter(Boolean)
+										.join(", ") || undefined
+								}
 							>
 								<span className="launcher-icon">
 									<RowIcon row={row} look={look} />
@@ -679,6 +989,7 @@ export function Launcher(props: LauncherProps) {
 													<Also size={15} strokeWidth={2.1} />
 												</button>
 											))}
+										{more}
 										<CornerDownLeft size={13} strokeWidth={2.4} />
 									</span>
 								)}

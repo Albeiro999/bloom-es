@@ -27,7 +27,7 @@ export function plain(text: string): string {
 }
 
 /** What the user's country puts between thousands: "." in Bolivia, "," in Mexico. */
-const groupMark = (locale?: string) => (locale ? (10_000).toLocaleString(locale)[2] : "");
+export const groupMark = (locale?: string) => (locale ? (10_000).toLocaleString(locale)[2] : "");
 
 /** Reads "1.234,5", "1,234.5", "3,5" and "3.5". With one kind of separator, a
  * single one is the decimal mark and repeated ones group thousands; so does a

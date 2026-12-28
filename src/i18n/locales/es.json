@@ -1668,5 +1668,60 @@
 		"captures": "Una captura nueva",
 		"greeting": "El saludo del día",
 		"hide": "No mostrar más"
+	},
+	"searchPro": {
+		"actions": "Acciones",
+		"actionsOf": "Acciones de {{name}}",
+		"failed": "No se pudo hacer",
+		"updating": "Actualizando…",
+		"clip": "Copiado antes",
+		"panelOf": "Panel de la Isla",
+		"answer": {
+			"uuid": "UUID al azar (v4)",
+			"password": "Contraseña al azar, hecha en esta PC",
+			"rates": "cambio oficial, {{date}}",
+			"savedRates": "cambio oficial, {{date}}, guardado en Bloom"
+		},
+		"do": {
+			"open": "Abrir",
+			"openThis": "Abrir {{name}}",
+			"admin": "Ejecutar como administrador",
+			"copyPath": "Copiar ruta",
+			"copyName": "Copiar nombre",
+			"copyThis": "Copiar {{text}}",
+			"close": "Cerrar ventana",
+			"end": "Finalizar tarea",
+			"paste": "Pegar",
+			"edit": "Editar",
+			"drop": "Eliminar",
+			"rates": "Actualizar el cambio por internet cada día (frankfurter.dev)"
+		},
+		"tone": {
+			"0": "Sin tono de piel",
+			"1": "Tono de piel claro",
+			"2": "Tono de piel medio claro",
+			"3": "Tono de piel medio",
+			"4": "Tono de piel medio oscuro",
+			"5": "Tono de piel oscuro"
+		},
+		"snippet": {
+			"save": "Guardar fragmento «{{name}}»",
+			"new": "Crear fragmento «{{name}}»",
+			"how": "Escribe = y después el texto. Puedes usar {date}, {time}, {clipboard}, {cursor} y {enter}"
+		},
+		"shortcut": {
+			"search": "Buscar «{{query}}» en {{name}}"
+		},
+		"panel": {
+			"calendar": "Calendario",
+			"notes": "Notas rápidas",
+			"reminders": "Recordatorios",
+			"music": "Música",
+			"weather": "Clima",
+			"system": "Sistema",
+			"shelf": "Estante",
+			"command-center": "Centro de control",
+			"clipboard": "Portapapeles"
+		}
 	}
 }

@@ -27,6 +27,19 @@ function sameProgram(entry: AppInfo, name: string, other: AppInfo): boolean {
 		: fileOf(entry.executable ?? entry.path) === file;
 }
 
+const HELPER_WORDS =
+	/(?<![\p{L}\p{N}])(?:uninstall|deinstall\p{L}*|desinstal\p{L}*|desinstall\p{L}*|disinstall\p{L}*|удал(?:ить|ение)|деинстал\p{L}*|readme|read me|leeme|leame|lisez[- ]?moi|liesmich|leggimi|manual|manuale|manuel|handbuch|руководство|help|ayuda|ajuda|aide|hilfe|guida|справка|licen[cs]e|licencia|licenza|licenca|lizenz|лицензия|website|web site|sitio web|site web|sito web)(?![\p{L}\p{N}])/u;
+/** A document, or the file that uninstalls ("unins000.exe"). */
+const HELPER_FILE = /\.(?:chm|hlp|txt|html?|rtf|pdf)$|(?:^|[\\/])unins[^\\/]*\.exe$/i;
+
+/** What a program leaves in the Start menu beside itself: its uninstaller, its
+ * manual, its license. The backend already leaves out the ones named in English. */
+export function isHelper({ name, path, executable }: AppInfo): boolean {
+	// Store apps bring none, and "Get Help" is one of them.
+	if (/![^\\/]+$/.test(path)) return false;
+	return HELPER_WORDS.test(plain(name)) || [path, executable].some((f) => f && HELPER_FILE.test(f));
+}
+
 export function joinPrograms(installed: AppInfo[], windows: AppInfo[], tray: TrayApp[]): AppInfo[] {
 	// What is running comes only from the windows and the tray.
 	const programs: AppInfo[] = installed.map((app) => ({
@@ -52,7 +65,7 @@ export function joinPrograms(installed: AppInfo[], windows: AppInfo[], tray: Tra
 			own.all_hwnds = [...(own.all_hwnds ?? []), ...(running.all_hwnds ?? [])];
 		}
 	}
-	return programs;
+	return programs.filter((app) => app.is_running || !isHelper(app));
 }
 
 /** The Dock's pins as entries of `programs`, so one that is open comes to the front. */

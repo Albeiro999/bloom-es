@@ -1,14 +1,20 @@
 // Builds the list the search shows for what is typed. The order: the direct
 // answer, what matches well (programs, open windows, actions, Windows' settings),
 // files, and the web always last.
+import { searchEntries, type ClipEntry } from "../clipboardHistory";
 import type { AppInfo } from "../dockApps";
 import { t, tCount } from "../i18n";
 import { everyText, readDraft } from "../reminders";
+import { convertCurrency, type Rates } from "./currency";
+import { emojiQuery, findEmoji, withTone, type Emoji } from "./emoji";
 import { calculate, convertUnits, plain } from "./math";
+import { proAnswer, type ProAnswer, type ProContext } from "./proCalc";
 import { windowTitle } from "./programs";
 import { habit, keywordScore, match, type Range, type SearchHistory } from "./rank";
-import { siteAddress, webSearch, type ActionId } from "./sources";
+import { draftSnippet, editSnippet, findSnippets, snippetQuery, type Snippet } from "./snippets";
+import { siteAddress, webSearch, type ActionId, type PanelId } from "./sources";
 import { askedWithoutTime, parseTimer } from "./time";
+import { findShortcut, type WebShortcut } from "./webShortcuts";
 
 export interface FileHit {
 	path: string;
@@ -39,8 +45,31 @@ export type Action =
 	| { kind: "copy"; text: string }
 	| { kind: "timer"; seconds: number }
 	| { kind: "reminder"; text: string; at: number; every?: string }
+	| { kind: "admin"; path: string }
+	| { kind: "closeWindow"; hwnd: number }
+	/** Ends the program of these windows, with what it had not saved. */
+	| { kind: "end"; hwnds: number[] }
+	| { kind: "panel"; id: PanelId }
+	/** In the window that had the keyboard. `emoji`: the one to remember, without its
+	 * tone; `tone`: the one to use from now on. */
+	| { kind: "paste"; text: string; emoji?: string; tone?: number }
+	| { kind: "snippet"; snippet: Snippet; copy?: boolean }
+	| { kind: "saveSnippet"; snippet: Snippet }
+	| { kind: "dropSnippet"; name: string }
+	/** Downloads the exchange rates, now and once a day from then on. */
+	| { kind: "rates" }
 	/** Writes in the search field instead of opening anything. */
 	| { kind: "fill"; text: string };
+
+/** One of the things that can be done with a result (Tab). */
+export interface RowAction {
+	id: string;
+	label: string;
+	action: Action;
+	/** It loses something: asked twice, in red. */
+	danger?: boolean;
+	glyph?: string;
+}
 
 export interface Row {
 	/** Stays the same while typing, so the selection and the element survive new results. */
@@ -54,6 +83,14 @@ export interface Row {
 	action: Action;
 	/** Ctrl+Enter. */
 	secondary?: Action;
+	/** Tab or Ctrl+K. */
+	actions?: RowAction[];
+	danger?: boolean;
+	/** An emoji or a symbol drawn as the icon. */
+	glyph?: string;
+	/** Of the direct answer: what it is about, and the color it shows. */
+	about?: ProAnswer["kind"] | "currency";
+	swatch?: string;
 	/** A sure thing: files that arrive later never go above it. */
 	strong: boolean;
 }
@@ -71,12 +108,23 @@ export interface SearchData {
 	pages: (Named & { uri: string })[];
 	files: FileHit[];
 	engine: string;
+	panels?: (Named & { id: PanelId })[];
+	snippets?: Snippet[];
+	shortcuts?: WebShortcut[];
+	/** What was copied; empty when its history is off. */
+	clips?: ClipEntry[];
+	/** Undefined until ":" is typed and they are loaded. */
+	emoji?: Emoji[];
+	recentEmoji?: string[];
+	tone?: number;
+	rates?: Rates;
+	digest?: ProContext["digest"];
 }
 
 const STRONG = 0.6;
 /** What is typed starts words of the label. */
 const BY_WORDS = 0.75;
-const LIMITS = { program: 6, window: 4, action: 4, page: 5 };
+const LIMITS = { program: 6, window: 4, action: 4, page: 5, snippet: 3, clip: 3, asked: 12 };
 export const RECENT_PROGRAMS = 5;
 const DAY_MS = 86_400_000;
 
@@ -91,6 +139,27 @@ export function fileFits(query: string, file: FileHit): boolean {
 		.split(/\s+/)
 		.every((part) => name.includes(part));
 }
+
+const act = (id: string, label: string, action: Action): RowAction => ({ id, label, action });
+const danger = (id: string, label: string, action: Action): RowAction => ({
+	...act(id, label, action),
+	danger: true
+});
+const inFolder = (path: string): RowAction[] => [
+	act("reveal", t("notch.search.reveal"), { kind: "reveal", path }),
+	act("copyPath", t("searchPro.do.copyPath"), { kind: "copy", text: path })
+];
+
+/** What can be done with a result, as a list of its own. */
+export const actionRows = (row: Row): Row[] =>
+	(row.actions ?? []).map(({ id, label, ...rest }) => ({
+		id: `${row.id}/${id}`,
+		title: label,
+		ranges: [],
+		subtitle: row.title,
+		strong: true,
+		...rest
+	}));
 
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
@@ -148,6 +217,33 @@ function answer(d: SearchData, text: string): Row | null {
 		strong: true
 	});
 
+	const pro = proAnswer(text, d);
+	if (pro) {
+		const { kind, title, copy, also = [], swatch } = pro;
+		const said =
+			pro.subtitle ??
+			(kind === "uuid"
+				? t("searchPro.answer.uuid")
+				: kind === "password"
+					? t("searchPro.answer.password")
+					: `${text} =`);
+		return {
+			...card(title, said, t("notch.search.copy"), { kind: "copy", text: copy }),
+			about: kind,
+			swatch,
+			actions: [
+				act("copy", t("notch.search.copy"), { kind: "copy", text: copy }),
+				// Pasted, it is not left in the history of what is copied.
+				act("paste", t("searchPro.do.paste"), { kind: "paste", text: copy }),
+				...also.map((other) =>
+					act(`copy:${other}`, t("searchPro.do.copyThis", { text: other }), {
+						kind: "copy",
+						text: other
+					})
+				)
+			]
+		};
+	}
 	const seconds = parseTimer(text);
 	if (seconds) {
 		const subtitle = t("notch.search.timerEnds", { time: timeText(d.now + seconds * 1000, d) });
@@ -197,6 +293,30 @@ function answer(d: SearchData, text: string): Row | null {
 		const to = `${numberText(units.result, d.locale, 4)} ${units.to}`;
 		return card(to, from, t("notch.search.copy"), action);
 	}
+	const money = d.rates && convertCurrency(text, d.rates, d.locale);
+	if (d.rates && money) {
+		const { date, at } = d.rates;
+		const amount = (useGrouping: boolean) =>
+			numberText(money.result, d.locale, Math.abs(money.result) < 1 ? 4 : 2, useGrouping);
+		const day = new Date(`${date}T12:00`).toLocaleDateString(d.locale, { dateStyle: "medium" });
+		const from = `${numberText(money.value, d.locale, 8)} ${money.from} =`;
+		const title = `${amount(true)} ${money.to}`;
+		const copy: Action = { kind: "copy", text: amount(false) };
+		return {
+			...card(
+				title,
+				`${from} · ${t(at ? "searchPro.answer.rates" : "searchPro.answer.savedRates", { date: day })}`,
+				t("notch.search.copy"),
+				copy
+			),
+			about: "currency",
+			actions: [
+				act("copy", t("notch.search.copy"), copy),
+				act("copyAll", t("searchPro.do.copyThis", { text: title }), { kind: "copy", text: title }),
+				act("rates", t("searchPro.do.rates"), { kind: "rates" })
+			]
+		};
+	}
 	return null;
 }
 
@@ -222,9 +342,17 @@ export function folderText(folder: string): string {
 	return (parts.length > 3 ? [parts[0], "…", parts[parts.length - 1]] : parts).join(" › ");
 }
 
+/** Where a program is on disk; nothing for Store and web apps. As on the Dock. */
+const fileOfApp = (app: AppInfo) =>
+	[app.path, app.icon_path, app.executable].find(
+		(path) => path && /^[a-z]:[\\/]/i.test(path) && !/applicationframehost/i.test(path)
+	);
+
 function programRow(app: AppInfo, ranges: Range[], strong: boolean): Row {
 	const windows = app.all_hwnds?.length ?? 0;
 	const running = app.is_running && !app.is_background;
+	const file = fileOfApp(app);
+	const hwnds = (app.all_hwnds ?? []).map(([hwnd]) => hwnd);
 	return {
 		id: programId(app),
 		title: app.name,
@@ -236,6 +364,16 @@ function programRow(app: AppInfo, ranges: Range[], strong: boolean): Row {
 				: t(running ? "notch.search.isOpen" : "notch.search.program"),
 		action: { kind: "program", app },
 		secondary: running ? { kind: "newWindow", app } : undefined,
+		actions: [
+			act("open", t("searchPro.do.open"), { kind: "program", app }),
+			...(running
+				? [act("newWindow", t("notch.search.newWindow"), { kind: "newWindow", app })]
+				: []),
+			...(file
+				? [act("admin", t("searchPro.do.admin"), { kind: "admin", path: file }), ...inFolder(file)]
+				: []),
+			...(hwnds.length ? [danger("end", t("searchPro.do.end"), { kind: "end", hwnds })] : [])
+		],
 		strong
 	};
 }
@@ -282,6 +420,108 @@ export function suggestions(): Row[] {
 const SETTINGS_WORDS =
 	/(?<!\p{L})(?:configuracion|ajustes?|opciones|permisos?|settings?|options|permissions?|(?:de|del|la|el|los|las|of|the)(?=\s))(?!\p{L})/gu;
 
+/** A text on one line, as much of it as a row can show. */
+const oneLine = (text: string) => text.trim().slice(0, 200).replace(/\s+/g, " ");
+
+function emojiRows(d: SearchData, asked: string): Row[] {
+	const spanish = d.locale.startsWith("es");
+	return findEmoji(d.emoji ?? [], asked, d.recentEmoji ?? []).map((emoji): Row => {
+		const { char, tones } = emoji;
+		const text = withTone(emoji, d.tone ?? 0);
+		const [name, other] = spanish ? [emoji.es, emoji.en] : [emoji.en, emoji.es];
+		// A kaomoji does not fit where the icon goes: it is the title.
+		const wide = char.length > 3 && !/^[\p{Extended_Pictographic}\p{RI}\d#*]/u.test(char);
+		return {
+			id: `emoji:${char}`,
+			title: wide ? char : capital(name),
+			ranges: wide ? [] : match(asked, name).ranges,
+			subtitle: wide ? capital(name) : other,
+			glyph: wide ? undefined : text,
+			action: { kind: "paste", text, emoji: char },
+			strong: true,
+			actions: [
+				act("paste", t("searchPro.do.paste"), { kind: "paste", text, emoji: char }),
+				act("copy", t("notch.search.copy"), { kind: "copy", text }),
+				...(tones
+					? [0, 1, 2, 3, 4, 5].map((tone) => {
+							const toned = withTone(emoji, tone);
+							const label = t(`searchPro.tone.${tone}`);
+							const action: Action = { kind: "paste", text: toned, emoji: char, tone };
+							return { ...act(`tone${tone}`, label, action), glyph: toned };
+						})
+					: [])
+			]
+		};
+	});
+}
+
+function snippetRow(snippet: Snippet, ranges: Range[] = []): Row {
+	const action: Action = { kind: "snippet", snippet };
+	return {
+		id: `snippet:${snippet.name}`,
+		title: snippet.name,
+		ranges,
+		subtitle: oneLine(snippet.text),
+		action,
+		strong: true,
+		actions: [
+			act("paste", t("searchPro.do.paste"), action),
+			act("copy", t("notch.search.copy"), { ...action, copy: true }),
+			act("edit", t("searchPro.do.edit"), { kind: "fill", text: editSnippet(snippet) }),
+			danger("drop", t("searchPro.do.drop"), { kind: "dropSnippet", name: snippet.name })
+		]
+	};
+}
+
+/** "sn firma": the ones found, or how to write a new one. "sn firma = …" saves it. */
+function askedSnippets(d: SearchData, asked: string): Row[] {
+	const draft = draftSnippet(asked);
+	if (draft) {
+		return [
+			{
+				id: "snippet-save",
+				title: t("searchPro.snippet.save", { name: draft.name }),
+				ranges: [],
+				subtitle: oneLine(draft.text),
+				action: { kind: "saveSnippet", snippet: draft },
+				strong: true
+			}
+		];
+	}
+	const found = findSnippets(d.snippets ?? [], asked).slice(0, LIMITS.asked);
+	if (found.length) {
+		return found.map((snippet) => snippetRow(snippet, match(asked, snippet.name).ranges));
+	}
+	const name = asked.replace(/\s*=.*$/, "");
+	return [
+		{
+			id: "snippet-new",
+			title: t("searchPro.snippet.new", { name }),
+			ranges: [],
+			subtitle: t("searchPro.snippet.how"),
+			action: { kind: "fill", text: `sn ${name} = ` },
+			strong: true
+		}
+	];
+}
+
+function clipRow({ text }: ClipEntry, words: string): Row {
+	const title = oneLine(text);
+	const action: Action = { kind: "paste", text };
+	return {
+		id: `clip:${text}`,
+		title,
+		ranges: match(words, title).ranges,
+		subtitle: t("searchPro.clip"),
+		action,
+		strong: false,
+		actions: [
+			act("paste", t("searchPro.do.paste"), action),
+			act("copy", t("notch.search.copy"), { kind: "copy", text })
+		]
+	};
+}
+
 export function buildRows(d: SearchData): Row[] {
 	const query = d.query.trim();
 	const topic = plain(query).replace(SETTINGS_WORDS, " ").trim() || query;
@@ -315,7 +555,18 @@ export function buildRows(d: SearchData): Row[] {
 				const subtitle = t("notch.search.windowOf", { app: app.name });
 				const action: Action = { kind: "window", app, hwnd };
 				return {
-					row: { id: `win:${hwnd}`, title, ranges, subtitle, action, strong: true },
+					row: {
+						id: `win:${hwnd}`,
+						title,
+						ranges,
+						subtitle,
+						action,
+						strong: true,
+						actions: [
+							act("open", t("searchPro.do.open"), action),
+							act("close", t("searchPro.do.close"), { kind: "closeWindow", hwnd })
+						]
+					},
 					score: score * 0.97
 				};
 			})
@@ -339,11 +590,20 @@ export function buildRows(d: SearchData): Row[] {
 			score: score * 0.95 + used(id)
 		};
 	};
-	add(
-		LIMITS.action,
-		d.actions.flatMap((item) =>
+	add(LIMITS.action, [
+		...d.actions.flatMap((item) =>
 			named(`action:${item.id}`, item, query, { kind: "command", id: item.id })
+		),
+		...(d.panels ?? []).flatMap((item) =>
+			named(`panel:${item.id}`, item, query, { kind: "panel", id: item.id })
 		)
+	]);
+	add(
+		LIMITS.snippet,
+		(query.length > 1 ? (d.snippets ?? []) : []).flatMap((snippet) => {
+			const { score, ranges } = match(query, snippet.name);
+			return score < BY_WORDS ? [] : { row: snippetRow(snippet, ranges), score: score * 0.95 };
+		})
 	);
 	add(
 		LIMITS.page,
@@ -365,6 +625,15 @@ export function buildRows(d: SearchData): Row[] {
 				subtitle: [folderText(file.folder), date].filter(Boolean).join(" · "),
 				action: { kind: "file", path: file.path, folder: file.is_dir },
 				secondary: { kind: "reveal", path: file.path },
+				actions: [
+					act("open", t("searchPro.do.open"), {
+						kind: "file",
+						path: file.path,
+						folder: file.is_dir
+					}),
+					...inFolder(file.path),
+					act("copyName", t("searchPro.do.copyName"), { kind: "copy", text: file.name })
+				],
 				strong: false
 			};
 		})
@@ -389,8 +658,45 @@ export function buildRows(d: SearchData): Row[] {
 			strong: id === "site"
 		};
 	};
+	const webRow = web("web", (typed) => t("notch.search.web", { query: typed }), engine, url);
+	const emoji = emojiQuery(query);
+	if (emoji !== null) return [...emojiRows(d, emoji), webRow];
+
+	const words = /^cb\s+(\S.*)$/i.exec(query)?.[1];
+	const clips = searchEntries(query.length > 1 ? (d.clips ?? []) : [], words ?? query)
+		.slice(0, words ? LIMITS.asked : LIMITS.clip)
+		.map((entry) => clipRow(entry, words ?? query));
+
+	const hit = findShortcut(query, d.shortcuts ?? [], d.locale);
+	const shortcut: Row[] = [];
+	if (hit) {
+		const { name, url } = hit.shortcut;
+		const title = (typed: string) =>
+			hit.words
+				? t("searchPro.shortcut.search", { query: typed, name })
+				: t("searchPro.do.openThis", { name });
+		const at = title("\0").indexOf("\0");
+		shortcut.push({
+			id: `shortcut:${plain(hit.shortcut.word)}`,
+			title: title(hit.words),
+			ranges: hit.words ? [[at, at + hit.words.length]] : [],
+			subtitle: hit.web ? new URL(hit.target).hostname.replace(/^www\./, "") : url,
+			action: hit.web
+				? { kind: "web", url: hit.target }
+				: { kind: "file", path: hit.target, folder: true },
+			strong: true
+		});
+	}
+	// "g hub" is the program that starts so, before a search for "hub".
+	const isProgram = strong[0]?.id.startsWith("app:") && match(query, strong[0].title).score >= 0.9;
+	const [before, after] = isProgram ? [[], shortcut] : [shortcut, []];
+	const snippets = snippetQuery(query);
+
 	return [
 		...(direct ? [direct] : []),
+		...(snippets ? askedSnippets(d, snippets) : []),
+		...(words ? clips : []),
+		...before,
 		...(site
 			? [
 					web(
@@ -402,9 +708,11 @@ export function buildRows(d: SearchData): Row[] {
 				]
 			: []),
 		...strong,
+		...after,
 		...files,
+		...(words ? [] : clips),
 		// Far-fetched matches only when nothing better turned up.
 		...(strong.length || direct ? [] : rows),
-		web("web", (typed) => t("notch.search.web", { query: typed }), engine, url)
+		webRow
 	];
 }

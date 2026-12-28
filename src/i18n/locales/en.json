@@ -1668,5 +1668,60 @@
 		"captures": "A new screenshot",
 		"greeting": "The good morning",
 		"hide": "Don't show this again"
+	},
+	"searchPro": {
+		"actions": "Actions",
+		"actionsOf": "Actions for {{name}}",
+		"failed": "That didn't work",
+		"updating": "Updating…",
+		"clip": "Copied before",
+		"panelOf": "Island panel",
+		"answer": {
+			"uuid": "Random UUID (v4)",
+			"password": "Random password, made on this PC",
+			"rates": "official rate, {{date}}",
+			"savedRates": "official rate, {{date}}, saved in Bloom"
+		},
+		"do": {
+			"open": "Open",
+			"openThis": "Open {{name}}",
+			"admin": "Run as administrator",
+			"copyPath": "Copy path",
+			"copyName": "Copy name",
+			"copyThis": "Copy {{text}}",
+			"close": "Close window",
+			"end": "End task",
+			"paste": "Paste",
+			"edit": "Edit",
+			"drop": "Delete",
+			"rates": "Update rates online every day (frankfurter.dev)"
+		},
+		"tone": {
+			"0": "No skin tone",
+			"1": "Light skin tone",
+			"2": "Medium-light skin tone",
+			"3": "Medium skin tone",
+			"4": "Medium-dark skin tone",
+			"5": "Dark skin tone"
+		},
+		"snippet": {
+			"save": "Save snippet “{{name}}”",
+			"new": "Create snippet “{{name}}”",
+			"how": "Type = and then the text. You can use {date}, {time}, {clipboard}, {cursor} and {enter}"
+		},
+		"shortcut": {
+			"search": "Search {{name}} for “{{query}}”"
+		},
+		"panel": {
+			"calendar": "Calendar",
+			"notes": "Quick notes",
+			"reminders": "Reminders",
+			"music": "Music",
+			"weather": "Weather",
+			"system": "System",
+			"shelf": "Shelf",
+			"command-center": "Control Center",
+			"clipboard": "Clipboard"
+		}
 	}
 }
