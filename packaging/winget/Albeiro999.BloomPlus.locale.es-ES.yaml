@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+PackageIdentifier: Albeiro999.BloomPlus
+PackageVersion: 4.0.0
+PackageLocale: es-ES
+Publisher: Albeiro999
+PackageName: Bloom Plus
+License: GPL-3.0-only
+ShortDescription: Un Dock y una Isla para Windows
+Description: Bloom Plus reemplaza la barra de tareas de Windows por un Dock y suma una Isla con música, controles rápidos, clima, notas y más.
+ManifestType: locale
+ManifestVersion: 1.12.0

@@ -1,0 +1,32 @@
+{
+    "version": "4.0.0",
+    "description": "A Dock and an Island for Windows",
+    "homepage": "https://github.com/Albeiro999/bloom-es",
+    "license": "GPL-3.0-only",
+    "notes": [
+        "Needs the Microsoft Edge WebView2 Runtime (included in Windows 11).",
+        "Close Bloom before updating. Settings are kept in the data folder."
+    ],
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Albeiro999/bloom-es/releases/download/v4.0.0/Bloom-Plus_4.0.0_x64-portable.zip",
+            "hash": "REEMPLAZAR_SHA256_PORTABLE"
+        }
+    },
+    "bin": "bloom.exe",
+    "shortcuts": [["bloom.exe", "Bloom Plus"]],
+    "persist": "data",
+    "checkver": {
+        "github": "https://github.com/Albeiro999/bloom-es"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Albeiro999/bloom-es/releases/download/v$version/Bloom-Plus_$version_x64-portable.zip"
+            }
+        },
+        "hash": {
+            "url": "https://github.com/Albeiro999/bloom-es/releases/download/v$version/SHA256SUMS.txt"
+        }
+    }
+}

@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+PackageIdentifier: Albeiro999.BloomPlus
+PackageVersion: 4.0.0
+PackageLocale: en-US
+Publisher: Albeiro999
+PublisherUrl: https://github.com/Albeiro999
+PackageName: Bloom Plus
+PackageUrl: https://github.com/Albeiro999/bloom-es
+License: GPL-3.0-only
+LicenseUrl: https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE
+ShortDescription: A Dock and an Island for Windows
+Description: Bloom Plus replaces the Windows taskbar with a Dock and adds an Island with music, quick controls, weather, notes and more.
+Tags:
+- dock
+- taskbar
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0
