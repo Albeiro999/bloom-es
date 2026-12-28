@@ -52,8 +52,8 @@ pub struct StaWorker(OnceLock<(Sender<Job>, u32)>);
 
 /// What the user asked the Shell for: drops on the dock, "Show in folder".
 pub static SHELL: StaWorker = StaWorker(OnceLock::new());
-/// Icons of files. Apart from `SHELL`, so an icon on a network drive that
-/// doesn't answer never holds up something the user clicked.
+/// Icons of local files. Apart from `SHELL`, so a slow one never holds up
+/// something the user clicked.
 pub static ICONS: StaWorker = StaWorker(OnceLock::new());
 
 impl StaWorker {

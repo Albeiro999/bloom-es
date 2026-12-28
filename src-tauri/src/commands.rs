@@ -2247,94 +2247,101 @@ pub async fn get_app_icon(
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
     let ck_clone = memo_key.clone();
-    let file_icon = crate::com::ICONS
-        .run(move || unsafe {
-            use windows::Win32::UI::Shell::{
-                SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
-            };
-            use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
+    let extract = move || unsafe {
+        use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+        use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 
-            let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
-                (
-                    resolve_shortcut(&path_clone).unwrap_or((path_clone.clone(), String::new())),
-                    true,
-                )
-            } else {
-                ((path_clone.clone(), String::new()), false)
-            };
+        let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
+            (
+                resolve_shortcut(&path_clone).unwrap_or((path_clone.clone(), String::new())),
+                true,
+            )
+        } else {
+            ((path_clone.clone(), String::new()), false)
+        };
 
-            // A shortcut can carry its own icon file (Firefox web apps, user edits).
-            let mut icon_data = if is_lnk {
-                get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_base64(&p))
-            } else if path_clone.to_lowercase().ends_with(".url") {
-                // A web app installed as an Internet shortcut names its icon file.
-                crate::utils::url_shortcut_icon_file(&path_clone)
-                    .and_then(|p| image_file_to_base64(&p))
-            } else {
-                None
-            };
+        // A shortcut can carry its own icon file (Firefox web apps, user edits).
+        let mut icon_data = if is_lnk {
+            get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_base64(&p))
+        } else if path_clone.to_lowercase().ends_with(".url") {
+            // A web app installed as an Internet shortcut names its icon file.
+            crate::utils::url_shortcut_icon_file(&path_clone).and_then(|p| image_file_to_base64(&p))
+        } else {
+            None
+        };
 
-            // Chrome/Edge/Brave installed web apps keep the site icon in the browser profile.
-            if icon_data.is_none() {
-                if let Some(pwa_icon_path) = find_browser_pwa_icon(&actual_path, &args) {
-                    icon_data = image_file_to_base64(&pwa_icon_path);
+        // Chrome/Edge/Brave installed web apps keep the site icon in the browser profile.
+        if icon_data.is_none() {
+            if let Some(pwa_icon_path) = find_browser_pwa_icon(&actual_path, &args) {
+                icon_data = image_file_to_base64(&pwa_icon_path);
+            }
+        }
+
+        // UWP shortcuts launch `explorer.exe shell:AppsFolder\<AUMID>`.
+        if icon_data.is_none() {
+            if let Some(aumid) = extract_arg(&args, "shell:AppsFolder\\") {
+                icon_data = icon_from_aumid(&aumid);
+            }
+        }
+
+        // A 256 px icon stays sharp when the dock is scaled above 100%;
+        // SHGetFileInfoW's large icon is only 32x32 and stays as the fallback.
+        if large && icon_data.is_none() {
+            icon_data = shell_item_icon(&actual_path, true);
+        }
+
+        // Without a file icon of its own, a running app keeps its window icon,
+        // as outside the dock. It belongs to that window, so it isn't cached
+        // under the path's 256 px key.
+        let mut cache_result = true;
+        if large && icon_data.is_none() {
+            if let Some(h) = hwnd {
+                icon_data = window_icon(HWND(h as *mut _));
+                cache_result = icon_data.is_none();
+            }
+        }
+
+        if icon_data.is_none() {
+            let mut shfi: SHFILEINFOW = std::mem::zeroed();
+            let path_u16: Vec<u16> = actual_path
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let res = SHGetFileInfoW(
+                windows::core::PCWSTR(path_u16.as_ptr()),
+                Default::default(),
+                Some(&mut shfi),
+                std::mem::size_of::<SHFILEINFOW>() as u32,
+                SHGFI_ICON | SHGFI_LARGEICON,
+            );
+
+            if res != 0 && !shfi.hIcon.is_invalid() {
+                icon_data = icon_to_base64(shfi.hIcon);
+                let _ = DestroyIcon(shfi.hIcon);
+            }
+        }
+
+        if let Some(ref base64) = icon_data {
+            if cache_result {
+                if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
+                    lock.insert(ck_clone, base64.clone());
                 }
             }
-
-            // UWP shortcuts launch `explorer.exe shell:AppsFolder\<AUMID>`.
-            if icon_data.is_none() {
-                if let Some(aumid) = extract_arg(&args, "shell:AppsFolder\\") {
-                    icon_data = icon_from_aumid(&aumid);
-                }
-            }
-
-            // A 256 px icon stays sharp when the dock is scaled above 100%;
-            // SHGetFileInfoW's large icon is only 32x32 and stays as the fallback.
-            if large && icon_data.is_none() {
-                icon_data = shell_item_icon(&actual_path, true);
-            }
-
-            // Without a file icon of its own, a running app keeps its window icon,
-            // as outside the dock. It belongs to that window, so it isn't cached
-            // under the path's 256 px key.
-            let mut cache_result = true;
-            if large && icon_data.is_none() {
-                if let Some(h) = hwnd {
-                    icon_data = window_icon(HWND(h as *mut _));
-                    cache_result = icon_data.is_none();
-                }
-            }
-
-            if icon_data.is_none() {
-                let mut shfi: SHFILEINFOW = std::mem::zeroed();
-                let path_u16: Vec<u16> = actual_path
-                    .encode_utf16()
-                    .chain(std::iter::once(0))
-                    .collect();
-                let res = SHGetFileInfoW(
-                    windows::core::PCWSTR(path_u16.as_ptr()),
-                    Default::default(),
-                    Some(&mut shfi),
-                    std::mem::size_of::<SHFILEINFOW>() as u32,
-                    SHGFI_ICON | SHGFI_LARGEICON,
-                );
-
-                if res != 0 && !shfi.hIcon.is_invalid() {
-                    icon_data = icon_to_base64(shfi.hIcon);
-                    let _ = DestroyIcon(shfi.hIcon);
-                }
-            }
-
-            if let Some(ref base64) = icon_data {
-                if cache_result {
-                    if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
-                        lock.insert(ck_clone, base64.clone());
-                    }
-                }
-            }
-            icon_data
+        }
+        icon_data
+    };
+    // A server that is off can hold its icon for a long time; there it holds
+    // nothing but its own thread.
+    let file_icon = if crate::dock_extras::is_remote_path(&path) {
+        tauri::async_runtime::spawn_blocking(move || {
+            let _com = crate::com::ComGuard::mta();
+            extract()
         })
-        .await?;
+        .await
+        .map_err(|e| e.to_string())?
+    } else {
+        crate::com::ICONS.run(extract).await?
+    };
 
     if file_icon.is_some() {
         schedule_icon_cache_save(app);
