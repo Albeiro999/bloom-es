@@ -115,6 +115,10 @@ Opens with a global shortcut, or from the magnifier in the notch. Finds apps, op
 | `bloom-search-url`     | address with `%s`                                                                                | `""`          | A search engine of your own, used instead of `bloom-search-engine`: `%s` is where the words go. Ignored when it is not an `http(s)` address with `%s`. |
 | `bloom-search-engine`  | `"google"` / `"bing"` / `"duckduckgo"` / `"brave"`                                               | `"google"`    | Where "Search the web" opens the query, in the default browser. Nothing is sent before that option is chosen.                            |
 | `bloom-search-files`   | `"true"` / `"false"`                                                                             | `"true"`      | Include files, by name.                                                                                                                  |
+| `bloom-search-shortcuts` | JSON array `[{"word","name","url"}]`                                                           | `"[]"`        | Custom search shortcuts (e.g. `yt`, `gh`). Only `https://…%s` URLs, local folders, and documents are accepted.                           |
+| `bloom-search-snippets` | JSON array `[{"name","text"}]`                                                                  | `"[]"`        | Reusable text snippets inserted from Search (`sn`), supporting `{date}`, `{time}`, `{clipboard}` and `{cursor}` placeholders. Excluded from profiles and support reports. |
+| `bloom-search-emoji-tone` | `"0"`–`"5"`                                                                                   | `"0"`         | Preferred emoji skin tone modifier for the `:` picker.                                                                                   |
+| `bloom-search-currency-online` | `"true"` / `"false"`                                                                     | `"false"`     | Allow Search to refresh currency exchange rates from `api.frankfurter.dev` on demand. Off: uses the bundled offline table.               |
 
 ### Displays
 

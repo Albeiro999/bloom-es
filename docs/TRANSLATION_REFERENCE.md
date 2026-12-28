@@ -877,6 +877,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.privacy.creditOf.lrclib` | Synced lyrics |
 | `settings.privacy.creditOf.inter` | The typeface, SIL Open Font License 1.1 |
 | `settings.privacy.creditOf.metNorway` | Backup weather data, CC BY 4.0 |
+| `settings.privacy.creditOf.frankfurter` | Optional currency exchange rates (ECB) |
 
 ## Settings → Privacy → Weather Backup
 
@@ -884,6 +885,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.privacy.weatherBackup.title` | Backup weather |
 | `settings.privacy.weatherBackup.text` | To MET Norway (api.met.no): the coordinates of your city, only while Open-Meteo does not answer. Turning the weather off turns it off |
+
+## Settings → Privacy → Currency
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.currency.title` | Currency exchange rates |
+| `settings.privacy.currency.text` | To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table |
 
 ## Dock → Tray
 
@@ -2134,3 +2142,79 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notices.captures` | A new screenshot |
 | `notices.greeting` | The good morning |
 | `notices.hide` | Don't show this again |
+
+## Search Pro
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.actions` | Actions |
+| `searchPro.actionsOf` | Actions for {{name}} |
+| `searchPro.failed` | That didn't work |
+| `searchPro.updating` | Updating… |
+| `searchPro.clip` | Copied before |
+| `searchPro.panelOf` | Island panel |
+
+## Search Pro → Answer
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.answer.uuid` | Random UUID (v4) |
+| `searchPro.answer.password` | Random password, made on this PC |
+| `searchPro.answer.rates` | official rate, {{date}} |
+| `searchPro.answer.savedRates` | official rate, {{date}}, saved in Bloom |
+
+## Search Pro → Do
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.do.open` | Open |
+| `searchPro.do.openThis` | Open {{name}} |
+| `searchPro.do.admin` | Run as administrator |
+| `searchPro.do.copyPath` | Copy path |
+| `searchPro.do.copyName` | Copy name |
+| `searchPro.do.copyThis` | Copy {{text}} |
+| `searchPro.do.close` | Close window |
+| `searchPro.do.end` | End task |
+| `searchPro.do.paste` | Paste |
+| `searchPro.do.edit` | Edit |
+| `searchPro.do.drop` | Delete |
+| `searchPro.do.rates` | Update rates online every day (frankfurter.dev) |
+
+## Search Pro → Tone
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.tone.0` | No skin tone |
+| `searchPro.tone.1` | Light skin tone |
+| `searchPro.tone.2` | Medium-light skin tone |
+| `searchPro.tone.3` | Medium skin tone |
+| `searchPro.tone.4` | Medium-dark skin tone |
+| `searchPro.tone.5` | Dark skin tone |
+
+## Search Pro → Snippet
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.snippet.save` | Save snippet “{{name}}” |
+| `searchPro.snippet.new` | Create snippet “{{name}}” |
+| `searchPro.snippet.how` | Type = and then the text. You can use {date}, {time}, {clipboard}, {cursor} and {enter} |
+
+## Search Pro → Shortcut
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.shortcut.search` | Search {{name}} for “{{query}}” |
+
+## Search Pro → Panel
+
+| Reference key | English text |
+| --- | --- |
+| `searchPro.panel.calendar` | Calendar |
+| `searchPro.panel.notes` | Quick notes |
+| `searchPro.panel.reminders` | Reminders |
+| `searchPro.panel.music` | Music |
+| `searchPro.panel.weather` | Weather |
+| `searchPro.panel.system` | System |
+| `searchPro.panel.shelf` | Shelf |
+| `searchPro.panel.command-center` | Control Center |
+| `searchPro.panel.clipboard` | Clipboard |

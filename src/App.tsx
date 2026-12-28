@@ -5684,6 +5684,8 @@ function App() {
 										onHeightChange={setSearchHeight}
 										onStartTimer={startTimerFromSearch}
 										onAddReminder={addReminder}
+										onOpenPanel={(id) => openNotch(id === "reminders" ? "calendar" : id)}
+										clipboard={clipboardItems}
 									/>
 								)}
 

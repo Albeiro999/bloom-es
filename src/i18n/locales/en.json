@@ -656,7 +656,8 @@
 				"geoJs": "The city of a connection",
 				"lrclib": "Synced lyrics",
 				"inter": "The typeface, SIL Open Font License 1.1",
-				"metNorway": "Backup weather data, CC BY 4.0"
+				"metNorway": "Backup weather data, CC BY 4.0",
+				"frankfurter": "Optional currency exchange rates (ECB)"
 			},
 			"brands": "The names, logos and icons of programs and services belong to their owners. Bloom shows them only to tell them apart and is not affiliated with any of them.",
 			"licenses": "Licenses",
@@ -667,6 +668,10 @@
 			"weatherBackup": {
 				"title": "Backup weather",
 				"text": "To MET Norway (api.met.no): the coordinates of your city, only while Open-Meteo does not answer. Turning the weather off turns it off"
+			},
+			"currency": {
+				"title": "Currency exchange rates",
+				"text": "To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table"
 			}
 		}
 	},

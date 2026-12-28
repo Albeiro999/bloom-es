@@ -13,6 +13,7 @@
 		"core:window:allow-set-focus",
 		"opener:default",
 		"drag:default",
+		"clipboard-manager:allow-read-text",
 		"clipboard-manager:allow-write-text"
 	]
 }

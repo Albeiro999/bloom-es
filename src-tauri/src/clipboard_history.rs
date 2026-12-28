@@ -27,7 +27,8 @@ use windows::Win32::System::Memory::{
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    VK_CONTROL, VK_LEFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClassNameW, GetForegroundWindow,
@@ -356,9 +357,10 @@ fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
 }
 
 /// Copies `text` to the clipboard, gives focus back to the app the user was
-/// in and presses Ctrl+V there.
+/// in and presses Ctrl+V there. When `back` is set (for snippet `{cursor}`),
+/// moves the caret left that many steps after pasting.
 #[tauri::command]
-pub async fn paste_text(text: String) -> Result<(), String> {
+pub async fn paste_text(text: String, back: Option<u32>) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
@@ -385,6 +387,18 @@ pub async fn paste_text(text: String) -> Result<(), String> {
     ];
     unsafe {
         SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+    let steps = back.unwrap_or(0).min(500) as usize;
+    if steps > 0 {
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        let mut arrows = Vec::with_capacity(steps * 2);
+        for _ in 0..steps {
+            arrows.push(key_input(VK_LEFT, false));
+            arrows.push(key_input(VK_LEFT, true));
+        }
+        unsafe {
+            SendInput(&arrows, std::mem::size_of::<INPUT>() as i32);
+        }
     }
     Ok(())
 }

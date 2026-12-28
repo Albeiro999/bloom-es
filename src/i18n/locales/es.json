@@ -656,7 +656,8 @@
 				"geoJs": "La ciudad de una conexión",
 				"lrclib": "Letras sincronizadas",
 				"inter": "La tipografía, SIL Open Font License 1.1",
-				"metNorway": "Datos de clima de respaldo, CC BY 4.0"
+				"metNorway": "Datos de clima de respaldo, CC BY 4.0",
+				"frankfurter": "Tasas de cambio opcionales (BCE)"
 			},
 			"brands": "Los nombres, logotipos e íconos de programas y servicios son de sus dueños. Bloom los muestra solo para reconocerlos y no está asociado con ninguno.",
 			"licenses": "Licencias",
@@ -667,6 +668,10 @@
 			"weatherBackup": {
 				"title": "Clima de respaldo",
 				"text": "A MET Norway (api.met.no): las coordenadas de tu ciudad, solo mientras Open-Meteo no responde. Se apaga al apagar el clima"
+			},
+			"currency": {
+				"title": "Tasas de cambio de monedas",
+				"text": "A Frankfurter (api.frankfurter.dev): pide las tasas del día solo si activas la actualización en línea desde el Buscador. Apagado de fábrica, usando la tabla sin internet"
 			}
 		}
 	},
