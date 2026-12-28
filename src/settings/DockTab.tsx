@@ -20,7 +20,7 @@ import {
 	X,
 	ZoomIn
 } from "lucide-react";
-import { t, tCount, useTranslation } from "../i18n";
+import { getLocale, t, tCount, useTranslation } from "../i18n";
 import type { AppInfo } from "../dockApps";
 import { MAX_GROUP_APPS, parseGroups, type DockGroup } from "../dockGroups";
 import {
@@ -31,6 +31,8 @@ import {
 	parseHiddenDrives,
 	type DockExtra
 } from "../dockExtras";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
+import { UndoBar } from "../components/UndoBar";
 import { EdgeDelayRange, ModeSegments, Switch } from "./controls";
 import { IconTonePicker } from "./IconTonePicker";
 import { DisplayRows } from "./DisplayRows";
@@ -80,7 +82,7 @@ function GroupForm({
 				const key = app.path.toLowerCase();
 				if (!byPath.has(key)) byPath.set(key, app);
 			}
-			setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, "es")));
+			setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, getLocale())));
 			setLoading(false);
 		});
 		return () => {
@@ -185,7 +187,8 @@ function GroupForm({
 
 function GroupsEditor({ settings }: { settings: Settings }) {
 	const [editing, setEditing] = useState<DockGroup | "new" | null>(null);
-	const groups = parseGroups(settings.dockGroups);
+	const { removing, remove, undo } = useUndoableRemoval(settings.handleRemoveDockGroups);
+	const groups = parseGroups(settings.dockGroups).filter(({ id }) => !removing.includes(id));
 
 	if (editing) {
 		const group = editing === "new" ? null : editing;
@@ -217,7 +220,7 @@ function GroupsEditor({ settings }: { settings: Settings }) {
 						className="extra-folder-remove"
 						title={t("settings.dock.groupDelete")}
 						aria-label={`${t("settings.dock.groupDelete")}: ${group.name}`}
-						onClick={() => settings.handleRemoveDockGroup(group.id)}
+						onClick={() => remove(group.id)}
 					>
 						<X size={14} strokeWidth={2} aria-hidden="true" />
 					</button>
@@ -229,6 +232,7 @@ function GroupsEditor({ settings }: { settings: Settings }) {
 					{t("settings.dock.groupCreate")}
 				</button>
 			</div>
+			<UndoBar count={removing.length} onUndo={undo} />
 		</div>
 	);
 }

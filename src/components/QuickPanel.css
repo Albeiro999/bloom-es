@@ -352,6 +352,7 @@
 
 .qp-btn-row {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
 }
 
@@ -388,6 +389,22 @@
 
 .qp-btn.primary:hover:not(:disabled) {
 	background: var(--bloom-accent, #007aff);
+}
+
+.qp-btn.is-danger,
+.qp-btn.is-danger:hover:not(:disabled) {
+	background: #c62f2a;
+	color: #fff;
+	font-weight: 600;
+}
+
+/* Under the buttons: the one that asks stays where the pointer is. */
+.qp-btn-row .qp-warning {
+	flex-basis: 100%;
+}
+
+.qp-warning:empty {
+	display: none;
 }
 
 .qp-btn:disabled {
@@ -849,53 +866,6 @@ code.qp-clip-text {
 }
 
 /* What was deleted can come back for five seconds. */
-.qp-undo {
-	position: absolute;
-	inset: auto 0 10px;
-	overflow: hidden;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	width: fit-content;
-	height: 32px;
-	margin: 0 auto;
-	padding-left: 13px;
-	border-radius: 10px;
-	background: color-mix(in srgb, var(--bloom-text, white) 22%, #17181c);
-	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-	color: #fff;
-	font-variant-numeric: tabular-nums;
-}
-
-.qp-undo button {
-	height: 100%;
-	padding: 0 13px;
-	border: 0;
-	background: none;
-	color: inherit;
-	font-weight: 600;
-}
-
-.qp-undo button:hover {
-	background: rgba(255, 255, 255, 0.12);
-}
-
-.qp-undo i {
-	position: absolute;
-	inset: auto 0 0;
-	height: 2px;
-	background: #fff;
-	opacity: 0.5;
-	transform-origin: left;
-	animation: qp-undo 5s linear both;
-}
-
-@keyframes qp-undo {
-	to {
-		transform: scaleX(0);
-	}
-}
-
 /* Battery hub: connected devices' batteries, grouped by priority */
 .qp .bh-title-icon {
 	margin: 0 8px 0 2px;
@@ -1053,10 +1023,6 @@ code.qp-clip-text {
 	.qp-row-actions,
 	.qp-skeleton {
 		animation: none;
-	}
-
-	.qp-undo i {
-		display: none;
 	}
 
 	.qp * {

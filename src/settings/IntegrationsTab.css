@@ -7,7 +7,7 @@
 	margin-top: 12px;
 	padding: 0 12px 12px;
 	border: 1px solid var(--line);
-	border-radius: 14px;
+	border-radius: var(--radius-group);
 	background: linear-gradient(160deg, #46587c, #2a3147 55%, #47354f);
 }
 
@@ -31,7 +31,7 @@
 	justify-content: center;
 	gap: 6px;
 	padding: 4px;
-	border-radius: 13px;
+	border-radius: calc(var(--radius-control) + 4px);
 	background: color-mix(in srgb, var(--bloom-bg-expanded, #17181c) 70%, transparent);
 	backdrop-filter: blur(12px);
 }

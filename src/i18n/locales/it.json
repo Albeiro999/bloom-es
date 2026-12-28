@@ -53,11 +53,11 @@
 			"restart": "Riavvia Bloom",
 			"restartDesc": "Reinizializza tutti i componenti",
 			"quit": "Esci da Bloom",
-			"quitDesc": "Chiudi completamente l'applicazione"
+			"quitDesc": "Chiude Bloom e ripristina la barra delle applicazioni di Windows"
 		},
 		"dock": {
 			"enabled": "Dock di Bloom",
-			"enabledDesc": "Sostituisci la barra delle applicazioni di Windows",
+			"enabledDesc": "Prende il posto della barra delle applicazioni di Windows, che ritorna quando lo disattivi",
 			"behavior": "Comportamento",
 			"previews": "Mostra anteprime app",
 			"previewsDesc": "Mostra le miniature delle finestre al passaggio del mouse",
@@ -282,9 +282,8 @@
 			"couldnTOpenTheFile": "Impossibile aprire il file"
 		},
 		"bluetoothPanel": {
-			"type": "Digita ",
-			"onTheDeviceThenPressEnterOnIt": " sul dispositivo, poi premi Invio.",
-			"doesTheDeviceShow": "Il dispositivo mostra ",
+			"typePin": "Digita {{pin}} sul dispositivo, poi premi Invio.",
+			"deviceShowsPin": "Il dispositivo mostra {{pin}}?",
 			"yesPair": "Sì, associa",
 			"no": "No",
 			"pinShownOnTheDevice": "PIN mostrato sul dispositivo",

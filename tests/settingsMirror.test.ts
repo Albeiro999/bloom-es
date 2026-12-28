@@ -13,7 +13,9 @@ const before = { localStorage: webview.localStorage, window: webview.window };
 webview.localStorage = stored;
 webview.window = {
 	__TAURI_INTERNALS__: {
+		transformCallback: () => 1,
 		invoke: async (command: string) => {
+			if (command.startsWith("plugin:event")) return 1;
 			if (command === "settings_file_readable") return readable;
 			if (!saved) throw new Error("no answer");
 			return saved;

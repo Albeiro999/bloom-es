@@ -1,0 +1,26 @@
+name: Translation
+description: Send translated phrases, or offer to translate or review a language.
+title: "[Translation] "
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language and region
+      placeholder: Brazilian Portuguese
+    validations:
+      required: true
+  - type: textarea
+    id: phrases
+    attributes:
+      label: Phrases
+      description: |
+        For each one: its reference key, the English text and your translation. The full list is in the [English phrase reference](https://github.com/Albeiro999/bloom-es/blob/plus/docs/TRANSLATION_REFERENCE.md). A few are enough. To offer help without phrases yet, say so here.
+      placeholder: |
+        Reference key | English | Translation
+        common.cancel | Cancel | Cancelar
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything to add?

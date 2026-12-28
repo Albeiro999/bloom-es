@@ -18,6 +18,7 @@ import {
 	Speaker,
 	Watch
 } from "lucide-react";
+import { ConfirmButton } from "./ConfirmButton";
 import { Skeleton } from "./Skeleton";
 import { deviceArtFor } from "../devices/deviceArtFor";
 import { DEVICE_LOOKS, deviceLookFor, setDeviceLook } from "../devices/deviceLooks";
@@ -43,6 +44,20 @@ interface BtPairingRequest {
 	id: string;
 	kind: "confirm" | "display" | "provide";
 	pin: string | null;
+}
+
+const PIN_SLOT = "\0";
+
+/** A sentence with its PIN standing out, wherever the language puts it. */
+function withPin(sentence: string, pin: string | null) {
+	const [before, after] = sentence.split(PIN_SLOT);
+	return (
+		<>
+			{before}
+			<strong className="qp-pin">{pin}</strong>
+			{after}
+		</>
+	);
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -238,9 +253,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 		if (prompt.kind === "display") {
 			return (
 				<span className="qp-note">
-					{t("ui.bluetoothPanel.type")}
-					<strong className="qp-pin">{prompt.pin}</strong>{" "}
-					{t("ui.bluetoothPanel.onTheDeviceThenPressEnterOnIt")}
+					{withPin(t("ui.bluetoothPanel.typePin", { pin: PIN_SLOT }), prompt.pin)}
 				</span>
 			);
 		}
@@ -248,8 +261,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 			return (
 				<>
 					<span className="qp-note">
-						{t("ui.bluetoothPanel.doesTheDeviceShow")}
-						<strong className="qp-pin">{prompt.pin}</strong>?
+						{withPin(t("ui.bluetoothPanel.deviceShowsPin", { pin: PIN_SLOT }), prompt.pin)}
 					</span>
 					<div className="qp-btn-row">
 						<button className="qp-btn primary" onClick={() => answer(true)}>
@@ -443,9 +455,13 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 												)}
 											</button>
 										)}
-										<button className="qp-btn" disabled={isBusy} onClick={() => void remove(d)}>
-											{t("common.remove")}
-										</button>
+										<ConfirmButton
+											label={t("common.remove")}
+											confirm={t("ui.bluetoothPanel.removeConfirm")}
+											warning={t("ui.bluetoothPanel.removeWarning")}
+											disabled={isBusy}
+											onConfirm={() => void remove(d)}
+										/>
 									</div>
 								</div>
 							)}

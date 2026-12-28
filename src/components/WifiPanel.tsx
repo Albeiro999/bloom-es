@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "../tauriEvent";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ChevronLeft, LoaderCircle, Lock, MapPin, RefreshCw, WifiOff } from "lucide-react";
+import { ConfirmButton } from "./ConfirmButton";
 import { Skeleton } from "./Skeleton";
 import "./QuickPanel.css";
 
@@ -284,9 +285,13 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 						</button>
 					)}
 					{n.saved && (
-						<button className="qp-btn" disabled={isBusy} onClick={() => void forget(n)}>
-							{t("ui.wifiPanel.forget")}
-						</button>
+						<ConfirmButton
+							label={t("ui.wifiPanel.forget")}
+							confirm={t("ui.wifiPanel.forgetConfirm")}
+							warning={t("ui.wifiPanel.forgetWarning")}
+							disabled={isBusy}
+							onConfirm={() => void forget(n)}
+						/>
 					)}
 				</div>
 			</div>

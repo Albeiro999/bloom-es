@@ -1,7 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Event } from "@tauri-apps/api/event";
-import { listen } from "../tauriEvent";
-import { mirrorSetting } from "./settingsEvents";
+import { subscribeSetting } from "./settingsBus";
 
 type SettingSetter = (value: any) => void;
 // `raw` hands `set` the value as the backend sent it, unconverted, for a
@@ -29,16 +27,15 @@ function scheduleReloadForRemovedKey() {
 }
 
 /**
- * Centralized settings sync hook. Listens to:
- * - `settings-changed` — emitted by save_setting (bloom keys, native values)
- * - `settings-external-changed` — emitted by file watcher for external edits (bloom keys, string values)
+ * Keeps state in step with the settings, whoever changes them. The window
+ * listens once (settingsBus.ts) and tells each hook only about its own keys.
  *
- * Both events use the same bloom-prefixed keys (e.g. "bloom-dock-enabled").
  * Values may pass through String() conversion in the frontend, producing
  * "true"/"false" strings — the hook auto-converts these to booleans.
  *
- * Uses a ref for handlers so listeners are registered once (not re-registered
- * on every render when a new object literal is passed).
+ * Uses a ref for handlers so they are registered once (not re-registered
+ * on every render when a new object literal is passed). The keys must not
+ * change unless `deps` does.
  *
  * @param handlers - Map of bloom-prefixed keys to setters, optionally with a default for removed keys
  * @param deps - Optional additional dependency array
@@ -51,25 +48,19 @@ export function useSettingsSync(
 	handlersRef.current = handlers;
 
 	useEffect(() => {
-		const onSetting = ({ payload }: Event<{ key: string; value: unknown }>) => {
-			const { key, value } = payload;
-			mirrorSetting(key, value);
-			const handler = handlersRef.current[key];
-			if (typeof handler === "function") {
-				if (value != null) handler(convertSettingValue(value));
-				else scheduleReloadForRemovedKey();
-			} else if (handler) {
-				const next = value ?? handler.defaultValue;
-				handler.set(handler.raw ? next : convertSettingValue(next));
-			}
-		};
-		const unlistenSC = listen("settings-changed", onSetting);
-		const unlistenSEC = listen("settings-external-changed", onSetting);
-
-		return () => {
-			unlistenSC.then((fn) => fn());
-			unlistenSEC.then((fn) => fn());
-		};
+		const stops = Object.keys(handlersRef.current).map((key) =>
+			subscribeSetting(key, (value) => {
+				const handler = handlersRef.current[key];
+				if (typeof handler === "function") {
+					if (value != null) handler(convertSettingValue(value));
+					else scheduleReloadForRemovedKey();
+				} else if (handler) {
+					const next = value ?? handler.defaultValue;
+					handler.set(handler.raw ? next : convertSettingValue(next));
+				}
+			})
+		);
+		return () => stops.forEach((stop) => stop());
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, deps ?? []);
 }

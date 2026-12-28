@@ -1,6 +1,6 @@
 import { useTranslation as useReactTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { translator, resolveLanguage, type LocaleCode } from "./runtime";
+import { translator, resolveLanguage, switchLocale, type LocaleCode } from "./runtime";
 export { LOCALES, resolveLanguage, normalizeLanguageSetting } from "./runtime";
 export type { LocaleCode, LanguageSetting } from "./runtime";
 
@@ -8,8 +8,8 @@ export const t = translator.t;
 export const tCount = translator.tCount;
 export const getLocale = translator.getLocale;
 
-export function setLocale(locale: LocaleCode) {
-	translator.setLocale(locale);
+export async function setLocale(locale: LocaleCode) {
+	if (!(await switchLocale(locale))) return;
 	if (typeof document !== "undefined") {
 		document.documentElement.lang = locale;
 		document.documentElement.dir = "ltr";
@@ -21,18 +21,21 @@ export function setLocale(locale: LocaleCode) {
 	}
 }
 
-/** Apply the startup mirror; backend settings remain authoritative. */
-export function initI18n() {
+/**
+ * Apply the startup mirror; backend settings remain authoritative. To be awaited
+ * before drawing, or the window shows English first.
+ */
+export async function initI18n() {
 	let setting: string | null = null;
 	try {
 		setting = localStorage.getItem("bloom-language");
 	} catch {
 		/* storage unavailable */
 	}
-	setLocale(resolveLanguage(setting));
+	await setLocale(resolveLanguage(setting));
 }
 
-/** Subscribe even in memoized components; bundled catalogs need no suspense. */
+/** Subscribe even in memoized components; catalogs are read before the language changes. */
 export function useTranslation() {
 	useReactTranslation("translation", { i18n: translator.instance, useSuspense: false });
 	return { t, tCount, locale: getLocale(), setLocale };

@@ -21,7 +21,9 @@ import {
 	searchEntries,
 	type ClipEntry
 } from "../clipboardHistory";
-import { getLocale, t, tCount, useTranslation } from "../i18n";
+import { getLocale, t, useTranslation } from "../i18n";
+import { isImeComposing } from "../ime";
+import { UndoBar } from "./UndoBar";
 import "./QuickPanel.css";
 
 const UNDO_MS = 5000;
@@ -181,6 +183,7 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 							onChange={(e) => setQuery(e.currentTarget.value)}
 							onKeyDown={(e) => {
 								e.stopPropagation();
+								if (isImeComposing(e)) return;
 								if (e.key === "Enter" && shown.length) paste(shown[0].text);
 								else if (e.key === "Escape") {
 									// React doesn't report the blur of a field that goes away.
@@ -277,21 +280,13 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 					</div>
 				)}
 			</div>
-			{removed > 0 && (
-				<div className="qp-undo" role="status">
-					<span>{tCount("notch.clipboard.removed", removed)}</span>
-					<button
-						type="button"
-						onClick={() => {
-							onChange(restoreEntries(items, before!));
-							setBefore(null);
-						}}
-					>
-						{t("notch.clipboard.undo")}
-					</button>
-					<i key={removed} aria-hidden="true" />
-				</div>
-			)}
+			<UndoBar
+				count={removed}
+				onUndo={() => {
+					onChange(restoreEntries(items, before!));
+					setBefore(null);
+				}}
+			/>
 		</div>
 	);
 }

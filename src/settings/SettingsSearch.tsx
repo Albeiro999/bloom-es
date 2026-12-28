@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { t, useTranslation } from "../i18n";
+import { isImeComposing } from "../ime";
 import type { Range } from "../search/rank";
 import { findSettings, type SettingsHit } from "./settingsIndex";
 import "./SettingsSearch.css";
@@ -65,6 +66,7 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 		onGoTo(entry.tab, entry.previewId);
 	};
 	const onKeyDown = (e: KeyboardEvent) => {
+		if (isImeComposing(e)) return;
 		if (e.key === "Escape") {
 			if (query) search("");
 			else input.current?.blur();

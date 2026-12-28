@@ -12,14 +12,18 @@ import {
 	RefreshCw,
 	RotateCcw
 } from "lucide-react";
-import { t, useTranslation, LOCALES } from "../i18n";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { t, useTranslation } from "../i18n";
+import { LanguageOptions, translated } from "./LanguageOptions";
 import { ProfilesSection } from "./ProfilesSection";
 import { Range, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
 import type { useSettings } from "./useSettings";
 
+const TRANSLATING_URL = "https://github.com/Albeiro999/bloom-es/blob/plus/TRANSLATING.md";
+
 export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
-	useTranslation();
+	const { locale } = useTranslation();
 	const [setupError, setSetupError] = useState("");
 	const openSetup = async () => {
 		setSetupError("");
@@ -47,13 +51,16 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 						onChange={(e) => settings.handleLanguageChange(e.target.value)}
 					>
 						<option value="system">{t("settings.general.languageSystem")}</option>
-						{LOCALES.map((locale) => (
-							<option key={locale.code} value={locale.code}>
-								{locale.nativeName}
-							</option>
-						))}
+						<LanguageOptions />
 					</select>
 				</SettingRow>
+				<p className="setting-note">
+					{translated(locale) < 100 &&
+						`${t("settings.general.languageMissing", { percent: translated(locale) })} `}
+					<button type="button" className="setting-link" onClick={() => openUrl(TRANSLATING_URL)}>
+						{t("settings.general.languageHelp")}
+					</button>
+				</p>
 				<SettingRow
 					previewId="launch-at-login"
 					icon={Power}
@@ -111,7 +118,7 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 								profiles={settings.profiles}
 								active={settings.profileActive}
 								onSave={settings.handleSaveCurrentAsProfile}
-								onRemove={settings.handleRemoveProfile}
+								onRemove={settings.handleRemoveProfiles}
 								onRules={settings.handleProfileRules}
 							/>
 							<p className="setting-note">{t("settings.plus.profiles.note")}</p>

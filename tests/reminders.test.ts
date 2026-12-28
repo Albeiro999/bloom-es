@@ -166,10 +166,10 @@ test("reads dates", () => {
 		expect([text, ...read(text)]).toEqual([text, ...expected]);
 });
 
-test("a date with a year needs no «el», in the order of the language", () => {
-	setLocale("es");
+test("a date with a year needs no «el», in the order of the language", async () => {
+	await setLocale("es");
 	expect(read("pagar 5/1/2027 a las 10")).toEqual(["Pagar", "2027-1-5 10:00"]);
-	setLocale("en");
+	await setLocale("en");
 	expect(read("pay 5/1/2027 at 10")).toEqual(["Pay", "2027-5-1 10:00"]);
 });
 
@@ -550,7 +550,7 @@ test("a series left untouched rings again at its next time", () => {
 	expect(left.map((item) => stamp(item.at))).toEqual(["2026-12-27 8:00"]);
 });
 
-test("reads it the way people type it", () => {
+test("reads it the way people type it", async () => {
 	const cases: Record<string, [string, string | null, string?]> = {
 		"pastilla a las 8am y 8pm todos los días": [
 			"Pastilla",
@@ -593,17 +593,17 @@ test("reads it the way people type it", () => {
 		],
 		"ir a la avenida 6 de agosto a las 5": ["Ir a la avenida 6 de agosto", "2026-12-26 17:00"]
 	};
-	setLocale("es");
+	await setLocale("es");
 	for (const [text, [label, when, every]] of Object.entries(cases))
 		expect([text, ...read(text), readDraft(text, now).every]).toEqual([text, label, when, every]);
-	setLocale("en");
+	await setLocale("en");
 	expect(read("dentist 1/5 at 3:30")).toEqual(["Dentist", "2027-1-5 15:30"]);
 	expect(read("call Dom at 5")).toEqual(["Call Dom", "2026-12-26 17:00"]);
 	expect(read("shop open 9 to 5pm call at 3")).toEqual([
 		"Shop open 9 to 5pm call",
 		"2026-12-26 15:00"
 	]);
-	setLocale("es");
+	await setLocale("es");
 });
 
 test("the number after «todos los días» is the hour, and the day only for what is monthly", () => {
@@ -707,7 +707,7 @@ test("reads the days of the week cut short, and with a number", () => {
 		expect([text, ...read(text), readDraft(text, now).every]).toEqual([text, label, when, every]);
 });
 
-test("says how it repeats", () => {
+test("says how it repeats", async () => {
 	const cases: Record<string, [string, string]> = {
 		"week 0123456 8:00": ["Todos los días", "Every day"],
 		"week 12345 8:00": ["De lunes a viernes", "Monday to Friday"],
@@ -727,12 +727,12 @@ test("says how it repeats", () => {
 	};
 	const at = new Date(2027, 2, 5, 8).getTime();
 	for (const [every, [es, en]] of Object.entries(cases)) {
-		setLocale("es");
+		await setLocale("es");
 		expect(everyText({ at, every })).toBe(es);
-		setLocale("en");
+		await setLocale("en");
 		expect(everyText({ at, every })).toBe(en);
 	}
-	setLocale("es");
+	await setLocale("es");
 	const clock = (time: number) => `${new Date(time).getHours()} h`;
 	expect(everyText({ at, every: "week 0123456 8:00,20:00" }, clock)).toBe(
 		"Todos los días, 8 h, 20 h"

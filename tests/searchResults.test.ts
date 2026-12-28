@@ -93,7 +93,7 @@ describe("the direct answer", () => {
 		expect(rows("temporizador 1 h 30")[0]).toMatchObject({
 			verb: "Iniciar",
 			title: "1 h 30 min",
-			subtitle: "Temporizador · termina a las 11:30",
+			subtitle: "Temporizador · termina 11:30",
 			action: { kind: "timer", seconds: 5400 }
 		});
 	});

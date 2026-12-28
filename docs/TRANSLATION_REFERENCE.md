@@ -54,7 +54,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.tabs.appearance` | Appearance |
 | `settings.tabs.notch` | Island |
 | `settings.tabs.dock` | Dock |
-| `settings.tabs.overlays` | Overlays |
+| `settings.tabs.overlays` | Volume and brightness |
 | `settings.tabs.integrations` | Integrations |
 | `settings.tabs.about` | About |
 | `settings.tabs.whatsnew` | What's new |
@@ -67,7 +67,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.groups.display` | Display |
 | `settings.groups.notch` | Island |
 | `settings.groups.weather` | Weather |
-| `settings.groups.updates` | Software Updates |
+| `settings.groups.updates` | Software updates |
 | `settings.groups.data` | Data |
 
 ## Settings → General
@@ -75,25 +75,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.general.language` | Language |
-| `settings.general.languageDesc` | Bloom's display language |
-| `settings.general.languageSystem` | System default |
-| `settings.general.launchAtLogin` | Launch at Login |
-| `settings.general.launchAtLoginDesc` | Open Bloom automatically |
-| `settings.general.updateIndicator` | Update Indicator |
-| `settings.general.updateIndicatorDesc` | A green dot beside the clock when there is an update |
-| `settings.general.time24h` | 24-Hour Time |
+| `settings.general.languageDesc` | The language Bloom is shown in |
+| `settings.general.languageSystem` | Same as Windows |
+| `settings.general.languagePartial` | Partly translated |
+| `settings.general.languageMissing` | {{percent}}% translated so far; the rest shows in English. |
+| `settings.general.languageHelp` | Help translate Bloom |
+| `settings.general.launchAtLogin` | Open at sign-in |
+| `settings.general.launchAtLoginDesc` | Bloom starts along with Windows |
+| `settings.general.updateIndicator` | New version alert |
+| `settings.general.updateIndicatorDesc` | A green dot next to the clock when there's an update |
+| `settings.general.time24h` | 24-hour time |
 | `settings.general.time24hDesc` | 18:30 instead of 6:30 PM |
-| `settings.general.lowBattery` | Low Battery Alert |
-| `settings.general.reset` | Reset to Defaults |
-| `settings.general.resetDesc` | Restore all settings and restart Bloom |
+| `settings.general.lowBattery` | Low battery alert |
+| `settings.general.reset` | Reset to defaults |
+| `settings.general.resetDesc` | Puts every setting back to how it came and restarts Bloom |
 | `settings.general.restart` | Restart Bloom |
-| `settings.general.restartDesc` | Reinitialize all components |
+| `settings.general.restartDesc` | Closes Bloom and opens it again |
 | `settings.general.quit` | Quit Bloom |
-| `settings.general.quitDesc` | Exit application completely |
+| `settings.general.quitDesc` | Closes Bloom and brings back the Windows taskbar |
 | `settings.general.profiles` | Automatic profiles |
 | `settings.general.profilesEmpty` | No profiles yet. Set Bloom up the way you want and save it below. |
 | `settings.general.profilesName` | Profile name |
-| `settings.general.profilesSaveFailed` | Could not save the profile: {{error}} |
+| `settings.general.profilesSaveFailed` | Couldn't save the profile: {{error}} |
 | `settings.general.profilesActive` | Active |
 | `settings.general.profilesNormal` | Normal |
 | `settings.general.profilesDelete` | Delete profile |
@@ -128,28 +131,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.dock.enabled` | Bloom Dock |
-| `settings.dock.enabledDesc` | Replace Windows taskbar |
-| `settings.dock.behavior` | Behavior |
-| `settings.dock.previews` | Show App Previews |
-| `settings.dock.previewsDesc` | Show window thumbnails on hover |
-| `settings.dock.showHiddenIcons` | Show Hidden Tray Icons |
-| `settings.dock.showHiddenIconsDesc` | Add a dock button; unpinned background apps move there |
-| `settings.dock.iconOnly` | Icon Only |
-| `settings.dock.iconOnlyDesc` | Remove icon background and padding |
+| `settings.dock.enabledDesc` | Takes the place of the Windows taskbar, which comes back when you turn it off |
+| `settings.dock.behavior` | When to show it |
+| `settings.dock.previews` | Window previews |
+| `settings.dock.previewsDesc` | Thumbnails of an app's windows when you point at it |
+| `settings.dock.showHiddenIcons` | Hidden tray icons |
+| `settings.dock.showHiddenIconsDesc` | Adds a button to the Dock; background apps that aren't pinned move there |
+| `settings.dock.iconOnly` | Icon only |
+| `settings.dock.iconOnlyDesc` | Removes the background and padding of the icons |
 | `settings.dock.iconStyle` | Icon style |
-| `settings.dock.iconStyleDesc` | As they come, in black and white, or each app with its own Bloom flower |
+| `settings.dock.iconStyleDesc` | As they come, in black and white, or each app as its own Bloom flower |
 | `settings.dock.iconStyleSystem` | System |
 | `settings.dock.iconStyleMono` | Black and white |
 | `settings.dock.iconStyleBloom` | Bloom |
 | `settings.dock.badges` | Unread badges |
 | `settings.dock.badgesDesc` | A red number on apps with unread messages, like WhatsApp or Discord |
-| `settings.dock.winNumber` | Win+Number Shortcuts |
-| `settings.dock.winNumberDesc` | Open pinned apps with Win+1 through Win+9 |
-| `settings.dock.folderStack` | Fan of files |
-| `settings.dock.folderStackDesc` | A click shows its newest files; Ctrl + click opens it in Explorer |
-| `settings.dock.adaptive` | Adaptive Mode |
-| `settings.dock.adaptiveDesc` | With a fixed Dock, takes the full width when a window is maximized |
-| `settings.dock.startIcon` | Start Menu Icon |
+| `settings.dock.winNumber` | Win + number shortcuts |
+| `settings.dock.winNumberDesc` | Win + 1 through Win + 9 open your pinned apps |
+| `settings.dock.folderStack` | Fan out folders |
+| `settings.dock.folderStackDesc` | Click a folder to see its newest files, or Ctrl + click to open it in File Explorer |
+| `settings.dock.adaptive` | Adaptive mode |
+| `settings.dock.adaptiveDesc` | A fixed Dock takes the full width while a window is maximized |
+| `settings.dock.startIcon` | Start icon |
 | `settings.dock.startIconCustom` | Custom icon |
 | `settings.dock.groups` | App groups |
 | `settings.dock.groupsDesc` | Several apps under one icon. You can also drop one icon on another in the Dock |
@@ -188,24 +191,24 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `settings.notch.behavior` | Island Behavior |
-| `settings.notch.peekDelay` | Peek Delay |
-| `settings.notch.peekDelayed` | Rest on the top edge for {{ms}}ms to reveal |
+| `settings.notch.behavior` | When to show it |
+| `settings.notch.peekDelay` | Edge delay |
+| `settings.notch.peekDelayed` | Keep the pointer at the top edge for {{ms}} ms to show it |
 | `settings.notch.calendar` | Calendar |
 | `settings.notch.calendarDesc` | The month at a glance |
 | `settings.notch.timer` | Timer and Pomodoro |
 | `settings.notch.timerDesc` | Under the calendar, with work and break cycles |
 | `settings.notch.timerSound` | Alert sound |
 | `settings.notch.timerSoundDesc` | When the timer ends and with each reminder |
-| `settings.notch.music` | Music Mode |
+| `settings.notch.music` | Music mode |
 | `settings.notch.musicDesc` | The song that is playing, with its controls |
 | `settings.notch.compact` | With the Island closed |
-| `settings.notch.compactDesc` | Shows the artwork and the visualizer |
-| `settings.notch.mediaLayout` | Media Layout |
+| `settings.notch.compactDesc` | Shows the album art and the visualizer |
+| `settings.notch.mediaLayout` | Player layout |
 | `settings.notch.glow` | Island glow |
-| `settings.notch.glowDesc` | A coloured light when you open it |
+| `settings.notch.glowDesc` | A colored light when you open it |
 | `settings.notch.glowAlbum` | Album art |
-| `settings.notch.glowAccent` | Windows accent |
+| `settings.notch.glowAccent` | Windows color |
 | `settings.notch.glowWallpaper` | Wallpaper |
 | `settings.notch.glowRed` | Red |
 | `settings.notch.glowOrange` | Orange |
@@ -215,23 +218,23 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.glowGreen` | Green |
 | `settings.notch.glowWhite` | White |
 | `settings.notch.glowReactive` | Pulse with the music |
-| `settings.notch.glowReactiveDesc` | The glow follows the volume of the music |
-| `settings.notch.glowAlways` | Always show glow |
+| `settings.notch.glowReactiveDesc` | The glow follows the volume of the song |
+| `settings.notch.glowAlways` | Always on |
 | `settings.notch.glowAlwaysDesc` | Even when no music is playing |
-| `settings.notch.compactGlow` | Compact Glow |
-| `settings.notch.compactGlowDesc` | Around the thumbnail, with the Island closed |
-| `settings.notch.weather` | Temperature beside the clock |
+| `settings.notch.compactGlow` | Album art glow |
+| `settings.notch.compactGlowDesc` | Around the thumbnail, while the Island is closed |
+| `settings.notch.weather` | Temperature next to the clock |
 | `settings.notch.cityClear` | Clear city |
 | `settings.notch.notes` | Quick notes |
 | `settings.notch.notesDesc` | Jot something down without opening another app |
 | `settings.notch.clipboard` | Clipboard history |
-| `settings.notch.clipboardDesc` | Keeps the last 20 texts you copied and pastes them with a click |
-| `settings.notch.clipboardPersist` | Remember after restart |
-| `settings.notch.clipboardPersistDesc` | When off, the history is lost when Bloom closes |
+| `settings.notch.clipboardDesc` | Keeps the last 20 texts you copied, ready to paste with a click |
+| `settings.notch.clipboardPersist` | Keep after a restart |
+| `settings.notch.clipboardPersistDesc` | When this is off, the history is erased as Bloom closes |
 | `settings.notch.transfers` | Downloads and copies |
-| `settings.notch.transfersDesc` | Their progress, with the Island closed |
+| `settings.notch.transfersDesc` | Their progress, while the Island is closed |
 | `settings.notch.visualizer` | Audio visualizer |
-| `settings.notch.visualizerDesc` | Animated bars that follow the music |
+| `settings.notch.visualizerDesc` | Bars that move with the music |
 | `settings.notch.mediaAllDisplays` | Music on every Island |
 | `settings.notch.mediaAllDisplaysDesc` | Off, it only shows on the main display |
 
@@ -244,7 +247,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.widgets.cpu` | CPU |
 | `settings.widgets.ram` | RAM |
 | `settings.widgets.disk` | Disk |
-| `settings.widgets.net` | Net |
+| `settings.widgets.net` | Network |
 
 ## Settings → Overlays
 
@@ -269,34 +272,34 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.about.version` | Version {{version}} |
 | `settings.about.authorTitle` | sehaz on GitHub |
-| `settings.about.export` | Export Settings |
-| `settings.about.exporting` | Exporting... |
+| `settings.about.export` | Export settings |
+| `settings.about.exporting` | Exporting… |
 | `settings.about.exported` | Exported! |
-| `settings.about.exportDesc` | Save settings to a file |
-| `settings.about.import` | Import Settings |
-| `settings.about.importing` | Importing... |
+| `settings.about.exportDesc` | Saves a copy of your settings to a file |
+| `settings.about.import` | Import settings |
+| `settings.about.importing` | Importing… |
 | `settings.about.imported` | Imported! |
-| `settings.about.importDesc` | Load settings from a file |
-| `settings.about.exportDialogTitle` | Export Bloom Settings |
-| `settings.about.importDialogTitle` | Import Bloom Settings |
-| `settings.about.esCredit` | Optimized and improved in Spanish by |
-| `settings.about.esAuthorTitle` | bloom-es by Albeiro999 on GitHub |
+| `settings.about.importDesc` | Replaces your settings with the ones in a file |
+| `settings.about.exportDialogTitle` | Export Bloom settings |
+| `settings.about.importDialogTitle` | Import Bloom settings |
+| `settings.about.esCredit` | Optimized and improved by |
+| `settings.about.esAuthorTitle` | Bloom Plus by Albeiro999 on GitHub |
 
 ## Settings → Dialogs
 
 | Reference key | English text |
 | --- | --- |
-| `settings.dialogs.resetTitle` | Reset Bloom to Defaults |
+| `settings.dialogs.resetTitle` | Reset Bloom to defaults? |
 | `settings.dialogs.resetBody` | Every setting goes back to how it came and Bloom restarts. Your pinned apps, groups, icons, flowers, notes and reminders stay. |
-| `settings.dialogs.resetConfirm` | Reset and Restart |
-| `settings.dialogs.exportTitle` | Export Bloom Settings |
-| `settings.dialogs.importTitle` | Import Bloom Settings |
+| `settings.dialogs.resetConfirm` | Reset and restart |
+| `settings.dialogs.exportTitle` | Export Bloom settings |
+| `settings.dialogs.importTitle` | Import Bloom settings |
 
 ## Settings → Plus
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.whatsNewCopy` | Everything this version brings, ready to try right here. |
+| `settings.plus.whatsNewCopy` | Everything in this version, ready to try right here |
 | `settings.plus.options` | Options for {{name}} |
 | `settings.plus.previewPlayer` | Player |
 | `settings.plus.instant` | Instant |
@@ -312,7 +315,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.search.title` | Search |
-| `settings.plus.search.desc` | Opens apps, files and the web, and does quick sums |
+| `settings.plus.search.desc` | Finds apps, files and the web, and does quick math |
 | `settings.plus.search.hotkey` | Shortcut |
 | `settings.plus.search.hotkeyDesc` | Opens Search from any app |
 | `settings.plus.search.inUse` | Another app already uses that shortcut. Pick a different one. |
@@ -320,7 +323,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.search.engine` | Search the web with |
 | `settings.plus.search.files` | Include files |
 | `settings.plus.search.filesDesc` | Finds your documents by name |
-| `settings.plus.search.replaced` | Another program already had the previous shortcut, so the search opens with this one. |
+| `settings.plus.search.replaced` | Another app was already using the previous shortcut, so Search now opens with this one. |
 
 ## Settings → Plus → Search → Keys
 
@@ -337,14 +340,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.reminders.title` | Reminders |
-| `settings.plus.reminders.desc` | Write “call home tomorrow at 6” and the Island lets you know |
+| `settings.plus.reminders.desc` | Type “call home tomorrow at 6” and the Island will remind you |
 
 ## Settings → Plus → Lyrics
 
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.lyrics.title` | Synced lyrics |
-| `settings.plus.lyrics.desc` | Shows the line being sung. To find it, sends the title, artist and length to lrclib.net. |
+| `settings.plus.lyrics.desc` | Shows the line being sung. To find the lyrics, Bloom sends the title, artist and length to lrclib.net. |
 
 ## Settings → Plus → Weather
 
@@ -352,12 +355,12 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.plus.weather.desc` | The next hours and days, over the Andes |
 | `settings.plus.weather.panel` | Weather panel |
-| `settings.plus.weather.placeIt` | Add “Weather” to “Beside the clock” to see it |
+| `settings.plus.weather.placeIt` | Add “Weather” under “Next to the clock” to see it |
 | `settings.plus.weather.city` | City |
-| `settings.plus.weather.cityDesc` | Clear it to use the one of your connection |
+| `settings.plus.weather.cityDesc` | Clear it to use the city of your internet connection |
 | `settings.plus.weather.auto` | Automatic |
-| `settings.plus.weather.autoDesc` | The one of your internet connection; type another if it isn't yours |
-| `settings.plus.weather.unit` | Degrees |
+| `settings.plus.weather.autoDesc` | Taken from your internet connection; type another city if it's not yours |
+| `settings.plus.weather.unit` | Temperature unit |
 
 ## Settings → Plus → Privacy
 
@@ -371,21 +374,21 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.captures.title` | Screenshots |
-| `settings.plus.captures.desc` | Take one with Win + Shift + S and the Island offers to copy its text or drag it out |
+| `settings.plus.captures.desc` | Take one with Win + Shift + S, and the Island lets you copy its text or drag it anywhere |
 
 ## Settings → Plus → Controls
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.controls.title` | Command Center buttons |
-| `settings.plus.controls.desc` | Pick up to {{max}} and drag them into order |
-| `settings.plus.controls.shownLabel` | Buttons in the Control center |
+| `settings.plus.controls.title` | Control Center buttons |
+| `settings.plus.controls.desc` | Pick up to {{max}} and drag to reorder them |
+| `settings.plus.controls.shownLabel` | Buttons in the Control Center |
 | `settings.plus.controls.hiddenLabel` | Available buttons |
 | `settings.plus.controls.add` | Add |
-| `settings.plus.controls.remove` | Take away |
-| `settings.plus.controls.full` | There is no more room. Take one away first. |
+| `settings.plus.controls.remove` | Remove |
+| `settings.plus.controls.full` | There's no room left. Remove one first. |
 | `settings.plus.controls.placed` | {{name}}: {{place}} of {{total}} |
-| `settings.plus.controls.removed` | {{name}}: taken away |
+| `settings.plus.controls.removed` | {{name}}: removed |
 
 ## Settings → Plus → Controls → Names
 
@@ -410,65 +413,65 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.dockLens.title` | Magnifier |
-| `settings.plus.dockLens.desc` | Icons grow as the pointer passes over them |
+| `settings.plus.dockLens.desc` | Icons grow as the pointer moves over them |
 
 ## Settings → Plus → Modes → Island
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.modes.island.fixed` | Always in sight; windows leave it room |
-| `settings.plus.modes.island.smart` | Hides when a window needs its place |
-| `settings.plus.modes.island.peek` | Shows when you take the pointer to the top edge |
+| `settings.plus.modes.island.fixed` | Always visible; windows make room for it |
+| `settings.plus.modes.island.smart` | Hides when a window needs its space |
+| `settings.plus.modes.island.peek` | Shows when you move the pointer to the top edge |
 
 ## Settings → Plus → Modes → Dock
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.modes.dock.fixed` | Always in sight; windows leave it room |
-| `settings.plus.modes.dock.smart` | Hides when a window needs its place |
-| `settings.plus.modes.dock.peek` | Shows when you take the pointer to the bottom edge |
+| `settings.plus.modes.dock.fixed` | Always visible; windows make room for it |
+| `settings.plus.modes.dock.smart` | Hides when a window needs its space |
+| `settings.plus.modes.dock.peek` | Shows when you move the pointer to the bottom edge |
 
 ## Settings → Plus → Profiles
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.profiles.desc` | Changes settings and pinned apps by the time of day or the app you use |
-| `settings.plus.profiles.note` | What you change while a profile is active is not kept when it switches. A setting you never changed keeps its Normal value. |
+| `settings.plus.profiles.desc` | Switches settings and pinned apps by the time of day or the app you're using |
+| `settings.plus.profiles.note` | Changes you make while a profile is active are lost when Bloom switches to another one. Settings a profile never changed keep their Normal value. |
 | `settings.plus.profiles.normalDesc` | Your usual settings, when no rule applies |
 | `settings.plus.profiles.atTime` | At a time |
-| `settings.plus.profiles.withApp` | With a program |
-| `settings.plus.profiles.choose` | Choose a program |
+| `settings.plus.profiles.withApp` | With an app |
+| `settings.plus.profiles.choose` | Choose an app |
 | `settings.plus.profiles.names` | Work, Home, Games… |
-| `settings.plus.profiles.save` | Save how Bloom is now |
+| `settings.plus.profiles.save` | Save Bloom as it is now |
 | `settings.plus.profiles.when` | Choose when it turns on |
 
 ## Settings → Plus → Setup
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.setup.title` | First-time setup |
-| `settings.plus.setup.desc` | Go through the welcome and the quick guide again |
+| `settings.plus.setup.title` | Initial setup |
+| `settings.plus.setup.desc` | See the welcome and the quick guide again |
 
 ## Settings → Plus → Opening
 
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.opening.title` | When you open it |
-| `settings.plus.opening.desc` | The panel a click on the Island shows |
-| `settings.plus.opening.last` | The last one used |
+| `settings.plus.opening.desc` | The panel you see when you click the Island |
+| `settings.plus.opening.last` | Last one used |
 
 ## Settings → Plus → Widgets
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.widgets.title` | Beside the clock |
-| `settings.plus.widgets.none` | Nothing yet |
+| `settings.plus.widgets.title` | Next to the clock |
+| `settings.plus.widgets.none` | Nothing here yet |
 
 ## Settings → Plus → Media Layout
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.mediaLayout.classic` | Large artwork beside the controls |
+| `settings.plus.mediaLayout.classic` | Large album art next to the controls |
 | `settings.plus.mediaLayout.compact` | Narrower, with the controls below |
 
 ## Settings → Plus → Glow
@@ -476,13 +479,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.glow.color` | Color |
-| `settings.plus.glow.needsColor` | Choose a color: the artwork only lights up with music |
+| `settings.plus.glow.needsColor` | Choose a color: the album art only glows while music is playing |
 
 ## Settings → Plus → Find
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.find.label` | Search the settings |
+| `settings.plus.find.label` | Search settings |
 | `settings.plus.find.placeholder` | Search |
 | `settings.plus.find.shortcut` | Ctrl F |
 | `settings.plus.find.none` | No setting matches “{{query}}” |
@@ -495,25 +498,25 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.look.mode` | Mode |
 | `settings.plus.look.modeDesc` | Dark, light or the color you like |
 | `settings.plus.look.color` | Color |
-| `settings.plus.look.colorDesc` | It tints the background and the buttons |
+| `settings.plus.look.colorDesc` | Tints the background and the buttons |
 | `settings.plus.look.pick` | Choose a color |
 | `settings.plus.look.saturation` | Intensity |
-| `settings.plus.look.saturationDesc` | How much color the background has |
+| `settings.plus.look.saturationDesc` | How colorful the background is |
 | `settings.plus.look.brightness` | Lightness |
-| `settings.plus.look.brightnessDesc` | The text turns dark by itself on a light background |
+| `settings.plus.look.brightnessDesc` | On a light background, the text turns dark on its own |
 | `settings.plus.look.opacity` | Opacity |
-| `settings.plus.look.opacityDesc` | How much it covers what is behind |
+| `settings.plus.look.opacityDesc` | How much it hides what's behind it |
 | `settings.plus.look.blur` | Glass blur |
-| `settings.plus.look.blurDesc` | In the menus and previews of the Dock |
+| `settings.plus.look.blurDesc` | In the Dock's menus and previews |
 | `settings.plus.look.animated` | Animated background |
-| `settings.plus.look.animatedDesc` | A slow light behind the Island and the Dock |
+| `settings.plus.look.animatedDesc` | A slow-moving light behind the Island and the Dock |
 | `settings.plus.look.still` | Still |
 | `settings.plus.look.shine` | Edge shine |
 | `settings.plus.look.shineDesc` | A soft reflection around the Island and the Dock |
 | `settings.plus.look.corners` | Rounded corners |
 | `settings.plus.look.cornersDesc` | At the top of the screen, like on a phone |
 | `settings.plus.look.size` | Size |
-| `settings.plus.look.sizeDesc` | Of the Island, the Dock and this window |
+| `settings.plus.look.sizeDesc` | For the Island, the Dock and this window |
 | `settings.plus.look.smaller` | Smaller |
 | `settings.plus.look.bigger` | Bigger |
 | `settings.plus.look.colorGroup` | Color and glass |
@@ -535,22 +538,22 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.about.basedOn` | Based on Bloom, made with love by |
 | `settings.plus.about.license` | Free software under the GPL-3.0 license |
 | `settings.plus.about.source` | Source code |
-| `settings.plus.about.check` | Look for a new version |
-| `settings.plus.about.checkDesc` | Bloom also tells you on the Island when there is one |
-| `settings.plus.about.checkAction` | Search |
-| `settings.plus.about.checking` | Searching… |
+| `settings.plus.about.check` | Check for updates |
+| `settings.plus.about.checkDesc` | The Island also tells you when there's a new version |
+| `settings.plus.about.checkAction` | Check |
+| `settings.plus.about.checking` | Checking… |
 | `settings.plus.about.latest` | You have the latest version |
-| `settings.plus.about.found` | Bloom Plus {{version}} is ready |
+| `settings.plus.about.found` | Bloom Plus {{version}} is available |
 | `settings.plus.about.foundDesc` | It installs over this one and keeps your settings |
 | `settings.plus.about.download` | Download |
-| `settings.plus.about.offline` | Couldn't ask GitHub |
+| `settings.plus.about.offline` | Couldn't reach GitHub |
 | `settings.plus.about.offlineDesc` | Check your connection and try again |
 | `settings.plus.about.retry` | Try again |
-| `settings.plus.about.releases` | Every version |
-| `settings.plus.about.releasesDesc` | What changed in each one, and their downloads |
+| `settings.plus.about.releases` | All versions |
+| `settings.plus.about.releasesDesc` | What changed in each one, with its download |
 | `settings.plus.about.support` | Help |
-| `settings.plus.about.report` | Copy a report for support |
-| `settings.plus.about.reportDesc` | Version, Windows, screens and settings. Never your notes, city, folders or programs. |
+| `settings.plus.about.report` | Copy a support report |
+| `settings.plus.about.reportDesc` | Version, Windows, screens and settings. Never your notes, city, folders or apps. |
 | `settings.plus.about.reportCopied` | Report copied |
 | `settings.plus.about.reportCopiedDesc` | Paste it where you ask for help |
 | `settings.plus.about.reportFailed` | Couldn't copy it. Try again. |
@@ -560,21 +563,21 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `settings.plus.day.title` | Good morning |
-| `settings.plus.day.desc` | Once a day, when you start using the PC: the date, the weather and your reminders |
+| `settings.plus.day.title` | Daily greeting |
+| `settings.plus.day.desc` | Once a day, when you start using your PC: the date, the weather and your reminders |
 
 ## Settings → Themes
 
 | Reference key | English text |
 | --- | --- |
 | `settings.themes.title` | Themes |
-| `settings.themes.desc` | One click changes the color of the Island, the Dock and their windows |
+| `settings.themes.desc` | Change the color of the Island, the Dock and their windows with one click |
 | `settings.themes.bloomMood` | The original |
 | `settings.themes.uyuniMood` | Salt and sky |
 | `settings.themes.illimaniMood` | Snow over La Paz |
-| `settings.themes.titicacaMood` | Water on the move |
-| `settings.themes.yungasMood` | Green in the mist |
-| `settings.themes.coloradaMood` | A red that beats |
+| `settings.themes.titicacaMood` | Water in motion |
+| `settings.themes.yungasMood` | Green through the mist |
+| `settings.themes.coloradaMood` | A living red |
 | `settings.themes.tiwanakuMood` | Stone at sunrise |
 | `settings.themes.own` | Yours |
 | `settings.themes.ownMood` | The one you made |
@@ -583,27 +586,27 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.hero` | Turn on what you like. Everything new is off at first. |
+| `settings.news.hero` | Turn on whatever you like. Everything new starts off. |
 
 ## Settings → News → Icons
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.icons.title` | Bloom icons |
-| `settings.news.icons.line` | Every program blooms with its own colors and symbol. These are yours. |
+| `settings.news.icons.line` | Every app blooms with its own colors and symbol. These are yours. |
 
 ## Settings → News → Flower
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.flower.title` | Change its flower |
-| `settings.news.flower.line` | Right-click a program in the Dock and choose its symbol and color. |
+| `settings.news.flower.title` | Pick another flower |
+| `settings.news.flower.line` | Right-click an app in the Dock and choose its symbol and color. |
 
 ## Settings → News → Themes
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.themes.title` | Six places of Bolivia |
+| `settings.news.themes.title` | Six places in Bolivia |
 | `settings.news.themes.line` | From the Salar to Tiwanaku: one click and everything changes color. |
 
 ## Settings → News → Search
@@ -611,48 +614,48 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.news.search.title` | Search |
-| `settings.news.search.line` | Press {{keys}} and type: programs, files, sums or the web. |
+| `settings.news.search.line` | Press {{keys}} and type: apps, files, math or the web. |
 
 ## Settings → News → Reminders
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.reminders.title` | Reminders |
-| `settings.news.reminders.line` | Write them the way you talk. The Island tells you on time. |
+| `settings.news.reminders.line` | Write them the way you talk. The Island reminds you right on time. |
 
 ## Settings → News → Captures
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.captures.title` | Screenshots you can read |
-| `settings.news.captures.line` | Win + Shift + S, and the Island copies the text in the picture. |
+| `settings.news.captures.line` | Press Win + Shift + S, and the Island copies the text in the picture. |
 
 ## Settings → News → Weather
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.weather.title` | Weather over the Andes |
-| `settings.news.weather.line` | The next hours and days, with the Illimani behind. Move the pointer over it. |
+| `settings.news.weather.line` | The next hours and days, with Illimani in the background. Move the pointer over it. |
 
 ## Settings → News → Lyrics
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.lyrics.title` | Synced lyrics |
-| `settings.news.lyrics.line` | Each line on the Island, right when it is sung. |
+| `settings.news.lyrics.line` | Each line on the Island, just as it's sung. |
 
 ## Settings → News → Lens
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.lens.title` | Dock magnifier |
-| `settings.news.lens.line` | The icons grow as you come near. Try it here. |
+| `settings.news.lens.line` | Icons grow as you get closer. Try it here. |
 
 ## Settings → News → Control
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.control.title` | Control center |
+| `settings.news.control.title` | Control Center |
 | `settings.news.control.line` | Big volume and brightness, and the buttons you choose. |
 
 ## Settings → News → Privacy
@@ -660,37 +663,37 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.news.privacy.title` | Privacy dot |
-| `settings.news.privacy.line` | Orange: something is using the microphone. Green: the camera. |
+| `settings.news.privacy.line` | Orange: an app is using the microphone. Green: the camera. |
 
 ## Settings → News → Also
 
 | Reference key | English text |
 | --- | --- |
 | `settings.news.also.title` | And also |
-| `settings.news.also.menus` | New Dock menus, with icons and keyboard |
-| `settings.news.also.folders` | Folders that open like a fan |
+| `settings.news.also.menus` | New Dock menus, with icons and keyboard support |
+| `settings.news.also.folders` | Folders that fan out |
 | `settings.news.also.notes` | Notes with checkboxes |
 | `settings.news.also.clipboard` | A clipboard you can search |
 | `settings.news.also.find` | Search in Settings, with Ctrl + F |
-| `settings.news.also.light` | Lighter: what is out of sight takes a rest |
-| `settings.news.also.all` | Every change |
+| `settings.news.also.light` | Lighter: what you can't see doesn't run |
+| `settings.news.also.all` | All changes |
 
 ## Settings → News → Demo
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.demo.program` | Program |
+| `settings.news.demo.program` | App |
 | `settings.news.demo.calculator` | Calculator |
 | `settings.news.demo.calendar` | Calendar |
 | `settings.news.demo.searchSum` | 15% of 200 |
 | `settings.news.demo.searchTimer` | timer 10 min |
 | `settings.news.demo.timer` | 10-minute timer |
-| `settings.news.demo.reminder` | tomorrow at 6 call home |
+| `settings.news.demo.reminder` | call home tomorrow at 6 |
 | `settings.news.demo.reminderText` | Call home |
 | `settings.news.demo.tomorrow` | Tomorrow, {{time}} |
 | `settings.news.demo.done` | Done |
 | `settings.news.demo.sheetTitle` | Team meeting |
-| `settings.news.demo.sheetText` | Thursday 18:30, room 2 |
+| `settings.news.demo.sheetText` | Thursday 6:30 PM, room 2 |
 | `settings.news.demo.copyText` | Copy text |
 | `settings.news.demo.copied` | Copied |
 | `settings.news.demo.city` | La Paz |
@@ -706,8 +709,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `settings.news.greeting.title` | Good morning |
-| `settings.news.greeting.line` | Once a day, as you start: the date, the weather and your reminders. |
+| `settings.news.greeting.title` | Daily greeting |
+| `settings.news.greeting.line` | Once a day, when you start: the date, the weather and your reminders. |
 
 ## Settings → Behavior
 
@@ -728,24 +731,24 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `dock.menu.openNewInstance` | Open New Instance |
+| `dock.menu.openNewInstance` | Open new window |
 | `dock.menu.pin` | Pin to Dock |
 | `dock.menu.unpin` | Unpin from Dock |
-| `dock.menu.changeIcon` | Change Icon… |
-| `dock.menu.resetIcon` | Reset Icon |
-| `dock.menu.hideInBackground` | Hide from Dock when in Background |
-| `dock.menu.showInBackground` | Show in Dock when in Background |
-| `dock.menu.addApp` | Add App to Dock… |
-| `dock.menu.bloomOptions` | Bloom Options |
+| `dock.menu.changeIcon` | Change icon… |
+| `dock.menu.resetIcon` | Reset icon |
+| `dock.menu.hideInBackground` | Hide from Dock when in background |
+| `dock.menu.showInBackground` | Show in Dock when in background |
+| `dock.menu.addApp` | Add app to Dock… |
+| `dock.menu.bloomOptions` | Bloom options |
 | `dock.menu.quitApp` | Quit {{name}} |
-| `dock.menu.closeWindows_one` | Close Window |
-| `dock.menu.closeWindows_other` | Close {{count}} Windows |
+| `dock.menu.closeWindows_one` | Close window |
+| `dock.menu.closeWindows_other` | Close {{count}} windows |
 | `dock.menu.middleClick` | Middle-click |
-| `dock.menu.ctrlClick` | Ctrl+click |
-| `dock.menu.changeFlower` | Change Flower… |
+| `dock.menu.ctrlClick` | Ctrl + click |
+| `dock.menu.changeFlower` | Change flower… |
 | `dock.menu.notResponding` | Not responding |
-| `dock.menu.endProgram` | End Program |
-| `dock.menu.endProgramConfirm` | Sure? Unsaved work will be lost |
+| `dock.menu.endProgram` | End task |
+| `dock.menu.endProgramConfirm` | Are you sure? Unsaved work will be lost |
 
 ## Dock → Options
 
@@ -753,17 +756,17 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `dock.options.openSettings` | Open Settings |
 | `dock.options.restart` | Restart Bloom |
-| `dock.options.clearIconCache` | Clear Icon Cache |
-| `dock.options.showHiddenBackground` | Show Hidden Background Apps |
+| `dock.options.clearIconCache` | Reload icons |
+| `dock.options.showHiddenBackground` | Show hidden background apps |
 | `dock.options.quit` | Quit Bloom |
 
 ## Dock → Add App
 
 | Reference key | English text |
 | --- | --- |
-| `dock.addApp.searchPlaceholder` | Search apps... |
+| `dock.addApp.searchPlaceholder` | Search apps… |
 | `dock.addApp.noResults` | No results |
-| `dock.addApp.emptyHint` | Running apps show up here — search to pin anything else |
+| `dock.addApp.emptyHint` | Running apps show up here. Search to pin any other |
 | `dock.addApp.running` | Running |
 | `dock.addApp.allApps` | All apps |
 
@@ -772,21 +775,21 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `dock.tooltip.start` | Start |
-| `dock.tooltip.closeWindow` | Close Window |
+| `dock.tooltip.closeWindow` | Close window |
 
 ## Dock → Toast
 
 | Reference key | English text |
 | --- | --- |
-| `dock.toast.setIconFailed` | Failed to set icon |
-| `dock.toast.actionFailed` | Could not complete this action. |
+| `dock.toast.setIconFailed` | Couldn't change the icon |
+| `dock.toast.actionFailed` | Couldn't complete this action. |
 | `dock.toast.respondingAgain` | It's responding again. |
 
 ## Dock
 
 | Reference key | English text |
 | --- | --- |
-| `dock.actionFailed` | Could not complete this action. |
+| `dock.actionFailed` | Couldn't complete this action. |
 
 ## Dock → Badge
 
@@ -800,26 +803,26 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.status.weatherTooltip` | {{condition}} — {{city}} |
-| `notch.status.cpuUsage` | CPU Usage |
-| `notch.status.ramUsage` | RAM Usage |
-| `notch.status.freeDiskSpace` | Free Disk Space |
-| `notch.status.networkSpeed` | Network Speed |
-| `notch.status.updateAvailable` | Update Available |
-| `notch.status.lowBattery` | Low Battery |
+| `notch.status.cpuUsage` | CPU usage |
+| `notch.status.ramUsage` | RAM usage |
+| `notch.status.freeDiskSpace` | Free disk space |
+| `notch.status.networkSpeed` | Network speed |
+| `notch.status.updateAvailable` | Update available |
+| `notch.status.lowBattery` | Low battery |
 | `notch.status.charging` | Charging |
-| `notch.status.onBattery` | On Battery |
+| `notch.status.onBattery` | On battery |
 | `notch.status.updateTo` | Bloom Plus {{version}} is out.<br>Click to download it. |
 
 ## Notch → Music controls
 
 | Reference key | English text |
 | --- | --- |
-| `notch.music.artAlt` | Art |
+| `notch.music.artAlt` | Album art |
 | `notch.music.position` | Position |
 | `notch.music.player` | Player {{number}} |
 | `notch.music.openSourceApp` | Open the app playing this |
 | `notch.music.volume` | Volume |
-| `notch.music.audioOutput` | Audio Output |
+| `notch.music.audioOutput` | Audio output |
 
 ## Notch → Transfers
 
@@ -828,7 +831,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.transfers.download` | {{mb}} MB · {{speed}} MB/s |
 | `notch.transfers.downloadNoSpeed` | {{mb}} MB |
 | `notch.transfers.percent` | {{percent}}% |
-| `notch.transfers.copying` | File operation |
+| `notch.transfers.copying` | Copying files |
 | `notch.transfers.finished` | Download finished |
 
 ## Notch → Pomodoro
@@ -841,7 +844,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.pomodoro.longBreak` | Long break |
 | `notch.pomodoro.round` | Round {{n}}/{{total}} |
 | `notch.pomodoro.next` | Next phase |
-| `notch.pomodoro.hint` | Pomodoro: 25 minutes of work and 5 of rest, four rounds |
+| `notch.pomodoro.hint` | Pomodoro: 25 minutes of work and a 5-minute break, four rounds |
 
 ## Notch → Calendar and timer
 
@@ -877,7 +880,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.clipboard.title` | Clipboard |
-| `notch.clipboard.empty` | Copy some text and it shows up here |
+| `notch.clipboard.empty` | Text you copy shows up here |
 | `notch.clipboard.clear` | Clear history |
 | `notch.clipboard.search` | Search what you copied |
 | `notch.clipboard.nothingFound` | Nothing like “{{query}}” |
@@ -893,23 +896,23 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `notch.commandCenter.toggleHint` | Left-click to toggle, Right-click for Settings |
+| `notch.commandCenter.toggleHint` | Click to turn on or off, right-click for Settings |
 | `notch.commandCenter.wifi` | Wi-Fi |
 | `notch.commandCenter.on` | On |
 | `notch.commandCenter.off` | Off |
 | `notch.commandCenter.connected` | Connected |
 | `notch.commandCenter.notConnected` | Not connected |
 | `notch.commandCenter.bluetooth` | Bluetooth |
-| `notch.commandCenter.focusDnd` | Focus / DND: {{state}} |
+| `notch.commandCenter.focusDnd` | Focus mode: {{state}} |
 | `notch.commandCenter.focusHint` | {{state}} — Right-click for Windows notifications |
-| `notch.commandCenter.energySaver` | Energy Saver: {{state}} — Click to open Settings |
-| `notch.commandCenter.systemTray` | System Tray |
-| `notch.commandCenter.notificationCenter` | Notification Center |
-| `notch.commandCenter.bloomSettings` | Bloom Settings |
+| `notch.commandCenter.energySaver` | Energy saver: {{state}} — Click to open Settings |
+| `notch.commandCenter.systemTray` | System tray |
+| `notch.commandCenter.notificationCenter` | Notification center |
+| `notch.commandCenter.bloomSettings` | Bloom settings |
 | `notch.commandCenter.restartBloom` | Restart Bloom |
 | `notch.commandCenter.volume` | Volume |
 | `notch.commandCenter.brightness` | Brightness |
-| `notch.commandCenter.label` | Control center |
+| `notch.commandCenter.label` | Control Center |
 | `notch.commandCenter.hidden` | Hidden |
 | `notch.commandCenter.dockLabel` | Dock |
 | `notch.commandCenter.islandLabel` | Island |
@@ -940,7 +943,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.system.freeOfTotal` | free of {{total}} |
 | `notch.system.download` | ↓ {{value}} |
 | `notch.system.upload` | ↑ {{value}} |
-| `notch.system.quiet` | Quiet |
+| `notch.system.quiet` | Idle |
 | `notch.system.active` | Active |
 | `notch.system.busy` | Busy |
 
@@ -976,7 +979,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.search.saved` | Saved |
 | `notch.search.use` | Use |
 | `notch.search.failed` | Couldn't open it |
-| `notch.search.confirm` | Sure? Press again to confirm |
+| `notch.search.confirm` | Are you sure? Press again to confirm |
 
 ## Notch → Search → Suggestions
 
@@ -992,14 +995,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.screenshot.label` | Take a screenshot |
-| `notch.search.actions.screenshot.detail` | Pick the part of the screen you want |
+| `notch.search.actions.screenshot.detail` | Select the part of the screen you want |
 
 ## Notch → Search → Actions → Lock
 
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.lock.label` | Lock the PC |
-| `notch.search.actions.lock.detail` | Asks for your PIN or password to come back |
+| `notch.search.actions.lock.detail` | You'll need your PIN or password to get back in |
 
 ## Notch → Search → Actions → Dark Mode
 
@@ -1023,14 +1026,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `notch.search.actions.keepAwake.label` | Keep the PC awake |
 | `notch.search.actions.keepAwake.off` | Let the PC sleep again |
-| `notch.search.actions.keepAwake.detail` | The screen stays on until you say so |
+| `notch.search.actions.keepAwake.detail` | The screen stays on until you turn this off |
 
 ## Notch → Search → Actions → Empty Bin
 
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.emptyBin.label` | Empty the Recycle Bin |
-| `notch.search.actions.emptyBin.detail` | Windows asks before deleting |
+| `notch.search.actions.emptyBin.detail` | Windows asks before deleting anything |
 
 ## Notch → Search → Actions → Focus Mode
 
@@ -1038,7 +1041,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `notch.search.actions.focusMode.label` | Turn on focus mode |
 | `notch.search.actions.focusMode.off` | Turn off focus mode |
-| `notch.search.actions.focusMode.detail` | No alerts, and the Dock out of the way |
+| `notch.search.actions.focusMode.detail` | No alerts, and the Dock stays out of the way |
 
 ## Notch → Search → Actions → Bloom Settings
 
@@ -1059,21 +1062,21 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.signOut.label` | Sign out |
-| `notch.search.actions.signOut.detail` | Closes your apps and goes back to the welcome screen |
+| `notch.search.actions.signOut.detail` | Closes your apps and goes back to the sign-in screen |
 
 ## Notch → Search → Actions → Restart
 
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.restart.label` | Restart the PC |
-| `notch.search.actions.restart.detail` | Closes everything and turns it on again |
+| `notch.search.actions.restart.detail` | Closes everything and starts up again |
 
 ## Notch → Search → Actions → Shut Down
 
 | Reference key | English text |
 | --- | --- |
 | `notch.search.actions.shutDown.label` | Shut down the PC |
-| `notch.search.actions.shutDown.detail` | Closes everything and turns it off |
+| `notch.search.actions.shutDown.detail` | Closes everything and turns off the PC |
 
 ## Notch → Search → Pages
 
@@ -1139,8 +1142,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.capture.copyText` | Copy text |
 | `notch.capture.reading` | Reading… |
 | `notch.capture.copied` | Copied |
-| `notch.capture.noText` | No text in it |
-| `notch.capture.failed` | Could not read it |
+| `notch.capture.noText` | No text found |
+| `notch.capture.failed` | Couldn't read the text |
 | `notch.capture.keep` | Keep on the shelf |
 | `notch.capture.close` | Close |
 
@@ -1160,7 +1163,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `notch.reminders.title` | Reminders |
 | `notch.reminders.placeholder` | Remind me… |
-| `notch.reminders.full` | Finish one to add more |
+| `notch.reminders.full` | Finish one to add another |
 | `notch.reminders.when` | When? |
 | `notch.reminders.inAnHour` | In 1 hour |
 | `notch.reminders.thisAfternoon` | This afternoon |
@@ -1170,7 +1173,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.reminders.afternoon` | Afternoon |
 | `notch.reminders.evening` | Evening |
 | `notch.reminders.empty` | Nothing pending |
-| `notch.reminders.emptyDay` | Nothing on this day |
+| `notch.reminders.emptyDay` | Nothing for this day |
 | `notch.reminders.example` | call Ana tomorrow at 6 |
 | `notch.reminders.allDays` | Back to all reminders |
 | `notch.reminders.now` | Now |
@@ -1192,18 +1195,18 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `weather.conditions.clear` | Clear |
-| `weather.conditions.mostlyClear` | Mostly Clear |
-| `weather.conditions.partlyCloudy` | Partly Cloudy |
+| `weather.conditions.mostlyClear` | Mostly clear |
+| `weather.conditions.partlyCloudy` | Partly cloudy |
 | `weather.conditions.overcast` | Overcast |
-| `weather.conditions.fog` | Foggy |
+| `weather.conditions.fog` | Fog |
 | `weather.conditions.drizzle` | Drizzle |
-| `weather.conditions.freezingDrizzle` | Freezing Drizzle |
-| `weather.conditions.rain` | Rainy |
-| `weather.conditions.freezingRain` | Freezing Rain |
-| `weather.conditions.snow` | Snowy |
-| `weather.conditions.showers` | Rain Showers |
-| `weather.conditions.snowShowers` | Snow Showers |
-| `weather.conditions.thunderstorm` | Stormy |
+| `weather.conditions.freezingDrizzle` | Freezing drizzle |
+| `weather.conditions.rain` | Rain |
+| `weather.conditions.freezingRain` | Freezing rain |
+| `weather.conditions.snow` | Snow |
+| `weather.conditions.showers` | Rain showers |
+| `weather.conditions.snowShowers` | Snow showers |
+| `weather.conditions.thunderstorm` | Thunderstorm |
 | `weather.conditions.unknown` | Unknown |
 
 ## Weather → Panel
@@ -1221,11 +1224,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `weather.panel.days` | Next days |
 | `weather.panel.dayRange` | {{day}}: {{condition}}, {{min}} to {{max}} |
 | `weather.panel.loading` | Loading the weather… |
-| `weather.panel.noPlace` | Which sky should Bloom show? |
+| `weather.panel.noPlace` | Which city's weather do you want to see? |
 | `weather.panel.choosePlace` | Choose a city |
-| `weather.panel.failed` | The weather could not be loaded. |
+| `weather.panel.failed` | Couldn't load the weather. |
 | `weather.panel.retry` | Try again |
-| `weather.panel.readAt` | As of {{time}} |
+| `weather.panel.readAt` | Updated at {{time}} |
 
 ## Overlays → Volume
 
@@ -1233,18 +1236,18 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `overlay.volume.mute` | Mute |
 | `overlay.volume.unmute` | Unmute |
-| `overlay.volume.mixer` | App volume mixer |
-| `overlay.volume.loading` | Loading... |
-| `overlay.volume.sessionsError` | Couldn't read audio sessions |
-| `overlay.volume.noApps` | No apps with audio |
+| `overlay.volume.mixer` | Volume mixer |
+| `overlay.volume.loading` | Loading… |
+| `overlay.volume.sessionsError` | Couldn't see which apps are playing sound |
+| `overlay.volume.noApps` | No apps are playing sound |
 
 ## Overlays → Update
 
 | Reference key | English text |
 | --- | --- |
-| `overlay.update.checking` | Checking for updates... |
-| `overlay.update.downloading` | Downloading update... {{percent}}% |
-| `overlay.update.installing` | Installing update... |
+| `overlay.update.checking` | Checking for updates… |
+| `overlay.update.downloading` | Downloading update… {{percent}}% |
+| `overlay.update.installing` | Installing update… |
 
 ## Notch and system controls
 
@@ -1255,21 +1258,21 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.app.previousPanel` | Previous panel |
 | `ui.app.nextPanel` | Next panel |
 | `ui.app.openMusic` | Open music |
-| `ui.app.leftClickToToggleRightClickForNetworks` | Left-click to toggle, Right-click for networks |
+| `ui.app.leftClickToToggleRightClickForNetworks` | Click to turn on or off, right-click for networks |
 | `ui.app.wiFiNetworks` | Wi-Fi networks |
-| `ui.app.leftClickToToggleRightClickForDevices` | Left-click to toggle, Right-click for devices |
+| `ui.app.leftClickToToggleRightClickForDevices` | Click to turn on or off, right-click for devices |
 | `ui.app.connectedCount_one` | {{count}} connected |
 | `ui.app.connectedCount_other` | {{count}} connected |
 | `ui.app.bluetoothDevices` | Bluetooth devices |
-| `ui.app.doNotDisturbOpenWindowsNotificationSettings` | Do Not Disturb — Open Windows notification settings |
-| `ui.app.muteVolume` | Mute volume |
-| `ui.app.restoreVolume` | Restore volume |
-| `ui.app.minimizeBrightness` | Minimize brightness |
-| `ui.app.restoreBrightness` | Restore brightness |
+| `ui.app.doNotDisturbOpenWindowsNotificationSettings` | Do not disturb — Open Windows notification settings |
+| `ui.app.muteVolume` | Mute |
+| `ui.app.restoreVolume` | Unmute |
+| `ui.app.minimizeBrightness` | Lowest brightness |
+| `ui.app.restoreBrightness` | Previous brightness |
 | `ui.app.typeToSetDuration` | Type to set duration |
-| `ui.app.setTimerDurationAsMinutesAndSecondsForExample1230` | Set timer duration as minutes and seconds, for example 1230 for 12 minutes 30 seconds |
-| `ui.app.dropFilesOrSelectedTextHere` | Drop files or selected text here |
-| `ui.app.textValue1Chars` | Text · {{value1}} chars |
+| `ui.app.setTimerDurationAsMinutesAndSecondsForExample1230` | Set the timer in minutes and seconds; for example, 1230 for 12 minutes 30 seconds |
+| `ui.app.dropFilesOrSelectedTextHere` | Drop files or text here to keep them handy for a while |
+| `ui.app.textValue1Chars` | Text · {{value1}} characters |
 | `ui.app.removeFromShelf` | Remove from shelf |
 | `ui.app.openShelfCount_one` | Open shelf: {{count}} item |
 | `ui.app.openShelfCount_other` | Open shelf: {{count}} items |
@@ -1279,10 +1282,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.app.unplugged` | Unplugged |
 | `ui.app.disconnected` | Disconnected |
 | `ui.app.case` | Case |
-| `ui.app.shelfIsFullShelfMaxItemsRemoveAnItemFirst` | Shelf is full ({{SHELF\_MAX\_ITEMS}}) — remove an item first |
-| `ui.app.shelfIsFullAddedRoomOfValue2Items` | Shelf is full — added {{room}} of {{value2}} items |
+| `ui.app.shelfIsFullShelfMaxItemsRemoveAnItemFirst` | The shelf is full ({{SHELF\_MAX\_ITEMS}}). Remove an item first |
+| `ui.app.shelfIsFullAddedRoomOfValue2Items` | The shelf is full. Added {{room}} of {{value2}} items |
 | `ui.app.copiedToClipboard` | Copied to clipboard |
-| `ui.app.fileNoLongerExistsRemovedFromShelf` | File no longer exists — removed from shelf |
+| `ui.app.fileNoLongerExistsRemovedFromShelf` | The file no longer exists, so it was removed from the shelf |
 | `ui.app.couldnTOpenTheFile` | Couldn't open the file |
 | `ui.app.budLeft` | L |
 | `ui.app.budRight` | R |
@@ -1291,9 +1294,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `ui.bluetoothPanel.type` | Type  |
-| `ui.bluetoothPanel.onTheDeviceThenPressEnterOnIt` |  on the device, then press Enter on it. |
-| `ui.bluetoothPanel.doesTheDeviceShow` | Does the device show  |
+| `ui.bluetoothPanel.typePin` | Type {{pin}} on the device, then press Enter. |
+| `ui.bluetoothPanel.deviceShowsPin` | Does the device show {{pin}}? |
 | `ui.bluetoothPanel.yesPair` | Yes, pair |
 | `ui.bluetoothPanel.no` | No |
 | `ui.bluetoothPanel.pinShownOnTheDevice` | PIN shown on the device |
@@ -1310,12 +1312,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.bluetoothPanel.backToDevices` | Back to devices |
 | `ui.bluetoothPanel.backToControls` | Back to controls |
 | `ui.bluetoothPanel.addADevice` | Add a device |
+| `ui.bluetoothPanel.removeConfirm` | Yes, remove |
+| `ui.bluetoothPanel.removeWarning` | You'll have to pair it again to use it. |
 | `ui.bluetoothPanel.bluetoothIsOff` | Bluetooth is off |
 | `ui.bluetoothPanel.moreBluetoothSettings` | More Bluetooth settings |
 | `ui.bluetoothPanel.refreshAndTryAgain` | Refresh and try again |
 | `ui.bluetoothPanel.bloomCanConnectHeadphonesAndSpeakersOnly` | Bloom can connect headphones and speakers only |
 | `ui.bluetoothPanel.theDeviceDidnTAnswerInTime` | The device didn't answer in time |
-| `ui.bluetoothPanel.pairingWasCancelled` | Pairing was cancelled |
+| `ui.bluetoothPanel.pairingWasCancelled` | Pairing was canceled |
 | `ui.bluetoothPanel.couldnTPairWithThisDevice` | Couldn't pair with this device |
 | `ui.bluetoothPanel.putTheDeviceInPairingModeFirst` | Put the device in pairing mode first |
 | `ui.bluetoothPanel.disconnecting` | Disconnecting… |
@@ -1328,8 +1332,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.calendar.calendarPageUpAndPageDownChangeMonthHoldShift` | Calendar. Page Up and Page Down change month; hold Shift to change year. Home returns to today. |
 | `ui.calendar.month` | Month |
 | `ui.calendar.year` | Year |
-| `ui.calendar.doneChoosingMonth` | Done choosing month |
-| `ui.calendar.changeMonthOrYearScrollToBrowseShiftScrollChanges` | Change month or year. Scroll to browse; Shift + scroll changes year. |
+| `ui.calendar.doneChoosingMonth` | Done choosing the month |
+| `ui.calendar.changeMonthOrYearScrollToBrowseShiftScrollChanges` | Change the month or year. Scroll to browse; Shift + scroll changes the year. |
 | `ui.calendar.browseMonths` | Browse months |
 | `ui.calendar.previousMonth` | Previous month |
 | `ui.calendar.nextMonth` | Next month |
@@ -1345,7 +1349,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.connectedDevicesPanel.minutesMin` | {{minutes}} min |
 | `ui.connectedDevicesPanel.hoursHRestMin` | {{hours}} h {{rest}} min |
 | `ui.connectedDevicesPanel.hoursH` | {{hours}} h |
-| `ui.connectedDevicesPanel.chargingValue1ToFull` | Charging · {{value1}} to full |
+| `ui.connectedDevicesPanel.chargingValue1ToFull` | Charging · {{value1}} until full |
 | `ui.connectedDevicesPanel.value1Left` | {{value1}} left |
 | `ui.connectedDevicesPanel.onBattery` | On battery |
 | `ui.connectedDevicesPanel.headphoneJack` | Headphone jack |
@@ -1356,9 +1360,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `ui.wifiPanel.thisNetworkNeedsASignInWindowsHandles` | This network needs a sign-in Windows handles. |
+| `ui.wifiPanel.thisNetworkNeedsASignInWindowsHandles` | This network needs you to sign in through Windows. |
 | `ui.wifiPanel.password` | Password |
 | `ui.wifiPanel.forget` | Forget |
+| `ui.wifiPanel.forgetConfirm` | Yes, forget |
+| `ui.wifiPanel.forgetWarning` | This PC will lose its password. |
 | `ui.wifiPanel.wiFiIsOff` | Wi-Fi is off |
 | `ui.wifiPanel.windowsOnlyListsWiFiNetworksForAppsWithLocation` | Windows only lists Wi-Fi networks for apps with location access. |
 | `ui.wifiPanel.locationSettings` | Location settings |
@@ -1384,7 +1390,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `ui.connectedDevices.needsCharging` | Needs charging |
+| `ui.connectedDevices.needsCharging` | Low battery |
 | `ui.connectedDevices.thisPc` | This PC |
 | `ui.connectedDevices.audio` | Audio |
 | `ui.connectedDevices.phoneWatch` | Phone &amp; watch |
@@ -1398,7 +1404,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `ui.deviceLooks.headphones` | Headphones |
 | `ui.deviceLooks.earbuds` | Earbuds |
-| `ui.deviceLooks.stemBuds` | Stem buds |
+| `ui.deviceLooks.stemBuds` | Earbuds with stems |
 | `ui.deviceLooks.neckband` | Neckband |
 | `ui.deviceLooks.speaker` | Speaker |
 | `ui.deviceLooks.earbudsUsbC` | Earbuds (USB-C) |
@@ -1409,7 +1415,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `ui.dock.runningInBackground` | Running in background |
+| `ui.dock.runningInBackground` | Running in the background |
 | `ui.dock.countOpenWindows_one` | {{count}} open window |
 | `ui.dock.countOpenWindows_other` | {{count}} open windows |
 | `ui.dock.taskView` | Task View |
@@ -1427,14 +1433,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.hideTaskView` | Hide Task View |
 | `ui.dock.trayMenuValue1` | Tray menu {{value1}} |
 | `ui.dock.appTrayMenu` | App tray menu |
-| `ui.dock.installedApps` | Installed Apps |
+| `ui.dock.installedApps` | Installed apps |
 | `ui.dock.powerOptions` | Power Options |
 | `ui.dock.deviceManager` | Device Manager |
 | `ui.dock.networkConnections` | Network Connections |
 | `ui.dock.diskManagement` | Disk Management |
 | `ui.dock.computerManagement` | Computer Management |
 | `ui.dock.taskManager` | Task Manager |
-| `ui.dock.taskbarSettings` | Taskbar Settings |
+| `ui.dock.taskbarSettings` | Taskbar settings |
 | `ui.dock.windowsSettings` | Windows Settings |
 | `ui.dock.openAll` | Open all |
 | `ui.dock.groupAsFolder` | Unfold on click |
@@ -1452,11 +1458,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dockExtras.pictures` | Pictures |
 | `ui.dockExtras.music` | Music |
 | `ui.dockExtras.videos` | Videos |
-| `ui.dockExtras.removableDisk` | Removable Disk |
-| `ui.dockExtras.localDisk` | Local Disk |
-| `ui.dockExtras.networkDrive` | Network Drive |
-| `ui.dockExtras.dvdDrive` | DVD Drive |
-| `ui.dockExtras.ramDisk` | RAM Disk |
+| `ui.dockExtras.removableDisk` | Removable disk |
+| `ui.dockExtras.localDisk` | Local disk |
+| `ui.dockExtras.networkDrive` | Network drive |
+| `ui.dockExtras.dvdDrive` | DVD drive |
+| `ui.dockExtras.ramDisk` | RAM disk |
 | `ui.dockExtras.drive` | Drive |
 
 ## Settings: About
@@ -1464,22 +1470,22 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `ui.aboutTab.sehaz` | sehaz |
-| `ui.aboutTab.exportFailedTryAgain` | Export failed. Try again. |
-| `ui.aboutTab.importFailedCheckTheFileAndTryAgain` | Import failed. Check the file and try again. |
+| `ui.aboutTab.exportFailedTryAgain` | Couldn't export your settings. Try again. |
+| `ui.aboutTab.importFailedCheckTheFileAndTryAgain` | Couldn't import your settings. Check the file and try again. |
 
 ## Settings: Dock
 
 | Reference key | English text |
 | --- | --- |
-| `ui.dockTab.showBackgroundApps` | Show Background Apps |
-| `ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe` | Keep apps in the dock when they close to the system tray |
-| `ui.dockTab.appSeparator` | App Separator |
-| `ui.dockTab.showADividerBeforeUnpinnedApps` | Show a divider before unpinned apps |
-| `ui.dockTab.showTheTaskViewButtonBesideStart` | Show the Task View button beside Start |
-| `ui.dockTab.dockExtras` | Dock Extras |
-| `ui.dockTab.showDrivesFoldersAndTheRecycleBinBesideTheApps` | Show drives, folders and the Recycle Bin beside the apps |
+| `ui.dockTab.showBackgroundApps` | Background apps |
+| `ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe` | They stay in the Dock when they close to the system tray |
+| `ui.dockTab.appSeparator` | Separator |
+| `ui.dockTab.showADividerBeforeUnpinnedApps` | A line before the apps that aren't pinned |
+| `ui.dockTab.showTheTaskViewButtonBesideStart` | A button next to Start |
+| `ui.dockTab.dockExtras` | Dock extras |
+| `ui.dockTab.showDrivesFoldersAndTheRecycleBinBesideTheApps` | Drives, folders and the Recycle Bin next to your apps |
 | `ui.dockTab.drives` | Drives |
-| `ui.dockTab.fixedRemovableAndConnectedNetworkDrives` | Fixed, removable and connected network drives |
+| `ui.dockTab.fixedRemovableAndConnectedNetworkDrives` | Hard disks, USB drives and network drives |
 | `ui.dockTab.recycleBin` | Recycle Bin |
 | `ui.dockTab.specialFolders` | Folders |
 | `ui.dockTab.customFolders` | Other folders |
@@ -1495,11 +1501,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.featurePreview.batteryAlert` | Battery alert |
 | `ui.featurePreview.resting` | Resting |
 | `ui.featurePreview.deviceAlert` | Device alert |
-| `ui.featurePreview.1mb` | 1MB |
+| `ui.featurePreview.1mb` | 1 MB |
 | `ui.featurePreview.musicModeIsOff` | Music mode is off |
-| `ui.featurePreview.flashDrive` | Flash drive |
+| `ui.featurePreview.flashDrive` | USB drive |
 | `ui.featurePreview.pluggedIn` | Plugged in |
-| `ui.featurePreview.updateIndicator` | Update indicator |
+| `ui.featurePreview.updateIndicator` | New version alert |
 | `ui.featurePreview.featurePreview` | Feature preview |
 | `ui.featurePreview.preview` | Preview |
 | `ui.featurePreview.replayPreview` | Replay preview |
@@ -1508,7 +1514,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `ui.generalTab.saveBeforeSetup` | Save your settings successfully before opening setup. |
+| `ui.generalTab.saveBeforeSetup` | Your last change couldn't be saved. Try again before opening the setup. |
 
 ## Settings: Notch
 
@@ -1516,15 +1522,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `ui.notchTab.atLeastOnePanel` | The Island needs at least one panel |
 | `ui.notchTab.panels` | Panels |
-| `ui.notchTab.mondayFirstCalendar` | Monday-first Calendar |
-| `ui.notchTab.commandCenter` | Command Center |
+| `ui.notchTab.mondayFirstCalendar` | Start the week on Monday |
+| `ui.notchTab.commandCenter` | Control Center |
 | `ui.notchTab.quickTogglesWiFiAndBluetooth` | Quick toggles, Wi-Fi and Bluetooth |
 | `ui.notchTab.system` | System |
-| `ui.notchTab.systemPanelDesc` | Live CPU, memory, storage, network and graphics |
-| `ui.notchTab.connectedDevices` | Connected Devices |
-| `ui.notchTab.batteriesAndAudioOfYourConnectedDevices` | Batteries and audio of your connected devices |
+| `ui.notchTab.systemPanelDesc` | CPU, memory, disk, network and graphics, live |
+| `ui.notchTab.connectedDevices` | Connected devices |
+| `ui.notchTab.batteriesAndAudioOfYourConnectedDevices` | The battery and audio of each one |
 | `ui.notchTab.keepItems` | Keep the shelf |
-| `ui.notchTab.keepShelfItemsAfterBloomCloses` | What you left on it is still there when Bloom opens again |
+| `ui.notchTab.keepShelfItemsAfterBloomCloses` | The shelf holds files for a while. What you leave there is still there when Bloom reopens |
 
 ## Dock preview
 
@@ -1548,7 +1554,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.previewMediaPlayer.playSampleTrack` | Play sample track |
 | `ui.previewMediaPlayer.nextSampleTrack` | Next sample track |
 | `ui.previewMediaPlayer.sampleVolume` | Sample volume |
-| `ui.previewMediaPlayer.showClassicMediaLayout` | Show classic media layout |
+| `ui.previewMediaPlayer.showClassicMediaLayout` | Show the classic player layout |
 | `ui.previewMediaPlayer.showClassicLayout` | Show classic layout |
 | `ui.previewMediaPlayer.playing` | Playing |
 | `ui.previewMediaPlayer.paused` | Paused |
@@ -1556,28 +1562,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.previewMediaPlayer.showSampleVolume` | Show sample volume |
 | `ui.previewMediaPlayer.sampleAudioOutput` | Sample audio output |
 | `ui.previewMediaPlayer.speakersSampleOutput` | Speakers · Sample output |
-| `ui.previewMediaPlayer.showCompactMediaLayout` | Show compact media layout |
+| `ui.previewMediaPlayer.showCompactMediaLayout` | Show the compact player layout |
 | `ui.previewMediaPlayer.showCompactLayout` | Show compact layout |
 
 ## Use Settings
 
 | Reference key | English text |
 | --- | --- |
-| `ui.useSettings.addAFolderToTheDock` | Add a folder to the dock |
+| `ui.useSettings.addAFolderToTheDock` | Add a folder to the Dock |
 
 ## Settings
 
 | Reference key | English text |
 | --- | --- |
-| `ui.settings.theEssentialsForHowBloomStartsAndRuns` | The essentials for how Bloom starts and runs. |
-| `ui.settings.makeEverySurfaceFeelAtHomeOnYourDesktop` | Make every surface feel at home on your desktop. |
-| `ui.settings.chooseWhatAppearsAtTheTopOfYourScreen` | Choose what appears at the top of your screen. |
-| `ui.settings.shapeTheTaskbarReplacementAroundYourWorkflow` | Shape the taskbar replacement around your workflow. |
-| `ui.settings.keepQuickControlsVisibleOnlyWhenYouNeedThem` | Keep quick controls visible only when you need them. |
+| `ui.settings.theEssentialsForHowBloomStartsAndRuns` | How Bloom starts and behaves |
+| `ui.settings.makeEverySurfaceFeelAtHomeOnYourDesktop` | Colors, transparency and size |
+| `ui.settings.chooseWhatAppearsAtTheTopOfYourScreen` | What lives at the top edge of your screen |
+| `ui.settings.shapeTheTaskbarReplacementAroundYourWorkflow` | Your taskbar, your way |
+| `ui.settings.keepQuickControlsVisibleOnlyWhenYouNeedThem` | The bars that appear when you change them |
 | `ui.settings.connectYourAppsAndServicesToBloom` | Follow your coding agents from the Island |
-| `ui.settings.versionUpdatesAndYourSettingsData` | Version, updates and your settings data. |
-| `ui.settings.changesCouldNotBeSavedYourSavedSettingsHaveBeen` | Changes could not be saved. Your saved settings have been restored. |
-| `ui.settings.dismissSaveError` | Dismiss save error |
+| `ui.settings.versionUpdatesAndYourSettingsData` | Version, updates and a copy of your settings |
+| `ui.settings.changesCouldNotBeSavedYourSavedSettingsHaveBeen` | Couldn't save your changes. Your saved settings are back in place. |
+| `ui.settings.dismissSaveError` | Close this message |
 
 ## Battery tooltip
 
@@ -1627,7 +1633,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `preview.panels.calendar` | Calendar |
-| `preview.panels.command-center` | Command Center |
+| `preview.panels.command-center` | Control Center |
 | `preview.panels.system` | System |
 | `preview.panels.devices` | Devices |
 | `preview.panels.notes` | Notes |
@@ -1657,15 +1663,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `agentIntegrations.group` | Agent alerts |
 | `agentIntegrations.description` | A live activity while your agent works, with alerts when it needs you |
-| `agentIntegrations.previewLabel` | Agent notification preview |
-| `agentIntegrations.previewAgent` | Preview agent |
-| `agentIntegrations.previewEvent` | Preview event |
+| `agentIntegrations.previewLabel` | Preview of the agent alert |
+| `agentIntegrations.previewAgent` | Agent to preview |
+| `agentIntegrations.previewEvent` | Moment to preview |
 | `agentIntegrations.test` | Try it on the Island |
 | `agentIntegrations.connectGroup` | Connect your agents |
-| `agentIntegrations.updateOpenCode` | Update for OpenCode 2 support |
-| `agentIntegrations.updateActivity` | Update for live activity |
+| `agentIntegrations.updateOpenCode` | Update to support OpenCode 2 |
+| `agentIntegrations.updateActivity` | Update to see live activity |
 | `agentIntegrations.connected` | Connected |
-| `agentIntegrations.awaiting` | Installed · awaiting first event |
+| `agentIntegrations.awaiting` | Installed, waiting for its first alert |
 | `agentIntegrations.plugin` | Adds a plugin to its settings |
 | `agentIntegrations.codexApproval` | Asks for one approval in Codex |
 | `agentIntegrations.hooks` | Adds hooks to its settings |
@@ -1675,18 +1681,18 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.setup` | Set up |
 | `agentIntegrations.connect` | Connect |
 | `agentIntegrations.loading` | Loading integrations… |
-| `agentIntegrations.verifyDescription` | When Bloom receives its first event, this shows as connected. |
-| `agentIntegrations.allowHooks` | Allow Bloom’s hooks |
-| `agentIntegrations.reviewHooks` | Review the Bloom hooks in Codex Settings or use /hooks in the CLI. |
-| `agentIntegrations.restartOpenCode` | Restart OpenCode. If you use OpenCode 2’s shared service, stop it with opencode service stop, then reopen OpenCode. |
+| `agentIntegrations.verifyDescription` | When Bloom gets its first alert, this will say “Connected”. |
+| `agentIntegrations.allowHooks` | Allow Bloom's hooks |
+| `agentIntegrations.reviewHooks` | Review Bloom's hooks in the Codex settings, or use /hooks in the terminal. |
+| `agentIntegrations.restartOpenCode` | Restart OpenCode. If you use the OpenCode 2 shared service, stop it with opencode service stop, then open OpenCode again. |
 | `agentIntegrations.restartDescription` | Restart the agent to load the integration. |
 | `agentIntegrations.openCodex` | Open Codex settings |
 | `agentIntegrations.sendPrompt` | Send a new prompt |
-| `agentIntegrations.previewSent` | Sent to the Island. It shows when the Island is free and Windows allows notifications. |
-| `agentIntegrations.disconnected` | {{agent}} disconnected. Restart the agent to apply. |
+| `agentIntegrations.previewSent` | Sent to the Island. It appears when the Island is free and Windows allows notifications. |
+| `agentIntegrations.disconnected` | {{agent}} disconnected. Restart the agent to apply the change. |
 | `agentIntegrations.setupLabel` | {{agent}} setup |
 | `agentIntegrations.restart` | Restart {{agent}} |
-| `agentIntegrations.configurationNote` | Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Local Windows sessions only. |
+| `agentIntegrations.configurationNote` | Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Works only with local Windows sessions. |
 | `agentIntegrations.activityNote` | Your messages, the answers and what the tools receive are never forwarded. |
 | `agentIntegrations.previewProject` | your-project |
 
@@ -1706,11 +1712,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentActivity.stopped` | Stopped |
 | `agentActivity.description` | {{agent}} · {{project}}: {{status}} |
 | `agentActivity.sessions` | Agent sessions |
-| `agentActivity.showSessions_one` | Show 1 agent session |
+| `agentActivity.showSessions_one` | Show {{count}} agent session |
 | `agentActivity.showSessions_other` | Show {{count}} agent sessions |
 | `agentActivity.hideSessions` | Hide agent sessions |
-| `agentActivity.unreadBadge_one` | {{count}} agent session needs review. Focus the top session. |
-| `agentActivity.unreadBadge_other` | {{count}} agent sessions need review. Focus the top session. |
+| `agentActivity.unreadBadge_one` | {{count}} agent session needs review. Go to the first one. |
+| `agentActivity.unreadBadge_other` | {{count}} agent sessions need review. Go to the first one. |
 | `agentActivity.attentionBadge_one` | {{count}} agent session needs your attention. Show alert. |
 | `agentActivity.attentionBadge_other` | {{count}} agent sessions need your attention. Show alert. |
 
@@ -1718,13 +1724,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `flowers.title` | Flower of {{name}} |
-| `flowers.own` | For this program |
+| `flowers.title` | Flower for {{name}} |
+| `flowers.own` | For this app |
 | `flowers.auto` | Automatic |
 | `flowers.real` | Its own icon |
 | `flowers.color` | Petal color |
 | `flowers.search` | Search {{count}} symbols |
-| `flowers.none` | No symbol goes by that name |
+| `flowers.none` | No symbol has that name |
 
 ## Flowers → Colors
 
@@ -1763,7 +1769,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `onboarding.welcome.title` | Welcome to Bloom Plus |
-| `onboarding.welcome.text` | A Dock and an Island for your Windows desktop. In a minute they are just the way you like them. |
+| `onboarding.welcome.text` | A Dock and an Island for your Windows desktop. Make them yours in a minute. |
 | `onboarding.welcome.start` | Get started |
 
 ## Welcome and setup → Island
@@ -1771,70 +1777,70 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `onboarding.island.title` | Meet the Island |
-| `onboarding.island.text` | It lives at the top of your screen: the time, your music and quick controls, always at hand. |
-| `onboarding.island.open` | Click it to open it |
-| `onboarding.island.switch` | Turn the wheel over it to go from one panel to the next |
-| `onboarding.island.control` | Wi-Fi, sound and Settings are in its Control center |
+| `onboarding.island.text` | It lives at the top of your screen, with the time, your music and quick controls always at hand. |
+| `onboarding.island.open` | Click to open it |
+| `onboarding.island.switch` | Scroll over it to move between panels |
+| `onboarding.island.control` | Wi-Fi, sound and Settings are in its Control Center |
 
 ## Welcome and setup → Dock
 
 | Reference key | English text |
 | --- | --- |
 | `onboarding.dock.title` | Meet the Dock |
-| `onboarding.dock.text` | Your programs now live down here, instead of on the Windows taskbar. |
-| `onboarding.dock.windows` | Hover over a program to see its windows |
-| `onboarding.dock.order` | Drag them to put them in your own order |
-| `onboarding.dock.menu` | Right-click one to pin it, group it and more |
+| `onboarding.dock.text` | Your apps now live down here instead of on the Windows taskbar. |
+| `onboarding.dock.windows` | Point at an app to see its windows |
+| `onboarding.dock.order` | Drag apps to put them in the order you like |
+| `onboarding.dock.menu` | Right-click an app to pin it, group it and more |
 
 ## Welcome and setup → Controls
 
 | Reference key | English text |
 | --- | --- |
 | `onboarding.controls.title` | Volume and brightness |
-| `onboarding.controls.text` | They come out at the sides when you change them with the keyboard. Give them a try. |
-| `onboarding.controls.drag` | Drag the bar or turn the wheel over it |
-| `onboarding.controls.mute` | The speaker mutes the sound and brings it back |
-| `onboarding.controls.mixer` | The number under the volume opens each program's own |
+| `onboarding.controls.text` | They slide in from the sides when you change them with the keyboard. Give it a try. |
+| `onboarding.controls.drag` | Drag the bar or scroll over it |
+| `onboarding.controls.mute` | Click the speaker to mute, and again to unmute |
+| `onboarding.controls.mixer` | The number below opens the volume of each app |
 
 ## Welcome and setup → Style
 
 | Reference key | English text |
 | --- | --- |
 | `onboarding.style.title` | Choose your style |
-| `onboarding.style.text` | A place to start. You can change everything later in Settings. |
+| `onboarding.style.text` | It's just a starting point: you can change everything later in Settings. |
 | `onboarding.style.minimal` | Minimal |
 | `onboarding.style.minimalText` | Bloom as it comes: just the essentials. |
 | `onboarding.style.colorful` | Colorful |
-| `onboarding.style.colorfulText` | Every program turns into a flower of its own color. |
+| `onboarding.style.colorfulText` | Every app turns into a flower in its own color. |
 | `onboarding.style.full` | Complete |
-| `onboarding.style.fullText` | Adds search, notes, clipboard, reminders, weather and the Dock's magnifier. |
+| `onboarding.style.fullText` | Adds Search, notes, clipboard, reminders, weather and the Dock magnifier. |
 
 ## Welcome and setup → Preferences
 
 | Reference key | English text |
 | --- | --- |
-| `onboarding.preferences.title` | The last details |
-| `onboarding.preferences.text` | This is how Bloom will be on your screen from now on. |
+| `onboarding.preferences.title` | Final touches |
+| `onboarding.preferences.text` | This is how Bloom will look from now on. |
 
 ## Welcome and setup → Preferences → Modes
 
 | Reference key | English text |
 | --- | --- |
-| `onboarding.preferences.modes.fixed` | Always in sight |
+| `onboarding.preferences.modes.fixed` | Always visible |
 | `onboarding.preferences.modes.smart` | Hides when it's in the way |
-| `onboarding.preferences.modes.peek` | Comes out at the edge of the screen |
+| `onboarding.preferences.modes.peek` | Shows when you move the pointer to the edge |
 
 ## Welcome and setup → Finish
 
 | Reference key | English text |
 | --- | --- |
-| `onboarding.finish.title` | All set |
-| `onboarding.finish.text` | Bloom is already at work. Three things worth knowing: |
-| `onboarding.finish.search` | {{keys}} opens search from any program |
-| `onboarding.finish.searchTaken` | Another program uses {{keys}}: choose a different shortcut for search in Settings |
-| `onboarding.finish.settings` | Settings are in the Island's Control center |
+| `onboarding.finish.title` | You're all set |
+| `onboarding.finish.text` | Bloom is up and running. Three things worth knowing: |
+| `onboarding.finish.search` | {{keys}} opens Search from any app |
+| `onboarding.finish.searchTaken` | Another app uses {{keys}}. Choose a different shortcut for Search in Settings |
+| `onboarding.finish.settings` | Settings are in the Island's Control Center |
 | `onboarding.finish.menu` | Right-click the Dock for more options |
-| `onboarding.finish.quit` | Close Bloom and the Windows taskbar comes back |
+| `onboarding.finish.quit` | If you quit Bloom, the Windows taskbar comes back |
 | `onboarding.finish.done` | Let's bloom |
 
 ## Welcome and setup
@@ -1845,5 +1851,5 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `onboarding.skip` | Skip |
 | `onboarding.back` | Back |
 | `onboarding.progress` | Step {{step}} of {{total}} |
-| `onboarding.loadError` | Your settings couldn't be read: {{reason}} |
-| `onboarding.saveError` | That couldn't be saved. Please try again: {{reason}} |
+| `onboarding.loadError` | Couldn't read your settings: {{reason}} |
+| `onboarding.saveError` | Couldn't save that. Try again: {{reason}} |
