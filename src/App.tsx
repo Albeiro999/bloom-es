@@ -20,6 +20,7 @@ import {
 	measureElements,
 	measureLayoutElements,
 	notchPillBox,
+	padRect,
 	type RegionRect
 } from "./windowRegion";
 import "./App.css";
@@ -47,7 +48,10 @@ import {
 import { CompactMediaPlayer } from "./CompactMediaPlayer";
 import { loadedAhead } from "./loadedAhead";
 import { singleFlight } from "./singleFlight";
+import { useBatterySaver } from "./hooks/useBatterySaver";
 import { useFlip } from "./hooks/useFlip";
+import { useKeyboardLayout } from "./hooks/useKeyboardLayout";
+import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { useWeather } from "./hooks/useWeather";
 import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
@@ -64,12 +68,16 @@ import {
 	type MonitorModeOverrides
 } from "./monitors";
 import { isNotchWindowLabel } from "./windowRole";
-import { t, tCount, resolveLanguage, setLocale, useTranslation, getLocale } from "./i18n";
+import { t, tCount, resolveLanguage, setLocale, useTranslation, getFormatLocale } from "./i18n";
+import { freshDefaults, loadRegion } from "./regional";
+import { saveSettings } from "./saveSettings";
+import { FRESH_CONTROL_BUTTONS } from "./settings/types";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useMediaSourceIcon } from "./hooks/useMediaSourceIcon";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
-import { effectiveDockMode, peekAllowed } from "./focusMode";
+import { effectiveDockMode, NOTICES, noticeAllowed, peekAllowed, type NoticeId } from "./focusMode";
+import { DockMenu, type DockMenuItem } from "./components/DockMenu";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
 import { AmbientArt } from "./components/AmbientArt";
 import { TransferProgress } from "./components/TransferProgress";
@@ -80,14 +88,20 @@ import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
-import { parseHistory, pushEntry, type ClipEntry } from "./clipboardHistory";
+import {
+	packHistory,
+	pushEntry,
+	restoreEntries,
+	unpackHistory,
+	type ClipEntry
+} from "./clipboardHistory";
 import { deviceArtFor } from "./devices/deviceArtFor";
 import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
 import type { DisplayMode } from "./components/ControlCenter";
 import { MediaSeekBar } from "./components/MediaSeekBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { levelBefore, NO_LEVEL_BEFORE, type LevelBefore } from "./hudSide";
+import { levelBefore, NO_LEVEL_BEFORE, wheelSteps, type LevelBefore } from "./hudSide";
 import type { Capture } from "./components/CaptureCard";
 import { LyricLine } from "./components/LyricLine";
 import { ReminderAlert, RemindersList } from "./components/Reminders";
@@ -121,7 +135,16 @@ import {
 	Search,
 	Camera,
 	Mic,
-	Moon
+	Moon,
+	ArrowBigUpDash,
+	BellOff,
+	Circle,
+	CircleDot,
+	Eye,
+	EyeOff,
+	PanelTop,
+	Settings,
+	WifiOff
 } from "lucide-react";
 
 // The panels, with the weather art and the drawings of the devices, load the first time
@@ -220,7 +243,11 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 // The Connected devices panel grows with its list between these heights;
 // the maximum is the size the panel had before it grew to fit.
 const COMMAND_CENTER_WIDTH = 375;
-const COMMAND_CENTER_HEIGHT = 274;
+const COMMAND_CENTER_HEIGHT = 288;
+/** The row with the name of every panel, at the foot of the open one. */
+const PANEL_TABS_HEIGHT = 30;
+/** With two, the arrows are enough. */
+const PANEL_TABS_FROM = 3;
 const WEATHER_WIDTH = 380;
 const WEATHER_HEIGHT = 274;
 const SEARCH_WIDTH = 520;
@@ -265,6 +292,12 @@ const noteLevel = (level: Level, to: number) => {
 	level.before = levelBefore(level.before, level.now, to, performance.now());
 	level.now = to;
 };
+
+const HIDDEN_UNTIL_KEY = "bloom-notch-hidden-until";
+const HIDE_MS = 60 * 60 * 1000;
+/** Travel, in px, before the wheel takes the volume: two fingers resting on a touchpad are not a wheel. */
+const WHEEL_START = 80;
+const NO_CLIPS: ClipEntry[] = [];
 
 const saveSetting = (key: string, value: string) => {
 	localStorage.setItem(key, value);
@@ -903,11 +936,25 @@ function App() {
 	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
 		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
 	);
-	const effectiveNotchMode = resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
+	// Its menu can put it away for an hour: until then it is as hidden as it can be.
+	const [hiddenUntil, setHiddenUntil] = useState(
+		() => Number(localStorage.getItem(HIDDEN_UNTIL_KEY)) || 0
+	);
+	const [putAway, setPutAway] = useState(() => hiddenUntil > Date.now());
+	useEffect(() => {
+		const left = hiddenUntil - Date.now();
+		setPutAway(left > 0);
+		if (left <= 0) return;
+		const timer = setTimeout(() => setPutAway(false), Math.min(left, HIDE_MS));
+		return () => clearTimeout(timer);
+	}, [hiddenUntil]);
+	const effectiveNotchMode = putAway
+		? "peek"
+		: resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
-			if (!focusModeRef.current) {
+			if (noticeAllowed("charger", focusModeRef.current)) {
 				setShowPowerPulse(true);
 				if (effectiveNotchMode === "peek") triggerEventPeek(4000);
 				if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
@@ -932,7 +979,7 @@ function App() {
 		) {
 			// Focus mode swallows the notice: it counts as shown, so it doesn't
 			// pulse later when the mode is turned off.
-			if (!focusModeRef.current) {
+			if (noticeAllowed("lowBattery", focusModeRef.current)) {
 				setShowLowBatteryPulse(true);
 				if (effectiveNotchMode === "peek") triggerEventPeek(5000);
 				setTimeout(() => setShowLowBatteryPulse(false), 5000);
@@ -1060,12 +1107,36 @@ function App() {
 	});
 
 	const statusAlways = useFlag("bloom-notch-status-always");
+	const batterySaving = useBatterySaver();
+	const offlineBadge = useFlag("bloom-notch-offline-badge", true);
+	const [wheelMode, setWheelMode] = useState(() => localStorage.getItem("bloom-notch-wheel-mode"));
 
 	const [windowLabel, setWindowLabel] = useState<string>("");
 	useEffect(() => {
 		setWindowLabel(getCurrentWebviewWindow().label);
 	}, []);
 	const isNotch = isNotchWindowLabel(windowLabel);
+	const [network, offline] = useNetworkStatus(isNotch);
+
+	// The keyboard language, only while it is beside the clock.
+	const [keyboard, nextKeyboard] = useKeyboardLayout(
+		isNotch && [...statusWidgets.left, ...statusWidgets.right].includes("keyboard")
+	);
+	const [showCapsPulse, setShowCapsPulse] = useState(false);
+	const capsWere = useRef<boolean | null>(null);
+	const capsLock = keyboard?.caps_lock ?? null;
+	useEffect(() => {
+		const turnedOn = capsLock && capsWere.current === false;
+		capsWere.current = capsLock;
+		if (!turnedOn || !noticeAllowed("capsLock", focusModeRef.current)) return;
+		setShowCapsPulse(true);
+		triggerEventPeek(2500);
+		const timer = setTimeout(() => setShowCapsPulse(false), 2500);
+		return () => {
+			clearTimeout(timer);
+			setShowCapsPulse(false);
+		};
+	}, [capsLock, triggerEventPeek]);
 
 	// A newer Bloom Plus on GitHub: the pill says so once, then a green dot stays.
 	const [showUpdateIndicator, setShowUpdateIndicator] = useState(
@@ -1076,7 +1147,7 @@ function App() {
 	const notchModeForUpdateRef = useRef(effectiveNotchMode);
 	notchModeForUpdateRef.current = effectiveNotchMode;
 	useEffect(() => {
-		if (!newRelease) return;
+		if (!newRelease || !noticeAllowed("update", focusModeRef.current)) return;
 		setShowUpdatePulse(true);
 		if (notchModeForUpdateRef.current === "peek") triggerEventPeek(6000);
 		const timer = setTimeout(() => setShowUpdatePulse(false), 6000);
@@ -1243,6 +1314,8 @@ function App() {
 				[".screen-corner", 0]
 			])
 		);
+		// The shadow of the menu reaches as far as a tooltip's.
+		if (menuRect.current) wanted.push(padRect(menuRect.current, 28));
 		sendNotchRegion(wanted);
 	};
 	const [systemSettingsReady, setSystemSettingsReady] = useState(false);
@@ -1253,7 +1326,19 @@ function App() {
 	const appliedDock = useRef<{ enabled: boolean; mode: string } | null>(null);
 	const appliedNotchMode = useRef<string | null>(null);
 
-	const isAnyInteraction = isHovered || isNotchHovered || isEdgeHovered;
+	// Reached with Win+B: it has the keyboard until Escape or another window takes it.
+	const [keyboardIn, setKeyboardIn] = useState(false);
+	const keyboardInRef = useRef(false);
+	/** Where its menu hangs from, in window pixels, and the notice it was opened on. */
+	const [menu, setMenu] = useState<{ x: number; top: number; notice: NoticeId | null } | null>(
+		null
+	);
+	const menuRef = useRef(menu);
+	menuRef.current = menu;
+	const menuRect = useRef<RegionRect | null>(null);
+
+	const isAnyInteraction =
+		isHovered || isNotchHovered || isEdgeHovered || keyboardIn || menu !== null;
 	const onboardingReveal = useOnboardingReveal("island");
 	const isHidden =
 		!onboardingReveal &&
@@ -1308,6 +1393,7 @@ function App() {
 				]
 					.filter((el): el is NonNullable<typeof el> => el !== null)
 					.map((el) => el.getBoundingClientRect());
+				if (menuRect.current) rects.push(DOMRect.fromRect(menuRect.current));
 				const left = Math.min(...rects.map((r) => r.left));
 				const top = Math.min(...rects.map((r) => r.top));
 				const right = Math.max(...rects.map((r) => r.right));
@@ -1573,7 +1659,7 @@ function App() {
 	// The glow pulses with the music: the visualizer levels go straight to a CSS
 	// variable (about 30 times a second, no React re-render).
 	useEffect(() => {
-		if (!glowReactive || !isPlaying || !isOpen || glowMode === "off") return;
+		if (!glowReactive || !isPlaying || !isOpen || glowMode === "off" || batterySaving) return;
 		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 		let last = 0;
 		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) => {
@@ -1588,7 +1674,7 @@ function App() {
 		return () => {
 			unlisten.then((fn) => fn());
 		};
-	}, [glowReactive, isPlaying, isOpen, glowMode]);
+	}, [glowReactive, isPlaying, isOpen, glowMode, batterySaving]);
 	const [settingsCompactGlowEnabled, setSettingsCompactGlowEnabled] = useState(
 		() => localStorage.getItem("bloom-media-compact-glow-enabled") !== "false"
 	);
@@ -1614,8 +1700,8 @@ function App() {
 		cityName,
 		tempUnit
 	} = useWeather(
-		settingsWeatherEnabled &&
-			[...statusWidgets.left, ...statusWidgets.right].includes("weather")
+		settingsWeatherEnabled && [...statusWidgets.left, ...statusWidgets.right].includes("weather"),
+		isHovered || isOpen
 	);
 
 	useEffect(() => {
@@ -1735,6 +1821,22 @@ function App() {
 		};
 	}, [windowLabel]); // eslint-disable-line react-hooks/exhaustive-deps
 
+	// A new installation starts with the hour, the week and the degrees of its
+	// country. What is already saved, and who already uses Bloom, stay as they are.
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		void (async () => {
+			if (await invoke<boolean>("get_onboarding_completed").catch(() => true)) return;
+			const region = await loadRegion();
+			const saved = getBootSettings();
+			if (!saved) return;
+			const values = region ? freshDefaults(region, saved) : {};
+			if (saved["bloom-control-buttons"] == null)
+				values["bloom-control-buttons"] = FRESH_CONTROL_BUTTONS;
+			if (Object.keys(values).length) await saveSettings(values);
+		})().catch(console.error);
+	}, [windowLabel]);
+
 	useEffect(() => {
 		// Disable context menu globally
 		const preventContext = (e: MouseEvent) => e.preventDefault();
@@ -1756,6 +1858,8 @@ function App() {
 		// the webview still thinks the pointer is inside the notch (it cannot
 		// receive the mouseleave once the window is click-through).
 		const unlistenNotchPointerLeft = listen("notch-pointer-left", () => {
+			// Only the main one can have the keyboard, whose loss closes the menu.
+			if (windowLabel !== "main") setMenu(null);
 			releaseNotchHover();
 		});
 
@@ -1815,6 +1919,8 @@ function App() {
 			"bloom-scale": { set: setScale, defaultValue: 1 },
 			"bloom-low-battery-threshold": { set: setLowBatteryThreshold, defaultValue: 20 },
 			"bloom-focus-mode": setFocusMode,
+			"bloom-notch-wheel-mode": { set: setWheelMode, defaultValue: "panels" },
+			[HIDDEN_UNTIL_KEY]: { set: (v) => setHiddenUntil(Number(v) || 0), defaultValue: 0 },
 			"bloom-notch-transfers-enabled": { set: setTransfersEnabled, defaultValue: false },
 			"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
 			"bloom-dock-mode": {
@@ -1863,6 +1969,7 @@ function App() {
 	// is applied, so an old startup retry cannot overwrite a user change.
 	// Focus mode asks the backend for a non-fixed Dock so no work area stays reserved.
 	const backendDockMode = effectiveDockMode(dockMode, focusMode);
+	const backendNotchMode = putAway ? "peek" : notchMode;
 	useEffect(() => {
 		if (windowLabel !== "main" || !systemSettingsReady) return;
 
@@ -1894,9 +2001,9 @@ function App() {
 							appliedDock.current = { enabled: false, mode: backendDockMode };
 						}
 						if (cancelled) return;
-						if (appliedNotchMode.current !== notchMode) {
-							await invoke("change_notch_mode", { mode: notchMode });
-							appliedNotchMode.current = notchMode;
+						if (appliedNotchMode.current !== backendNotchMode) {
+							await invoke("change_notch_mode", { mode: backendNotchMode });
+							appliedNotchMode.current = backendNotchMode;
 						}
 						if (cancelled) return;
 						await invoke("sync_appbar");
@@ -1956,7 +2063,7 @@ function App() {
 		waitForStartupSplash,
 		dockEnabled,
 		backendDockMode,
-		notchMode
+		backendNotchMode
 	]);
 
 	// Shelf: files and selected text stashed in the notch via drag-and-drop.
@@ -1996,12 +2103,46 @@ function App() {
 
 	// Clipboard history. The backend reports every copy, so the list fills up even
 	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
-	// is on. Nothing is collected while the panel is off.
-	const [clipboardItems, setClipboardItems] = useState<ClipEntry[]>(() =>
-		localStorage.getItem("bloom-clipboard-persist") === "true"
-			? parseHistory(localStorage.getItem("bloom-clipboard-history"))
-			: []
-	);
+	// is on, which keeps it in a file only this Windows user can read. Nothing is
+	// collected while the panel is off.
+	const [clipboardItems, setClipboardItems] = useState<ClipEntry[]>(NO_CLIPS);
+	/** The file was read: before that, saving would write over it. */
+	const [clipboardRead, setClipboardRead] = useState(false);
+	useEffect(() => {
+		if (!windowLabel) return;
+		let active = true;
+		void (async () => {
+			const key = "bloom-clipboard-history";
+			const old = localStorage.getItem(key);
+			const kept =
+				localStorage.getItem("bloom-clipboard-persist") === "true" &&
+				localStorage.getItem("bloom-notch-clipboard-enabled") === "true";
+			const saved = kept
+				? await invoke<string[] | null>("load_clipboard_history").catch((error) => {
+						// Of another user or broken: it cannot be read again either.
+						console.error("Could not read the clipboard history:", error);
+						return null;
+					})
+				: null;
+			const entries = kept ? unpackHistory(saved ?? [], old) : NO_CLIPS;
+			// An older Bloom left it unencrypted. It goes once it is safe in the file.
+			if (windowLabel === "main") {
+				if (old !== null) {
+					if (entries.length)
+						await invoke("save_clipboard_history", { items: packHistory(entries) });
+					localStorage.removeItem(key);
+				}
+				if (getBootSettings()?.[key] != null) await invoke("save_setting", { key, value: null });
+			}
+			if (!active) return;
+			// What was copied meanwhile stays on top.
+			setClipboardItems((now) => restoreEntries(now, entries));
+			setClipboardRead(true);
+		})().catch((error) => console.error("Could not move the clipboard history:", error));
+		return () => {
+			active = false;
+		};
+	}, [windowLabel]);
 	const clipboardEnabledRef = useRef(settingsClipboardPanelEnabled);
 	clipboardEnabledRef.current = settingsClipboardPanelEnabled;
 	useEffect(() => {
@@ -2015,22 +2156,17 @@ function App() {
 		};
 	}, [isNotch]);
 	useEffect(() => {
-		if (!settingsClipboardPanelEnabled) setClipboardItems([]);
+		if (!settingsClipboardPanelEnabled) setClipboardItems(NO_CLIPS);
 	}, [settingsClipboardPanelEnabled]);
+	// An empty one leaves no file.
+	const clipboardKept =
+		clipboardPersist && settingsClipboardPanelEnabled ? clipboardItems : NO_CLIPS;
 	useEffect(() => {
-		if (windowLabel !== "main") return;
-		try {
-			if (clipboardPersist && settingsClipboardPanelEnabled) {
-				localStorage.setItem("bloom-clipboard-history", JSON.stringify(clipboardItems));
-			} else {
-				localStorage.removeItem("bloom-clipboard-history");
-			}
-		} catch {
-			/* storage full or unavailable — history just won't persist */
-		}
-	}, [windowLabel, clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
+		if (windowLabel !== "main" || !clipboardRead) return;
+		invoke("save_clipboard_history", { items: packHistory(clipboardKept) }).catch(console.error);
+	}, [windowLabel, clipboardRead, clipboardKept]);
 	const pasteClipboardEntry = (text: string) => {
-		releaseNotchHover();
+		foldNotch();
 		invoke("paste_text", { text }).catch(console.error);
 	};
 
@@ -2254,6 +2390,11 @@ function App() {
 			setIsNotchHovered(false);
 			return;
 		}
+		// So does what was opened with the keyboard: the pointer only passed by.
+		if (keyboardInRef.current) {
+			setIsNotchHovered(false);
+			return;
+		}
 		// A view being typed into (a Wi-Fi password) keeps the notch open; the
 		// release happens once it lets go, if the pointer is still away.
 		if (notchPinnedRef.current) {
@@ -2274,6 +2415,18 @@ function App() {
 		setBloomMode((prev) =>
 			prev === "announcement" || prev === "device" ? prev : restingModeRef.current
 		);
+	};
+
+	/** Closed on purpose, whoever holds it. */
+	const foldNotch = () => {
+		const hadKeyboard = keyboardInRef.current && !isOpenRef.current;
+		keyboardInRef.current = false;
+		setKeyboardIn(false);
+		notchPinnedRef.current = false;
+		releaseDeferredRef.current = false;
+		// Open, it gives the keyboard back by itself.
+		if (hadKeyboard) invoke("search_focus", { active: false, restore: true }).catch(console.error);
+		releaseNotchHover();
 	};
 
 	const clearShelfCollapse = () => {
@@ -2516,6 +2669,24 @@ function App() {
 	// Window height is now kept constant to prevent rendering layout lag and sharp corners
 
 	const lastScrollTime = useRef(0);
+	const volumeWheel = useRef({ at: 0, travel: 0, rest: 0 });
+	const wheelsVolume = wheelMode === "volume" && !isOpen && bloomMode !== "announcement";
+	/** The closed Island as a volume wheel, once the turn is long enough to be meant. */
+	const turnVolume = (deltaY: number) => {
+		const wheel = volumeWheel.current;
+		const now = Date.now();
+		if (now - wheel.at > 400) Object.assign(wheel, { travel: 0, rest: 0 });
+		wheel.at = now;
+		wheel.travel += Math.abs(deltaY);
+		if (wheel.travel < WHEEL_START) return;
+		const [steps, rest] = wheelSteps(wheel.rest, deltaY);
+		wheel.rest = rest;
+		if (!steps) return;
+		// Muted it reads 0: going up brings back the level it had.
+		if (isMuted && steps > 0 && volume > 0) return toggleVolumeLevel();
+		const level = Math.round(volumeLevel.current.now) + steps * 2;
+		if (!isMuted) handleVolumeChange(Math.min(100, Math.max(0, level)) / 100);
+	};
 	const handleWheel = (e: React.WheelEvent) => {
 		const target = e.target as HTMLElement;
 		if (
@@ -2528,6 +2699,7 @@ function App() {
 		) {
 			return;
 		}
+		if (wheelsVolume) return turnVolume(e.deltaY);
 
 		const now = Date.now();
 		if (now - lastScrollTime.current < 250) return;
@@ -2743,7 +2915,7 @@ function App() {
 	);
 	const timerEndTime =
 		timerSeconds > 0 && !isTimerFinished
-			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getLocale(), {
+			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getFormatLocale(), {
 					hour: "2-digit",
 					minute: "2-digit",
 					hour12: !timeFormat24h
@@ -2866,7 +3038,7 @@ function App() {
 			const { list, finished } = applyTransfer(transfersRef.current, payload, Date.now());
 			transfersRef.current = list;
 			setTransfers(list);
-			if (!finished || !peekAllowed(focusModeRef.current)) return;
+			if (!finished || !noticeAllowed("transfers", focusModeRef.current)) return;
 			setTransferNotice(finished.name);
 			triggerEventPeek(4000);
 			if (transferNoticeTimerRef.current) clearTimeout(transferNoticeTimerRef.current);
@@ -2888,6 +3060,7 @@ function App() {
 		!showPowerPulse &&
 		!showLowBatteryPulse &&
 		!showUpdatePulse &&
+		!showCapsPulse &&
 		!cardOnScreen &&
 		(bloomMode === "status" || bloomMode === "music");
 
@@ -3056,21 +3229,194 @@ function App() {
 	// typed in keep theirs.
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
+			// Its menu has its own keys.
+			if (menuRef.current) return;
 			const step = escapeStep(e, bloomModeRef.current, isOpenRef.current);
-			if (!step) return;
+			if (!step) {
+				if (e.key === "Escape" && keyboardInRef.current && !isOpenRef.current) foldNotch();
+				return;
+			}
 			e.preventDefault();
 			if (step === "back") setBloomMode("command-center");
-			else if (step === "fold") {
-				notchPinnedRef.current = false;
-				releaseDeferredRef.current = false;
-				releaseNotchHover();
-			}
+			else if (step === "fold") foldNotch();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 		// releaseNotchHover only touches refs and state setters.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	// Win+B. The backend brings the window to the front, and here it learns who had
+	// the keyboard before, to give it back.
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		const unlisten = listen("notch-keyboard-focus", () => {
+			if (bloomModeRef.current === "search") return;
+			keyboardInRef.current = true;
+			setKeyboardIn(true);
+			setIsHovered(true);
+			invoke("search_focus", { active: true, restore: false })
+				.then(() => bloomRef.current?.focus())
+				.catch(console.error);
+		});
+		// Another window took it: nothing to give back.
+		const onBlur = () => {
+			setMenu(null);
+			if (!keyboardInRef.current) return;
+			keyboardInRef.current = false;
+			setKeyboardIn(false);
+			invoke("search_focus", { active: false, restore: false }).catch(console.error);
+			if (!bloomRef.current?.matches(":hover")) releaseNotchHover();
+		};
+		window.addEventListener("blur", onBlur);
+		return () => {
+			unlisten.then((fn) => fn());
+			window.removeEventListener("blur", onBlur);
+		};
+		// They only touch refs and state setters.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [windowLabel]);
+
+	/** The keys of the Island itself, not of what is inside. */
+	const onIslandKey = (e: React.KeyboardEvent) => {
+		if (e.target !== e.currentTarget) return;
+		const turn = { ArrowRight: 1, ArrowLeft: -1 }[e.key] as 1 | -1 | undefined;
+		if (e.key === "Enter" || e.key === " ") {
+			if (!isOpen) openNotch(openingPanel());
+		} else if (turn && isOpen) cyclePanel(turn);
+		else return;
+		e.preventDefault();
+	};
+
+	// ── Its menu ──
+	const keyboardRequest = useRef(0);
+	/** Only the main Island can take the keyboard; the others close with the pointer. */
+	const borrowKeyboard = (focus: () => void) => {
+		if (windowLabel !== "main") return () => {};
+		const request = ++keyboardRequest.current;
+		invoke("search_focus", { active: true, restore: false })
+			.then(() => {
+				if (keyboardRequest.current === request) focus();
+			})
+			.catch(console.error);
+		return () => {
+			// StrictMode mounts effects twice: the second one cancels this.
+			setTimeout(() => {
+				if (keyboardRequest.current !== request || bloomModeRef.current === "search") return;
+				if (keyboardInRef.current) bloomRef.current?.focus();
+				else invoke("search_focus", { active: false, restore: true }).catch(console.error);
+			}, 0);
+		};
+	};
+	/** The notice on screen, for the menu to offer never to show it again. */
+	const noticeShown = (): NoticeId | null => {
+		if (isOpen) return null;
+		if (bloomMode === "device" && deviceAlert) return "devices";
+		if (shownCapture) return "captures";
+		if (shownGreeting) return "greeting";
+		if (agentAlert) return "agents";
+		if (showTransfer || transferNotice !== null) return "transfers";
+		if (showCapsPulse) return "capsLock";
+		if (showUpdatePulse) return "update";
+		if (showLowBatteryPulse) return "lowBattery";
+		if (showPowerPulse) return "charger";
+		return eventPeek && bloomMode === "music" ? "music" : null;
+	};
+	const stopNotice = (id: NoticeId) => {
+		saveSetting(NOTICES.find((notice) => notice.id === id)!.key, "false");
+		if (id === "devices") {
+			deviceAlertQueueRef.current = [];
+			setDeviceAlert(null);
+		} else if (id === "captures") setCapture(null);
+		else if (id === "greeting") setGreeting(false);
+		else if (id === "transfers") setTransferNotice(null);
+		else if (id === "capsLock") setShowCapsPulse(false);
+		else if (id === "update") setShowUpdatePulse(false);
+		else if (id === "lowBattery") setShowLowBatteryPulse(false);
+		else if (id === "charger") setShowPowerPulse(false);
+		setEventPeek(false);
+	};
+	const openMenu = (e: React.MouseEvent) => {
+		const field = (e.target as Element).closest("input, textarea, [contenteditable]");
+		if (field || bloomMode === "search") return;
+		const pill = bloomRef.current!.getBoundingClientRect();
+		// Under the pill, or under the strip of an open one: below it there is no room.
+		const top = isOpen ? pill.top + 40 * scale : pill.bottom + 8;
+		// With the menu key there is no pointer.
+		const x = e.clientX || pill.left + pill.width / 2;
+		hideStatusTooltip();
+		setNotchPinned(true);
+		setMenu({ x, top, notice: noticeShown() });
+	};
+	const closeMenu = () => setMenu(null);
+	useEffect(() => {
+		if (!menu) return;
+		// Moving on to the menu left the pill: that counts once it closes.
+		return () => {
+			if (!bloomRef.current?.matches(":hover")) releaseDeferredRef.current = true;
+			setNotchPinned(false);
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [menu]);
+	const menuGroups = (notice: NoticeId | null): DockMenuItem[][] => [
+		...(notice
+			? [
+					[
+						{
+							id: "stop-notice",
+							title: t(`notices.${notice}`),
+							label: t("notices.hide"),
+							icon: BellOff,
+							run: () => stopNotice(notice)
+						}
+					]
+				]
+			: []),
+		[
+			{
+				id: "mode",
+				label: t("notch.menu.mode"),
+				icon: PanelTop,
+				items: [
+					(["fixed", "smart", "peek"] as const).map((mode) => ({
+						id: `mode-${mode}`,
+						label: mode === "peek" ? t("notch.commandCenter.hidden") : t(`common.behavior.${mode}`),
+						icon: mode === effectiveNotchMode ? CircleDot : Circle,
+						run: () => {
+							if (putAway) hideFor(0);
+							changeNotchMode(mode);
+						}
+					}))
+				]
+			},
+			{
+				id: "hide",
+				label: t(putAway ? "notch.menu.show" : "notch.menu.hideHour"),
+				icon: putAway ? Eye : EyeOff,
+				run: () => hideFor(putAway ? 0 : HIDE_MS)
+			},
+			{
+				id: "focus",
+				label: t(focusMode ? "notch.menu.focusOff" : "notch.menu.focusOn"),
+				icon: Moon,
+				run: toggleFocusMode
+			}
+		],
+		[
+			{
+				id: "settings",
+				label: t("notch.menu.settings"),
+				icon: Settings,
+				run: () => invoke("open_settings_window").catch(console.error)
+			}
+		]
+	];
+	const hideFor = (ms: number) => {
+		const until = ms ? Date.now() + ms : 0;
+		setHiddenUntil(until);
+		saveSetting(HIDDEN_UNTIL_KEY, String(until));
+		if (ms) foldNotch();
+	};
 
 	// Bloom Search. Its shortcut also closes it; the keyboard then goes back to
 	// the window that had it, unless the user has already moved to another one.
@@ -3079,6 +3425,9 @@ function App() {
 		// A panel being typed in lets go of the notch as it leaves, and that
 		// must not close the one that replaces it.
 		releaseDeferredRef.current = false;
+		keyboardInRef.current = false;
+		setKeyboardIn(false);
+		setMenu(null);
 		clearShelfCollapse();
 		setDeviceAlert(null);
 		setIsHovered(true);
@@ -3143,7 +3492,11 @@ function App() {
 		const justStartedPlaying = isPlaying && !lastPlayingRef.current;
 
 		// Peek notch on media events (play start or track change)
-		if (effectiveNotchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
+		if (
+			effectiveNotchMode === "peek" &&
+			(isNewTrackWhilePlaying || justStartedPlaying) &&
+			noticeAllowed("music", focusModeRef.current)
+		) {
 			triggerEventPeek(3000);
 		}
 
@@ -3189,7 +3542,7 @@ function App() {
 	const deviceAlertQueueRef = useRef<Omit<DeviceAlert, "runId">[]>([]);
 	const presentDeviceAlertRef = useRef<(alert: Omit<DeviceAlert, "runId">) => void>(() => {});
 	presentDeviceAlertRef.current = (alert) => {
-		if (focusModeRef.current) return;
+		if (!noticeAllowed("devices", focusModeRef.current)) return;
 		const duration = alert.connected ? DEVICE_ALERT_MS.connected : DEVICE_ALERT_MS.disconnected;
 		setDeviceAlert({ ...alert, runId: Date.now() });
 		setDeviceAlertOnScreen(true);
@@ -3198,7 +3551,8 @@ function App() {
 		if (deviceAlertTimerRef.current) clearTimeout(deviceAlertTimerRef.current);
 		deviceAlertTimerRef.current = setTimeout(() => {
 			const next = deviceAlertQueueRef.current.shift();
-			if (next && !isOpenRef.current && !focusModeRef.current) presentDeviceAlertRef.current(next);
+			if (next && !isOpenRef.current && noticeAllowed("devices", focusModeRef.current))
+				presentDeviceAlertRef.current(next);
 			else {
 				deviceAlertQueueRef.current = [];
 				setDeviceAlert(null);
@@ -3360,7 +3714,7 @@ function App() {
 		const updateTime = () => {
 			const now = new Date();
 			setTime(
-				now.toLocaleTimeString(getLocale(), {
+				now.toLocaleTimeString(getFormatLocale(), {
 					hour: "2-digit",
 					minute: "2-digit",
 					hour12: !timeFormat24h
@@ -3879,9 +4233,15 @@ function App() {
 			key={id}
 			role={onActivate && "button"}
 			aria-label={onActivate && tooltip}
+			tabIndex={onActivate && 0}
 			onClick={(event) => {
 				if (!onActivate) return;
 				event.stopPropagation();
+				onActivate();
+			}}
+			onKeyDown={(event) => {
+				if (!onActivate || (event.key !== "Enter" && event.key !== " ")) return;
+				event.preventDefault();
 				onActivate();
 			}}
 			onMouseEnter={(e) => {
@@ -3946,6 +4306,20 @@ function App() {
 					appName: `ms-settings:privacy-${privacyKind === "camera" ? "webcam" : "microphone"}`
 				}).catch(console.error);
 			}
+		);
+	const openNetworkSettings = () => {
+		hideStatusTooltip();
+		invoke("open_app", { appName: "ms-settings:network" }).catch(console.error);
+	};
+	const showOffline = offline && offlineBadge;
+	const offlineWidget =
+		showOffline &&
+		statusWidget(
+			"offline",
+			t("notch.status.offline"),
+			<WifiOff size={12} strokeWidth={2.4} />,
+			undefined,
+			openNetworkSettings
 		);
 	const focusWidget =
 		focusMode &&
@@ -4023,14 +4397,34 @@ function App() {
 					</>,
 					refreshBatteryDetails
 				);
+			case "keyboard": {
+				if (!keyboard) return null;
+				const name = [keyboard.display_name, keyboard.ime_mode].filter(Boolean).join(" · ");
+				const several = keyboard.count > 1;
+				return statusWidget(
+					"keyboard",
+					[
+						several ? t("notch.status.keyboardNext", { name }) : name,
+						keyboard.caps_lock && t("notch.status.capsLock")
+					]
+						.filter(Boolean)
+						.join("\n"),
+					<>
+						{keyboard.caps_lock && <ArrowBigUpDash size={12} strokeWidth={2.2} />}
+						<span className="label">{keyboard.short_label}</span>
+					</>,
+					undefined,
+					several ? nextKeyboard : undefined
+				);
+			}
 			case "date": {
 				const today = new Date();
 				return statusWidget(
 					"date",
-					today.toLocaleDateString(getLocale(), { dateStyle: "full" }),
+					today.toLocaleDateString(getFormatLocale(), { dateStyle: "full" }),
 					<span className="label">
 						{today
-							.toLocaleDateString(getLocale(), {
+							.toLocaleDateString(getFormatLocale(), {
 								weekday: "short",
 								day: "numeric",
 								month: "short"
@@ -4152,6 +4546,7 @@ function App() {
 		}
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if (showFocusPulse && !isHovered) return 300;
+		if (showCapsPulse && !isHovered) return 230;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 		if (statusStripShown) return Math.max(140 - clock24hTrim, statusFitWidth);
 
@@ -4267,8 +4662,9 @@ function App() {
 	// directly from the collapsed pill or a live activity.
 	// "11:46 a. m.": the figures lead, what follows them is smaller.
 	const clockPeriod = /^(\d[\d:.]*)\s+(\D+)$/.exec(time);
-	const showPanelArrows =
-		isOpen && asNotchPanel(bloomMode) !== null && NOTCH_PANELS.filter(panelAvailable).length > 1;
+	const panelsHere = isOpen && asNotchPanel(bloomMode) ? NOTCH_PANELS.filter(panelAvailable) : [];
+	const showPanelArrows = panelsHere.length > 1;
+	const showPanelTabs = panelsHere.length >= PANEL_TABS_FROM;
 
 	// Both sides of the status strip get equal width around the centered
 	// clock, so the notch must fit the clock plus twice the wider side. Widget
@@ -4319,7 +4715,9 @@ function App() {
 			: isImpacted
 				? 39.1
 				: 30.6;
-	const pillTargetHeight = !isReady ? 34 : getDynamicHeight();
+	const pillTargetHeight = !isReady
+		? 34
+		: getDynamicHeight() + (showPanelTabs && isVisible && !isHidden ? PANEL_TABS_HEIGHT : 0);
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
 		window.innerWidth,
@@ -4429,7 +4827,20 @@ function App() {
 				)}
 				<m.div
 					ref={bloomRef}
-					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""}`}
+					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""}`}
+					// Open, it holds what it shows; a button can hold nothing.
+					role={isOpen ? "group" : "button"}
+					aria-expanded={isOpen ? undefined : false}
+					aria-label={t("notch.status.island", { time })}
+					tabIndex={-1}
+					onKeyDown={onIslandKey}
+					onContextMenu={openMenu}
+					onMouseDown={(e) => {
+						if (e.button === 1 && wheelsVolume) e.preventDefault();
+					}}
+					onAuxClick={(e) => {
+						if (e.button === 1 && wheelsVolume) toggleVolumeLevel();
+					}}
 					onMouseEnter={() => setIsNotchHovered(true)}
 					onMouseLeave={() => setIsNotchHovered(false)}
 					onWheel={handleWheel}
@@ -4863,6 +5274,7 @@ function App() {
 													{!agentAlert &&
 													!agentAlertOnScreen &&
 													(showFocusPulse ||
+														showCapsPulse ||
 														showPowerPulse ||
 														showLowBatteryPulse ||
 														showUpdatePulse) &&
@@ -4880,6 +5292,18 @@ function App() {
 																<span className="label">
 																	{t("notch.search.actions.focusMode.detail")}
 																</span>
+															</m.div>
+														) : showCapsPulse ? (
+															<m.div
+																key="caps-pulse-view"
+																role="status"
+																initial={{ opacity: 0, scale: 0.95 }}
+																animate={{ opacity: 1, scale: 1 }}
+																exit={{ opacity: 0, scale: 1.05 }}
+																className="power-pulse-content"
+															>
+																<ArrowBigUpDash size={14} strokeWidth={2.4} />
+																<span className="label">{t("notch.status.capsLock")}</span>
 															</m.div>
 														) : showUpdatePulse ? (
 															<m.div
@@ -5042,6 +5466,15 @@ function App() {
 																</AnimatePresence>
 																{newRelease && !isHovered && <div className="update-dot" />}
 																{privacyKind && !isHovered && <PrivacyIcon kind={privacyKind} />}
+																{showOffline && (!statusStripShown || showCompactMusicIcons) && (
+																	<WifiOff
+																		className="offline-dot"
+																		size={11}
+																		strokeWidth={2.6}
+																		role="img"
+																		aria-label={t("notch.commandCenter.noInternet")}
+																	/>
+																)}
 																{focusMode &&
 																	!isOpen &&
 																	(!statusStripShown || showCompactMusicIcons) && (
@@ -5143,6 +5576,7 @@ function App() {
 																  (isHovered || statusStripShown) &&
 																  (privacyWidget ||
 																		updateWidget ||
+																		offlineWidget ||
 																		statusWidgets.right.length > 0) ? (
 																	<m.div
 																		key="right-widgets"
@@ -5154,6 +5588,7 @@ function App() {
 																		transition={{ duration: 0.2 }}
 																	>
 																		{statusWidgets.right.map(renderStatusWidget)}
+																		{offlineWidget}
 																		{isHovered && updateWidget}
 																		{isHovered && privacyWidget}
 																	</m.div>
@@ -5171,6 +5606,7 @@ function App() {
 									"command-center",
 									<ControlCenter
 										wifi={wifiStatus}
+										network={network}
 										bluetooth={{ enabled: bluetoothEnabled, connectedNames: btConnectedNames }}
 										dockMode={dockModeHere}
 										notchMode={effectiveNotchMode}
@@ -5190,7 +5626,7 @@ function App() {
 										onDockMode={changeDockMode}
 										onNotchMode={changeNotchMode}
 										onToggleFocus={toggleFocusMode}
-										onClose={releaseNotchHover}
+										onClose={foldNotch}
 									/>
 								)}
 								{/* Opened from the controls panel's Wi-Fi and Bluetooth cards. */}
@@ -5249,6 +5685,26 @@ function App() {
 										onStartTimer={startTimerFromSearch}
 										onAddReminder={addReminder}
 									/>
+								)}
+
+								{showPanelTabs && (
+									<div
+										className="panel-tabs"
+										role="group"
+										aria-label={t("notch.tabs.label")}
+										onClick={(e) => e.stopPropagation()}
+									>
+										{panelsHere.map((id) => (
+											<button
+												key={id}
+												type="button"
+												aria-current={id === bloomMode || undefined}
+												onClick={() => setBloomMode(id)}
+											>
+												{t(`notch.tabs.${id}`)}
+											</button>
+										))}
+									</div>
 								)}
 
 								{/* A due reminder, a new screenshot or the greeting, in the collapsed pill. */}
@@ -5855,6 +6311,29 @@ function App() {
 					)}
 				</AnimatePresence>
 			</div>
+			<AnimatePresence
+				onExitComplete={() => {
+					if (menuRef.current) return;
+					menuRect.current = null;
+					reportNotchRect.current();
+				}}
+			>
+				{menu && (
+					<DockMenu
+						key="island-menu"
+						label={t("notch.menu.label")}
+						x={menu.x}
+						top={menu.top}
+						groups={menuGroups(menu.notice)}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onLayout={(rect) => {
+							menuRect.current = rect;
+							reportNotchRect.current();
+						}}
+					/>
+				)}
+			</AnimatePresence>
 		</div>
 	);
 }

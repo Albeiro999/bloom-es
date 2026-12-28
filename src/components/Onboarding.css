@@ -498,6 +498,11 @@
 	margin: 0 14px;
 }
 
+/* With the row of the keyboard, all six still fit in the card. */
+.onboarding-rows:has(> :nth-child(6)) > * {
+	min-height: 39px;
+}
+
 .onboarding-rows > * + * {
 	border-top: 1px solid var(--line);
 }

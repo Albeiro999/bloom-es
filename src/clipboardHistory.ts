@@ -81,3 +81,14 @@ export function parseHistory(raw: string | null): ClipEntry[] {
 		return [];
 	}
 }
+
+/** The history as the encrypted file keeps it: one text per entry, with its time inside. */
+export function packHistory(list: ClipEntry[]): string[] {
+	return list.map(({ text, at }) => JSON.stringify({ text, at }));
+}
+
+/** What the encrypted file had, and under it what an older Bloom kept in plain sight. */
+export function unpackHistory(saved: string[], old: string | null): ClipEntry[] {
+	const entries = parseHistory(`[${saved.join()}]`);
+	return restoreEntries(entries, parseHistory(old));
+}
