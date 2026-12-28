@@ -1,6 +1,7 @@
 /* Reminders: the column beside the calendar, the marks on its days and the card
    the notch opens when one is due. */
 .rem {
+	position: relative;
 	flex: 1;
 	min-height: 0;
 	display: flex;

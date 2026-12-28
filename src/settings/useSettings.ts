@@ -15,6 +15,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
+import { settleRemovals } from "../hooks/useUndoableRemoval";
 import { claimSearchHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
@@ -99,6 +100,7 @@ export function useSettings() {
 	const saveQueue = useRef<Promise<void>>(Promise.resolve());
 	const saveFailed = useRef(false);
 	const flushPendingSaves = useCallback(async () => {
+		settleRemovals();
 		await waitForPendingSaves(() => saveQueue.current);
 		return !saveFailed.current;
 	}, []);
@@ -1334,8 +1336,8 @@ export function useSettings() {
 		saveSetting("bloom-dock-groups", next);
 	};
 
-	const handleRemoveDockGroup = (id: string) => {
-		const next = removeGroupRaw(dockGroups, id);
+	const handleRemoveDockGroups = (ids: string[]) => {
+		const next = ids.reduce((raw, id) => removeGroupRaw(raw, id), dockGroups);
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);
 	};
@@ -1353,8 +1355,8 @@ export function useSettings() {
 		saveSetting("bloom-profiles", next);
 	};
 
-	const handleRemoveProfile = (id: string) => {
-		const next = removeProfileRaw(profiles, id);
+	const handleRemoveProfiles = (ids: string[]) => {
+		const next = ids.reduce((raw, id) => removeProfileRaw(raw, id), profiles);
 		setProfiles(next);
 		saveSetting("bloom-profiles", next);
 	};
@@ -1788,7 +1790,7 @@ export function useSettings() {
 		dockGroups,
 		handleCreateDockGroup,
 		handleUpdateDockGroup,
-		handleRemoveDockGroup,
+		handleRemoveDockGroups,
 
 		// Profiles
 		profilesEnabled,
@@ -1796,7 +1798,7 @@ export function useSettings() {
 		profiles,
 		profileActive,
 		handleSaveCurrentAsProfile,
-		handleRemoveProfile,
+		handleRemoveProfiles,
 		handleProfileRules,
 
 		// Overlays

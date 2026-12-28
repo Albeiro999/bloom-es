@@ -1280,6 +1280,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.bluetoothPanel.backToDevices` | Back to devices |
 | `ui.bluetoothPanel.backToControls` | Back to controls |
 | `ui.bluetoothPanel.addADevice` | Add a device |
+| `ui.bluetoothPanel.removeConfirm` | Yes, remove |
+| `ui.bluetoothPanel.removeWarning` | You'll have to pair it again to use it. |
 | `ui.bluetoothPanel.bluetoothIsOff` | Bluetooth is off |
 | `ui.bluetoothPanel.moreBluetoothSettings` | More Bluetooth settings |
 | `ui.bluetoothPanel.refreshAndTryAgain` | Refresh and try again |
@@ -1329,6 +1331,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.wifiPanel.thisNetworkNeedsASignInWindowsHandles` | This network needs you to sign in through Windows. |
 | `ui.wifiPanel.password` | Password |
 | `ui.wifiPanel.forget` | Forget |
+| `ui.wifiPanel.forgetConfirm` | Yes, forget |
+| `ui.wifiPanel.forgetWarning` | This PC will lose its password. |
 | `ui.wifiPanel.wiFiIsOff` | Wi-Fi is off |
 | `ui.wifiPanel.windowsOnlyListsWiFiNetworksForAppsWithLocation` | Windows only lists Wi-Fi networks for apps with location access. |
 | `ui.wifiPanel.locationSettings` | Location settings |

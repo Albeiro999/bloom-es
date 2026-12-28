@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { AlarmClock, Check, CornerDownLeft, Plus, Repeat, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { useFlag } from "../hooks/useFlag";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { getLocale, t, useTranslation } from "../i18n";
 import {
 	everyText,
@@ -14,12 +15,13 @@ import {
 	type Draft,
 	type Reminder
 } from "../reminders";
+import { UndoBar } from "./UndoBar";
 import "./QuickPanel.css";
 import "./Reminders.css";
 
 const DAY_MS = 86_400_000;
 /** A reminder ticked by mistake can be unticked for this long. */
-const REGRET_MS = 1200;
+const REGRET_MS = 4500;
 
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
@@ -282,9 +284,13 @@ export function RemindersList(props: RemindersListProps) {
 		setTicked(new Set(pending.current.keys()));
 	};
 
+	const { removing, remove, undo } = useUndoableRemoval((ids) => ids.forEach(onRemove));
+
 	const now = Date.now();
 	const example = t("notch.reminders.example");
-	const shown = day === null ? reminders : reminders.filter(({ at }) => startOfDay(at) === day);
+	const shown = reminders.filter(
+		({ id, at }) => !removing.includes(id) && (day === null || startOfDay(at) === day)
+	);
 
 	return (
 		<section className="rem" aria-label={t("notch.reminders.title")}>
@@ -373,7 +379,7 @@ export function RemindersList(props: RemindersListProps) {
 													title={t("notch.reminders.remove")}
 													onClick={() => {
 														untick(id);
-														onRemove(id);
+														remove(id);
 													}}
 												>
 													<X />
@@ -396,6 +402,7 @@ export function RemindersList(props: RemindersListProps) {
 					)}
 				</div>
 			)}
+			<UndoBar count={removing.length} onUndo={undo} />
 		</section>
 	);
 }

@@ -9,6 +9,11 @@
 	/* The theme's colour is see-through; what opens over the rows is not. */
 	--popup: linear-gradient(var(--bloom-bg-expanded, #1a1a1a) 0 0), #17181c;
 	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	/* Each corner is a little tighter than the one around it, never rounder. */
+	--radius-window: 12px;
+	--radius-group: max(4px, calc(var(--radius-window) - 2px));
+	--radius-control: max(4px, calc(var(--radius-group) - 2px));
+	--radius-inner: max(4px, calc(var(--radius-control) - 2px));
 }
 
 :root.light-mode,
@@ -40,7 +45,7 @@ body {
 	/* Unlike hidden, nothing can scroll it: only the content moves. */
 	overflow: clip;
 	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.12));
-	border-radius: 12px;
+	border-radius: var(--radius-window);
 	background: var(--bloom-bg, rgba(18, 18, 20, 0.5));
 	backdrop-filter: blur(25px) saturate(200%);
 	font-size: 13px;
@@ -133,7 +138,7 @@ body {
 	gap: 10px;
 	height: 34px;
 	padding: 0 10px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	color: var(--text-muted);
 	transition:
 		background-color 140ms ease,
@@ -203,7 +208,7 @@ body {
 	place-items: center;
 	width: 30px;
 	height: 30px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	color: var(--text-muted);
 	transition:
 		background-color 140ms ease,
@@ -262,7 +267,7 @@ body {
 	margin-bottom: 14px;
 	padding: 10px 12px;
 	border: 1px solid var(--line);
-	border-radius: 12px;
+	border-radius: var(--radius-group);
 	background: var(--fill);
 	font-size: 12px;
 	line-height: 1.4;
@@ -325,7 +330,7 @@ body {
 
 .setting-group {
 	border: 1px solid var(--line);
-	border-radius: 14px;
+	border-radius: var(--radius-group);
 	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.05));
 }
 
@@ -397,15 +402,15 @@ body {
 }
 
 .settings-container .setting-item.action:first-child {
-	border-radius: 13px 13px 0 0;
+	border-radius: calc(var(--radius-group) - 1px) calc(var(--radius-group) - 1px) 0 0;
 }
 
 .settings-container .setting-item.action:last-child {
-	border-radius: 0 0 13px 13px;
+	border-radius: 0 0 calc(var(--radius-group) - 1px) calc(var(--radius-group) - 1px);
 }
 
 .settings-container .setting-item.action:only-child {
-	border-radius: 13px;
+	border-radius: calc(var(--radius-group) - 1px);
 }
 
 .settings-container .setting-item.action:hover {
@@ -459,7 +464,7 @@ body {
 
 .setting-more {
 	margin: 0 14px 12px 44px;
-	border-radius: 11px;
+	border-radius: var(--radius-control);
 	background: var(--fill);
 	animation: settings-in 200ms var(--ease-out);
 }
@@ -615,14 +620,14 @@ body {
 	flex: none;
 	display: grid;
 	padding: 2px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	background: var(--fill);
 }
 
 .segments-thumb {
 	position: absolute;
 	inset: 2px auto 2px 2px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	background: color-mix(in srgb, var(--text-color) 17%, transparent);
 	transition: transform 240ms var(--ease-out);
 }
@@ -637,7 +642,7 @@ body {
 	min-width: 48px;
 	height: 26px;
 	padding: 0 10px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	color: var(--text-muted);
 	font-size: 12px;
 	text-align: center;
@@ -662,7 +667,7 @@ body {
 	height: 30px;
 	padding: 0 10px;
 	border: 0;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	background: var(--fill);
 	font-size: 12px;
 	user-select: text;
@@ -835,7 +840,7 @@ body {
 	display: flex;
 	align-items: center;
 	padding: 2px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	background: var(--fill);
 }
 
@@ -846,7 +851,7 @@ body {
 .settings-container .scale-adjust-btn {
 	width: 26px;
 	height: 26px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	font-size: 13px;
 	font-weight: 600;
 	text-align: center;
@@ -900,7 +905,7 @@ body {
 	gap: 6px;
 	height: 28px;
 	padding: 0 12px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	background: var(--fill);
 	font-size: 12px;
 	transition:
@@ -950,7 +955,7 @@ body {
 	display: grid;
 	place-items: center;
 	width: 24px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	color: var(--text-muted);
 }
 
@@ -1317,7 +1322,7 @@ body {
 	width: 24px;
 	height: 24px;
 	margin-left: auto;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	color: var(--text-muted);
 	transition:
 		background-color 140ms ease,
@@ -1350,7 +1355,7 @@ body {
 	gap: 10px;
 	min-height: 40px;
 	padding: 0 6px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	transition: background-color 140ms ease;
 }
 
@@ -1389,7 +1394,7 @@ body {
 	gap: 6px;
 	height: 30px;
 	padding: 0 10px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	color: var(--text-color);
 	font-size: 12px;
 	font-weight: 500;
@@ -1432,7 +1437,7 @@ body {
 	gap: 6px;
 	height: 100%;
 	padding-left: 10px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	cursor: grab;
 }
 
@@ -1450,7 +1455,7 @@ body {
 	place-items: center;
 	width: 22px;
 	height: 22px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	color: var(--text-muted);
 	transition:
 		background-color 140ms ease,
@@ -1554,7 +1559,7 @@ body {
 	height: 148px;
 	overflow: hidden;
 	border: 1px solid var(--line);
-	border-radius: 14px;
+	border-radius: var(--radius-group);
 	background: linear-gradient(160deg, #46587c, #2a3147 55%, #47354f);
 }
 
@@ -1587,7 +1592,7 @@ body {
 
 .settings-container .feature-preview-bar > * {
 	padding: 2px;
-	border-radius: 9px;
+	border-radius: var(--radius-control);
 	background: color-mix(in srgb, var(--bloom-bg-expanded, #17181c) 70%, transparent);
 	backdrop-filter: blur(12px);
 	pointer-events: auto;
@@ -1600,7 +1605,7 @@ body {
 .settings-container .feature-preview-scenes button {
 	height: 24px;
 	padding: 0 9px;
-	border-radius: 7px;
+	border-radius: var(--radius-inner);
 	color: var(--text-muted);
 	font-size: 11.5px;
 	font-weight: 500;

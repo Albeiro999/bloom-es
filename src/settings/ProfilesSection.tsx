@@ -10,6 +10,8 @@ import {
 	type Profile,
 	type ProfileRule
 } from "../profiles";
+import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
+import { UndoBar } from "../components/UndoBar";
 import { SettingRow } from "./SettingRow";
 import "./ProfilesSection.css";
 
@@ -17,7 +19,7 @@ interface ProfilesSectionProps {
 	profiles: string;
 	active: string;
 	onSave: (name: string) => Promise<void>;
-	onRemove: (id: string) => void;
+	onRemove: (ids: string[]) => void;
 	onRules: (id: string, rules: ProfileRule[]) => void;
 }
 
@@ -192,7 +194,8 @@ export function ProfilesSection({
 	useTranslation();
 	const [name, setName] = useState("");
 	const [error, setError] = useState("");
-	const list = parseProfiles(profiles);
+	const { removing, remove, undo } = useUndoableRemoval(onRemove);
+	const list = parseProfiles(profiles).filter(({ id }) => !removing.includes(id));
 
 	const save = async (e: FormEvent) => {
 		e.preventDefault();
@@ -213,7 +216,7 @@ export function ProfilesSection({
 					key={profile.id}
 					profile={profile}
 					isActive={profile.id === (active || NORMAL_PROFILE_ID)}
-					onRemove={() => onRemove(profile.id)}
+					onRemove={() => remove(profile.id)}
 					onRules={(rules) => onRules(profile.id, rules)}
 				/>
 			))}
@@ -236,6 +239,7 @@ export function ProfilesSection({
 					{error}
 				</p>
 			)}
+			<UndoBar count={removing.length} onUndo={undo} />
 		</>
 	);
 }

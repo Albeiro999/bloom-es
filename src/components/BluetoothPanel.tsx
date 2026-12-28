@@ -18,6 +18,7 @@ import {
 	Speaker,
 	Watch
 } from "lucide-react";
+import { ConfirmButton } from "./ConfirmButton";
 import { Skeleton } from "./Skeleton";
 import { deviceArtFor } from "../devices/deviceArtFor";
 import { DEVICE_LOOKS, deviceLookFor, setDeviceLook } from "../devices/deviceLooks";
@@ -454,9 +455,13 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 												)}
 											</button>
 										)}
-										<button className="qp-btn" disabled={isBusy} onClick={() => void remove(d)}>
-											{t("common.remove")}
-										</button>
+										<ConfirmButton
+											label={t("common.remove")}
+											confirm={t("ui.bluetoothPanel.removeConfirm")}
+											warning={t("ui.bluetoothPanel.removeWarning")}
+											disabled={isBusy}
+											onConfirm={() => void remove(d)}
+										/>
 									</div>
 								</div>
 							)}

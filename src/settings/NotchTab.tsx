@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
 import { t, useTranslation } from "../i18n";
+import { isImeComposing } from "../ime";
 import { ControlButtons } from "./ControlButtons";
 import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
@@ -69,7 +70,7 @@ function CityField({ settings }: { settings: Settings }) {
 	const open = settings.showCityDropdown && cities.length > 0;
 
 	const onKeyDown = (e: KeyboardEvent) => {
-		if (!open) return;
+		if (!open || isImeComposing(e)) return;
 		if (e.key === "ArrowDown") setActive((active + 1) % cities.length);
 		else if (e.key === "ArrowUp") setActive((active - 1 + cities.length) % cities.length);
 		else if (e.key === "Enter") void settings.selectCity(cities[active]);

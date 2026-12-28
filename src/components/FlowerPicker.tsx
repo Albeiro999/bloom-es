@@ -23,6 +23,7 @@ import type { BloomApp } from "../bloomIcons/types";
 import { layoutRect } from "../dockGeometry";
 import type { BloomIconTone } from "../dockIconStyle";
 import { useTranslation } from "../i18n";
+import { isImeComposing } from "../ime";
 import type { RegionRect } from "../windowRegion";
 import { BloomBadge } from "./BloomBadge";
 import "./FlowerPicker.css";
@@ -133,6 +134,7 @@ export function FlowerPicker({
 	useLayoutEffect(() => onLayout(layoutRect(rootRef.current!)), [left, bottom]);
 
 	const onKeyDown = (e: KeyboardEvent) => {
+		if (isImeComposing(e)) return;
 		const active = document.activeElement as HTMLElement;
 		const search = searchRef.current!;
 		const cells = [...listRef.current!.querySelectorAll<HTMLElement>(".flower-cell")];
