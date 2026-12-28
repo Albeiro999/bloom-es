@@ -28,31 +28,42 @@ pub async fn set_dock_hovered(window: Window, hovered: bool) {
     crate::services::wake_cursor_worker();
 }
 
+/// Gives a dock the keyboard, which it otherwise never takes, and remembers who
+/// had it.
+pub(crate) fn take_dock_keyboard(window: &tauri::WebviewWindow) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, SetForegroundWindow, WS_EX_NOACTIVATE,
+    };
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    DOCK_KEYBOARD_FOCUS.store(true, Ordering::Relaxed);
+    DOCK_KEYBOARD_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground != hwnd {
+            DOCK_PREVIOUS_FOREGROUND.store(foreground.0 as isize, Ordering::Relaxed);
+        }
+    }
+    crate::utils::update_window_ex_style(hwnd, |style| style & !WS_EX_NOACTIVATE.0);
+    crate::utils::set_click_through(hwnd, false);
+    window.set_focus().map_err(|e| e.to_string())?;
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn set_dock_keyboard_focus(window: Window, active: bool) -> Result<(), String> {
+pub fn set_dock_keyboard_focus(window: tauri::WebviewWindow, active: bool) -> Result<(), String> {
     if !crate::monitors::is_dock_label(window.label()) {
         return Err("Only the dock can change popup keyboard focus".into());
     }
-    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsWindow, SetForegroundWindow, WS_EX_NOACTIVATE,
+        GetForegroundWindow, IsWindow, SetForegroundWindow,
     };
     if active {
-        DOCK_KEYBOARD_FOCUS.store(true, Ordering::Relaxed);
-        DOCK_KEYBOARD_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
-        unsafe {
-            let foreground = GetForegroundWindow();
-            if foreground != hwnd {
-                DOCK_PREVIOUS_FOREGROUND.store(foreground.0 as isize, Ordering::Relaxed);
-            }
-        }
-        crate::utils::update_window_ex_style(hwnd, |style| style & !WS_EX_NOACTIVATE.0);
-        crate::utils::set_click_through(hwnd, false);
-        window.set_focus().map_err(|e| e.to_string())?;
-        unsafe {
-            let _ = SetForegroundWindow(hwnd);
-        }
+        take_dock_keyboard(&window)?;
     } else {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
         DOCK_KEYBOARD_FOCUS.store(false, Ordering::Relaxed);
         DOCK_KEYBOARD_HWND.store(0, Ordering::Relaxed);
         let dock_is_foreground = unsafe { GetForegroundWindow() == hwnd };
@@ -149,9 +160,16 @@ pub async fn shelf_thumbnail(path: String) -> crate::shelf_preview::ShelfPreview
 
 /// Opens a shelf file in its default app. Uses the opener plugin's Rust API
 /// directly: its JS `open_path` command additionally requires a path scope,
-/// which an empty capability would deny for every file.
+/// which an empty capability would deny for every file. Only what was dropped on
+/// the Island or captured by Bloom can be opened (see shelf.rs).
 #[tauri::command]
 pub async fn shelf_open(path: String) -> Result<(), String> {
+    if !crate::shelf::holds(&path) {
+        return Err(crate::errors::coded(
+            crate::errors::ACCESS_DENIED,
+            "not on the shelf",
+        ));
+    }
     tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -159,7 +177,8 @@ pub async fn shelf_open(path: String) -> Result<(), String> {
 /// unplugged). Called once at startup so the shelf does not accumulate dead
 /// references across sessions.
 #[tauri::command]
-pub async fn shelf_prune(paths: Vec<String>) -> Vec<String> {
+pub async fn shelf_prune(window: Window, paths: Vec<String>) -> Vec<String> {
+    crate::shelf::note_kept(window.label(), &paths);
     // exists() on an unreachable network path can block for tens of seconds.
     let fallback = paths.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -686,9 +705,9 @@ fn is_pwa_shortcut_for(app: &AppInfo, name: &str, host_exe: &str) -> bool {
 fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), String> {
     use windows::Win32::Foundation::ERROR_CANCELLED;
     match result {
-        Err(error) if error.code() != ERROR_CANCELLED.to_hresult() => {
-            Err(format!("Failed to open {target}: {error}"))
-        }
+        Err(error) if error.code() != ERROR_CANCELLED.to_hresult() => Err(
+            crate::errors::from_hresult(error.code(), format!("Failed to open {target}: {error}")),
+        ),
         _ => Ok(()),
     }
 }
@@ -699,13 +718,23 @@ fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), 
 /// `shell:AppsFolder\<AUMID>` (Store apps) fail without it. Blocking-pool
 /// threads may have no COM (or be MTA), so the call runs on a fresh STA thread.
 unsafe fn shell_open(target: &str) -> Result<(), String> {
-    shell_execute("open", target, None)
+    shell_execute("open", target, None, None)
+}
+
+/// Opens `target` with a command line and from a folder of its own.
+pub(crate) fn open_with(
+    target: &str,
+    args: Option<String>,
+    folder: Option<String>,
+) -> Result<(), String> {
+    unsafe { shell_execute("open", target, args, folder) }
 }
 
 unsafe fn shell_execute(
     verb: &'static str,
     target: &str,
     args: Option<String>,
+    folder: Option<String>,
 ) -> Result<(), String> {
     let owned = target.to_string();
     std::thread::spawn(move || {
@@ -721,12 +750,15 @@ unsafe fn shell_execute(
         let verb = windows::core::HSTRING::from(verb);
         let file = windows::core::HSTRING::from(&owned);
         let args = windows::core::HSTRING::from(args.unwrap_or_default());
+        // An empty folder is Bloom's own.
+        let folder = windows::core::HSTRING::from(folder.unwrap_or_default());
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
             lpVerb: windows::core::PCWSTR(verb.as_ptr()),
             lpFile: windows::core::PCWSTR(file.as_ptr()),
             lpParameters: windows::core::PCWSTR(args.as_ptr()),
+            lpDirectory: windows::core::PCWSTR(folder.as_ptr()),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
@@ -742,7 +774,46 @@ unsafe fn shell_execute(
 
 /// Opens a file path, shortcut, or shell application id through the shell.
 fn launch_path(path: &str) -> Result<(), String> {
-    unsafe { shell_open(&launch_target(path)) }
+    let target = check_launch(path)?;
+    unsafe { shell_open(&target) }
+}
+
+/// What to give the shell to open `path`, if it is something Bloom opens: a file,
+/// folder or program that exists, an installed app, a page of Windows' settings
+/// or a web address. Any other address could make a program do anything.
+pub(crate) fn check_launch(path: &str) -> Result<String, String> {
+    const SCHEMES: [&str; 4] = ["http", "https", "ms-settings", "codex"];
+    let target = launch_target(path);
+    if target.starts_with("shell:AppsFolder\\") {
+        return Ok(target);
+    }
+    // One letter before the colon is a drive.
+    let scheme = target.split_once(':').map(|(scheme, _)| scheme);
+    if let Some(scheme) = scheme.filter(|scheme| scheme.len() > 1 && !scheme.contains(['\\', '/']))
+    {
+        let known = SCHEMES.iter().any(|known| scheme.eq_ignore_ascii_case(known))
+            // Steam's games are addresses, and Windows lists them as programs.
+            || INSTALLED_APPS_CACHE.get().is_some_and(|apps| {
+                apps.lock()
+                    .is_ok_and(|apps| apps.iter().any(|app| app.path == target))
+            });
+        return if known {
+            Ok(target)
+        } else {
+            Err(crate::errors::coded(crate::errors::ACCESS_DENIED, target))
+        };
+    }
+    let found = if target.contains(['\\', '/']) {
+        // What can't be looked at (a protected folder) is left to the shell.
+        std::path::Path::new(&target).try_exists().unwrap_or(true)
+    } else {
+        crate::utils::resolve_executable_path(&target).is_some()
+    };
+    if found {
+        Ok(target)
+    } else {
+        Err(crate::errors::coded(crate::errors::NOT_FOUND, target))
+    }
 }
 
 /// What to give the shell to open `path`.
@@ -791,8 +862,9 @@ fn launch_target(path: &str) -> String {
 /// not an error.
 #[tauri::command]
 pub async fn launch_app_as_admin(path: String, args: Option<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || unsafe {
-        shell_execute("runas", &launch_target(&path), args)
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = check_launch(&path)?;
+        unsafe { shell_execute("runas", &target, args, None) }
     })
     .await
     .map_err(|error| error.to_string())?
@@ -2536,7 +2608,7 @@ pub async fn set_custom_icon(
         .map_err(|e| e.to_string())?
 }
 
-fn store_custom_icon(
+pub(crate) fn store_custom_icon(
     app: &AppHandle,
     cache_key: String,
     icon_data: String,
@@ -2664,9 +2736,9 @@ fn move_icons_to_packaged(
     }
 }
 
-#[tauri::command]
-pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>, String> {
-    let icons_dir = get_custom_icons_dir(&app)?;
+/// The icons the user chose: PNG files, by the program they stand for.
+pub(crate) fn custom_icon_files(app: &AppHandle) -> Result<HashMap<String, Vec<u8>>, String> {
+    let icons_dir = get_custom_icons_dir(app)?;
     let manifest_path = icons_dir.join("custom_icons.json");
     let manifest: std::collections::HashMap<String, String> =
         if let Ok(content) = std::fs::read_to_string(&manifest_path) {
@@ -2691,9 +2763,7 @@ pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>,
                         .cloned()
                         .unwrap_or_else(|| stem.to_string());
                     if let Ok(data) = std::fs::read(&path) {
-                        use base64::Engine;
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                        result.insert(key, format!("data:image/png;base64,{}", b64));
+                        result.insert(key, data);
                     }
                 }
             }
@@ -2708,6 +2778,16 @@ pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>,
         }
     }
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>, String> {
+    use base64::Engine;
+    let icons = custom_icon_files(&app)?.into_iter().map(|(key, data)| {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+        (key, format!("data:image/png;base64,{b64}"))
+    });
+    Ok(icons.collect())
 }
 
 /// Scans the installed apps again, so ones installed since startup (a web app
@@ -3950,8 +4030,35 @@ pub async fn restart_bloom(handle: AppHandle) {
     handle.restart();
 }
 
+/// Whether a page may close this window: another program's, or Bloom's settings,
+/// which are in the dock like any program.
+fn check_closable(app: &AppHandle, window: HWND) -> Result<(), String> {
+    if is_settings_hwnd(app, window) {
+        return Ok(());
+    }
+    check_foreign_window(window)
+}
+
+fn check_foreign_window(window: HWND) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetWindowThreadProcessId, IsWindow, GA_ROOT,
+    };
+    unsafe {
+        if !IsWindow(Some(window)).as_bool() {
+            return Err(crate::errors::coded(crate::errors::NOT_FOUND, "window"));
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(window, Some(&mut pid));
+        if pid == std::process::id() || GetAncestor(window, GA_ROOT) != window {
+            return Err(crate::errors::coded(crate::errors::ACCESS_DENIED, "window"));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub async fn close_window(hwnd: isize) -> Result<(), String> {
+pub async fn close_window(app: AppHandle, hwnd: isize) -> Result<(), String> {
+    check_closable(&app, HWND(hwnd as *mut _))?;
     tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
         PostMessageW(
@@ -3969,12 +4076,13 @@ pub async fn close_window(hwnd: isize) -> Result<(), String> {
 /// Closes one window the way its own close button does. A bare WM_CLOSE, which
 /// some programs take as closing all of theirs, is for windows without a button.
 #[tauri::command]
-pub async fn close_single_window(hwnd: u64) -> Result<(), String> {
+pub async fn close_single_window(app: AppHandle, hwnd: u64) -> Result<(), String> {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, PostMessageW, GWL_STYLE, SC_CLOSE, WM_CLOSE, WM_SYSCOMMAND, WS_SYSMENU,
     };
     let window = HWND(hwnd as *mut _);
+    check_closable(&app, window)?;
     let has_button = unsafe { GetWindowLongW(window, GWL_STYLE) } as u32 & WS_SYSMENU.0 != 0;
     let (message, command) = if has_button {
         (WM_SYSCOMMAND, SC_CLOSE as usize)
@@ -4771,17 +4879,17 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     // Under a profile the settings and the pins are its own: the imported ones
     // would be lost, and yours with them, on going back to "Normal".
     crate::profiles::release_to_normal(app)?;
+    replace_settings(app, |previous| {
+        merge_kept_keys(previous, &mut imported);
+        keep_protected_keys(previous, &mut imported);
+        imported
+    })
+}
 
-    let path = crate::utils::config_dir(app)
-        .map_err(|e| e.to_string())?
-        .join("settings.json");
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    crate::utils::flush_settings_now()?;
-    let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
-    let previous = crate::utils::read_settings_file(&path)?;
-    merge_kept_keys(&previous, &mut imported);
+fn keep_protected_keys(
+    previous: &HashMap<String, serde_json::Value>,
+    imported: &mut HashMap<String, serde_json::Value>,
+) {
     // Profiles, dock groups and custom folders can launch arbitrary paths;
     // never take them from a foreign file. Keep the current ones. The two
     // clipboard keys are opt-in privacy switches: an import never turns them on.
@@ -4799,6 +4907,24 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
             imported.insert(key.to_string(), value.clone());
         }
     }
+}
+
+/// Puts the settings `next` makes from the current ones in their place, and tells
+/// every window.
+pub(crate) fn replace_settings(
+    app: &AppHandle,
+    next: impl FnOnce(&HashMap<String, serde_json::Value>) -> HashMap<String, serde_json::Value>,
+) -> Result<(), String> {
+    let path = crate::utils::config_dir(app)
+        .map_err(|e| e.to_string())?
+        .join("settings.json");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    crate::utils::flush_settings_now()?;
+    let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
+    let previous = crate::utils::read_settings_file(&path)?;
+    let imported = next(&previous);
     crate::utils::write_settings_file(&path, &imported)?;
     crate::utils::replace_settings_cache(imported.clone());
     drop(_guard);
@@ -5833,7 +5959,70 @@ mod launch_result_tests {
     fn other_errors_name_the_target() {
         let missing = Error::from_hresult(ERROR_FILE_NOT_FOUND.to_hresult());
         let error = launch_result(Err(missing), "gone.exe").unwrap_err();
+        assert!(error.starts_with("ERR_NOT_FOUND:"));
         assert!(error.contains("gone.exe"));
+    }
+
+    #[test]
+    fn only_known_things_are_opened() {
+        use super::check_launch;
+        for path in [
+            "C:\\Windows\\explorer.exe",
+            "C:\\Windows",
+            "notepad.exe",
+            "msedge",
+            "https://example.com/?q=a b",
+            "ms-settings:network-status",
+            "codex://settings",
+            "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        ] {
+            assert!(check_launch(path).is_ok(), "{path}");
+        }
+        for path in ["C:\\bloom-gone.exe", "bloom-gone.exe", "C:\\bloom-gone.lnk"] {
+            let error = check_launch(path).unwrap_err();
+            assert!(error.starts_with("ERR_NOT_FOUND:"), "{error}");
+        }
+        for path in [
+            "file:///C:/Windows/System32/cmd.exe",
+            "search-ms:query=a",
+            "javascript:alert(1)",
+            "shell:Startup",
+        ] {
+            let error = check_launch(path).unwrap_err();
+            assert!(error.starts_with("ERR_ACCESS_DENIED:"), "{error}");
+        }
+    }
+
+    #[test]
+    fn only_windows_of_other_programs_are_closed() {
+        use super::check_foreign_window;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+        };
+        assert!(check_foreign_window(HWND::default())
+            .unwrap_err()
+            .starts_with("ERR_NOT_FOUND:"));
+        unsafe {
+            let own = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                windows::core::w!("STATIC"),
+                None,
+                WINDOW_STYLE(0),
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let refused = check_foreign_window(own);
+            let _ = DestroyWindow(own);
+            assert!(refused.unwrap_err().starts_with("ERR_ACCESS_DENIED:"));
+        }
     }
 }
 

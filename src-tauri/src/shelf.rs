@@ -8,7 +8,9 @@
 //! the toplevel and every current descendant, after the webview has painted.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::{implement, Ref, BOOL};
@@ -30,6 +32,42 @@ use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
 /// Upper bound on accepted text drops (~128k UTF-16 units). Anything larger is
 /// treated as unsupported rather than truncated.
 const MAX_TEXT_UNITS: usize = 1 << 17;
+
+/// The files the shelf may open: the ones dropped on the Island, Bloom's own
+/// captures, and the ones kept from the last session. A page can't add others.
+static FILES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// Until when the pages may name the files they kept. Only they know them, and
+/// they do so as soon as they load.
+static KEPT_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+const KEPT_WINDOW: Duration = Duration::from_secs(30);
+
+pub fn note(paths: &[String]) {
+    if let Ok(mut files) = FILES.lock() {
+        files.extend(paths.iter().cloned());
+    }
+}
+
+pub fn holds(path: &str) -> bool {
+    FILES.lock().is_ok_and(|files| files.contains(path))
+}
+
+/// The Island's page has just loaded.
+pub fn page_loaded() {
+    if let Ok(mut until) = KEPT_UNTIL.lock() {
+        *until = Some(Instant::now() + KEPT_WINDOW);
+    }
+}
+
+/// What a page says it kept from the last session, taken only while it starts.
+pub fn note_kept(label: &str, paths: &[String]) {
+    let starting = KEPT_UNTIL
+        .lock()
+        .is_ok_and(|until| until.is_some_and(|until| Instant::now() < until));
+    if starting && crate::monitors::role_of_label(label) == Some(crate::monitors::WindowRole::Notch)
+    {
+        note(paths);
+    }
+}
 
 /// Keeps every registered target alive for as long as OLE holds it. The COM
 /// pointers are only ever used by OLE, which marshals calls itself.
@@ -211,6 +249,7 @@ impl IDropTarget_Impl for ShelfDropTarget_Impl {
                 .and_then(|data| unsafe { ShelfDropTarget::extract(data) });
             match payload {
                 Some(DragPayload::Files(paths)) => {
+                    note(&paths);
                     let _ = self.app.emit_to(
                         self.label.as_str(),
                         "shelf-drag-drop",
@@ -298,6 +337,28 @@ mod tests {
     use super::*;
     use windows::core::HSTRING;
     use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
+
+    #[test]
+    fn only_what_is_on_the_shelf_opens() {
+        let kept = |name: &str| vec![name.to_string()];
+        // Before a page loads, and from a window that has no shelf.
+        note_kept("main", &kept("C:\\early.txt"));
+        assert!(!holds("C:\\early.txt"));
+        page_loaded();
+        note_kept("settings", &kept("C:\\other.txt"));
+        assert!(!holds("C:\\other.txt"));
+        note_kept("main", &kept("C:\\kept.txt"));
+        assert!(holds("C:\\kept.txt"));
+        *KEPT_UNTIL.lock().unwrap() = Some(Instant::now());
+        note_kept("main", &kept("C:\\late.txt"));
+        assert!(!holds("C:\\late.txt"));
+        note(&kept("C:\\dropped.txt"));
+        assert!(holds("C:\\dropped.txt"));
+        let error = tauri::async_runtime::block_on(crate::commands::shelf_open(
+            "C:\\Windows\\System32\\calc.exe".into(),
+        ));
+        assert!(error.unwrap_err().starts_with("ERR_ACCESS_DENIED:"));
+    }
 
     #[test]
     fn the_same_drag_can_be_read_again_and_again() {

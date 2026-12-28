@@ -2116,7 +2116,8 @@ pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), S
     });
     if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
-        return Err(format!("Could not write {}: {e}", temp.display()));
+        let what = format!("Could not write {}", temp.display());
+        return Err(crate::errors::from_io(&e, what));
     }
     // Antivirus, indexers and editors can briefly open the destination without
     // FILE_SHARE_DELETE. Keep the original intact and retry only these Windows
@@ -2134,7 +2135,8 @@ pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), S
     }
     if let Err(e) = replaced {
         let _ = std::fs::remove_file(&temp);
-        return Err(format!("Could not replace {}: {e}", path.display()));
+        let what = format!("Could not replace {}", path.display());
+        return Err(crate::errors::from_io(&e, what));
     }
     Ok(())
 }

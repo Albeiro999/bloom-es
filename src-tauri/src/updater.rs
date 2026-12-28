@@ -22,11 +22,31 @@ const MIN_AUTO_INSTALL_AGE_SECS: i64 = 24 * 60 * 60;
 /// on every startup, because the process exits from inside the install path.
 const AUTO_INSTALL_RETRY_SECS: i64 = 24 * 60 * 60;
 const STATE_FILE: &str = "update-state.json";
-/// bloom-es: the updater manifest belongs to the upstream (English) Bloom and
-/// shares this app's identifier, so an update would replace the Spanish build.
-/// Updates are turned off; new versions are downloaded from the bloom-es
-/// GitHub Releases page instead (Settings -> About).
-const UPDATES_ENABLED: bool = false;
+/// The key of the original Bloom. Its releases share this app's identifier and
+/// would replace Bloom Plus, so it never turns updates on.
+const UPSTREAM_KEY_ID: [u8; 8] = [0x05, 0x4E, 0xE8, 0xEA, 0x9A, 0x35, 0xA0, 0x43];
+
+/// Whether `pubkey` is a minisign key as Tauri writes it: the base64 of a comment
+/// and of a second line that is base64 too, with "Ed", the key's id and the key.
+fn is_own_key(pubkey: &str) -> bool {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let decode = |text: &str| STANDARD.decode(text.trim()).ok();
+    let key = decode(pubkey)
+        .and_then(|file| String::from_utf8(file).ok())
+        .and_then(|file| decode(file.lines().nth(1)?));
+    key.is_some_and(|key| {
+        key.len() == 42 && key.starts_with(b"Ed") && key[2..10] != UPSTREAM_KEY_ID
+    })
+}
+
+/// A build without its own key in tauri.conf.json can't tell a real update from
+/// a false one: it never looks for any, and the user downloads them by hand.
+fn updates_enabled(app: &AppHandle) -> bool {
+    let updater = app.config().plugins.0.get("updater");
+    updater
+        .and_then(|updater| updater["pubkey"].as_str())
+        .is_some_and(is_own_key)
+}
 
 /// Serializes manifest requests so concurrent callers share a single network hit.
 static CHECK_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -141,7 +161,7 @@ fn install_attempted_recently(state: &PersistedUpdateState, version: &str, now: 
 /// is set. Development builds skip the automatic network check because their
 /// version never tracks releases; manual checks still work.
 pub async fn check(app: &AppHandle, force: bool) -> Result<UpdateCheckResult, String> {
-    if !UPDATES_ENABLED {
+    if !updates_enabled(app) {
         return Ok(UpdateCheckResult::default());
     }
     if !force {
@@ -208,7 +228,7 @@ pub async fn check(app: &AppHandle, force: bool) -> Result<UpdateCheckResult, St
 /// launches the NSIS installer and terminates this process, which then
 /// relaunches the app; on other platforms this returns after restarting.
 pub async fn install(app: &AppHandle) -> Result<(), String> {
-    if !UPDATES_ENABLED {
+    if !updates_enabled(app) {
         return Err("updates are disabled in this build".to_string());
     }
     if UPDATE_BUSY.swap(true, Ordering::SeqCst) {
@@ -385,7 +405,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_update_state(app: AppHandle) -> UpdateCheckResult {
-    if !UPDATES_ENABLED {
+    if !updates_enabled(&app) {
         return UpdateCheckResult::default();
     }
     if let Ok(cached) = LAST_CHECK.lock() {
@@ -440,9 +460,27 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        days_from_civil, install_attempted_recently, parse_rfc3339_utc, state_is_current,
-        PersistedUpdateState,
+        days_from_civil, install_attempted_recently, is_own_key, parse_rfc3339_utc,
+        state_is_current, PersistedUpdateState,
     };
+
+    #[test]
+    fn only_a_key_of_its_own_turns_updates_on() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let key = |id: [u8; 8], length: usize| {
+            let mut bytes = b"Ed".to_vec();
+            bytes.extend(id);
+            bytes.resize(length, 7);
+            let line = STANDARD.encode(bytes);
+            STANDARD.encode(format!("untrusted comment: minisign public key\n{line}\n"))
+        };
+        assert!(is_own_key(&key([1; 8], 42)));
+        assert!(!is_own_key(&key([1; 8], 41)));
+        assert!(!is_own_key(""));
+        assert!(!is_own_key("TAURI_PUBLIC_KEY"));
+        // The original Bloom's, as it was in tauri.conf.json.
+        assert!(!is_own_key("dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQzQTAzNTlBRUFFODRFMDUKUldRRlR1anFtaldnUThWRExWQ2ZDVmxhNGlFREFPYWZoV1BWbGdQNUxxdHpnbzZPbGh4SWxVMk0K"));
+    }
 
     #[test]
     fn parses_tauri_action_pub_date() {

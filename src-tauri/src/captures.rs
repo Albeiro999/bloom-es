@@ -158,6 +158,7 @@ pub(crate) unsafe fn clipboard_changed(app: &AppHandle, listener: HWND) {
     let app = app.clone();
     std::thread::spawn(move || match save(&app, &picture) {
         Ok(Some(capture)) => {
+            crate::shelf::note(std::slice::from_ref(&capture.path));
             let _ = app.emit_to("main", "capture-added", capture);
         }
         Ok(None) => {}

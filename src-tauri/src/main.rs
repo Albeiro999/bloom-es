@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod backup;
 mod battery;
 mod bluetooth;
 mod buds;
@@ -11,11 +12,16 @@ mod commands;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
+mod dwm_thumb;
+mod errors;
 mod i18n;
 mod jack;
+mod jump_list;
+mod keyboard_layout;
 mod launcher;
 mod media_session;
 mod monitors;
+mod network;
 mod night_light;
 mod onboarding;
 mod privacy_watch;
@@ -36,6 +42,7 @@ mod updater;
 mod usb;
 mod utils;
 mod wallpaper;
+mod weather;
 mod wifi;
 mod window_region;
 
@@ -319,13 +326,30 @@ fn main() {
             quick_actions::terminate_app_windows,
             quick_actions::toggle_desktop,
             captures::ocr_image,
-            captures::clean_captures
+            captures::clean_captures,
+            jump_list::get_jump_list,
+            jump_list::launch_jump_list_item,
+            dwm_thumb::register_live_thumbnail,
+            dwm_thumb::update_live_thumbnail,
+            dwm_thumb::unregister_live_thumbnail,
+            dwm_thumb::clear_live_thumbnails,
+            keyboard_layout::get_keyboard_layout,
+            keyboard_layout::cycle_keyboard_layout,
+            system::get_system_locale_defaults,
+            weather::fetch_weather_met_norway,
+            network::get_network_status,
+            monitors::set_hide_from_capture,
+            battery::get_battery_saver_active,
+            backup::export_full_backup,
+            backup::inspect_full_backup,
+            backup::apply_full_backup
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 resend_overlap_for_new_page();
                 if monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch) {
                     resend_media_for_new_page();
+                    shelf::page_loaded();
                 }
             }
         })
@@ -418,6 +442,9 @@ fn main() {
             clipboard_history::start(app.handle().clone());
             profiles::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
+            network::start(app.handle().clone());
+            battery::start(app.handle().clone());
+            keyboard_layout::start(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

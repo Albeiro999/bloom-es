@@ -2,12 +2,66 @@
 //! full, the power mode and the battery's health, as the taskbar's battery
 //! icon and Windows' battery settings report them.
 
+use crate::monitors::{emit_to_role, WindowRole};
 use serde::Serialize;
-use windows::core::w;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::AppHandle;
+use windows::core::{w, IInspectable};
 use windows::Devices::Power::Battery;
-use windows::System::Power::BatteryStatus;
+use windows::Foundation::EventHandler;
+use windows::System::Power::{BatteryStatus, EnergySaverStatus, PowerManager};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+
+/// Whether Windows is saving battery (`EnergySaverStatus`).
+static SAVER: AtomicBool = AtomicBool::new(false);
+
+fn read_saver() -> bool {
+    // A PC without a battery has none to save.
+    PowerManager::EnergySaverStatus().is_ok_and(|status| status == EnergySaverStatus::On)
+}
+
+/// Whether Bloom rests what isn't needed: the visualizer and the pictures of
+/// windows nobody asked for yet.
+pub fn saving(app: &AppHandle) -> bool {
+    SAVER.load(Ordering::Relaxed)
+        && crate::utils::get_setting_str(app, "bloom-battery-saver-auto").as_deref()
+            != Some("false")
+}
+
+#[tauri::command]
+pub async fn get_battery_saver_active() -> bool {
+    SAVER.load(Ordering::Relaxed)
+}
+
+/// Follows Windows' battery saver, which tells when it changes.
+pub fn start(app: AppHandle) {
+    crate::utils::on_setting_change(&app, "bloom-battery-saver-auto", |_| {
+        crate::services::wake_visualizer();
+    });
+    let look = move || {
+        let active = read_saver();
+        if SAVER.swap(active, Ordering::Relaxed) == active {
+            return;
+        }
+        crate::services::wake_visualizer();
+        for role in [WindowRole::Notch, WindowRole::Dock] {
+            let event = serde_json::json!({ "active": active });
+            emit_to_role(&app, role, "battery-saver-changed", event);
+        }
+    };
+    std::thread::spawn(move || {
+        crate::com::keep_mta();
+        look();
+        let changed = EventHandler::<IInspectable>::new(move |_, _| {
+            look();
+            Ok(())
+        });
+        if let Err(error) = PowerManager::EnergySaverStatusChanged(&changed) {
+            crate::diagnostics::record("battery_saver", &error.to_string());
+        }
+    });
+}
 
 /// `GetSystemPowerStatus` reports this when a value is unknown.
 const UNKNOWN_U8: u8 = 255;

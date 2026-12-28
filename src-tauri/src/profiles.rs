@@ -161,7 +161,7 @@ fn is_profile_key(key: &str) -> bool {
 
 fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = crate::utils::config_dir(app).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| crate::errors::from_io(&e, "create folder"))?;
     Ok(dir.join("settings.json"))
 }
 
@@ -186,18 +186,20 @@ fn snapshot_settings() -> HashMap<String, String> {
         .collect()
 }
 
-fn read_pinned(app: &AppHandle) -> Option<Vec<AppInfo>> {
+pub(crate) fn read_pinned(app: &AppHandle) -> Option<Vec<AppInfo>> {
     let content = std::fs::read_to_string(pinned_path(app)?).ok()?;
     let mut apps: Vec<AppInfo> = serde_json::from_str(&content).ok()?;
-    // Only the pin identity is kept: window titles, handles and icons are
-    // runtime data (and titles may be private) that must not enter profiles.
-    for a in &mut apps {
-        a.hwnd = None;
-        a.all_hwnds = None;
-        a.is_running = false;
-        a.icon = None;
-    }
+    apps.iter_mut().for_each(forget_running);
     Some(apps)
+}
+
+/// Leaves only the pin's identity: window titles, handles and icons are runtime
+/// data (and titles may be private) that must not enter profiles or copies.
+pub(crate) fn forget_running(app: &mut AppInfo) {
+    app.hwnd = None;
+    app.all_hwnds = None;
+    app.is_running = false;
+    app.icon = None;
 }
 
 fn setting_string(key: &str) -> Option<String> {
@@ -361,7 +363,7 @@ fn apply(
                     );
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(crate::errors::from_io(&e, "remove pins")),
             }
         }
     }
