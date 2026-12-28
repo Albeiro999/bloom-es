@@ -517,21 +517,49 @@ img {
    says which program and opens Windows' privacy settings. */
 .privacy-dot {
 	display: block;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: #ff9f0a;
+	color: #ff9f0a;
 }
 
 .privacy-dot.is-camera {
-	background: #32d74b;
+	color: #32d74b;
+}
+
+.light-mode .privacy-dot {
+	color: #b35c00;
+}
+
+.light-mode .privacy-dot.is-camera {
+	color: #1b7a2f;
 }
 
 .time-center > .privacy-dot {
 	position: absolute;
 	top: 50%;
-	left: calc(100% + 5px);
-	margin-top: -3.5px;
+	left: calc(100% + 4px);
+	margin-top: -5.5px;
+}
+
+/* Focus mode is on: a click turns it off. */
+.focus-moon {
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 1px);
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	margin-top: -9px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--bloom-text, white);
+	opacity: 0.75;
+	cursor: pointer;
+}
+
+.focus-moon:hover {
+	opacity: 1;
 }
 
 /* A panel's place in the notch. Its content starts below the clock row, which
@@ -1001,7 +1029,7 @@ img {
 
 .calendar-day.today {
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-weight: 600;
 }
 
@@ -1252,7 +1280,7 @@ img {
 	justify-content: center;
 	gap: 7px;
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-family: inherit;
 	font-size: 12px;
 	font-weight: 600;
@@ -2131,7 +2159,7 @@ img {
 	border: none;
 	border-radius: 999px;
 	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	color: var(--bloom-bg-solid, black);
 	font-size: 11px;
 	font-weight: 600;
 	cursor: pointer;
@@ -2524,5 +2552,39 @@ img {
 	.shelf-notice,
 	.shelf-tile-preview img {
 		animation: none;
+	}
+}
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.bloom {
+		outline: 1px solid CanvasText;
+	}
+
+	.calendar-day.today {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	.privacy-dot,
+	.update-dot {
+		forced-color-adjust: none;
+		color: CanvasText;
+	}
+
+	.update-dot {
+		background: Highlight;
+	}
+}
+
+/* Windows has "Transparency effects" turned off. */
+@media (prefers-reduced-transparency: reduce) {
+	.bloom {
+		--surface-bg: var(--bloom-bg-solid, black);
+		--bloom-bg: var(--bloom-bg-solid, black);
+		--bloom-bg-expanded: var(--bloom-bg-solid, black);
+		--bloom-blur: 0px;
 	}
 }

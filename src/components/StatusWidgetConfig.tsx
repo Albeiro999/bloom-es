@@ -23,6 +23,7 @@ import { QUIET_DRAG } from "../settings/quietDrag";
 import {
 	CloudSun,
 	BatteryFull,
+	CalendarDays,
 	Cpu,
 	MemoryStick,
 	HardDrive,
@@ -48,6 +49,7 @@ interface WidgetDef {
 }
 
 const WIDGET_DEFS: WidgetDef[] = [
+	{ id: "date", labelKey: "settings.widgets.date", icon: CalendarDays, color: "currentColor" },
 	{ id: "weather", labelKey: "settings.widgets.weather", icon: CloudSun, color: "currentColor" },
 	{ id: "battery", labelKey: "settings.widgets.battery", icon: BatteryFull, color: "currentColor" },
 	{ id: "cpu", labelKey: "settings.widgets.cpu", icon: Cpu, color: "currentColor" },

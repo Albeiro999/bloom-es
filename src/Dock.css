@@ -762,3 +762,40 @@ body {
 .dock-icon-wrapper.dock-insert-after::after {
 	right: -5px;
 }
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.dock,
+	.tooltip {
+		outline: 1px solid CanvasText;
+	}
+
+	.active-indicator {
+		forced-color-adjust: none;
+		background: CanvasText;
+		box-shadow: none;
+	}
+
+	.window-dots .active-indicator.background-indicator {
+		background: GrayText;
+	}
+
+	.dock-icon-wrapper.is-front > .dock-icon::before {
+		outline: 2px solid Highlight;
+	}
+
+	.dock-badge {
+		border: 1px solid CanvasText;
+	}
+}
+
+/* Windows has "Transparency effects" turned off. */
+@media (prefers-reduced-transparency: reduce) {
+	.dock-container {
+		--surface-bg: var(--bloom-bg-solid, black);
+		--bloom-bg: var(--bloom-bg-solid, black);
+		--bloom-bg-expanded: var(--bloom-bg-solid, black);
+		--bloom-blur: 0px;
+	}
+}

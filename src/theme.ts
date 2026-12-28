@@ -139,6 +139,13 @@ export function parseAnimated(raw: string | null): ThemeAnimated {
 	return raw === "aurora" || raw === "pulse" ? raw : "off";
 }
 
+const DEFAULT_OPACITY = 0.8;
+/** Whether the programs of Windows are light. */
+const LIGHT_WINDOWS =
+	typeof matchMedia === "function"
+		? matchMedia("(prefers-color-scheme: light)")
+		: ({ matches: false } as MediaQueryList);
+
 export async function applyTheme(
 	mode: string,
 	customColor: string,
@@ -153,7 +160,7 @@ export async function applyTheme(
 
 	if (opacity === undefined || opacity === null) {
 		const cachedOpacity = localStorage.getItem("bloom-theme-opacity");
-		opacity = cachedOpacity !== null ? parseFloat(cachedOpacity) : 0.8;
+		opacity = cachedOpacity !== null ? parseFloat(cachedOpacity) : DEFAULT_OPACITY;
 	}
 
 	if (saturation === undefined || saturation === null) {
@@ -177,12 +184,18 @@ export async function applyTheme(
 	if (animated === "off") root.removeAttribute("data-bloom-anim");
 	else root.setAttribute("data-bloom-anim", animated);
 
+	if (mode === "system") mode = LIGHT_WINDOWS.matches ? "light" : "dark";
+	// At the 80 % it comes with, white over a dark wallpaper is a dirty gray. Whoever moved
+	// the control keeps what they chose.
+	if (mode === "light" && opacity === DEFAULT_OPACITY) opacity = 0.94;
+
 	const op = opacity;
 	const opExpanded = Math.min(1.0, opacity + 0.12);
 
 	if (mode === "light") {
 		root.style.setProperty("--bloom-bg", `rgba(255, 255, 255, ${op})`);
 		root.style.setProperty("--bloom-bg-expanded", `rgba(245, 245, 247, ${opExpanded})`);
+		root.style.setProperty("--bloom-bg-solid", "#f5f5f7");
 		root.style.setProperty("--bloom-text", "#1c1c1e");
 		root.style.setProperty("--bloom-text-muted", "rgba(28, 28, 30, 0.72)");
 		root.style.setProperty("--bloom-border", "rgba(0, 0, 0, 0.12)");
@@ -202,6 +215,7 @@ export async function applyTheme(
 
 		root.style.setProperty("--bloom-bg", hexToRgba(finalBgColor, op));
 		root.style.setProperty("--bloom-bg-expanded", hexToRgba(finalBgColor, opExpanded));
+		root.style.setProperty("--bloom-bg-solid", finalBgColor);
 		root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
 		root.style.setProperty(
 			"--bloom-text-muted",
@@ -241,6 +255,7 @@ export async function applyTheme(
 
 			root.style.setProperty("--bloom-bg", hexToRgba(finalBgColor, op));
 			root.style.setProperty("--bloom-bg-expanded", hexToRgba(finalBgColor, opExpanded));
+		root.style.setProperty("--bloom-bg-solid", finalBgColor);
 			root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
 			root.style.setProperty(
 				"--bloom-text-muted",
@@ -277,6 +292,7 @@ export async function applyTheme(
 		// default/dark
 		root.style.setProperty("--bloom-bg", `rgba(0, 0, 0, ${op})`);
 		root.style.setProperty("--bloom-bg-expanded", `rgba(0, 0, 0, ${opExpanded})`);
+		root.style.setProperty("--bloom-bg-solid", "#000000");
 		root.style.setProperty("--bloom-text", "#ffffff");
 		root.style.setProperty("--bloom-text-muted", "rgba(255, 255, 255, 0.6)");
 		root.style.setProperty("--bloom-border", "rgba(255, 255, 255, 0.1)");
@@ -335,8 +351,14 @@ export function initTheme() {
 		if (!disposed && values["bloom-theme-mode"] === "adaptive") applyCurrentTheme();
 	});
 
+	const onWindowsMode = () => {
+		if (values["bloom-theme-mode"] === "system") applyCurrentTheme();
+	};
+	LIGHT_WINDOWS.addEventListener?.("change", onWindowsMode);
+
 	return () => {
 		disposed = true;
+		LIGHT_WINDOWS.removeEventListener?.("change", onWindowsMode);
 		stops.forEach((stop) => stop());
 		accentPromise.then((f) => f());
 	};

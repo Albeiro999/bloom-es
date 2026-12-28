@@ -267,7 +267,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 						<button className="qp-btn primary" onClick={() => answer(true)}>
 							{t("ui.bluetoothPanel.yesPair")}
 						</button>
-						<button className="qp-btn" onClick={() => answer(false)}>
+						<button className="qp-btn" data-escape="" onClick={() => answer(false)}>
 							{t("ui.bluetoothPanel.no")}
 						</button>
 					</div>
@@ -303,7 +303,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 					<button className="qp-btn primary" disabled={!pin} onClick={() => answer(true)}>
 						{t("ui.bluetoothPanel.pair")}
 					</button>
-					<button className="qp-btn" onClick={() => answer(false)}>
+					<button className="qp-btn" data-escape="" onClick={() => answer(false)}>
 						{t("common.cancel")}
 					</button>
 				</div>

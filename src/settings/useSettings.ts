@@ -164,6 +164,7 @@ export function useSettings() {
 	const [lyricsEnabled, setLyricsEnabled] = useState(false);
 	const [notchWeatherEnabled, setNotchWeatherEnabled] = useState(false);
 	const [privacyIndicator, setPrivacyIndicator] = useState(false);
+	const [statusAlways, setStatusAlways] = useState(false);
 	const [capturesEnabled, setCapturesEnabled] = useState(false);
 	const [controlButtons, setControlButtons] = useState(DEFAULT_CONTROL_BUTTONS);
 	const [dockLens, setDockLens] = useState(false);
@@ -501,6 +502,7 @@ export function useSettings() {
 			apply(getVal("bloom-lyrics-enabled"), setLyricsEnabled, readBool);
 			apply(getVal("bloom-notch-weather-enabled"), setNotchWeatherEnabled, readBool);
 			apply(getVal("bloom-privacy-indicator"), setPrivacyIndicator, readBool);
+			apply(getVal("bloom-notch-status-always"), setStatusAlways, readBool);
 			apply(getVal("bloom-captures-enabled"), setCapturesEnabled, readBool);
 			apply(getVal("bloom-control-buttons"), setControlButtons, cleanControlButtons);
 			apply(getVal("bloom-dock-lens"), setDockLens, readBool);
@@ -808,6 +810,7 @@ export function useSettings() {
 		"bloom-lyrics-enabled": { set: setLyricsEnabled, defaultValue: false },
 		"bloom-notch-weather-enabled": { set: setNotchWeatherEnabled, defaultValue: false },
 		"bloom-privacy-indicator": { set: setPrivacyIndicator, defaultValue: false },
+		"bloom-notch-status-always": { set: setStatusAlways, defaultValue: false },
 		"bloom-captures-enabled": { set: setCapturesEnabled, defaultValue: false },
 		"bloom-control-buttons": {
 			set: (v: unknown) => setControlButtons(cleanControlButtons(String(v ?? ""))),
@@ -1111,6 +1114,8 @@ export function useSettings() {
 		if (notchWeatherEnabled && enabledPanelCount <= 1) return;
 		flipSetting(notchWeatherEnabled, setNotchWeatherEnabled, "bloom-notch-weather-enabled");
 	};
+	const toggleStatusAlways = () =>
+		flipSetting(statusAlways, setStatusAlways, "bloom-notch-status-always");
 	const togglePrivacyIndicator = () =>
 		flipSetting(privacyIndicator, setPrivacyIndicator, "bloom-privacy-indicator");
 	const toggleCaptures = () =>
@@ -1955,6 +1960,8 @@ export function useSettings() {
 		toggleNotchWeather,
 		privacyIndicator,
 		togglePrivacyIndicator,
+		statusAlways,
+		toggleStatusAlways,
 		capturesEnabled,
 		toggleCaptures,
 		controlButtons,

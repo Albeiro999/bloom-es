@@ -16,6 +16,7 @@ import {
 import type { AppInfo, TrayApp } from "../dockApps";
 import { parseIconStyle, parseIconTone } from "../dockIconStyle";
 import { t, useTranslation } from "../i18n";
+import { startScreenshot } from "../screenshot";
 import { AnswerCard } from "../search/AnswerCard";
 import { ACTION_ICONS, PAGE_ICONS } from "../search/icons";
 import { FLOWERS_KEY, parseFlowers } from "../bloomIcons/flowers";
@@ -391,7 +392,7 @@ export function Launcher(props: LauncherProps) {
 		if (id === "lock") void call("lock_windows");
 		else if (id === "sleep" || CLOSES_ALL.includes(id)) void call("power_action", { action: id });
 		// Once it has folded, so the notch is not in the picture.
-		else if (id === "screenshot") window.setTimeout(() => void call("start_screenshot"), 400);
+		else if (id === "screenshot") void startScreenshot();
 		else if (id === "darkMode") void call("set_windows_dark_mode", { dark: !quick?.dark_mode });
 		else if (id === "microphone") void call("set_mic_muted", { muted: !quick?.mic_muted });
 		else if (id === "keepAwake") void call("set_keep_awake", { on: !quick?.keep_awake });

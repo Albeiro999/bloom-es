@@ -99,6 +99,9 @@ import { DayCard } from "./components/DayCard";
 import { LyricLine } from "./components/LyricLine";
 import { ReminderAlert, RemindersList } from "./components/Reminders";
 import { useFlag } from "./hooks/useFlag";
+import { useUndoableRemoval } from "./hooks/useUndoableRemoval";
+import { UndoBar } from "./components/UndoBar";
+import { escapeStep } from "./escape";
 import { useNewRelease } from "./hooks/useNewRelease";
 import { useReminders } from "./hooks/useReminders";
 import { GREETED_KEY, greetingDay } from "./dayGreeting";
@@ -122,7 +125,10 @@ import {
 	ChevronRight,
 	Inbox,
 	Zap,
-	Search
+	Search,
+	Camera,
+	Mic,
+	Moon
 } from "lucide-react";
 
 // The heavy panels (every Bloom icon, the weather art) load only when they are
@@ -305,6 +311,12 @@ const playTimerChime = () => {
 };
 
 // Simple SVG icons
+/** Something is using the microphone or the camera: which one, not only by its color. */
+function PrivacyIcon({ kind }: { kind: "camera" | "mic" }) {
+	const Icon = kind === "camera" ? Camera : Mic;
+	return <Icon className={`privacy-dot is-${kind}`} size={11} strokeWidth={2.6} aria-hidden="true" />;
+}
+
 function BatteryIcon({
 	charging,
 	level,
@@ -355,6 +367,15 @@ function BatteryIcon({
 					rx="1"
 					fill={charging ? "#32D74B" : percentage <= threshold ? "#FF453A" : "white"}
 				/>
+				{/* Low: a mark as well as the red */}
+				{!charging && percentage <= threshold && (
+					<path
+						d="M10.5 2.4V5.3M10.5 7.2V7.3"
+						stroke="currentColor"
+						strokeWidth="1.3"
+						strokeLinecap="round"
+					/>
+				)}
 			</svg>
 			{/* Charging Bolt - Centered on the battery body */}
 			{charging && (
@@ -825,6 +846,8 @@ function App() {
 	);
 	const focusModeRef = useRef(focusMode);
 	focusModeRef.current = focusMode;
+	const [showFocusPulse, setShowFocusPulse] = useState(false);
+	const focusWasOn = useRef<boolean | null>(null);
 	const [transfersEnabled, setTransfersEnabled] = useState(
 		() => localStorage.getItem("bloom-notch-transfers-enabled") === "true"
 	);
@@ -883,6 +906,19 @@ function App() {
 		}
 	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, effectiveNotchMode, triggerEventPeek]);
 
+	// Turning focus on says what it does, once the Island is folded: the Dock is gone.
+	useEffect(() => {
+		if (!isReady) return;
+		if (focusWasOn.current !== null && focusWasOn.current !== focusMode) setShowFocusPulse(focusMode);
+		focusWasOn.current = focusMode;
+	}, [focusMode, isReady]);
+	useEffect(() => {
+		if (!showFocusPulse || isHovered) return;
+		triggerEventPeek(3000, true);
+		const timer = setTimeout(() => setShowFocusPulse(false), 3000);
+		return () => clearTimeout(timer);
+	}, [showFocusPulse, isHovered, triggerEventPeek]);
+
 	// Weather state (managed by useWeather hook)
 
 	// Media state
@@ -913,6 +949,7 @@ function App() {
 				prev.players?.join() === info.players?.join() &&
 				!artChanged &&
 				prev.position_ms === info.position_ms &&
+				(!info.is_playing || prev.position_updated_at === info.position_updated_at) &&
 				prev.duration_ms === info.duration_ms
 			) {
 				return prev;
@@ -972,6 +1009,8 @@ function App() {
 		left: ["weather"],
 		right: ["battery"]
 	});
+
+	const statusAlways = useFlag("bloom-notch-status-always");
 
 	const [windowLabel, setWindowLabel] = useState<string>("");
 	useEffect(() => {
@@ -2212,6 +2251,10 @@ function App() {
 		}
 	};
 
+	// A text is only here: taking it away can be undone for a while.
+	const shelfRemoval = useUndoableRemoval((ids) => ids.forEach(removeShelfItem));
+	const shelfShown = shelfItems.filter(({ id }) => !shelfRemoval.removing.includes(id));
+
 	// A full shelf never evicts silently: whatever fits is added and the rest
 	// is reported. Reads through a ref so the drop listener (mounted once) sees
 	// the current list.
@@ -2728,7 +2771,7 @@ function App() {
 	const showMusicBubble =
 		musicActivity && (timerActive || !!agentAlert) && !isOpen && isVisible && !isHidden;
 	const showShelfBubble =
-		shelfItems.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
+		shelfShown.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
 	const agentBubbleVisible =
 		visibleUnread.length > 0 && !agentSessionsExpanded && !isOpen && isVisible && !isHidden;
 	const musicBubbleRevealed = useRegionGatedReveal(showMusicBubble, appliedRegionSeq, sentRegionSeq);
@@ -2941,6 +2984,26 @@ function App() {
 			releaseDeferredRef.current = false;
 			releaseNotchHover();
 		}
+		// releaseNotchHover only touches refs and state setters.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	// Escape goes one step out: an inner view, its panel, the Island. The fields that are
+	// typed in keep theirs.
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			const step = escapeStep(e, bloomModeRef.current, isOpenRef.current);
+			if (!step) return;
+			e.preventDefault();
+			if (step === "back") setBloomMode("command-center");
+			else if (step === "fold") {
+				notchPinnedRef.current = false;
+				releaseDeferredRef.current = false;
+				releaseNotchHover();
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
 		// releaseNotchHover only touches refs and state setters.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -3483,6 +3546,17 @@ function App() {
 	const togglePlayPause = useCallback(async () => {
 		try {
 			await invoke("media_play_pause");
+			// Where the song is at this moment: the bar and the lyrics go on, or stop, there.
+			setMediaInfo((prev) => {
+				const now = Date.now();
+				const played = isPlaying && prev.position_updated_at ? now - prev.position_updated_at : 0;
+				const position = (prev.position_ms ?? 0) + Math.max(0, played);
+				return {
+					...prev,
+					position_ms: Math.min(position, prev.duration_ms || position),
+					position_updated_at: now
+				};
+			});
 			setIsPlaying(!isPlaying);
 		} catch (e) {
 			console.error("Failed to toggle play/pause:", e);
@@ -3525,20 +3599,20 @@ function App() {
 	const nextFront = useAnimation();
 	const nextBack = useAnimation();
 
-	const animatePrev = useCallback(async () => {
+	const animatePrev = useCallback(() => {
+		skipPrevious();
 		prevFront.set({ x: 0 });
 		prevBack.set({ x: 30 });
 		prevFront.start({ x: -30, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
-		await prevBack.start({ x: 0, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
-		skipPrevious();
+		prevBack.start({ x: 0, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
 	}, [skipPrevious, prevFront, prevBack]);
 
-	const animateNext = useCallback(async () => {
+	const animateNext = useCallback(() => {
+		skipNext();
 		nextFront.set({ x: 0 });
 		nextBack.set({ x: -30 });
 		nextFront.start({ x: 30, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
-		await nextBack.start({ x: 0, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
-		skipNext();
+		nextBack.start({ x: 0, transition: { duration: 0.18, ease: [0.4, 0, 0.2, 1] } });
 	}, [skipNext, nextFront, nextBack]);
 
 	const sendVolume = useTrailingThrottle((newVol: number) => {
@@ -3794,13 +3868,25 @@ function App() {
 			]
 				.filter(Boolean)
 				.join("\n"),
-			<span className={`privacy-dot is-${privacyKind}`} />,
+			<PrivacyIcon kind={privacyKind} />,
 			undefined,
 			() => {
 				hideStatusTooltip();
 				invoke("open_app", {
 					appName: `ms-settings:privacy-${privacyKind === "camera" ? "webcam" : "microphone"}`
 				}).catch(console.error);
+			}
+		);
+	const focusWidget =
+		focusMode &&
+		statusWidget(
+			"focus",
+			t("notch.status.focusOff"),
+			<Moon size={12} strokeWidth={2.4} />,
+			undefined,
+			() => {
+				hideStatusTooltip();
+				toggleFocusMode();
 			}
 		);
 	const updateWidget =
@@ -3866,6 +3952,29 @@ function App() {
 					</>,
 					refreshBatteryDetails
 				);
+			case "date": {
+				const today = new Date();
+				return statusWidget(
+					"date",
+					today.toLocaleDateString(getLocale(), { dateStyle: "full" }),
+					<span className="label">
+						{today
+							.toLocaleDateString(getLocale(), {
+								weekday: "short",
+								day: "numeric",
+								month: "short"
+							})
+							.replace(",", "")}
+					</span>,
+					undefined,
+					settingsCalendarEnabled
+						? () => {
+								hideStatusTooltip();
+								openNotch("calendar");
+							}
+						: undefined
+				);
+			}
 			case "cpu":
 				return statusWidget(
 					"cpu",
@@ -3935,6 +4044,7 @@ function App() {
 		mediaInfo.has_media &&
 		(!musicActivityVisible || !settingsMusicCompactNotch);
 	const showCompactMusicIcons = isMusicMode || showMusicOnStatusHover;
+	const statusStripShown = bloomMode === "status" ? isHovered || statusAlways : isOpen;
 
 	// The 24-hour clock is ~16px narrower than the 12-hour one.
 	const clock24hTrim = timeFormat24h ? 16 : 0;
@@ -3970,7 +4080,9 @@ function App() {
 			return Math.max(Math.min(200 + totalWidgets * 50, 380) - clock24hTrim, statusFitWidth);
 		}
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
+		if (showFocusPulse && !isHovered) return 300;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
+		if (statusStripShown) return Math.max(140 - clock24hTrim, statusFitWidth);
 
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
@@ -4094,7 +4206,6 @@ function App() {
 	// during a hover, so a live label getting shorter doesn't make the notch
 	// jitter. Layout widths are unaffected by the notch scale. An open panel
 	// keeps the strip, with arrows by the clock.
-	const statusStripShown = bloomMode === "status" ? isHovered : isOpen;
 	measureStatusFit.current = () => {
 		if (!statusStripShown) return setStatusFitWidth(0);
 		// offsetWidth, not scrollWidth: an open tooltip card overflows its
@@ -4110,7 +4221,11 @@ function App() {
 		const needed = Math.ceil(clock + 2 * (side + gap) + 24);
 		if (side > 0) setStatusFitWidth((width) => Math.max(width, needed));
 	};
-	useLayoutEffect(() => measureStatusFit.current(), [statusStripShown, showPanelArrows]);
+	useLayoutEffect(() => {
+		// The strip that is always there has less in it once the pointer leaves.
+		if (bloomMode === "status") setStatusFitWidth(0);
+		measureStatusFit.current();
+	}, [statusStripShown, showPanelArrows, isHovered]);
 
 	// Close compact media player expansions when notch is unhovered or mode changes
 	useEffect(() => {
@@ -4668,9 +4783,26 @@ function App() {
 												<AnimatePresence mode="wait">
 													{!agentAlert &&
 													!agentAlertOnScreen &&
-													(showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
+													(showFocusPulse ||
+														showPowerPulse ||
+														showLowBatteryPulse ||
+														showUpdatePulse) &&
 													!isHovered ? (
-														showUpdatePulse ? (
+														showFocusPulse ? (
+															<motion.div
+																key="focus-pulse-view"
+																role="status"
+																initial={{ opacity: 0, scale: 0.95 }}
+																animate={{ opacity: 1, scale: 1 }}
+																exit={{ opacity: 0, scale: 1.05 }}
+																className="power-pulse-content"
+															>
+																<Moon size={13} strokeWidth={2.4} />
+																<span className="label">
+																	{t("notch.search.actions.focusMode.detail")}
+																</span>
+															</motion.div>
+														) : showUpdatePulse ? (
 															<motion.div
 																key="update-pulse-view"
 																initial={{ opacity: 0, scale: 0.95 }}
@@ -4734,8 +4866,8 @@ function App() {
 																		)}
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
-																  isHovered &&
-																  (searchWidget || statusWidgets.left.length > 0) ? (
+																  (isHovered || statusStripShown) &&
+																  (searchWidget || focusMode || statusWidgets.left.length > 0) ? (
 																	<motion.div
 																		key="left-widgets"
 																		ref={watchLeft}
@@ -4745,7 +4877,8 @@ function App() {
 																		exit={{ opacity: 0 }}
 																		transition={{ duration: 0.2 }}
 																	>
-																		{searchWidget}
+																		{isHovered && searchWidget}
+																		{focusWidget}
 																		{statusWidgets.left.map(renderStatusWidget)}
 																	</motion.div>
 																) : null}
@@ -4829,8 +4962,19 @@ function App() {
 																	)}
 																</AnimatePresence>
 																{newRelease && !isHovered && <div className="update-dot" />}
-																{privacyKind && !isHovered && (
-																	<span className={`privacy-dot is-${privacyKind}`} />
+																{privacyKind && !isHovered && <PrivacyIcon kind={privacyKind} />}
+																{focusMode && !isOpen && (!statusStripShown || showCompactMusicIcons) && (
+																	<button
+																		type="button"
+																		className="focus-moon"
+																		aria-label={t("notch.status.focusOff")}
+																		onClick={(e) => {
+																			e.stopPropagation();
+																			toggleFocusMode();
+																		}}
+																	>
+																		<Moon size={11} strokeWidth={2.4} />
+																	</button>
 																)}
 															</div>
 
@@ -4915,7 +5059,7 @@ function App() {
 																		</motion.div>
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
-																  isHovered &&
+																  (isHovered || statusStripShown) &&
 																  (privacyWidget ||
 																		updateWidget ||
 																		statusWidgets.right.length > 0) ? (
@@ -4929,8 +5073,8 @@ function App() {
 																		transition={{ duration: 0.2 }}
 																	>
 																		{statusWidgets.right.map(renderStatusWidget)}
-																		{updateWidget}
-																		{privacyWidget}
+																		{isHovered && updateWidget}
+																		{isHovered && privacyWidget}
 																	</motion.div>
 																) : null}
 															</div>
@@ -5324,6 +5468,7 @@ function App() {
 																			onKeyDown={(e) => {
 																				if (e.key === "Enter") commitTimerEdit(true);
 																				if (e.key === "Escape") {
+																					e.preventDefault();
 																					timerEditActiveRef.current = false;
 																					setIsEditingTimer(false);
 																				}
@@ -5406,7 +5551,8 @@ function App() {
 											transition={{ type: "spring", stiffness: 400, damping: 30 }}
 										>
 											{shelfNotice && <div className="shelf-notice">{shelfNotice}</div>}
-											{shelfItems.length === 0 ? (
+											<UndoBar count={shelfRemoval.removing.length} onUndo={shelfRemoval.undo} />
+											{shelfShown.length === 0 ? (
 												<div className="shelf-empty">
 													<span>{t("ui.app.dropFilesOrSelectedTextHere")}</span>
 												</div>
@@ -5416,7 +5562,7 @@ function App() {
 													ref={shelfGridRef}
 												>
 													<AnimatePresence mode="popLayout" onExitComplete={measureShelfOverflow}>
-														{shelfItems.map((item) => {
+														{shelfShown.map((item) => {
 															const preview = item.path ? shelfThumbs[item.path] : undefined;
 															const thumb = preview?.thumb;
 															return (
@@ -5498,7 +5644,8 @@ function App() {
 																		title={t("ui.app.removeFromShelf")}
 																		onClick={(e) => {
 																			e.stopPropagation();
-																			removeShelfItem(item.id);
+																			if (item.type === "text") shelfRemoval.remove(item.id);
+																			else removeShelfItem(item.id);
 																		}}
 																	>
 																		<X size={11} strokeWidth={2.5} />
@@ -5550,7 +5697,7 @@ function App() {
 							ref={shelfBubbleRef}
 							type="button"
 							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
-							aria-label={tCount("ui.app.openShelfCount", shelfItems.length)}
+							aria-label={tCount("ui.app.openShelfCount", shelfShown.length)}
 							// Anchored at the pill's centre, offset past its left edge.
 							style={{ right: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
@@ -5574,7 +5721,7 @@ function App() {
 							}}
 						>
 							<Inbox size={12} strokeWidth={2.4} />
-							<span>{shelfItems.length}</span>
+							<span>{shelfShown.length}</span>
 						</motion.button>
 					)}
 				</AnimatePresence>

@@ -35,6 +35,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { wheelSteps } from "../hudSide";
 import { t, tCount, useTranslation } from "../i18n";
+import { startScreenshot } from "../screenshot";
 import {
 	CONTROL_BUTTON_IDS,
 	DEFAULT_CONTROL_BUTTONS,
@@ -340,7 +341,7 @@ export function AudioOutputs({ onClose }: { onClose: () => void }) {
 	}, []);
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.outputs")}>
-			<button type="button" className="cc-sheet-back" autoFocus onClick={onClose}>
+			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
 				<ChevronLeft size={15} strokeWidth={2.2} />
 				{t("notch.commandCenter.outputs")}
 			</button>
@@ -385,7 +386,7 @@ function PowerActions({ onClose }: { onClose: () => void }) {
 	};
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.power")}>
-			<button type="button" className="cc-sheet-back" autoFocus onClick={onClose}>
+			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
 				<ChevronLeft size={15} strokeWidth={2.2} />
 				{t("notch.commandCenter.power")}
 			</button>
@@ -510,7 +511,7 @@ export function ControlCenter(props: ControlCenterProps) {
 			// Once it has folded, so the notch is not in the picture.
 			act: () => {
 				props.onClose();
-				window.setTimeout(() => run("start_screenshot"), 400);
+				void startScreenshot();
 			}
 		},
 		lock: { icon: Lock, label: t("notch.commandCenter.lock"), act: () => run("lock_windows") },

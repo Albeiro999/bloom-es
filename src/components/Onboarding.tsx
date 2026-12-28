@@ -137,6 +137,8 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 	const [values, setValues] = useState(ONBOARDING_DEFAULTS);
 	const [style, setStyle] = useState<OnboardingStyle | null>(null);
 	const [autostart, setAutostart] = useState(false);
+	/** Still off at the last step, which then asks. */
+	const [askAutostart, setAskAutostart] = useState(false);
 	const [windowsColor, setWindowsColor] = useState("#0078d4");
 	const [hotkeyTaken, setHotkeyTaken] = useState(false);
 	const [error, setError] = useState("");
@@ -264,6 +266,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 	const go = (by: number) => {
 		if (!pressed()) return;
 		setOpening(false);
+		setAskAutostart(!autostart);
 		setIndex(index + by);
 	};
 	const next = () => (step === "finish" ? void close() : go(1));
@@ -300,14 +303,15 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 		key.toUpperCase()
 	);
 	const finishTips: Tip[] = [
+		[Undo2, "quit"],
 		...(values["bloom-search-enabled"] === "true"
 			? [[Search, hotkeyTaken ? "searchTaken" : "search"] as Tip]
 			: []),
 		[SlidersHorizontal, "settings"],
-		[SquareMenu, "menu"],
-		[Undo2, "quit"]
+		[SquareMenu, "menu"]
 	];
-	const tips = step === "finish" ? finishTips.slice(0, 3) : TIPS[step];
+	// With the question, there is room for two.
+	const tips = step === "finish" ? finishTips.slice(0, askAutostart ? 2 : 3) : TIPS[step];
 
 	return (
 		<motion.section
@@ -360,6 +364,29 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 									</li>
 								))}
 							</ul>
+						)}
+						{step === "finish" && askAutostart && (
+							<div className="onboarding-ask" role="group" aria-labelledby="onboarding-ask">
+								<b id="onboarding-ask">{t("onboarding.finish.autostart")}</b>
+								<button
+									type="button"
+									aria-pressed={autostart}
+									onClick={() => {
+										if (!autostart) toggleAutostart();
+									}}
+								>
+									{t("onboarding.finish.autostartYes")}
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										if (autostart) toggleAutostart();
+										setAskAutostart(false);
+									}}
+								>
+									{t("onboarding.finish.autostartNo")}
+								</button>
+							</div>
 						)}
 						{step === "welcome" && (
 							<select

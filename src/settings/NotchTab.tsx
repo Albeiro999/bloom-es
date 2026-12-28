@@ -217,7 +217,16 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					label={t("settings.plus.widgets.title")}
 					desc={widgetNames.join(", ") || t("settings.plus.widgets.none")}
 					more={
-						<StatusWidgetConfig value={statusWidgets} onChange={settings.handleWidgetsChange} />
+						<>
+							<StatusWidgetConfig value={statusWidgets} onChange={settings.handleWidgetsChange} />
+							<SettingRow
+								previewId="status-always"
+								label={t("settings.plus.widgets.always")}
+								desc={t("settings.plus.widgets.alwaysDesc")}
+							>
+								<Switch checked={settings.statusAlways} onChange={settings.toggleStatusAlways} />
+							</SettingRow>
+						</>
 					}
 				/>
 				<SettingRow

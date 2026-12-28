@@ -61,6 +61,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("notch", "peek-delay", "settings.notch.peekDelay", "settings.plus.peekDelayDesc", "retraso espera demora tiempo delay"),
 	row("notch", "default-panel", "settings.plus.opening.title", "settings.plus.opening.desc", "predeterminado inicial ultimo recordar clic default"),
 	row("notch", "status-widgets", "settings.plus.widgets.title", undefined, "widgets cpu ram memoria disco red bateria clima temperatura"),
+	row("notch", "status-always", "settings.plus.widgets.always", "settings.plus.widgets.alwaysDesc", "siempre fecha dia bateria clima reloj cerrada always date"),
 	row("notch", "privacy-dot", "settings.plus.privacy.title", "settings.plus.privacy.desc", "seguridad espia naranja verde privacy"),
 	row("notch", "search-enabled", "settings.plus.search.title", "settings.plus.search.desc", "buscar lanzador spotlight raycast search launcher"),
 	row("notch", "search-hotkey", "settings.plus.search.hotkey", "settings.plus.search.hotkeyDesc", "tecla teclado alt espacio buscador shortcut"),

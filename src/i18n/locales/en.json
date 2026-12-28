@@ -206,7 +206,8 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disk",
-			"net": "Network"
+			"net": "Network",
+			"date": "Date"
 		},
 		"overlays": {
 			"volume": "Volume bar",
@@ -285,8 +286,8 @@
 				"unit": "Temperature unit"
 			},
 			"privacy": {
-				"title": "Privacy dot",
-				"desc": "Orange while an app uses the microphone, green while it uses the camera"
+				"title": "Privacy indicator",
+				"desc": "A microphone or a camera by the clock while an app uses it"
 			},
 			"captures": {
 				"title": "Screenshots",
@@ -361,7 +362,9 @@
 			},
 			"widgets": {
 				"title": "Next to the clock",
-				"none": "Nothing here yet"
+				"none": "Nothing here yet",
+				"always": "Always show",
+				"alwaysDesc": "Not only when the pointer is over the Island. Your music still comes first"
 			},
 			"mediaLayout": {
 				"classic": "Large album art next to the controls",
@@ -389,7 +392,8 @@
 					"dark": "Dark",
 					"light": "Light",
 					"custom": "My color",
-					"adaptive": "Windows color"
+					"adaptive": "Windows color",
+					"system": "Same as Windows"
 				},
 				"color": "Color",
 				"colorDesc": "Tints the background and the buttons",
@@ -622,7 +626,8 @@
 			"lowBattery": "Low battery",
 			"charging": "Charging",
 			"onBattery": "On battery",
-			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it."
+			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it.",
+			"focusOff": "Focus mode is on: no notices and the Dock hidden.\nClick to turn it off."
 		},
 		"music": {
 			"artAlt": "Album art",
@@ -694,7 +699,7 @@
 			"notConnected": "Not connected",
 			"bluetooth": "Bluetooth",
 			"focusDnd": "Focus mode: {{state}}",
-			"focusHint": "{{state}} — Right-click for Windows notifications",
+			"focusHint": "{{state}} — No notices and the Dock hidden. Right-click for Windows notifications",
 			"energySaver": "Energy saver: {{state}} — Click to open Settings",
 			"systemTray": "System tray",
 			"notificationCenter": "Notification center",
@@ -1455,7 +1460,10 @@
 			"settings": "Settings are in the Island's Control Center",
 			"menu": "Right-click the Dock for more options",
 			"quit": "If you quit Bloom, the Windows taskbar comes back",
-			"done": "Let's bloom"
+			"done": "Let's bloom",
+			"autostart": "Open Bloom when you turn on your PC?",
+			"autostartYes": "Yes",
+			"autostartNo": "Not now"
 		},
 		"next": "Continue",
 		"skip": "Skip",

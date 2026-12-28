@@ -256,6 +256,45 @@
 	height: 36px;
 }
 
+.onboarding-ask {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 16px;
+	padding: 10px 12px 10px 16px;
+	border-radius: 14px;
+	background: var(--fill);
+	font-size: 13px;
+	text-align: left;
+}
+
+.onboarding-ask > b {
+	flex: 1;
+	font-weight: 600;
+}
+
+.onboarding-ask > button {
+	flex: none;
+	min-height: 32px;
+	padding: 0 14px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.onboarding-ask > button:hover,
+.onboarding-ask > button[aria-pressed="true"] {
+	background: var(--fill);
+}
+
+.onboarding-ask > button[aria-pressed="true"]::before {
+	content: "✓ ";
+}
+
 /* ─── Styles ────────────────────────────────────────────────────────────── */
 
 .onboarding-styles {

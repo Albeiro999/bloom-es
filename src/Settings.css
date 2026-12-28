@@ -1087,7 +1087,7 @@ body {
 	height: 16px;
 	border-radius: 50%;
 	background: var(--text-color);
-	color: var(--bloom-bg-expanded, #17181c);
+	color: var(--bloom-bg-solid, #17181c);
 	opacity: 0;
 	transition: opacity 140ms ease;
 }
@@ -1892,5 +1892,35 @@ body {
 	/* The highlight still has to show which row it was. */
 	.setting-highlight::after {
 		opacity: 1;
+	}
+}
+
+/* With a Windows contrast theme the colors are the system's: what is on, open or today
+   also has a shape or an edge. */
+@media (forced-colors: active) {
+	.slider {
+		border: 1px solid ButtonText;
+	}
+
+	.slider::before {
+		top: 1px;
+		left: 1px;
+		forced-color-adjust: none;
+		background: ButtonText;
+	}
+
+	.toggle-switch input:checked + .slider {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background: Highlight;
+	}
+
+	.toggle-switch input:checked + .slider::before {
+		background: HighlightText;
+	}
+
+	.settings-container .segments button[aria-checked="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
 	}
 }

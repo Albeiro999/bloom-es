@@ -79,7 +79,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | ------------------------ | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `bloom-notch-mode`       | `"fixed"` / `"smart"` / `"peek"` | `"fixed"` | Notch (top bar) visibility behavior. Same modes as dock. **peek** shows the notch briefly on media events and notifications.   |
 | `bloom-notch-edge-delay` | milliseconds `"0"`–`"2000"`      | `"200"`   | In smart/peek mode, how long the cursor must rest against the top screen edge before the notch peeks. `"0"` reveals instantly. |
-| `bloom-privacy-indicator` | `"true"` / `"false"`            | `"false"` | Show a dot in the notch while an app uses the microphone (orange) or the camera (green).                                       |
+| `bloom-privacy-indicator` | `"true"` / `"false"`            | `"false"` | Show a small microphone (orange) or camera (green) in the notch while an app uses it.                                       |
 | `bloom-captures-enabled` | `"true"` / `"false"`             | `"false"` | Show each new screenshot in the notch, to open it, copy its text, keep it on the shelf or drag it out.                         |
 
 ### Search
@@ -190,7 +190,7 @@ Both HUDs stay vertical; the position only chooses the screen edge, and both can
 
 | Key                      | Type                                             | Default     | Description                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bloom-theme-mode`       | `"dark"` / `"light"` / `"custom"` / `"adaptive"` | `"dark"`    | Theme mode. **dark** = dark translucent. **light** = light translucent. **custom** = user-picked color. **adaptive** = follows Windows system accent color. |
+| `bloom-theme-mode`       | `"dark"` / `"light"` / `"system"` / `"custom"` / `"adaptive"` | `"dark"`    | Theme mode. **dark** = dark translucent. **light** = light translucent (at the default opacity it is drawn at 94 %, so it does not look gray). **system** = light or dark, as Windows is for its apps. **custom** = user-picked color. **adaptive** = follows Windows system accent color. |
 | `bloom-theme-color`      | hex string                                       | `"#007aff"` | Custom theme color (used in `custom` and `adaptive` modes).                                                                                                 |
 | `bloom-theme-opacity`    | float string                                     | `"0.80"`    | Background opacity (0.1 to 1.0).                                                                                                                            |
 | `bloom-theme-blur`       | px string                                        | `"20"`      | Glass blur of the dock and island popups (`"0"` to `"40"` px).                                                                                              |
@@ -203,7 +203,8 @@ Both HUDs stay vertical; the position only chooses the screen edge, and both can
 
 | Key                    | Type        | Default                                    | Description                                                                                                 |
 | ---------------------- | ----------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `bloom-status-widgets` | JSON string | `{"left":["weather"],"right":["battery"]}` | Widget layout in collapsed notch. Available: `"weather"`, `"battery"`, `"cpu"`, `"ram"`, `"disk"`, `"net"`. |
+| `bloom-notch-status-always` | `"true"` / `"false"` | `"false"` | Keep those widgets beside the clock all the time, not only while the pointer is over the notch. A song on screen still takes their place. |
+| `bloom-status-widgets` | JSON string | `{"left":["weather"],"right":["battery"]}` | Widget layout in collapsed notch. Available: `"date"`, `"weather"`, `"battery"`, `"cpu"`, `"ram"`, `"disk"`, `"net"`. |
 
 Example:
 

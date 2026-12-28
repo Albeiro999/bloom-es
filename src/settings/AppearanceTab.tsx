@@ -149,7 +149,7 @@ export function AppearanceTab({
 						value={themeMode}
 						onChange={(e) => handleThemeModeChange(e.target.value)}
 					>
-						{["dark", "light", "custom", "adaptive"].map((mode) => (
+						{["dark", "light", "system", "custom", "adaptive"].map((mode) => (
 							<option key={mode} value={mode}>
 								{t(`settings.plus.look.modes.${mode}`)}
 							</option>
