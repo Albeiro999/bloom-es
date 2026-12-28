@@ -16,7 +16,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { batteryTooltip, type BatteryDetails } from "./batteryTooltip";
-import { createRegionSender, measureElements, notchPillBox, type RegionRect } from "./windowRegion";
+import {
+	createRegionSender,
+	measureElements,
+	measureLayoutElements,
+	notchPillBox,
+	type RegionRect
+} from "./windowRegion";
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
@@ -40,10 +46,12 @@ import {
 	HeadphonesIcon
 } from "./icons";
 import { CompactMediaPlayer } from "./CompactMediaPlayer";
+import { singleFlight } from "./singleFlight";
 import { useWeather } from "./hooks/useWeather";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { t, tCount, resolveLanguage, setLocale, useTranslation, getLocale } from "./i18n";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
+import { useMediaSourceIcon } from "./hooks/useMediaSourceIcon";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { effectiveDockMode, peekAllowed } from "./focusMode";
@@ -67,7 +75,8 @@ import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
 import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
 import { SystemPanel } from "./components/SystemPanel";
-import { ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import { AudioOutputs, ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import { MediaSeekBar } from "./components/MediaSeekBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { levelBefore, NO_LEVEL_BEFORE, type LevelBefore } from "./hudSide";
 import { CaptureCard, type Capture } from "./components/CaptureCard";
@@ -97,7 +106,6 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	Inbox,
-	Music,
 	Zap,
 	Search
 } from "lucide-react";
@@ -482,6 +490,12 @@ interface MediaInfo {
 	is_playing: boolean;
 	has_media: boolean;
 	artwork?: string[];
+	/** AppUserModelID of the app playing media, for the album-art fallback. */
+	source_app?: string | null;
+	/** Which of `players` this is. */
+	player?: string | null;
+	/** Every player with something to show. */
+	players?: string[];
 	position_ms?: number;
 	duration_ms?: number;
 	seek_enabled?: boolean;
@@ -643,7 +657,7 @@ const MARQUEE_MIN_DURATION = 5; // floor so short titles don't flicker
 
 const TitleMarquee = ({ title }: { title: string }) => {
 	const textRef = useRef<HTMLSpanElement>(null);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const containerRef = useRef<HTMLSpanElement>(null);
 	const [isOverflowing, setIsOverflowing] = useState(false);
 	const [scrollDistance, setScrollDistance] = useState(0);
 	const [scrollDuration, setScrollDuration] = useState(8);
@@ -669,7 +683,7 @@ const TitleMarquee = ({ title }: { title: string }) => {
 	}, [title]);
 
 	return (
-		<div
+		<span
 			ref={containerRef}
 			className="premium-title-wrap"
 			style={{ width: "100%", overflow: "hidden" }}
@@ -686,9 +700,32 @@ const TitleMarquee = ({ title }: { title: string }) => {
 			>
 				{title}
 			</span>
-		</div>
+		</span>
 	);
 };
+
+/**
+ * Reveals a floating bubble only once the window region that includes it has
+ * been applied. Regions travel over async IPC, so a bubble that animates in
+ * immediately is clipped by the old region for the first frames. While hidden
+ * it stays at its initial pose in the DOM, so the region measured on that
+ * render already covers its settled box.
+ */
+function useRegionGatedReveal(
+	visible: boolean,
+	appliedRegionSeq: number,
+	latestRegionSeq: { current: number }
+): boolean {
+	const [armed, setArmed] = useState(false);
+	useEffect(() => {
+		if (!visible) {
+			if (armed) setArmed(false);
+			return;
+		}
+		if (!armed && appliedRegionSeq >= latestRegionSeq.current) setArmed(true);
+	}, [visible, armed, appliedRegionSeq, latestRegionSeq]);
+	return visible && armed;
+}
 
 function App() {
 	useTranslation();
@@ -808,6 +845,7 @@ function App() {
 	});
 	const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
 	const [albumArtKey, setAlbumArtKey] = useState(0);
+	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
 	const [volume, setVolume] = useState(0.5);
 	const [isMuted, setIsMuted] = useState(false);
 	// Sliders show 0 while muted, matching the overlay HUD.
@@ -970,10 +1008,17 @@ function App() {
 	// The pill's target box in window CSS px, and the sender that applies the
 	// notch window's region (holding earlier regions while it shrinks).
 	const pillTargetRef = useRef<RegionRect | null>(null);
+	// Each region sent gets a sequence number; floating bubbles hold their
+	// entrance until the region sent after they mounted has been applied.
+	const sentRegionSeq = useRef(0);
+	const [appliedRegionSeq, setAppliedRegionSeq] = useState(0);
 	const sendNotchRegion = useMemo(
 		() =>
 			createRegionSender((rects) => {
-				invoke("set_window_region", { rects, scale: window.devicePixelRatio }).catch(() => {});
+				const seq = ++sentRegionSeq.current;
+				invoke("set_window_region", { rects, scale: window.devicePixelRatio })
+					.catch(() => {})
+					.finally(() => setAppliedRegionSeq((applied) => Math.max(applied, seq)));
 			}),
 		[]
 	);
@@ -986,10 +1031,13 @@ function App() {
 		if (pillTargetRef.current) wanted.push(pillTargetRef.current);
 		// Each floating part, padded to cover what it paints outside its box: a
 		// tooltip card's shadow reaches 20px out plus a 6px drop, a bubble's
-		// glow less, and the screen corners nothing.
+		// glow less, and the screen corners nothing. Bubbles animate in from a
+		// scaled/slid first frame, so measure their settled layout box —
+		// otherwise the region keeps only that small initial box and clips the
+		// bubble as it grows out beside the pill.
 		wanted.push(
+			...measureLayoutElements([[".activity-bubble", 16]]),
 			...measureElements([
-				[".activity-bubble", 16],
 				[".status-tooltip", 28],
 				[".screen-corner", 0]
 			])
@@ -1346,6 +1394,8 @@ function App() {
 		() => (localStorage.getItem("bloom-media-layout") as "classic" | "compact") || "classic"
 	);
 	const [compactVolumeExpanded, setCompactVolumeExpanded] = useState(false);
+	// The player gives its place to the list of audio outputs.
+	const [choosingOutput, setChoosingOutput] = useState(false);
 	const [lyricsShown, setLyricsShown] = useState(false);
 
 	// Weather hook
@@ -2545,6 +2595,15 @@ function App() {
 		musicActivity && (timerActive || !!agentAlert) && !isOpen && isVisible && !isHidden;
 	const showShelfBubble =
 		shelfItems.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
+	const agentBubbleVisible =
+		visibleUnread.length > 0 && !agentSessionsExpanded && !isOpen && isVisible && !isHidden;
+	const musicBubbleRevealed = useRegionGatedReveal(showMusicBubble, appliedRegionSeq, sentRegionSeq);
+	const shelfBubbleRevealed = useRegionGatedReveal(showShelfBubble, appliedRegionSeq, sentRegionSeq);
+	const agentBubbleRevealed = useRegionGatedReveal(
+		agentBubbleVisible,
+		appliedRegionSeq,
+		sentRegionSeq
+	);
 	restingModeRef.current = collapsedMode;
 	bloomModeRef.current = bloomMode;
 
@@ -3287,6 +3346,9 @@ function App() {
 					prev.artist === info.artist &&
 					prev.is_playing === info.is_playing &&
 					prev.has_media === info.has_media &&
+					prev.source_app === info.source_app &&
+					prev.player === info.player &&
+					prev.players?.join() === info.players?.join() &&
 					!artChanged &&
 					prev.position_ms === info.position_ms &&
 					prev.duration_ms === info.duration_ms
@@ -3345,6 +3407,20 @@ function App() {
 			console.error("Failed to skip previous:", e);
 		}
 	}, []);
+
+	// Brings the app playing the displayed media to the front. The backend
+	// targets the very session shown here; repeat clicks while it runs are ignored.
+	const openMediaSource = useMemo(
+		() =>
+			singleFlight(async () => {
+				try {
+					await invoke("open_media_source_app");
+				} catch (e) {
+					console.error("Failed to open the media source app:", e);
+				}
+			}),
+		[]
+	);
 
 	// Slide-push animation for prev/next buttons
 	const prevFront = useAnimation();
@@ -3820,6 +3896,7 @@ function App() {
 		return w;
 	};
 
+	const severalPlayers = (mediaInfo.players?.length ?? 0) > 1;
 	const getDynamicHeight = () => {
 		if (!isExpanded || !isVisible || isHidden) {
 			return isImpacted ? 28.9 : 44.2;
@@ -3858,7 +3935,10 @@ function App() {
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
-			let h = mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120;
+			if (choosingOutput) return 170;
+			let h = mediaLayout === "compact" ? 116 : 120;
+			if (hasProgressBar) h += mediaLayout === "compact" ? 16 : 22;
+			if (severalPlayers) h += 8;
 			if (mediaLayout === "compact") {
 				if (compactVolumeExpanded) h += 36;
 			}
@@ -3928,6 +4008,9 @@ function App() {
 			setCompactVolumeExpanded(false);
 		}
 	}, [isHovered, mediaLayout, bloomMode]);
+	useEffect(() => {
+		if (!isOpen || bloomMode !== "music") setChoosingOutput(false);
+	}, [isOpen, bloomMode]);
 
 	// The pill's target geometry: the animation springs toward it, and the
 	// window region below is cut from it, so the region is already at the
@@ -3953,8 +4036,9 @@ function App() {
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
 	// these rectangles the window takes no clicks, whatever its click-through
-	// state. Sent after every render, but only when the region changes.
-	useEffect(() => {
+	// state. Sent before paint after every render, but only when the region
+	// changes.
+	useLayoutEffect(() => {
 		if (windowLabel === "main") updateNotchRegion();
 	});
 
@@ -4137,17 +4221,22 @@ function App() {
 									{isOpen && isMusicMode && !isCalendarMode ? (
 										<motion.div
 											key="expanded-music"
-											className="expanded-music-container"
+											className={`expanded-music-container${severalPlayers && !choosingOutput ? " has-players" : ""}`}
 											initial={{ opacity: 0, scale: 0.98 }}
 											animate={{ opacity: 1, scale: 1 }}
 											exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
 											transition={{ type: "spring", stiffness: 500, damping: 30 }}
 										>
-											{mediaLayout === "compact" ? (
+											{choosingOutput ? (
+												<div className="cc cc-in-player" onClick={(e) => e.stopPropagation()}>
+													<AudioOutputs onClose={() => setChoosingOutput(false)} />
+												</div>
+											) : mediaLayout === "compact" ? (
 												<CompactMediaPlayer
 													mediaInfo={mediaInfo}
 													albumArtUrl={albumArtUrl}
 													albumArtKey={albumArtKey}
+													sourceAppIcon={sourceAppIcon}
 													isPlaying={isPlaying}
 													visualizerEnabled={settingsVisualizerEnabled}
 													volume={displayVolume}
@@ -4162,42 +4251,23 @@ function App() {
 													onAnimatePrev={animatePrev}
 													onAnimateNext={animateNext}
 													lyrics={lyrics}
-													onLayoutChange={(layout) => {
-														setMediaLayout(layout);
-														localStorage.setItem("bloom-media-layout", layout);
-														invoke("save_setting", {
-															key: "bloom-media-layout",
-															value: layout
-														}).catch(console.error);
-														window.dispatchEvent(
-															new CustomEvent("settings-changed", {
-																detail: { key: "media-layout", value: layout }
-															})
-														);
-													}}
+													onOpenSource={openMediaSource}
+													onChooseOutput={() => setChoosingOutput(true)}
 												/>
 											) : (
 												<div className="compact-premium-layout">
 													<div className="album-art-section">
-														<motion.div
-															className="premium-album-art"
+														<motion.button
+															type="button"
+															className="premium-album-art media-source-btn"
 															whileHover={{ scale: 1.05 }}
 															whileTap={{ scale: 0.95 }}
+															aria-label={t("notch.music.openSourceApp")}
+															title={t("notch.music.openSourceApp")}
 															onClick={(e) => {
 																e.stopPropagation();
-																setMediaLayout("compact");
-																localStorage.setItem("bloom-media-layout", "compact");
-																invoke("save_setting", {
-																	key: "bloom-media-layout",
-																	value: "compact"
-																}).catch(console.error);
-																window.dispatchEvent(
-																	new CustomEvent("settings-changed", {
-																		detail: { key: "media-layout", value: "compact" }
-																	})
-																);
+																openMediaSource();
 															}}
-															style={{ cursor: "pointer" }}
 														>
 															<AnimatePresence mode="wait" initial={false}>
 																{albumArtUrl ? (
@@ -4220,20 +4290,40 @@ function App() {
 																		exit={{ rotateY: -90, opacity: 0 }}
 																		transition={{ duration: 0.3, ease: "easeInOut" }}
 																	>
-																		<MusicNoteIcon size={32} className="music-placeholder-svg" />
+																		{sourceAppIcon ? (
+																			<img
+																				src={sourceAppIcon}
+																				alt=""
+																				className="media-source-logo"
+																				draggable={false}
+																			/>
+																		) : (
+																			<MusicNoteIcon size={32} className="music-placeholder-svg" />
+																		)}
 																	</motion.div>
 																)}
 															</AnimatePresence>
-														</motion.div>
+														</motion.button>
 													</div>
 
 													<div className="metadata-controls-section-middle">
 														<div className="track-header-row">
-															<div className="track-info-middle">
+															<button
+																type="button"
+																className="track-info-middle media-source-btn"
+																title={t("notch.music.openSourceApp")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	openMediaSource();
+																}}
+															>
 																<TitleMarquee title={mediaInfo.title} />
 																<span className="premium-artist">{mediaInfo.artist}</span>
 																{lyrics}
-															</div>
+																<span className="sr-only">
+																	{t("notch.music.openSourceApp")}
+																</span>
+															</button>
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
 																	<div className="header-visualizer">
@@ -4244,7 +4334,7 @@ function App() {
 																	className="classic-audio-output-btn"
 																	onClick={(e) => {
 																		e.stopPropagation();
-																		invoke("open_sound_settings").catch(() => {});
+																		setChoosingOutput(true);
 																	}}
 																	whileTap={{ scale: 0.9 }}
 																	title={t("notch.music.audioOutput")}
@@ -4374,6 +4464,8 @@ function App() {
 															</motion.button>
 														</div>
 
+														<MediaSeekBar mediaInfo={mediaInfo} isPlaying={isPlaying} />
+
 														<div className="volume-slider-container">
 															<VolumeLowIcon size={12} style={{ opacity: 0.5 }} />
 															<div className="slider-track-premium">
@@ -4397,6 +4489,23 @@ function App() {
 															<VolumeHighIcon size={14} style={{ opacity: 0.5 }} />
 														</div>
 													</div>
+												</div>
+											)}
+											{!choosingOutput && severalPlayers && (
+												<div className="media-players">
+													{mediaInfo.players?.map((player, i) => (
+														<button
+															key={player}
+															type="button"
+															aria-pressed={player === mediaInfo.player}
+															aria-label={t("notch.music.player", { number: i + 1 })}
+															title={t("notch.music.player", { number: i + 1 })}
+															onClick={(e) => {
+																e.stopPropagation();
+																invoke("media_select", { player }).catch(console.error);
+															}}
+														/>
+													))}
 												</div>
 											)}
 										</motion.div>
@@ -4655,7 +4764,16 @@ function App() {
 																								exit={{ rotateY: -90, opacity: 0 }}
 																								transition={{ duration: 0.25, ease: "easeInOut" }}
 																							>
-																								<MusicNoteIcon className="music-placeholder-svg-small" />
+																								{sourceAppIcon ? (
+																									<img
+																										src={sourceAppIcon}
+																										alt=""
+																										className="media-source-logo"
+																										draggable={false}
+																									/>
+																								) : (
+																									<MusicNoteIcon className="music-placeholder-svg-small" />
+																								)}
 																							</motion.div>
 																						)}
 																					</AnimatePresence>
@@ -5267,34 +5385,30 @@ function App() {
 					</AnimatePresence>
 				</motion.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
-					{visibleUnread.length > 0 &&
-						!agentSessionsExpanded &&
-						!isOpen &&
-						isVisible &&
-						!isHidden && (
-							<motion.button
-								ref={agentBubbleRef}
-								type="button"
-								className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
-								style={{
-									right: "50%",
-									marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
-								}}
-								initial={{ opacity: 0 }}
-								animate={{ opacity: 1 }}
-								exit={{ opacity: 0 }}
-								onAnimationComplete={() => reportNotchRect.current()}
-								aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
-								title={tCount("agentActivity.unreadBadge", visibleUnread.length)}
-								onClick={(event) => {
-									event.stopPropagation();
-									agentAlerts.focus(visibleUnread[0]);
-								}}
-							>
-								<AgentLogo agent={visibleUnread[0].agent} />
-								<span>{visibleUnread.length}</span>
-							</motion.button>
-						)}
+					{agentBubbleVisible && (
+						<motion.button
+							ref={agentBubbleRef}
+							type="button"
+							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
+							style={{
+								right: "50%",
+								marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
+							}}
+							initial={{ opacity: 0 }}
+							animate={{ opacity: agentBubbleRevealed ? 1 : 0 }}
+							exit={{ opacity: 0 }}
+							onAnimationComplete={() => reportNotchRect.current()}
+							aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
+							title={tCount("agentActivity.unreadBadge", visibleUnread.length)}
+							onClick={(event) => {
+								event.stopPropagation();
+								agentAlerts.focus(visibleUnread[0]);
+							}}
+						>
+							<AgentLogo agent={visibleUnread[0].agent} />
+							<span>{visibleUnread.length}</span>
+						</motion.button>
+					)}
 				</AnimatePresence>
 				{/* The shelf's items, as a bubble on the left of the collapsed pill */}
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
@@ -5308,7 +5422,11 @@ function App() {
 							// Anchored at the pill's centre, offset past its left edge.
 							style={{ right: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
-							animate={{ opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }}
+							animate={
+								shelfBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }
+									: { opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }
+							}
 							exit={{ opacity: 0, scale: 0.4, x: 28 }}
 							transition={{
 								type: "spring",
@@ -5344,7 +5462,11 @@ function App() {
 							// Anchored at the pill's centre, offset past its right edge.
 							style={{ left: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }}
-							animate={{ opacity: 1, scale: 1, x: 0, marginLeft: getDynamicWidth() / 2 + 8 }}
+							animate={
+								musicBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0, marginLeft: getDynamicWidth() / 2 + 8 }
+									: { opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }
+							}
 							exit={{ opacity: 0, scale: 0.4, x: -28 }}
 							transition={{
 								type: "spring",
@@ -5361,8 +5483,10 @@ function App() {
 						>
 							{settingsAlbumArtEnabled && albumArtUrl ? (
 								<img src={albumArtUrl} alt="" draggable={false} />
+							) : sourceAppIcon ? (
+								<img src={sourceAppIcon} alt="" className="media-source-logo" draggable={false} />
 							) : (
-								<Music size={14} strokeWidth={2.2} />
+								<MusicNoteIcon size={16} />
 							)}
 						</motion.button>
 					)}

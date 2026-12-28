@@ -788,6 +788,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.music.artAlt` | Art |
+| `notch.music.position` | Position |
+| `notch.music.player` | Player {{number}} |
+| `notch.music.openSourceApp` | Open the app playing this |
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
 

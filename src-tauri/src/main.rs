@@ -13,6 +13,7 @@ mod dock_extras;
 mod i18n;
 mod jack;
 mod launcher;
+mod media_session;
 mod onboarding;
 mod privacy_watch;
 mod profiles;
@@ -154,7 +155,9 @@ fn main() {
             media_next,
             media_previous,
             media_seek,
+            media_select,
             open_media_source_app,
+            get_media_source_icon,
             init_dock,
             toggle_dock,
             change_dock_mode,

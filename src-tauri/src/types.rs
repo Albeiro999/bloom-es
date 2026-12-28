@@ -27,6 +27,13 @@ pub struct MediaInfo {
     pub is_playing: bool,
     pub has_media: bool,
     pub artwork: Option<Vec<String>>,
+    /// AppUserModelID of the app behind the selected session, used to resolve
+    /// the source app's logo when there is no album art.
+    pub source_app: Option<String>,
+    /// Which of `players` this is.
+    pub player: Option<String>,
+    /// Every session with something to show, to switch between them.
+    pub players: Vec<String>,
     #[serde(default)]
     pub position_ms: i64,
     #[serde(default)]
@@ -46,6 +53,7 @@ pub enum SystemCommand {
     MediaNext,
     MediaPrevious,
     MediaSeek(i64),
+    MediaSelect(String),
     ToggleVisibility(bool),
 }
 

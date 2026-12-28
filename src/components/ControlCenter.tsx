@@ -321,7 +321,7 @@ function ModePicker({
 }
 
 /** Where the sound plays, in place of the rest of the panel. */
-function AudioOutputs({ onClose }: { onClose: () => void }) {
+export function AudioOutputs({ onClose }: { onClose: () => void }) {
 	const [outputs, setOutputs] = useState<AudioOutput[] | null>(null);
 	useEffect(() => {
 		invoke<AudioOutput[]>("get_audio_outputs")

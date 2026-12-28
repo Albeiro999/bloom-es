@@ -586,6 +586,9 @@
 		},
 		"music": {
 			"artAlt": "Art",
+			"position": "Position",
+			"player": "Player {{number}}",
+			"openSourceApp": "Open the app playing this",
 			"volume": "Volume",
 			"audioOutput": "Audio Output"
 		},

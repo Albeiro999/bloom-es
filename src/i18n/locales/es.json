@@ -586,6 +586,9 @@
 		},
 		"music": {
 			"artAlt": "Portada",
+			"player": "Reproductor {{number}}",
+			"openSourceApp": "Abrir la app que está sonando",
+			"position": "Posición",
 			"volume": "Volumen",
 			"audioOutput": "Salida de audio"
 		},
