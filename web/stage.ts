@@ -14,6 +14,23 @@ const PAGES: Record<Label, [file: string, title: string]> = {
 
 const frames = new Map<Label, HTMLIFrameElement>();
 
+/** The visitor has started to use the page. */
+export const touched = new Promise<unknown>((done) => {
+	for (const kind of ["scroll", "wheel", "pointerdown", "keydown"])
+		addEventListener(kind, done, { once: true, passive: true });
+});
+
+/** When the browser has nothing better to do, or as soon as the page is used. */
+export const whenIdle = () =>
+	Promise.race([
+		touched,
+		new Promise<unknown>((done) => {
+			// Safari does not have it.
+			if ("requestIdleCallback" in window) requestIdleCallback(done, { timeout: 1500 });
+			else setTimeout(done, 200);
+		})
+	]);
+
 export function placeWindow(label: Label, where: Element): Promise<void> {
 	const [file, title] = PAGES[label];
 	const frame = document.createElement("iframe");

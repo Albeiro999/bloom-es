@@ -2,7 +2,7 @@ import { version } from "../package.json";
 import names from "./names.json";
 import { CHROME, limitPins, page, pinFirst, set, setClock, startWith, WHATSAPP } from "./pc/host";
 import { beat, playMusic, reminders, startHours } from "./hours";
-import { placeWindow } from "./stage";
+import { placeWindow, touched, whenIdle } from "./stage";
 import {
 	between,
 	minutesAt,
@@ -17,6 +17,8 @@ import { startHero } from "./hero";
 import { text } from "./text";
 import { startWindows } from "./windows";
 import { landScale } from "./world/backdrop";
+import { startPace } from "./world/pace";
+import { placeOf, topAt, type Place } from "./world/place";
 import { createWorld } from "./world/world";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,8 +53,18 @@ const hours = startHours(world);
 
 let marks: Mark[] = [];
 let rooms: Room[] = [];
+let places: Place[] = [];
+/** The view: its width, the height of the world and that of what is seen of it. */
+let [w, h, screen] = [0, 0, 0];
+/** Where the last section ends. */
+let end = 0;
+// Everything that the page has to be asked for, so that no frame has to.
 const measure = () => {
-	const [w, h] = [view.clientWidth, canvas.clientHeight || view.clientHeight];
+	screen = view.clientHeight;
+	[w, h] = [view.clientWidth, canvas.clientHeight || screen];
+	places = sheets.map((sheet) => placeOf(sheet, scrollY));
+	const last = sections[sections.length - 1];
+	end = last.offsetTop + last.offsetHeight;
 	rooms = sections.map((section) => ({
 		w,
 		h,
@@ -75,6 +87,8 @@ let planted: string[] = [];
 let growing = false;
 let grown = 0;
 let grew = 0;
+/** Whether it is still coming out, or going. */
+let growth = false;
 
 /** The whole catalog, drawn while the visitor is still a few hours away. */
 async function growGarden() {
@@ -95,7 +109,7 @@ function nameFlower(free: boolean) {
 	label.hidden = !flower;
 	if (!flower) return;
 	label.firstElementChild!.textContent = planted[flower.index];
-	const x = Math.min(view.clientWidth - 130, Math.max(130, flower.x));
+	const x = Math.min(w - 130, Math.max(130, flower.x));
 	label.style.transform = `translate(${x}px, ${flower.y - 58}px) translateX(-50%)`;
 }
 
@@ -106,10 +120,9 @@ $("#descargar").addEventListener("click", ({ target }) => {
 	pinFirst({ name, path: `web:${name}` }, small.matches ? 6 : 10);
 });
 
-function draw() {
-	const screen = view.clientHeight;
-	const [w, h] = [view.clientWidth, canvas.clientHeight || screen];
-	const middle = scrollY + screen / 2;
+function draw(waited = false) {
+	const scroll = scrollY;
+	const middle = scroll + screen / 2;
 	const way = between(marks, middle);
 	const minutes = minutesAt(marks, middle);
 	setClock(Math.round(minutes) % 1440);
@@ -121,7 +134,7 @@ function draw() {
 		hours.enter(hour);
 	}
 	// The first words leave before the flowers cross them; the name, with its flower.
-	const words = 1 - smooth((scrollY / screen - 0.08) / 0.34);
+	const words = 1 - smooth((scroll / screen - 0.08) / 0.34);
 	hero.style.opacity = String(words);
 	hero.style.pointerEvents = words < 0.3 ? "none" : "";
 	const at = ids.indexOf("flores");
@@ -129,49 +142,55 @@ function draw() {
 	flowerSaid.style.opacity = String(world ? 1 - smooth((away - 0.1) / 0.12) : 1);
 	if (!world) return;
 
-	const panes = sheets.flatMap((sheet) => {
-		const rect = sheet.getBoundingClientRect();
-		if (rect.bottom < -80 || rect.top > screen + 80 || !rect.width) return [];
-		const room = Math.min(rect.height, screen * 0.36);
-		const on = Math.min(smooth((screen - rect.top) / room), smooth(rect.bottom / room));
-		sheet.style.opacity = on.toFixed(3);
-		return [{ rect, on }];
+	const panes = places.flatMap((place, i) => {
+		const { left, width, height } = place;
+		const top = topAt(place, scroll);
+		const bottom = top + height;
+		if (bottom < -80 || top > screen + 80 || !width) return [];
+		const room = Math.min(height, screen * 0.36);
+		const on = Math.min(smooth((screen - top) / room), smooth(bottom / room));
+		sheets[i].style.opacity = on.toFixed(3);
+		return [{ rect: { left, top, width, height }, on }];
 	});
 	// Past the garden, the page goes on down and the world follows at half its pace: the
 	// glass of the questions needs something behind it.
-	const last = sections[sections.length - 1];
-	const lift = Math.max(0, scrollY - (last.offsetTop + last.offsetHeight - screen)) * 0.55;
+	const lift = Math.max(0, scroll - (end - screen)) * 0.55;
 	const flowers = posesAt(ids, way, rooms);
 	for (const flower of flowers) flower.y -= lift;
-	const near = ids[way.to] === last.id;
+	const near = way.to === ids.length - 1;
 	const wanted =
 		near && planted.length ? (way.from === way.to ? 1 : smooth((way.share - 0.3) / 0.5)) : 0;
 	// By the clock and not by the frames: a processor alone draws fewer.
 	const time = performance.now();
 	const step = Math.min(8, (time - grew) / 16.7);
 	grew = time;
+	const before = grown;
 	grown = still ? wanted : grown + Math.max(-0.05 * step, Math.min(0.012 * step, wanted - grown));
+	growth = grown !== before;
 	if (ids.indexOf(hour) > 3) void growGarden();
 
 	// At the start the peaks rest just under the eyes; then the mountain goes down.
 	const [x, y, width] = wordBox(w, h);
 	const underTheEyes = y + width * 0.226 - (h - 708 * landScale(w, h));
-	const left = smooth(scrollY / screen);
-	world.draw({
-		minutes,
-		tilt: underTheEyes + (h * (small.matches ? 0.02 : 0.08) - underTheEyes) * left - lift,
-		// The word sets behind the hills as the day begins.
-		word: [x, y + scrollY * 0.95, width],
-		flowers,
-		beat,
-		gaze: hour === "manana" || hour === "buscador" ? [w / 2, 60] : undefined,
-		panes,
-		behindGlass:
-			(ids[way.to] === "ajustes" && way.share > 0.4) ||
-			(ids[way.from] === "ajustes" && way.share < 0.6),
-		grown,
-		lift
-	});
+	const left = smooth(scroll / screen);
+	world.draw(
+		{
+			minutes,
+			tilt: underTheEyes + (h * (small.matches ? 0.02 : 0.08) - underTheEyes) * left - lift,
+			// The word sets behind the hills as the day begins.
+			word: [x, y + scroll * 0.95, width],
+			flowers,
+			beat,
+			gaze: hour === "manana" || hour === "buscador" ? [w / 2, 60] : undefined,
+			panes,
+			behindGlass:
+				(ids[way.to] === "ajustes" && way.share > 0.4) ||
+				(ids[way.from] === "ajustes" && way.share < 0.6),
+			grown,
+			lift
+		},
+		waited
+	);
 	nameFlower(near && !over);
 }
 
@@ -180,7 +199,8 @@ function draw() {
 let over = matchMedia("(hover: none)").matches;
 const follow = ({ target }: PointerEvent) => {
 	over =
-		target instanceof Element && target.closest(".sheet, footer, iframe, .drawer, .windows > *") !== null;
+		target instanceof Element &&
+		target.closest(".sheet, footer, iframe, .drawer, .windows > *") !== null;
 };
 addEventListener("pointermove", follow);
 addEventListener("pointerdown", follow);
@@ -188,31 +208,29 @@ addEventListener("pointercancel", () => {
 	over = true;
 });
 
+let wake = draw;
 if (still) {
-	const later = () => requestAnimationFrame(draw);
+	const later = () => requestAnimationFrame(() => draw());
 	addEventListener("scroll", later, { passive: true });
-	addEventListener("resize", later);
 	// The garden says which flower is under the pointer.
 	for (const kind of ["pointermove", "pointerdown"]) $("#descargar").addEventListener(kind, later);
-	setTimeout(draw, 60);
+	setTimeout(() => draw(), 60);
 } else {
-	let drawn = 0;
-	let place = -1;
-	const loop = (time: number) => {
-		requestAnimationFrame(loop);
-		// While the page moves, as often as the screen can; at rest, some 60 times a second,
-		// or half without a graphics card.
-		if (scrollY === place && time - drawn < (world?.soft ? 30 : 12)) return;
-		drawn = time;
-		place = scrollY;
-		draw();
-	};
-	requestAnimationFrame(loop);
+	// While the page moves, as often as the screen can; while only the world does, some 60
+	// times a second, or half without a graphics card.
+	wake = startPace(
+		draw,
+		() => beat > 0.01 || growth || !!world?.busy(),
+		() => (world?.soft ? 30 : 12)
+	);
 }
-new ResizeObserver(() => {
+const settle = () => {
 	measure();
-	if (still) draw();
-}).observe(document.body);
+	wake();
+};
+const sizes = new ResizeObserver(settle);
+for (const box of [document.body, ...sheets]) sizes.observe(box);
+addEventListener("resize", settle);
 
 // ── Bloom itself ──
 
@@ -264,7 +282,13 @@ async function startBloom() {
 		version,
 		music: (start) => void playMusic(start)
 	});
-	await Promise.all([placeWindow("dock", document.body), placeWindow("main", document.body)]);
+	// One and then the other, when the page has a moment, or at once if the visitor does
+	// something: the hours move them.
+	await whenIdle();
+	const dock = placeWindow("dock", document.body);
+	await Promise.race([dock, touched]);
+	await whenIdle();
+	await Promise.all([dock, placeWindow("main", document.body)]);
 	$(".is-dock").addEventListener("pointerenter", () => $("#try").classList.add("is-done"), {
 		once: true
 	});

@@ -132,6 +132,11 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 	let quality = soft ? 0.6 : Math.min(devicePixelRatio, 1.5);
 	/** The size of the view, in pixels of the page. */
 	let [wide, tall] = [innerWidth, innerHeight];
+	/** That of the canvas: asked for on every frame, the page would be laid out each time. */
+	let room = [canvas.clientWidth, canvas.clientHeight] as const;
+	new ResizeObserver(() => {
+		room = [canvas.clientWidth, canvas.clientHeight];
+	}).observe(canvas);
 	const resize = (viewWidth: number, viewHeight: number) => {
 		[wide, tall] = [viewWidth, viewHeight];
 		const [w, h] = [Math.round(wide * quality), Math.round(tall * quality)];
@@ -359,8 +364,12 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sharp);
 			gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
 			gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-			gl.activeTexture(gl.TEXTURE0 + SCENE);
-			gl.generateMipmap(gl.TEXTURE_2D);
+			// Only what is made of glass in front of it looks at its blurred copies.
+			const flowersInFront = !moment.behindGlass && moment.flowers.some(({ size }) => size >= 1);
+			if (moment.panes.length || flowersInFront || moment.word[1] < tall) {
+				gl.activeTexture(gl.TEXTURE0 + SCENE);
+				gl.generateMipmap(gl.TEXTURE_2D);
+			}
 		}
 		onto(null);
 
@@ -416,12 +425,19 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 		/** The flower of the garden under the pointer. */
 		under: () =>
 			shown && shown.grown > 0.8 ? garden.at(pointer.pageX, pointer.pageY, shown.lift) : undefined,
-		draw(moment: Moment) {
+		/** Whether it has something of its own to finish: its birth, a turn or a look aside. */
+		busy: () =>
+			now() < 3.5 ||
+			now() - flipped < 1 ||
+			Math.abs((pointer.pageX / innerWidth) * 2 - 1 - pointer.atX) > 0.004 ||
+			Math.abs((pointer.pageY / innerHeight) * 2 - 1 - pointer.atY) > 0.004,
+		/** `waited`: it comes after a rest, and not after a slow frame. */
+		draw(moment: Moment, waited = false) {
 			shown = moment;
 			const at = performance.now();
 			// Several slow frames in a row: fewer pixels from now on. An iPhone saving
 			// battery draws 30 a second however little there is to draw.
-			const took = at - last;
+			const took = waited ? 0 : at - last;
 			slow = took > late && took < lost ? slow + 1 : Math.max(0, slow - 0.5);
 			last = at;
 			if (slow > patience) {
@@ -430,7 +446,7 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 				// Not even so: the still page is better than a slide show.
 				else if (soft && took > 160) gl.getExtension("WEBGL_lose_context")?.loseContext();
 			}
-			resize(canvas.clientWidth, canvas.clientHeight);
+			resize(...room);
 			const follow = still ? 0 : 0.07;
 			pointer.atX += ((pointer.pageX / innerWidth) * 2 - 1 - pointer.atX) * follow;
 			pointer.atY += ((pointer.pageY / innerHeight) * 2 - 1 - pointer.atY) * follow;
@@ -465,7 +481,7 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 			);
 			photo.getContext("2d")!.drawImage(canvas, 0, 0);
 			quality = detail;
-			resize(canvas.clientWidth, canvas.clientHeight);
+			resize(...room);
 			paint(before, now(), 99);
 			return photo;
 		}
