@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::mpsc::{channel, sync_channel, Sender, SyncSender};
 use std::sync::{
-    atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU8, Ordering},
+    atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU8, Ordering},
     Mutex, OnceLock,
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -33,8 +33,11 @@ static WIN_NUMBER_HELD: AtomicU8 = AtomicU8::new(0);
 /// See `send_start_menu_mask`.
 const MASK_VK: u16 = 0xE8;
 
-/// Raw handle of the installed keyboard hook, 0 while none is installed.
-static KEYBOARD_HOOK: AtomicIsize = AtomicIsize::new(0);
+/// The thread that holds the keyboard hook, 0 while there is none.
+static KEYBOARD_HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+/// Windows removes a hook that once took too long, and says nothing: this puts
+/// it back.
+const KEYBOARD_HOOK_RENEWAL_MS: u32 = 60_000;
 
 /// Win+1-9 is the only feature that needs a global keyboard hook: Explorer
 /// already registers those hotkeys, so `RegisterHotKey` can't claim them.
@@ -42,31 +45,60 @@ static KEYBOARD_HOOK: AtomicIsize = AtomicIsize::new(0);
 /// the resulting changes instead. The hook only exists while Win+1-9 is in use
 /// (the dock replaces the taskbar and the setting is on); the rest of the time
 /// Bloom doesn't see the keyboard at all.
+///
+/// Every key pressed in Windows waits for the thread that installed the hook,
+/// so it has one of its own, where nothing else can hold it up.
 fn sync_keyboard_hook(app_handle: &AppHandle) {
+    use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
     let _ = KEYBOARD_HOOK_APP_HANDLE.get_or_init(|| app_handle.clone());
     let wanted = NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
         && primary_native_taskbar_hidden()
         && dock_win_number_enabled();
-    if wanted != (KEYBOARD_HOOK.load(Ordering::Relaxed) != 0) {
-        // A low-level hook runs on the thread that installed it, which
-        // needs a message loop, so install and remove it on the main thread.
-        let _ = app_handle.run_on_main_thread(move || set_keyboard_hook(wanted));
+    let thread = KEYBOARD_HOOK_THREAD.load(Ordering::Relaxed);
+    if wanted && thread == 0 {
+        // Only the visibility worker comes here, so the id is set before the
+        // next look.
+        let (started, ready) = channel();
+        std::thread::spawn(move || run_keyboard_hook_thread(started));
+        KEYBOARD_HOOK_THREAD.store(ready.recv().unwrap_or(0), Ordering::Relaxed);
+    } else if !wanted && thread != 0 {
+        let _ = unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)) };
+        KEYBOARD_HOOK_THREAD.store(0, Ordering::Relaxed);
     }
 }
 
-fn set_keyboard_hook(enabled: bool) {
-    use windows::Win32::UI::WindowsAndMessaging::{UnhookWindowsHookEx, HHOOK, WH_KEYBOARD_LL};
-    let current = KEYBOARD_HOOK.load(Ordering::Relaxed);
+fn run_keyboard_hook_thread(started: Sender<u32>) {
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetMessageW, PeekMessageW, SetTimer, UnhookWindowsHookEx, MSG, PM_NOREMOVE, WH_KEYBOARD_LL,
+        WM_TIMER,
+    };
+    let install = || unsafe {
+        SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), None, 0)
+            .inspect_err(|error| {
+                crate::diagnostics::record("keyboard_hook", &format!("install failed: {error}"));
+            })
+            .ok()
+    };
     unsafe {
-        if enabled && current == 0 {
-            if let Ok(hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), None, 0) {
-                KEYBOARD_HOOK.store(hook.0 as isize, Ordering::Relaxed);
+        let mut message = MSG::default();
+        // Gives the thread its message queue before anyone posts to it.
+        let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
+        WIN_KEY_DOWN.store(false, Ordering::Relaxed);
+        WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
+        let mut hook = install();
+        SetTimer(None, 0, KEYBOARD_HOOK_RENEWAL_MS, None);
+        let _ = started.send(GetCurrentThreadId());
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            if message.message == WM_TIMER {
+                if let Some(old) = hook.take() {
+                    let _ = UnhookWindowsHookEx(old);
+                }
+                hook = install();
             }
-        } else if !enabled && current != 0 {
-            let _ = UnhookWindowsHookEx(HHOOK(current as *mut _));
-            KEYBOARD_HOOK.store(0, Ordering::Relaxed);
-            WIN_KEY_DOWN.store(false, Ordering::Relaxed);
-            WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
+        }
+        if let Some(hook) = hook {
+            let _ = UnhookWindowsHookEx(hook);
         }
     }
 }
@@ -6746,6 +6778,9 @@ unsafe extern "system" fn display_monitor_proc(
             LRESULT(1)
         }
         WM_ENDSESSION => {
+            if wparam.0 != 0 {
+                let _ = crate::utils::flush_settings_now();
+            }
             if wparam.0 != 0 && NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed) {
                 // The session ends: leave the taskbar as the user had it, the
                 // way quitting does.
@@ -6973,30 +7008,24 @@ fn recover_from_webview_failure(handle: &AppHandle) {
             crate::commands::restore_taskbar_and_exit(&handle);
             return;
         }
-        // A crash every minute or so passes the startup check each time, and
-        // each restart is a new process: the times are kept in a file.
-        let now = now_ms();
-        let mut stamps = recent_webview_restarts(&read_webview_restart_times(&handle), now);
-        if stamps.len() >= WEBVIEW_RESTART_LIMIT {
-            crate::diagnostics::record(
-                "webview_recovery",
-                &format!(
-                    "limit reached: {} restarts in 5 minutes; exiting safely",
-                    stamps.len()
-                ),
-            );
+        // A crash every minute or so passes the startup check each time.
+        let counted = handle
+            .path()
+            .app_config_dir()
+            .map_err(|error| error.to_string())
+            .and_then(|dir| count_restart(&dir));
+        if let Err(error) = counted {
+            crate::diagnostics::record("webview_recovery", &format!("{error}; exiting safely"));
             crate::commands::restore_taskbar_and_exit(&handle);
             return;
         }
-        stamps.push(now);
-        write_webview_restart_times(&handle, &stamps);
         crate::diagnostics::record("webview_recovery", "restarting Bloom");
         crate::commands::restart_bloom(handle).await;
     });
 }
 
-/// How many WebView2 failure restarts Bloom allows within the window before it
-/// exits instead, so a webview that keeps crashing cannot loop forever.
+/// How many restarts after a failure (WebView2's or its own) Bloom allows within the window before it
+/// exits instead, so one that keeps failing cannot loop forever.
 const WEBVIEW_RESTART_LIMIT: usize = 3;
 const WEBVIEW_RESTART_WINDOW_MS: i64 = 5 * 60 * 1000;
 const WEBVIEW_RESTART_FILE: &str = "webview-restarts.txt";
@@ -7010,35 +7039,28 @@ fn recent_webview_restarts(times: &[i64], now: i64) -> Vec<i64> {
         .collect()
 }
 
-fn webview_restart_file(handle: &AppHandle) -> Option<std::path::PathBuf> {
-    use tauri::Manager;
-    handle
-        .path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join(WEBVIEW_RESTART_FILE))
-}
-
-fn read_webview_restart_times(handle: &AppHandle) -> Vec<i64> {
-    webview_restart_file(handle)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| {
-            text.lines()
-                .filter_map(|line| line.trim().parse::<i64>().ok())
-                .collect()
-        })
+/// Takes note of one more restart in the config folder, or says there were too
+/// many. Each restart is a new process, so the times are kept in a file.
+pub(crate) fn count_restart(dir: &Path) -> Result<(), String> {
+    let path = dir.join(WEBVIEW_RESTART_FILE);
+    let times: Vec<i64> = std::fs::read_to_string(&path)
         .unwrap_or_default()
-}
-
-fn write_webview_restart_times(handle: &AppHandle, times: &[i64]) {
-    let Some(path) = webview_restart_file(handle) else {
-        return;
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect();
+    let now = now_ms();
+    let mut stamps = recent_webview_restarts(&times, now);
+    if stamps.len() >= WEBVIEW_RESTART_LIMIT {
+        return Err(format!(
+            "limit reached: {} restarts in 5 minutes",
+            stamps.len()
+        ));
     }
-    let text: String = times.iter().map(|time| format!("{time}\n")).collect();
+    stamps.push(now);
+    let _ = std::fs::create_dir_all(dir);
+    let text: String = stamps.iter().map(|time| format!("{time}\n")).collect();
     let _ = crate::utils::atomic_write_file(&path, text.as_bytes());
+    Ok(())
 }
 
 #[cfg(test)]
@@ -7056,11 +7078,12 @@ mod webview_restart_tests {
 
     #[test]
     fn the_limit_is_three_restarts() {
-        let now = 10_000_000;
-        let two = [now - 1000, now - 2000];
-        assert!(recent_webview_restarts(&two, now).len() < WEBVIEW_RESTART_LIMIT);
-        let three = [now - 1000, now - 2000, now - 3000];
-        assert!(recent_webview_restarts(&three, now).len() >= WEBVIEW_RESTART_LIMIT);
+        let dir = std::env::temp_dir().join(format!("bloom-restarts-{}", std::process::id()));
+        for _ in 0..WEBVIEW_RESTART_LIMIT {
+            assert!(count_restart(&dir).is_ok());
+        }
+        assert!(count_restart(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 

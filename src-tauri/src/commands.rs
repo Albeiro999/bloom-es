@@ -176,6 +176,11 @@ pub async fn shelf_prune(paths: Vec<String>) -> Vec<String> {
 /// have no thumbnail. Returned as a PNG data URI.
 #[tauri::command]
 pub fn shelf_drag_icon() -> Option<String> {
+    static ICON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ICON.get_or_init(draw_shelf_drag_icon).clone()
+}
+
+fn draw_shelf_drag_icon() -> Option<String> {
     use base64::Engine;
 
     let page = image::Rgba([246, 246, 246, 255]);
@@ -2216,7 +2221,7 @@ pub async fn get_app_icon(
     Ok(file_icon)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String> {
     let path = app
         .path()
@@ -2459,6 +2464,16 @@ pub async fn set_custom_icon(
     cache_key: String,
     icon_data: String,
 ) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || store_custom_icon(&app, cache_key, icon_data))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn store_custom_icon(
+    app: &AppHandle,
+    cache_key: String,
+    icon_data: String,
+) -> Result<String, String> {
     use base64::Engine;
     use image::GenericImageView;
 
@@ -2505,7 +2520,7 @@ pub async fn set_custom_icon(
         .map_err(|e| format!("Failed to encode PNG: {}", e))?;
 
     // Save to custom_icons directory
-    let icons_dir = get_custom_icons_dir(&app)?;
+    let icons_dir = get_custom_icons_dir(app)?;
     let filename = format!("{}.png", sanitize_filename(&cache_key));
     let file_path = icons_dir.join(&filename);
     std::fs::write(&file_path, &png_bytes).map_err(|e| e.to_string())?;
@@ -2777,55 +2792,28 @@ pub fn sync_overlay_position(app: AppHandle) {
     crate::services::sync_overlays(&app);
 }
 
-#[tauri::command]
-pub fn open_wifi_settings() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-availablenetworks:".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
+/// Opens a page of Windows' own. Windows can take a while to answer, so not on
+/// the main thread.
+async fn open_windows_page(uri: &'static str) {
+    let opened = tauri::async_runtime::spawn_blocking(move || unsafe { shell_open(uri) }).await;
+    if let Ok(Err(error)) = opened {
+        crate::diagnostics::record("open_windows_page", &error);
     }
 }
 
 #[tauri::command]
-pub fn open_sound_settings() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:sound".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_wifi_settings() {
+    open_windows_page("ms-availablenetworks:").await;
 }
 
 #[tauri::command]
-pub fn open_notification_center() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-actioncenter:".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_sound_settings() {
+    open_windows_page("ms-settings:sound").await;
+}
+
+#[tauri::command]
+pub async fn open_notification_center() {
+    open_windows_page("ms-actioncenter:").await;
 }
 
 /// Win+B focuses the notification area and Space opens its hidden-icons menu.
@@ -3883,6 +3871,7 @@ pub async fn quit_bloom(handle: AppHandle) {
 #[tauri::command]
 pub async fn restart_bloom(handle: AppHandle) {
     crate::diagnostics::record("restart", "restoring taskbar and releasing AppBars");
+    let _ = crate::utils::flush_settings_now();
     SHUTTING_DOWN.store(true, Ordering::Relaxed);
     release_appbars(&handle);
     if let Some(w) = handle.get_webview_window("settings") {
@@ -3940,45 +3929,67 @@ pub(crate) static SAVE_COMMAND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::ne
 
 #[tauri::command(async)]
 pub fn save_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<(), String> {
-    if key == "bloom-profiles" && crate::profiles::save_without_active(&app, &value)? {
-        return Ok(());
+    save_entries(&app, vec![(key, value)])
+}
+
+/// Several settings at once: every window hears of the first with the rest
+/// already in place, and the file is written once.
+#[tauri::command(async)]
+pub fn save_settings_batch(app: AppHandle, entries: HashMap<String, String>) -> Result<(), String> {
+    let entries = entries
+        .into_iter()
+        .map(|(key, value)| (key, value.into()))
+        .collect();
+    save_entries(&app, entries)
+}
+
+fn save_entries(
+    app: &AppHandle,
+    mut entries: Vec<(String, serde_json::Value)>,
+) -> Result<(), String> {
+    if let Some(index) = entries.iter().position(|(key, _)| key == "bloom-profiles") {
+        if crate::profiles::save_without_active(app, &entries[index].1)? {
+            entries.remove(index);
+        }
     }
     let _save_guard = SAVE_COMMAND_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| e.to_string())?
-        .join("settings.json");
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let settings = crate::utils::save_setting_file(&path, key.clone(), value).map_err(|error| {
-        crate::diagnostics::record("settings_save_failed", &format!("key={key} error={error}"));
-        error
-    })?;
+    let settings = crate::utils::queue_settings(entries.clone());
 
     // Broadcast so all windows sync — emit the key as-is (bloom-prefixed)
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({ "key": &key, "value": &settings[&key] }),
-    );
-
-    if is_monitor_setting_key(&key) {
-        re_register_appbars(&app, &settings);
+    for (key, value) in &entries {
+        let _ = app.emit(
+            "settings-changed",
+            serde_json::json!({ "key": key, "value": value }),
+        );
     }
-    if key == crate::monitors::DOCK_PER_MONITOR_APPS_KEY {
+
+    if entries.iter().any(|(key, _)| is_monitor_setting_key(key)) {
+        re_register_appbars(app, &settings);
+    }
+    if entries
+        .iter()
+        .any(|(key, _)| key == crate::monitors::DOCK_PER_MONITOR_APPS_KEY)
+    {
         crate::monitors::emit_to_role(
-            &app,
+            app,
             crate::monitors::WindowRole::Dock,
             "dock-apps-changed",
             (),
         );
+    }
+    if crate::utils::settings_write_failed() {
+        return crate::utils::flush_settings_now();
     }
     Ok(())
 }
 
 #[tauri::command]
 pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value>, String> {
+    let settings = crate::utils::settings_snapshot();
+    if !settings.is_empty() {
+        return Ok(settings);
+    }
+    // Nothing saved yet, or the file could not be read at startup.
     let path = match app.path().app_config_dir() {
         Ok(p) => p.join("settings.json"),
         Err(_) => return Ok(HashMap::new()),
@@ -3988,7 +3999,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
 
 /// Whether settings.json exists and parses, which load_settings can't tell
 /// apart from a missing file since both load as an empty map.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_file_readable(app: AppHandle) -> bool {
     app.path().app_config_dir().ok().is_some_and(|dir| {
         let path = dir.join("settings.json");
@@ -4212,38 +4223,14 @@ pub async fn set_bluetooth_state(enabled: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-// Settings openers — use ShellExecuteA directly instead of spawning powershell
-
 #[tauri::command]
-pub fn open_bluetooth_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:bluetooth".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_bluetooth_settings() {
+    open_windows_page("ms-settings:bluetooth").await;
 }
 
 #[tauri::command]
-pub fn open_airplane_mode_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:network-airplanemode".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_airplane_mode_settings() {
+    open_windows_page("ms-settings:network-airplanemode").await;
 }
 
 #[tauri::command]
@@ -4273,19 +4260,8 @@ pub async fn get_battery_saver_state() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn open_battery_saver_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:batterysaver".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_battery_saver_settings() {
+    open_windows_page("ms-settings:batterysaver").await;
 }
 
 // --- System metrics for status widgets ---
@@ -4549,6 +4525,7 @@ pub async fn export_settings_to_file(
     if window.label() != "settings" {
         return Err("Settings export is only available from the Settings window".into());
     }
+    crate::utils::flush_settings_now()?;
     let source = app
         .path()
         .app_config_dir()
@@ -4666,6 +4643,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    crate::utils::flush_settings_now()?;
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let previous = crate::utils::read_settings_file(&path)?;
     merge_kept_keys(&previous, &mut imported);
@@ -4777,6 +4755,7 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     // replaying the splash after a reset) and what the user wrote or arranged
     // by hand (see is_reset_kept). Everything else falls back to defaults in
     // both the backend and the frontends.
+    crate::utils::flush_settings_now()?;
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let mut settings = crate::utils::read_settings_file(&path)?;
     let removed: Vec<String> = settings
@@ -4911,7 +4890,10 @@ pub fn setup_settings_watcher(app: AppHandle) {
                         continue;
                     };
                     crate::utils::read_settings_changed_outside(&settings_path).map(
-                        |new_settings| {
+                        |mut new_settings| {
+                            // What Bloom has not written yet is newer.
+                            let _pending =
+                                crate::utils::overlay_pending_settings(&mut new_settings);
                             let mut cache = crate::state::SETTINGS_CACHE
                                 .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
                                 .lock()

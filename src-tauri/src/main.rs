@@ -52,6 +52,7 @@ use crate::utils::*;
 unsafe extern "system" fn ctrl_handler(ctrl_type: u32) -> BOOL {
     if ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT || ctrl_type == CTRL_CLOSE_EVENT {
         SHUTTING_DOWN.store(true, Ordering::Relaxed);
+        let _ = flush_settings_now();
         crate::utils::release_recorded_appbars_native();
         set_taskbar_visibility(true, true);
         NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
@@ -233,6 +234,8 @@ fn main() {
             set_volume_mixer_rect,
             clear_volume_mixer_rect,
             save_setting,
+            save_settings_batch,
+            diagnostics::recent_events,
             i18n::set_tray_language,
             load_settings,
             settings_file_readable,
@@ -455,6 +458,7 @@ fn main() {
                         }
                         "restart" => {
                             diagnostics::record("restart", "source=tray");
+                            let _ = flush_settings_now();
                             SHUTTING_DOWN.store(true, Ordering::Relaxed);
                             crate::commands::release_appbars(&ah);
                             if let Some(w) = ah.get_webview_window("settings") {
@@ -497,6 +501,7 @@ fn main() {
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             diagnostics::record("exit", "releasing AppBars and restoring native taskbar");
+            let _ = flush_settings_now();
             // Windows shutdown reaches here without the tray's quit path; a
             // WebView2 failure now must not relaunch Bloom.
             SHUTTING_DOWN.store(true, Ordering::Relaxed);

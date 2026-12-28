@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose, Engine as _};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::time::Duration;
 use tauri::Manager;
 use windows::core::Interface;
 use windows::Win32::Foundation::{HGLOBAL, HWND};
@@ -295,35 +296,90 @@ pub fn start_taskbar_watchdog() -> std::io::Result<()> {
 }
 
 pub fn run_taskbar_watchdog(parent_pid: u32, marker: PathBuf) {
+    let Some(exit_code) = wait_for_exit(parent_pid) else {
+        return;
+    };
+    restore_after_exit(parent_pid, &marker);
+    if exit_code.is_some_and(is_crash) {
+        restart_after_crash(&marker, exit_code.unwrap_or_default());
+    }
+}
+
+/// Windows ends a crashed process with the exception's code (0xC0000005, an
+/// abort's 0xC0000409...). Task Manager, the installer and Bloom itself use
+/// small ones, and 0xC000013A is Ctrl+C or a closed console.
+fn is_crash(exit_code: u32) -> bool {
+    exit_code >= 0xC000_0000 && exit_code != 0xC000_013A
+}
+
+/// Opens Bloom again, unless it keeps crashing: its restarts count along with
+/// the ones a failed webview causes.
+fn restart_after_crash(marker: &std::path::Path, exit_code: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+    crate::diagnostics::open_log();
+    let running = unsafe {
+        OpenMutexW(
+            SYNCHRONIZATION_SYNCHRONIZE,
+            false,
+            windows::core::w!("BloomSingleInstance"),
+        )
+    };
+    if let Ok(mutex) = running {
+        // Somebody opened it first; a second one would only open its Settings.
+        let _ = unsafe { CloseHandle(mutex) };
+        return;
+    }
+    let allowed = marker
+        .parent()
+        .is_some_and(|dir| crate::services::count_restart(dir).is_ok());
+    crate::diagnostics::record(
+        "crash_recovery",
+        &format!("exit_code={exit_code:#x} restarting={allowed}"),
+    );
+    if allowed && spawn_detached_process(&[], true).is_err() {
+        let _ = spawn_detached_process(&[], false);
+    }
+}
+
+/// Waits for `parent_pid` to end. `None` if that can't be told, or its exit
+/// code when Windows still knows it.
+fn wait_for_exit(parent_pid: u32) -> Option<Option<u32>> {
     use windows::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0,
     };
     use windows::Win32::System::Threading::{
-        OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+        GetExitCodeProcess, OpenProcess, WaitForSingleObject, INFINITE,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     };
     // Only treat a missing PID as an already-exited parent. Access denied or
     // another wait failure must not restore the taskbar over a live Bloom.
     unsafe {
-        match OpenProcess(PROCESS_SYNCHRONIZE, false, parent_pid) {
+        match OpenProcess(
+            PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            parent_pid,
+        ) {
             Ok(parent) => {
                 let result = WaitForSingleObject(parent, INFINITE);
+                let mut exit_code = 0;
+                let known = GetExitCodeProcess(parent, &mut exit_code).is_ok();
                 let _ = CloseHandle(parent);
-                if result != WAIT_OBJECT_0 {
-                    return;
-                }
+                (result == WAIT_OBJECT_0).then_some(known.then_some(exit_code))
             }
-            Err(_) if GetLastError() == ERROR_INVALID_PARAMETER => {}
-            Err(_) => {
-                return;
-            }
+            Err(_) if GetLastError() == ERROR_INVALID_PARAMETER => Some(None),
+            Err(_) => None,
         }
     }
-    let _ = TASKBAR_MARKER.set(marker.clone());
+}
+
+fn restore_after_exit(parent_pid: u32, marker: &std::path::Path) {
+    let _ = TASKBAR_MARKER.set(marker.to_path_buf());
     let appbar_marker = marker.with_file_name("appbar_cleanup.flag");
     // Explorer can be restarting at the same time. Retry briefly, but never
     // act on a marker owned by a replacement Bloom process.
     for _ in 0..240 {
-        let taskbar_owned = std::fs::read_to_string(&marker)
+        let taskbar_owned = std::fs::read_to_string(marker)
             .ok()
             .and_then(|contents| parse_marker_pid(&contents))
             == Some(parent_pid);
@@ -2092,44 +2148,142 @@ pub fn read_settings_changed_outside(path: &std::path::Path) -> Option<SettingsM
     Some(settings)
 }
 
-/// The four webviews may save at once. Keep each read/modify/write transaction
-/// together so one window cannot replace another window's new setting.
-pub fn save_setting_file(
+/// What was saved since settings.json was last written: the cache has it, the
+/// file not yet. `None` removes the key. Lock it before `SETTINGS_CACHE`.
+static PENDING_SETTINGS: std::sync::Mutex<PendingSettings> =
+    std::sync::Mutex::new(PendingSettings::new());
+pub type PendingSettings = std::collections::BTreeMap<String, Option<serde_json::Value>>;
+/// The last write failed, so the next save has to say whether it still does.
+static SETTINGS_WRITE_FAILED: AtomicBool = AtomicBool::new(false);
+/// A slider saves on every step: this gathers them into one write.
+const SETTINGS_WRITE_DELAY: Duration = Duration::from_millis(150);
+/// How long to wait before writing again what could not be written.
+const SETTINGS_RETRY_DELAY: Duration = Duration::from_secs(10);
+
+fn pending_settings() -> std::sync::MutexGuard<'static, PendingSettings> {
+    PENDING_SETTINGS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn apply_changes<'a>(
+    settings: &mut SettingsMap,
+    changes: impl IntoIterator<Item = (&'a String, &'a Option<serde_json::Value>)>,
+) {
+    for (key, value) in changes {
+        match value {
+            Some(value) => settings.insert(key.clone(), value.clone()),
+            None => settings.remove(key),
+        };
+    }
+}
+
+/// Lays what is still to be written over settings just read from the file. Keep
+/// the lock until they are in the cache, or a save in between would be undone.
+pub fn overlay_pending_settings(
+    settings: &mut SettingsMap,
+) -> std::sync::MutexGuard<'static, PendingSettings> {
+    let pending = pending_settings();
+    apply_changes(settings, pending.iter());
+    pending
+}
+
+/// Puts the changes in the cache at once and leaves the file to a thread of its
+/// own. Returns the settings as they are now.
+pub fn queue_settings(changes: Vec<(String, serde_json::Value)>) -> SettingsMap {
+    let mut pending = pending_settings();
+    let mut settings = settings_snapshot();
+    for (key, value) in changes {
+        settings.insert(key.clone(), value.clone());
+        pending.insert(key, Some(value));
+    }
+    replace_settings_cache(settings.clone());
+    drop(pending);
+    let _ = settings_writer().send(());
+    settings
+}
+
+fn settings_writer() -> &'static std::sync::mpsc::Sender<()> {
+    static WRITER: OnceLock<std::sync::mpsc::Sender<()>> = OnceLock::new();
+    WRITER.get_or_init(|| {
+        let (saved, saves) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use std::sync::mpsc::RecvTimeoutError::Disconnected;
+            loop {
+                let ended = if SETTINGS_WRITE_FAILED.load(Ordering::Relaxed) {
+                    saves.recv_timeout(SETTINGS_RETRY_DELAY) == Err(Disconnected)
+                } else {
+                    saves.recv().is_err()
+                };
+                if ended {
+                    return;
+                }
+                std::thread::sleep(SETTINGS_WRITE_DELAY);
+                while saves.try_recv().is_ok() {}
+                let _ = flush_settings_now();
+            }
+        });
+        saved
+    })
+}
+
+/// Writes what is pending, if anything, before returning. For whatever reads
+/// the file next, or ends Bloom.
+pub fn flush_settings_now() -> Result<(), String> {
+    let Some(path) = SETTINGS_PATH.get() else {
+        return Ok(());
+    };
+    if pending_settings().is_empty() {
+        return Ok(());
+    }
+    let result = save_settings_batch_file(path, Vec::new()).map(|_| ());
+    let failed_before = SETTINGS_WRITE_FAILED.swap(result.is_err(), Ordering::Relaxed);
+    if let (Err(error), false) = (&result, failed_before) {
+        crate::diagnostics::record("settings_save_failed", error);
+    }
+    result
+}
+
+/// Whether the last write failed: a save is then answered only once written.
+pub fn settings_write_failed() -> bool {
+    SETTINGS_WRITE_FAILED.load(Ordering::Relaxed)
+}
+
+/// Every setting, from memory.
+pub fn settings_snapshot() -> SettingsMap {
+    crate::state::SETTINGS_CACHE
+        .get()
+        .and_then(|cache| cache.lock().ok().map(|settings| settings.clone()))
+        .unwrap_or_default()
+}
+
+/// Several changes in one read/modify/write, along with whatever was pending:
+/// `Some` sets the key, `None` removes it (back to its default). The lock keeps
+/// each transaction together, so a profile switch lands whole.
+pub fn save_settings_batch_file(
     path: &std::path::Path,
-    key: String,
-    value: serde_json::Value,
-) -> Result<std::collections::HashMap<String, serde_json::Value>, String> {
+    changes: Vec<(String, Option<serde_json::Value>)>,
+) -> Result<SettingsMap, String> {
     let _guard = crate::state::SETTINGS_FILE_LOCK
         .lock()
         .map_err(|e| e.to_string())?;
     let mut settings = read_settings_file(path)?;
-    settings.insert(key, value);
+    let written = pending_settings().clone();
+    apply_changes(&mut settings, &written);
+    apply_changes(
+        &mut settings,
+        changes.iter().map(|(key, value)| (key, value)),
+    );
     write_settings_file(path, &settings)?;
+    // Something may have been saved during the write: that is still pending.
+    let mut pending = pending_settings();
+    pending.retain(|key, value| written.get(key) != Some(value));
+    apply_changes(&mut settings, pending.iter());
     replace_settings_cache(settings.clone());
     Ok(settings)
 }
 
-/// Several changes in one read/modify/write: `Some` sets the key, `None`
-/// removes it (back to its default). Same lock and cache update as
-/// `save_setting_file`, so a profile switch lands whole.
-pub fn save_settings_batch_file(
-    path: &std::path::Path,
-    changes: Vec<(String, Option<serde_json::Value>)>,
-) -> Result<std::collections::HashMap<String, serde_json::Value>, String> {
-    let _guard = crate::state::SETTINGS_FILE_LOCK
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let mut settings = read_settings_file(path)?;
-    for (key, value) in changes {
-        match value {
-            Some(value) => settings.insert(key, value),
-            None => settings.remove(&key),
-        };
-    }
-    write_settings_file(path, &settings)?;
-    replace_settings_cache(settings.clone());
-    Ok(settings)
-}
+static SETTINGS_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 /// Load settings.json into the in-memory cache. Call once at startup, before
 /// any window opens.
@@ -2144,6 +2298,7 @@ pub fn init_settings_cache(app: &tauri::AppHandle) {
         .ok()
         .map(|p| p.join("settings.json"))
     {
+        let _ = SETTINGS_PATH.set(path.clone());
         match read_settings_file(&path) {
             Ok(settings) => {
                 let hud_changed = match cache.lock() {
@@ -2958,6 +3113,41 @@ mod tests {
     use std::collections::HashMap;
     static TEST_SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    fn save_setting_file(
+        path: &std::path::Path,
+        key: String,
+        value: serde_json::Value,
+    ) -> Result<super::SettingsMap, String> {
+        super::save_settings_batch_file(path, vec![(key, Some(value))])
+    }
+
+    #[test]
+    fn a_queued_setting_is_in_memory_at_once_and_in_the_file_after_the_next_write() {
+        let _guard = TEST_SETTINGS_LOCK.lock().unwrap();
+        let path = test_settings_path();
+        save_setting_file(&path, "bloom-old".into(), "1".into()).unwrap();
+        super::queue_settings(vec![("bloom-queued".into(), "1".into())]);
+        let now = super::queue_settings(vec![("bloom-queued".into(), "2".into())]);
+        assert_eq!(now["bloom-queued"], "2");
+        assert_eq!(super::settings_snapshot()["bloom-old"], "1");
+        assert!(!super::read_settings_file(&path)
+            .unwrap()
+            .contains_key("bloom-queued"));
+
+        // Somebody edits the file meanwhile: both changes stay.
+        std::fs::write(&path, r#"{"bloom-old":"edited"}"#).unwrap();
+        let mut read = super::read_settings_file(&path).unwrap();
+        drop(super::overlay_pending_settings(&mut read));
+        assert_eq!(read["bloom-queued"], "2");
+        super::save_settings_batch_file(&path, Vec::new()).unwrap();
+        let written = super::read_settings_file(&path).unwrap();
+        assert_eq!(written["bloom-queued"], "2");
+        assert_eq!(written["bloom-old"], "edited");
+        assert!(super::pending_settings().is_empty());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
     fn test_settings_path() -> std::path::PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -2978,19 +3168,19 @@ mod tests {
         let settings = super::read_settings_file(&path).unwrap();
         assert_eq!(settings["bloom-existing"], "true");
 
-        super::save_setting_file(&path, "bloom-new".into(), "false".into()).unwrap();
+        save_setting_file(&path, "bloom-new".into(), "false".into()).unwrap();
         let settings = super::read_settings_file(&path).unwrap();
         assert_eq!(settings.len(), 2);
 
         std::fs::write(&path, "{invalid").unwrap();
-        assert!(super::save_setting_file(&path, "bloom-another".into(), "true".into()).is_err());
+        assert!(save_setting_file(&path, "bloom-another".into(), "true".into()).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{invalid");
 
         for blank in ["", "  \r\n", "\u{feff}", "\0\0\0\0"] {
             std::fs::write(&path, blank).unwrap();
             assert!(super::read_settings_file(&path).unwrap().is_empty());
         }
-        super::save_setting_file(&path, "bloom-after-blank".into(), "true".into()).unwrap();
+        save_setting_file(&path, "bloom-after-blank".into(), "true".into()).unwrap();
         assert_eq!(
             super::read_settings_file(&path).unwrap()["bloom-after-blank"],
             "true"
@@ -3025,7 +3215,7 @@ mod tests {
             .map(|index| {
                 let path = path.clone();
                 std::thread::spawn(move || {
-                    super::save_setting_file(
+                    save_setting_file(
                         &path,
                         format!("bloom-key-{index}"),
                         serde_json::json!(index.to_string()),
@@ -3059,13 +3249,22 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
             drop(held);
         });
-        super::save_setting_file(&path, "bloom-new".into(), "false".into()).unwrap();
+        save_setting_file(&path, "bloom-new".into(), "false".into()).unwrap();
         release.join().unwrap();
         let settings = super::read_settings_file(&path).unwrap();
         assert_eq!(settings["bloom-existing"], "true");
         assert_eq!(settings["bloom-new"], "false");
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_a_crash_reopens_bloom() {
+        assert!(super::is_crash(0xC000_0005));
+        assert!(super::is_crash(0xC000_0409));
+        for ended in [0, 1, 101, 0x4001_0004, 0xC000_013A] {
+            assert!(!super::is_crash(ended));
+        }
     }
 
     #[test]
@@ -3090,14 +3289,14 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         let _guard = TEST_SETTINGS_LOCK.lock().unwrap();
         let path = test_settings_path();
-        super::save_setting_file(&path, "bloom-theme-mode".into(), "dark".into()).unwrap();
+        save_setting_file(&path, "bloom-theme-mode".into(), "dark".into()).unwrap();
         let original = std::fs::read(&path).unwrap();
         let held = std::fs::OpenOptions::new()
             .read(true)
             .share_mode(3)
             .open(&path)
             .unwrap();
-        let result = super::save_setting_file(&path, "bloom-theme-mode".into(), "light".into());
+        let result = save_setting_file(&path, "bloom-theme-mode".into(), "light".into());
         assert!(result.is_err());
         assert_eq!(std::fs::read(&path).unwrap(), original);
         assert_eq!(
@@ -3109,7 +3308,7 @@ mod tests {
             1
         );
         drop(held);
-        super::save_setting_file(&path, "bloom-theme-mode".into(), "light".into()).unwrap();
+        save_setting_file(&path, "bloom-theme-mode".into(), "light".into()).unwrap();
         assert_eq!(
             super::read_settings_file(&path).unwrap()["bloom-theme-mode"],
             "light"

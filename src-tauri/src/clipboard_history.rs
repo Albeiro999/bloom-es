@@ -355,11 +355,16 @@ pub async fn paste_text(text: String) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
-    SELF_WRITING.store(true, Ordering::SeqCst);
-    let written = unsafe { write_text(&text) };
-    SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
-    SELF_WRITING.store(false, Ordering::SeqCst);
-    written?;
+    // Another program can hold the clipboard for a while.
+    tauri::async_runtime::spawn_blocking(move || {
+        SELF_WRITING.store(true, Ordering::SeqCst);
+        let written = unsafe { write_text(&text) };
+        SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+        SELF_WRITING.store(false, Ordering::SeqCst);
+        written
+    })
+    .await
+    .map_err(|e| e.to_string())??;
 
     if unsafe { restore_focus() } {
         tokio::time::sleep(Duration::from_millis(80)).await;
