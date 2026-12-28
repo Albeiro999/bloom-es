@@ -13,6 +13,7 @@ import { listen, emit } from "@tauri-apps/api/event";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
+import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { claimSearchHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
@@ -357,9 +358,9 @@ export function useSettings() {
 	);
 
 	// ── Load all settings from backend + localStorage ──
-	const loadAllSettings = useCallback(async () => {
+	const loadAllSettings = useCallback(async (known = getBootSettings()) => {
 		try {
-			const settings: Record<string, string> = await invoke("load_settings");
+			const settings = known ?? (await invoke<Record<string, unknown>>("load_settings"));
 			const getVal = (key: string) => {
 				const val = settings[key];
 				if (val !== undefined && val !== null) return String(val);
@@ -1580,7 +1581,8 @@ export function useSettings() {
 				title: t("settings.dialogs.importTitle")
 			});
 			if (filePath) {
-				await loadAllSettings();
+				// From the file: the events of the import may still be on their way.
+				await loadAllSettings(null);
 				await applySearchHotkey();
 				setImportStatus("success");
 				setTimeout(() => setImportStatus("idle"), 2000);

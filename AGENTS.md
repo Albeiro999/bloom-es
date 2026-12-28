@@ -44,6 +44,7 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 - Stored in `%APPDATA%\com.sehaz.bloom\settings.json` as a flat object of `bloom-`-prefixed keys; all values are strings (`"true"`/`"false"` for booleans). `SETTINGS.md` documents every key
 - UI write path: set `localStorage`, then `invoke("save_setting")` → backend caches it and emits `settings-changed`. External file edits are watched and emitted as `settings-external-changed`
 - `src/hooks/useSettingsSync.ts` is the single sync hook for both events and normalizes string booleans/numbers
+- `src/hooks/settingsBus.ts` has the only two listeners of settings per window, and what `settings.json` said at startup kept up to date (`getBootSettings()`): do not call `load_settings` to read it again
 - Every window copies `settings.json` into its `localStorage` before it draws (`fillMirror` in `src/hooks/settingsMirror.ts`), so components can read a setting synchronously. A `bloom-*` key that lives only in `localStorage` must be in `LOCAL_ONLY_KEYS` there, or it is dropped at the next start
 - The CSP in `tauri.conf.json` allow-lists network origins (weather, lyrics and the check for a new release); add new origins there. New Tauri plugins also need permissions in `capabilities/default.json`
 

@@ -18,6 +18,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { getVersion } from "@tauri-apps/api/app";
+import { getBootSettings } from "./hooks/settingsBus";
 import { fillMirror } from "./hooks/settingsMirror";
 import { hasNews } from "./updater";
 import { t, initI18n, resolveLanguage, setLocale, useTranslation } from "./i18n";
@@ -613,25 +614,23 @@ function OverlayApp() {
 
 	// Load scale from settings
 	useEffect(() => {
-		invoke("load_settings")
-			.then((settings: any) => {
-				setLocale(resolveLanguage(settings?.["bloom-language"] ?? null));
-				// A missing or unreadable value means 1.0 to the mouse hook too.
-				if (settings) setScale(parseBloomScale(settings["bloom-scale"]));
-				if (settings && settings["bloom-brightness-overlay-enabled"] !== undefined) {
-					setBrightnessOverlayEnabled(settings["bloom-brightness-overlay-enabled"] === "true");
-				}
-				if (settings && settings["bloom-volume-overlay-enabled"] !== undefined) {
-					setVolumeOverlayEnabled(settings["bloom-volume-overlay-enabled"] === "true");
-				}
-				if (settings && settings[VOLUME_POSITION_KEY] !== undefined) {
-					setVolumeSide(asHudSide(settings[VOLUME_POSITION_KEY], DEFAULT_VOLUME_SIDE));
-				}
-				if (settings && settings[BRIGHTNESS_POSITION_KEY] !== undefined) {
-					setBrightnessSide(asHudSide(settings[BRIGHTNESS_POSITION_KEY], DEFAULT_BRIGHTNESS_SIDE));
-				}
-			})
-			.catch(console.error);
+		const settings = getBootSettings();
+		if (!settings) return;
+		setLocale(resolveLanguage(settings["bloom-language"] as string | undefined));
+		// A missing or unreadable value means 1.0 to the mouse hook too.
+		setScale(parseBloomScale(settings["bloom-scale"]));
+		if (settings["bloom-brightness-overlay-enabled"] !== undefined) {
+			setBrightnessOverlayEnabled(settings["bloom-brightness-overlay-enabled"] === "true");
+		}
+		if (settings["bloom-volume-overlay-enabled"] !== undefined) {
+			setVolumeOverlayEnabled(settings["bloom-volume-overlay-enabled"] === "true");
+		}
+		if (settings[VOLUME_POSITION_KEY] !== undefined) {
+			setVolumeSide(asHudSide(settings[VOLUME_POSITION_KEY], DEFAULT_VOLUME_SIDE));
+		}
+		if (settings[BRIGHTNESS_POSITION_KEY] !== undefined) {
+			setBrightnessSide(asHudSide(settings[BRIGHTNESS_POSITION_KEY], DEFAULT_BRIGHTNESS_SIDE));
+		}
 	}, []);
 
 	// Seed the HUD with the live system volume; the system worker's only

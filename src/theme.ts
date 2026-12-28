@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { mirrorSetting } from "./hooks/settingsEvents";
+import { getBootSettings, subscribeSetting } from "./hooks/settingsBus";
 
 let themeRevision = 0;
 
@@ -301,11 +301,13 @@ const THEME_DEFAULTS: Record<string, string> = {
 };
 
 export function initTheme() {
-	const changedKeys = new Set<string>();
+	// Memory first: painting must not depend on a cache write having succeeded
+	// (e.g. localStorage quota).
+	const saved = getBootSettings();
 	const values = Object.fromEntries(
 		Object.entries(THEME_DEFAULTS).map(([key, fallback]) => [
 			key,
-			localStorage.getItem(key) ?? fallback
+			String(saved?.[key] ?? localStorage.getItem(key) ?? fallback)
 		])
 	);
 	let disposed = false;
@@ -320,44 +322,22 @@ export function initTheme() {
 			parseAnimated(values["bloom-theme-animated"])
 		);
 
-	// Paint the startup mirror, then use committed values in memory. Painting
-	// must not depend on a cache write succeeding (e.g. localStorage quota).
 	applyCurrentTheme();
-	invoke<Record<string, unknown>>("load_settings")
-		.then((settings) => {
-			if (disposed) return;
-			for (const key of Object.keys(THEME_DEFAULTS)) {
-				// A delayed startup read cannot undo a newer event, including
-				// a deletion that has already restored the default.
-				if (!changedKeys.has(key) && settings[key] != null) {
-					values[key] = String(settings[key]);
-					mirrorSetting(key, values[key]);
-				}
-			}
+	// The backend tells only after persisting. Never paint an optimistic
+	// control value or read the previous mirror while its promise resolves.
+	const stops = Object.entries(THEME_DEFAULTS).map(([key, fallback]) =>
+		subscribeSetting(key, (value) => {
+			values[key] = String(value ?? fallback);
 			applyCurrentTheme();
 		})
-		.catch(console.error);
-
-	const onSetting = (event: { payload: { key: string; value: unknown } }) => {
-		const { key, value } = event.payload;
-		if (disposed || !Object.prototype.hasOwnProperty.call(THEME_DEFAULTS, key)) return;
-		changedKeys.add(key);
-		values[key] = value == null ? THEME_DEFAULTS[key] : String(value);
-		mirrorSetting(key, value);
-		applyCurrentTheme();
-	};
-	// save_setting emits only after persisting. Never paint an optimistic
-	// control value or read the previous mirror while its promise resolves.
-	const settingsPromise = listen("settings-changed", onSetting);
-	const externalPromise = listen("settings-external-changed", onSetting);
+	);
 	const accentPromise = listen<string>("system-accent-changed", () => {
 		if (!disposed && values["bloom-theme-mode"] === "adaptive") applyCurrentTheme();
 	});
 
 	return () => {
 		disposed = true;
-		settingsPromise.then((f) => f());
+		stops.forEach((stop) => stop());
 		accentPromise.then((f) => f());
-		externalPromise.then((f) => f());
 	};
 }

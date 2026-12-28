@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { setBootSettings, startSettingsBus } from "./settingsBus";
 import { mirrorSetting } from "./settingsEvents";
 
 // Keys that live only in localStorage by design and never in settings.json.
@@ -30,9 +31,12 @@ const isOurs = (key: string) => key.startsWith("bloom-");
  *   dropped by an import). It would keep coming back.
  */
 export async function fillMirror() {
+	// First, or a change made while the file is read would be missed.
+	await startSettingsBus();
 	const settings = await invoke<Record<string, unknown> | null>("load_settings").catch(() => null);
 	// Not read this time: what is here is all there is to show.
 	if (!settings) return;
+	setBootSettings(settings);
 	const saved = Object.entries(settings).filter(([key]) => isOurs(key));
 	// A missing or unreadable settings.json also loads as {}. Then localStorage
 	// is still the only copy (installs from before settings.json), so keep it.

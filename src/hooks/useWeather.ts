@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { t, useTranslation } from "../i18n";
 import { askIpPlace, FORECAST_FIELDS, readForecast, type Forecast, type Place } from "../weather";
+import { getBootSettings } from "./settingsBus";
 import { useSettingsSync } from "./useSettingsSync";
 
 // WMO weather interpretation codes
@@ -164,7 +165,9 @@ function lookUpIpPlace(): Promise<Place | null> {
  * the IP address says. Null when nobody knows, instead of guessing a place.
  */
 async function resolvePlace(): Promise<Place | null> {
-	const settings = ((await invoke("load_settings").catch(() => null)) ?? {}) as Record<string, any>;
+	const settings = (getBootSettings() ??
+		(await invoke("load_settings").catch(() => null)) ??
+		{}) as Record<string, any>;
 	const lat = parseFloat(settings["bloom-weather-lat"]);
 	const lon = parseFloat(settings["bloom-weather-lon"]);
 	if (Number.isFinite(lat) && Number.isFinite(lon)) {
@@ -239,7 +242,11 @@ export function useWeather(enabled: boolean) {
 	const [weatherConditionKey, setWeatherConditionKey] = useState<string>(() =>
 		conditionKeyFromCache(localStorage.getItem("bloom-weather-cached-condition") || "")
 	);
-	const [weatherIcon, setWeatherIcon] = useState<ComponentType<LucideProps>>(() => Thermometer);
+	const [weatherIcon, setWeatherIcon] = useState<ComponentType<LucideProps>>(() => {
+		// Which one was not kept: go by the clock until the first reading.
+		const hour = new Date().getHours();
+		return getWeatherIcon(weatherConditionKey, hour >= 6 && hour < 19);
+	});
 	const [cityName, setCityName] = useState<string>(
 		() => localStorage.getItem("bloom-weather-city") || ""
 	);
@@ -294,77 +301,20 @@ export function useWeather(enabled: boolean) {
 		return () => void readingListeners.delete(apply);
 	}, [enabled, apply]);
 
-	// Load cached values from Tauri settings on mount
-	useEffect(() => {
-		invoke("load_settings")
-			.then((settings: any) => {
-				const cachedTemp =
-					settings["bloom-weather-cached-temp"] ??
-					localStorage.getItem("bloom-weather-cached-temp");
-				if (cachedTemp !== undefined && cachedTemp !== null) {
-					setTemperature(Number(cachedTemp));
-				}
-				const cachedCond =
-					settings["bloom-weather-cached-condition"] ??
-					localStorage.getItem("bloom-weather-cached-condition");
-				if (cachedCond) {
-					const conditionKey = conditionKeyFromCache(String(cachedCond));
-					setWeatherConditionKey(conditionKey);
-					// Which one was not kept: go by the clock until the first reading.
-					const hour = new Date().getHours();
-					setWeatherIcon(() => getWeatherIcon(conditionKey, hour >= 6 && hour < 19));
-				}
-				const savedUnit = settings["bloom-temp-unit"] ?? localStorage.getItem("bloom-temp-unit");
-				if (savedUnit) {
-					setTempUnit(String(savedUnit));
-				}
-				const savedCity =
-					settings["bloom-weather-city"] ?? localStorage.getItem("bloom-weather-city");
-				if (savedCity) {
-					setCityName(String(savedCity));
-				}
-			})
-			.catch(() => {});
-	}, []);
-
-	// Listen for temp unit changes
-	useEffect(() => {
-		const unlisten = listen<{ key: string; value: any }>("settings-changed", (event) => {
-			const { key, value } = event.payload;
-			if (key === "bloom-temp-unit") {
-				setTempUnit(value === "fahrenheit" ? "fahrenheit" : "celsius");
-			}
-		});
-		const unlistenExternal = listen<{ key: string; value: any }>(
-			"settings-external-changed",
-			(event) => {
-				const { key, value } = event.payload;
-				if (key === "bloom-temp-unit") {
-					setTempUnit(value === "fahrenheit" ? "fahrenheit" : "celsius");
-				}
-			}
-		);
-		return () => {
-			unlisten.then((fn) => fn());
-			unlistenExternal.then((fn) => fn());
-		};
-	}, []);
+	useSettingsSync({
+		"bloom-temp-unit": {
+			set: (value) => setTempUnit(value === "fahrenheit" ? "fahrenheit" : "celsius"),
+			defaultValue: "celsius"
+		},
+		"bloom-weather-city": {
+			set: (value) => setCityName(String(value)),
+			defaultValue: "",
+			raw: true
+		}
+	});
 
 	// Listen for instant refresh from Settings
 	useEffect(() => (enabled ? onPlaceChange(doFetch) : undefined), [enabled, doFetch]);
-
-	// Listen for city name changes from Settings
-	useEffect(() => {
-		const unlisten = listen<{ key: string; value: any }>("settings-changed", (event) => {
-			const { key, value } = event.payload;
-			if (key === "bloom-weather-city") {
-				setCityName(String(value || ""));
-			}
-		});
-		return () => {
-			unlisten.then((fn) => fn());
-		};
-	}, []);
 
 	// Now, when the unit changes, every 30 minutes and when the internet comes back
 	useEffect(() => {
