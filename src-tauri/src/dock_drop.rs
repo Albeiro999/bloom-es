@@ -381,16 +381,9 @@ pub async fn dock_pins_for_dropped(
         .app_config_dir()
         .map_err(|error| error.to_string())?
         .join("pinned shortcuts");
-    tauri::async_runtime::spawn_blocking(move || unsafe {
-        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let pins = crate::taskbar_pins::pins_for_dropped(&shortcut_folder, &items);
-        if initialized {
-            windows::Win32::System::Com::CoUninitialize();
-        }
-        pins
-    })
-    .await
-    .map_err(|error| error.to_string())
+    crate::com::SHELL
+        .run(move || crate::taskbar_pins::pins_for_dropped(&shortcut_folder, &items))
+        .await
 }
 
 /// Brings a window above the others for a drag hovering its app's icon, as
@@ -442,16 +435,9 @@ pub async fn open_files_with_app(app_path: String, files: Vec<String>) -> Result
     if files.is_empty() {
         return Ok(());
     }
-    tauri::async_runtime::spawn_blocking(move || unsafe {
-        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let result = open_files(&app_path, &files);
-        if initialized {
-            windows::Win32::System::Com::CoUninitialize();
-        }
-        result
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    crate::com::SHELL
+        .run(move || unsafe { open_files(&app_path, &files) })
+        .await?
 }
 
 /// Quotes each file for a program's command line.

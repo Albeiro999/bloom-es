@@ -6,6 +6,7 @@ mod bluetooth;
 mod buds;
 mod captures;
 mod clipboard_history;
+mod com;
 mod commands;
 mod diagnostics;
 mod dock_drop;

@@ -602,12 +602,7 @@ fn get_uwp_launch_cmd(exe_path: &str) -> Option<String> {
     // application part after `!` is whatever the package declares ("Claude",
     // not always "App"). Look the real one up; guess `!App` only if that fails.
     if let Some(family) = package_family_from_windows_apps_path(exe_path) {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(
-                None,
-                windows::Win32::System::Com::COINIT_MULTITHREADED,
-            );
-        }
+        let _com = crate::com::ComGuard::mta();
         if let Some(aumid) = find_aumid_by_family(&family) {
             return Some(format!("shell:AppsFolder\\{aumid}"));
         }
@@ -954,14 +949,13 @@ fn preview_title(window_title: &str, app_name: &str) -> String {
 #[tauri::command]
 pub async fn get_active_windows(app: AppHandle) -> Vec<AppInfo> {
     tauri::async_runtime::spawn_blocking(move || {
+        // COM is required while enumerating: each window's AppUserModelID is read
+        // through the shell property store.
+        let _com = crate::com::ComGuard::mta();
         let settings_hwnd = app
             .get_webview_window("settings")
             .and_then(|window| window.hwnd().ok())
             .map(|hwnd| hwnd.0 as isize);
-        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-        // COM is required while enumerating: each window's AppUserModelID is read
-        // through the shell property store.
-        let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
 
         let mut scan: (Vec<AppInfo>, Option<isize>) = (Vec::new(), settings_hwnd);
         unsafe {
@@ -1031,12 +1025,6 @@ pub async fn get_active_windows(app: AppHandle) -> Vec<AppInfo> {
                         .unwrap_or(0);
                     ts_b.cmp(&ts_a)
                 });
-            }
-        }
-
-        if com_initialized {
-            unsafe {
-                CoUninitialize();
             }
         }
 
@@ -2186,20 +2174,11 @@ pub async fn get_app_icon(
     if aumid_opt.is_some() || packaged_exe {
         let path_owned = path.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
-            let _ = unsafe {
-                windows::Win32::System::Com::CoInitializeEx(
-                    None,
-                    windows::Win32::System::Com::COINIT_MULTITHREADED,
-                )
-            };
-            let icon = match aumid_opt {
+            let _com = crate::com::ComGuard::mta();
+            match aumid_opt {
                 Some(aumid) => icon_from_aumid(&aumid),
                 None => packaged_exe_icon(&path_owned),
-            };
-            unsafe {
-                windows::Win32::System::Com::CoUninitialize();
             }
-            icon
         })
         .await
         .unwrap_or(None);
@@ -2217,18 +2196,13 @@ pub async fn get_app_icon(
     if let Some(h) = hwnd {
         let path_owned = path.clone();
         let result = tauri::async_runtime::spawn_blocking(move || unsafe {
-            use windows::Win32::System::Com::{
-                CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
-            };
-
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _com = crate::com::ComGuard::mta();
 
             // Browser-hosted PWAs (Store apps, installed web apps) only expose the
             // browser icon on the window itself; resolve the app identity from the
             // window's AppUserModelID (or the process command line as fallback).
             if is_browser_host_process(&path_owned) {
                 if let Some(icon) = pwa_icon_for_window(HWND(h as *mut _), &path_owned) {
-                    CoUninitialize();
                     return Some((icon, true));
                 }
             }
@@ -2242,7 +2216,6 @@ pub async fn get_app_icon(
             if let Some(icon) = crate::utils::get_window_relaunch_icon(h_hwnd)
                 .and_then(|location| crate::utils::icon_location_to_base64(&location))
             {
-                CoUninitialize();
                 return Some((icon, true));
             }
 
@@ -2251,14 +2224,11 @@ pub async fn get_app_icon(
             // runtime's own icon says nothing about the app it runs, so there
             // the window icon stays first; it isn't cached under the runtime's
             // 256 px key, which every app it runs shares.
-            let res = if large && !is_app_runtime(&path_owned) {
+            if large && !is_app_runtime(&path_owned) {
                 None
             } else {
                 window_icon(h_hwnd).map(|icon| (icon, !large))
-            };
-
-            CoUninitialize();
-            res
+            }
         })
         .await
         .unwrap_or(None);
@@ -2277,13 +2247,10 @@ pub async fn get_app_icon(
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
     let ck_clone = memo_key.clone();
-    let file_icon = tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    let file_icon = crate::com::ICONS.run(move || unsafe {
         use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
         use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let result = {
             let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
                 (
                     resolve_shortcut(&path_clone).unwrap_or((path_clone.clone(), String::new())),
@@ -2363,12 +2330,8 @@ pub async fn get_app_icon(
                 }
             }
             icon_data
-        };
-        CoUninitialize();
-        result
     })
-    .await
-    .map_err(|e| e.to_string())?;
+    .await?;
 
     if file_icon.is_some() {
         schedule_icon_cache_save(app);
@@ -2521,18 +2484,9 @@ async fn taskbar_pins_for_new_user(
         return None;
     }
     let shortcut_folder = path.with_file_name("pinned shortcuts");
-    let pins = tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::System::Com::{
-            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
-        };
-        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let pins = crate::taskbar_pins::read(&shortcut_folder);
-        if initialized {
-            CoUninitialize();
-        }
-        pins
-    })
-    .await
+    let pins = crate::com::SHELL
+        .run(move || crate::taskbar_pins::read(&shortcut_folder))
+        .await
     .ok()
     .filter(|pins| !pins.is_empty())?;
 
@@ -3669,12 +3623,10 @@ unsafe fn for_each_audio_session<F: FnMut(&windows::Win32::Media::Audio::IAudioS
         eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
         DEVICE_STATE_ACTIVE,
     };
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
-    };
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-    let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-    let result = (|| -> Result<(), String> {
+    let _com = crate::com::ComGuard::mta();
+    (|| -> Result<(), String> {
         let enumerator: IMMDeviceEnumerator = CoCreateInstance(
             &windows::Win32::Media::Audio::MMDeviceEnumerator,
             None,
@@ -3712,11 +3664,7 @@ unsafe fn for_each_audio_session<F: FnMut(&windows::Win32::Media::Audio::IAudioS
             }
         }
         Ok(())
-    })();
-    if com_initialized {
-        CoUninitialize();
-    }
-    result
+    })()
 }
 
 /// Active windows with an audio session on the default output device,
@@ -4037,12 +3985,7 @@ pub async fn capture_window_thumbnail(
 
 fn get_radio_state_sync(kind: windows::Devices::Radios::RadioKind) -> Result<bool, String> {
     use windows::Devices::Radios::{Radio, RadioState};
-    unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
-    }
+    let _com = crate::com::ComGuard::mta();
     let radios = Radio::GetRadiosAsync()
         .and_then(|op| op.join())
         .map_err(|e| e.to_string())?;
@@ -4061,12 +4004,7 @@ fn set_radio_state_sync(
     enabled: bool,
 ) -> Result<(), String> {
     use windows::Devices::Radios::{Radio, RadioState};
-    unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
-    }
+    let _com = crate::com::ComGuard::mta();
     let radios = Radio::GetRadiosAsync()
         .and_then(|op| op.join())
         .map_err(|e| e.to_string())?;
@@ -4115,12 +4053,10 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
     tauri::async_runtime::spawn_blocking(|| unsafe {
         use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
         use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator};
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
-        };
+        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let result = (|| -> Result<VolumeChangeEvent, String> {
+        let _com = crate::com::ComGuard::mta();
+        (|| -> Result<VolumeChangeEvent, String> {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(
                 &windows::Win32::Media::Audio::MMDeviceEnumerator,
                 None,
@@ -4139,11 +4075,7 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
             let is_muted = endpoint.GetMute().map(|m| m.as_bool()).unwrap_or(false);
             CURRENT_VOLUME.store((volume * 100.0) as u32, Ordering::Relaxed);
             Ok(VolumeChangeEvent { volume, is_muted })
-        })();
-        if com_initialized {
-            CoUninitialize();
-        }
-        result
+        })()
     })
     .await
     .map_err(|e| e.to_string())?
@@ -4261,12 +4193,7 @@ pub fn set_brightness(app: AppHandle, brightness: u32) {
 pub async fn get_battery_saver_state() -> Result<bool, String> {
     // Uses Windows Runtime PowerManager — no PowerShell required.
     tauri::async_runtime::spawn_blocking(|| {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(
-                None,
-                windows::Win32::System::Com::COINIT_MULTITHREADED,
-            );
-        }
+        let _com = crate::com::ComGuard::mta();
         use windows::System::Power::{EnergySaverStatus, PowerManager};
         match PowerManager::EnergySaverStatus() {
             Ok(status) => Ok(status == EnergySaverStatus::On),
