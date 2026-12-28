@@ -8,7 +8,7 @@ connected in Settings → Integrations. Hooks/plugins live in the agent's own us
 configuration; bridge details live under `agents/` in Bloom's app config directory.
 See [agent integration details](integrations/README.md).
 
-All settings are stored in `settings.json` in the app config directory (`%APPDATA%/bloom/`). The file is a flat JSON object with `bloom-` prefixed keys. Bloom watches this file for external changes and applies them in real-time.
+All settings are stored in `%APPDATA%\com.sehaz.bloom\settings.json`, in the app config directory. The file is a flat JSON object with `bloom-` prefixed keys. Bloom watches this file for external changes and applies them in real-time.
 
 ## Quick Start
 
@@ -25,14 +25,18 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 
 ## Language
 
-`bloom-language` is a string: `"system"` (default), `"en"`, `"ru"`, `"fr"`, `"es"`, `"pt-BR"`, or `"pt-PT"`. Set it in Settings → General → Language. Changes apply live across the webviews and native tray. Removing the key restores System default. Unsupported languages use English. Exact regional matches are preferred; Brazilian and European Portuguese are distinct. Missing or invalid translated messages use English individually, and no network connection is needed. Starter language catalogs may be empty until contributors translate them.
+`bloom-language` is a string: `"system"` (default), `"en"`, `"ru"`, `"fr"`, `"es"`, `"it"`, `"pt-BR"`, or `"pt-PT"`. Set it in Settings → General → Language. Changes apply live across the webviews and native tray. Removing the key restores System default. Unsupported languages use English. Exact regional matches are preferred; Brazilian and European Portuguese are distinct. Missing or invalid translated messages use English individually, and no network connection is needed. Starter language catalogs may be empty until contributors translate them.
 
 ## Settings Keys
 
 ### Dock
 
+`bloom-dock-show-hidden-icons` (`"true"` / `"false"`, default `"false"`) adds an upward-arrow button at the right end of the dock. Its attached popup shows tray icons not already represented in the dock. Left-click activates an icon; right-click opens its native tray menu. It reuses the existing tray refresh and Windows 11 tray discovery, including its exclusion of Explorer-hosted system icons. When enabled, unpinned apps that only run in the background move to this popup instead of staying in the dock; pin an app to keep it in the dock.
+
 | Key                                | Type                             | Default       | Description                                                                                                                                                                      |
 | ---------------------------------- | -------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bloom-dock-show-hidden-icons`     | `"true"` / `"false"`             | `"false"`     | Add the hidden-tray button. Unpinned background apps move into its popup.                                                                                                        |
+| `bloom-dock-hidden-background-paths` | JSON array                     | `"[]"`        | Lowercase app paths kept out of the dock while they have no open window. Set from an unpinned app's context menu; clear with Bloom Options → Show Hidden Background Apps.        |
 | `bloom-dock-enabled`               | `"true"` / `"false"`             | `"true"`      | Show or hide the Bloom Dock (taskbar replacement).                                                                                                                               |
 | `bloom-dock-mode`                  | `"fixed"` / `"smart"` / `"peek"` | `"smart"`     | Dock visibility behavior. **fixed** = always visible as AppBar. **smart** = auto-hide when overlapped by fullscreen apps. **peek** = hidden until cursor approaches bottom edge. |
 | `bloom-dock-edge-delay`            | milliseconds `"0"`–`"2000"`      | `"200"`       | In smart/peek mode, how long the cursor must rest against the bottom screen edge before the dock appears. `"0"` reveals instantly.                                               |
@@ -40,7 +44,10 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-show-background-apps`  | `"true"` / `"false"`             | `"true"`      | Keep apps in the dock after they close to the system tray. When disabled, unpinned tray-only apps disappear and pinned apps lose their gray dot.                                 |
 | `bloom-dock-icon-only`             | `"true"` / `"false"`             | `"false"`     | Minimal icon-only style (no background/padding around icons).                                                                                                                    |
 | `bloom-dock-badges`                | `"true"` / `"false"`             | `"false"`     | Red badge with the unread count on dock apps whose window title starts with `(N)` or has `(N)` after a known inbox or messaging name (WhatsApp, Discord, Gmail...). Reads titles every 3 s while on. |
-| `bloom-dock-icon-style`            | `"system"` / `"mono"` / `"bloom"` | `"system"`  | Dock icon look: `system` keeps each app's own colors; `mono` shows apps and extras in minimal black and white and restores the color on hover; `bloom` draws apps, groups and extras as slate flower-shaped badges with a white symbol (or the app's initial). Start and Settings icons keep their look. |
+| `bloom-dock-icon-style`            | `"system"` / `"mono"` / `"bloom"` | `"system"`  | Dock icon look: `system` keeps each app's own colors; `mono` shows apps and extras in minimal black and white and restores the color on hover; `bloom` draws every program as a flower of its own, with its brand color, petals and symbol (programs outside the catalog take the colors of their real icon and keep it in the middle). The Start icon keeps its look, and so does the one of Settings in the other two styles. |
+| `bloom-dock-icon-tone`             | `"color"` / `"porcelain"` / `"night"` / `"silver"` | `"color"` | Material of the `bloom` icon style: petals in each program's colors, white or black petals with the symbol in color, or silver petals with a dark symbol. |
+| `bloom-dock-flowers`               | JSON object                      | `"{}"`        | Flowers changed by hand (right click in the Dock → Change flower): `{"<program name>": {"symbol": "<id in src/bloomIcons, or real>", "color": "<key of PETAL_COLORS>"}}`. Either part may be missing and stays automatic. |
+| `bloom-dock-lens`                  | `"true"` / `"false"`             | `"false"`     | Magnifier: dock icons grow as the pointer passes over them.                                                                                                                      |
 | `bloom-dock-separator-enabled`     | `"true"` / `"false"`             | `"true"`      | Show a divider between pinned and unpinned dock apps when unpinned apps are present. Unpinned apps remain on the right when disabled.                                            |
 | `bloom-start-icon`                 | icon key / `custom:<data URI>`   | `"default"`   | Start button icon: `default`, `bloom-colorful`, `bloom-golden`, `bloom-biscuit`, `windows`, or `custom:` followed by an uploaded image's data URI.                               |
 | `bloom-dock-task-view`             | `"true"` / `"false"`             | `"false"`     | Show a Task View button beside Start that opens Task View, like the taskbar's. Right-click it to hide it again.                                                                  |
@@ -53,16 +60,16 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-extras-folders`        | comma-separated ids              | `"downloads"` | Known folders in the dock extras: any of `desktop`, `downloads`, `documents`, `pictures`, `music`, `videos`, or `"none"` for no folders.                                         |
 | `bloom-dock-extras-custom-folders` | JSON array                       | `"[]"`        | User-added folders, e.g. `[{"name":"Projects","path":"D:\\Projects"}]`. Folders that no longer exist are skipped until they return.                                              |
 | `bloom-dock-folder-stack`          | `"true"` / `"false"`             | `"false"`     | Clicking a folder in the dock extras (known or custom) opens a popup with its newest files instead of opening Explorer. Ctrl+click always opens Explorer.                        |
-| `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 12). Click opens them all. |
+| `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 40). Click opens them all. |
 
 ### Profiles
 
-Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the foreground window's executable, any case). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had is left as it is), and only values that differ are written. Turning the feature off while a profile is in effect returns to Normal once. Never part of a profile: `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
+Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the program of the foreground window, any case: its executable or, for a Store or web app, its AppUserModelID, such as `microsoft.windowscalculator_8wekyb3d8bbwe!app`). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had goes back to its default), and only values that differ are written. Turning the feature off while a profile is in effect, or deleting that profile, returns to Normal once. Never part of a profile: `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
 
 | Key                      | Type                 | Default   | Description |
 | ------------------------ | -------------------- | --------- | ----------- |
 | `bloom-profiles-enabled` | `"true"` / `"false"` | `"false"` | Apply profiles automatically. Off: nothing switches (a profile in effect is swapped for Normal once) and the saved profiles stay as they are. |
-| `bloom-profiles`         | JSON array           | `"[]"`    | Profiles, e.g. `[{"id":"p1","name":"Games","settings":{"bloom-dock-mode":"fixed"},"pinned_apps":null,"rules":[{"kind":"app","exe":"steam.exe"}]}]`. `settings` holds the captured `bloom-*` values; `pinned_apps` is the pinned list to restore (`null` leaves the pins alone). |
+| `bloom-profiles`         | JSON array           | `"[]"`    | Profiles, e.g. `[{"id":"p1","name":"Games","settings":{"bloom-dock-mode":"fixed"},"pinned_apps":null,"rules":[{"kind":"app","exe":"steam.exe"}]}]`. `settings` holds the captured `bloom-*` values; `pinned_apps` is the pinned list to restore (`null`: the default pins). |
 | `bloom-profile-active`   | profile id           | (unset)   | Written by Bloom: the profile in effect. Unset or `"normal"` = none. |
 
 ### Notch
@@ -71,12 +78,26 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | ------------------------ | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `bloom-notch-mode`       | `"fixed"` / `"smart"` / `"peek"` | `"fixed"` | Notch (top bar) visibility behavior. Same modes as dock. **peek** shows the notch briefly on media events and notifications.   |
 | `bloom-notch-edge-delay` | milliseconds `"0"`–`"2000"`      | `"200"`   | In smart/peek mode, how long the cursor must rest against the top screen edge before the notch peeks. `"0"` reveals instantly. |
+| `bloom-privacy-indicator` | `"true"` / `"false"`            | `"false"` | Show a dot in the notch while an app uses the microphone (orange) or the camera (green).                                       |
+| `bloom-captures-enabled` | `"true"` / `"false"`             | `"false"` | Show each new screenshot in the notch, to open it, copy its text, keep it on the shelf or drag it out.                         |
+
+### Search
+
+Opens with a global shortcut, or from the magnifier in the notch. Finds apps, open windows, actions, Windows settings pages and files, and answers sums, conversions, timers and reminders. Turn it on in Settings → Island → Search.
+
+| Key                    | Type                                                                                             | Default       | Description                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `bloom-search-enabled` | `"true"` / `"false"`                                                                             | `"false"`     | Turn the search and its shortcut on. Off: the shortcut is not registered.                                                                |
+| `bloom-search-hotkey`  | `"alt+space"` / `"ctrl+space"` / `"ctrl+alt+space"` / `"win+alt+space"` / `"ctrl+shift+space"`   | `"alt+space"` | Global shortcut that opens it. If another program already uses it, turning the search on takes the first free one of `ctrl+alt+space`, `win+alt+space` and `ctrl+shift+space` and saves it. A busy one chosen by hand is kept: Settings says so beside it and the search opens only from the notch. |
+| `bloom-search-engine`  | `"google"` / `"bing"` / `"duckduckgo"` / `"brave"`                                               | `"google"`    | Where "Search the web" opens the query, in the default browser. Nothing is sent before that option is chosen.                            |
+| `bloom-search-files`   | `"true"` / `"false"`                                                                             | `"true"`      | Include files, by name.                                                                                                                  |
 
 ### Weather
 
 | Key                              | Type                         | Default     | Description                                                                        |
 | -------------------------------- | ---------------------------- | ----------- | ---------------------------------------------------------------------------------- |
 | `bloom-weather-enabled`          | `"true"` / `"false"`         | `"true"`    | Show weather widget in the notch status bar.                                       |
+| `bloom-notch-weather-enabled`    | `"true"` / `"false"`         | `"false"`   | Show the Weather panel in the notch: the next hours and days (Open-Meteo).         |
 | `bloom-weather-city`             | string                       | `""`        | Manually set city name for weather. Empty string = auto-detect via IP geolocation. |
 | `bloom-weather-lat`              | number string                | (auto)      | Latitude coordinate for weather. Set automatically when a city is selected.        |
 | `bloom-weather-lon`              | number string                | (auto)      | Longitude coordinate for weather. Set automatically when a city is selected.       |
@@ -90,18 +111,24 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | --------------------------- | --------------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
 | `bloom-calendar-enabled`    | `"true"` / `"false"`              | `"true"` | Enable the calendar panel in the notch.                                                                 |
 | `bloom-notch-timer-enabled` | `"true"` / `"false"` | `"false"` | Show the timer and Pomodoro cycles next to the calendar in the notch. Off: the calendar panel is the calendar alone, the compact pill never shows a timer, and turning it off stops a running timer. |
+| `bloom-timer-sound-enabled` | `"true"` / `"false"` | `"true"` | Play a chime when the notch timer finishes and with each reminder. |
+| `bloom-reminders-enabled` | `"true"` / `"false"` | `"false"` | Show reminders under the calendar and announce each one in the notch when its time comes. Off: nothing is announced and the saved reminders stay as they are. |
+| `bloom-reminders` | JSON array | `"[]"` | The reminders, soonest first: `[{"id":"r1","text":"Call home","at":1798750800000}]` (`at` in Unix milliseconds; up to 100, texts up to 200 characters). One that repeats also has `every`, and `at` is its next time: `"minutes 480"` (every 8 hours), `"days 15 8:00"` (every 15 days), `"week 12345 8:00,20:00"` (those days of the week, 0 is Sunday, at those times) or `"months 1 31 8:00"` (every month on that day, or the last one of a shorter month; every 12, once a year); left untouched, it is announced again at its next one. Kept by Reset to Defaults, left out of exports and profiles. |
+| `bloom-day-greeting` | `"true"` / `"false"` | `"false"` | Once a day (days start at 4:00), the first time the PC is used, the notch says good morning with the date, the weather if it is in use and what is left of today's reminders. |
 | `bloom-calendar-monday-first` | `"true"` / `"false"` | `"false"` | Start calendar weeks on Monday; Sunday remains the default. Grid padding and notch height follow this setting. |
 | `bloom-notch-command-center-enabled` | `"true"` / `"false"` | `"true"` | Show the Command Center panel in the notch. |
-| `bloom-notch-devices-enabled` | `"true"` / `"false"` | `"false"` | Show the Connected devices panel in the notch. Settings keeps at least one of the panels (calendar, Command Center, Connected devices, Quick notes, Clipboard history) on; if all are off, the notch shows Command Center. |
+| `bloom-control-buttons` | comma-separated list | `"focus,battery,tray,bell,settings,restart"` | Round buttons of the Command Center, in order, up to 8: `focus`, `battery` (power saver), `tray`, `bell` (notifications), `settings`, `restart`, `mic` (mute the microphone), `awake` (keep the PC awake), `dark` (Windows dark mode), `capture` (screenshot), `lock`. Unknown and repeated names are skipped; `""` shows none. |
+| `bloom-notch-devices-enabled` | `"true"` / `"false"` | `"false"` | Show the Connected devices panel in the notch. Settings keeps at least one of the panels (calendar, Command Center, Weather, System, Connected devices, Quick notes, Clipboard history) on; if all are off, the notch shows Command Center. |
+| `bloom-notch-system-enabled` | `"true"` / `"false"` | `"false"` | Show the System panel (live CPU, memory, storage, network, and GPU). CPU, memory, storage and network status widgets open it. |
 | `bloom-notch-notes-enabled` | `"true"` / `"false"` | `"false"` | Show the Quick notes panel in the notch. |
 | `bloom-notes-text` | string (max 5000 characters) | (unset) | Text of the Quick notes panel. Saved while typing; no control in Settings. |
 | `bloom-notch-clipboard-enabled` | `"true"` / `"false"` | `"false"` | Show the Clipboard history panel in the notch: the last 20 copied texts (texts over 2000 characters are not saved), pasted with a click. Nothing is collected while it is off. Copies that apps mark as private (password managers) are never read. |
 | `bloom-clipboard-persist` | `"true"` / `"false"` | `"false"` | Keep the clipboard history across restarts (in the webview's local storage, not in `settings.json`). Off = the history lives only in memory. |
 | `bloom-music-mode-enabled`  | `"true"` / `"false"`              | `"true"` | Enable interactive music media widget.                                                                   |
 | `bloom-music-compact-notch` | `"true"` / `"false"`              | `"true"` | Show compact music display (visualizer + artwork) in collapsed notch.                                    |
-| `bloom-notch-remember-panel` | `"true"` / `"false"` | `"true"` | Click opens the last-used panel when on; when off, click opens `bloom-notch-default-panel`. |
-| `bloom-notch-default-panel` | `"calendar"` / `"command-center"` / `"devices"` / `"notes"` / `"clipboard"` | `"calendar"` | Fixed panel opened on click when panel memory is off. If that panel is turned off, the first panel that's on opens instead. |
-| `bloom-notch-last-panel`    | `"calendar"` / `"command-center"` / `"devices"` / `"notes"` / `"clipboard"` | (unset)  | Last panel the notch was left on, saved by Bloom while panel memory is on. |
+| `bloom-notch-remember-panel` | `"true"` / `"false"` | `"true"` | Click opens the last-used panel when on; when off, click opens `bloom-notch-default-panel`. Settings shows both keys as one choice, Island → When you open it. |
+| `bloom-notch-default-panel` | `"calendar"` / `"command-center"` / `"weather"` / `"devices"` / `"system"` / `"notes"` / `"clipboard"` | `"calendar"` | Fixed panel opened on click when panel memory is off. If that panel is turned off, the first panel that's on opens instead. |
+| `bloom-notch-last-panel`    | `"calendar"` / `"command-center"` / `"weather"` / `"devices"` / `"system"` / `"notes"` / `"clipboard"` | (unset)  | Last panel the notch was left on, saved by Bloom while panel memory is on. |
 | `bloom-notch-click-to-open` | `"true"` / `"false"` | (legacy) | Old setting read only when `bloom-notch-remember-panel` is absent; `"false"` now selects fixed-panel behavior. |
 | `bloom-device-looks` | JSON object, device name → `"headphones"` / `"round-buds"` / `"stem-buds"` / `"neckband"` / `"speaker"` for Bluetooth audio; `"headphones-wired"` / `"earbuds-usbc"` / `"earbuds-jack"` / `"speaker"` / `"microphone"` for wired and USB audio | (unset) | The drawing an audio device's connection popup uses, picked under "Looks like" in the notch's Connected devices panel (or, for Bluetooth, its Bluetooth view). Devices without a pick are guessed from their name and class. |
 
@@ -116,6 +143,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | Key                                | Type                      | Default     | Description                                                                                     |
 | ---------------------------------- | ------------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
 | `bloom-media-layout`               | `"classic"` / `"compact"` | `"classic"` | Expanded player style. **classic** = large album art. **compact** = small thumbnail + controls. |
+| `bloom-lyrics-enabled`             | `"true"` / `"false"`      | `"false"`   | Show the line being sung in the expanded player. To find it, the song's title, artist and length are sent to [LRCLIB](https://lrclib.net). While off, nothing is sent. |
 | `bloom-media-ambience-enabled`     | `"true"` / `"false"`      | `"true"`    | Colored ambient glow behind expanded album art. Off hides every Island glow (see `bloom-notch-glow`). |
 | `bloom-notch-glow`                 | `"album"`, `"accent"`, `"wallpaper"`, `"red"`, `"orange"`, `"pink"`, `"purple"`, `"blue"`, `"green"`, `"white"`, `"off"` | `"album"` | Color of the Island glow. **album** = the album art (as before). **accent** = Windows accent color. **wallpaper** = average color of the desktop wallpaper. The others are fixed colors; **off** never shows it. Unknown values fall back to `album`. |
 | `bloom-notch-glow-reactive`        | `"true"` / `"false"`      | `"false"`   | The glow's brightness follows the music volume (audio visualizer levels). Disabled by `prefers-reduced-motion`. |
@@ -127,12 +155,16 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 
 ### Overlays
 
-| Key                                | Type                 | Default  | Description                                                              |
-| ---------------------------------- | -------------------- | -------- | ------------------------------------------------------------------------ |
-| `bloom-volume-overlay-enabled`     | `"true"` / `"false"` | `"true"` | Show Bloom volume HUD when volume changes (replaces native Windows OSD). |
-| `bloom-volume-edge-enabled`        | `"true"` / `"false"` | `"true"` | Trigger volume HUD by hovering the left screen edge.                     |
-| `bloom-brightness-overlay-enabled` | `"true"` / `"false"` | `"true"` | Show Bloom brightness HUD when brightness changes.                       |
-| `bloom-brightness-edge-enabled`    | `"true"` / `"false"` | `"true"` | Trigger brightness HUD by hovering the right screen edge.                |
+| Key                                 | Type                 | Default   | Description                                                                       |
+| ----------------------------------- | -------------------- | --------- | --------------------------------------------------------------------------------- |
+| `bloom-volume-overlay-enabled`      | `"true"` / `"false"` | `"true"`  | Show Bloom volume HUD when volume changes (replaces native Windows OSD).          |
+| `bloom-volume-overlay-position`     | `"left"` / `"right"` | `"left"`  | Screen edge the vertical volume HUD sits on. Any other value means `"left"`.      |
+| `bloom-volume-edge-enabled`         | `"true"` / `"false"` | `"true"`  | Trigger volume HUD by hovering the screen edge it sits on.                        |
+| `bloom-brightness-overlay-enabled`  | `"true"` / `"false"` | `"true"`  | Show Bloom brightness HUD when brightness changes.                                |
+| `bloom-brightness-overlay-position` | `"left"` / `"right"` | `"right"` | Screen edge the vertical brightness HUD sits on. Any other value means `"right"`. |
+| `bloom-brightness-edge-enabled`     | `"true"` / `"false"` | `"true"`  | Trigger brightness HUD by hovering the screen edge it sits on.                    |
+
+Both HUDs stay vertical; the position only chooses the screen edge, and both can share one. Change them with **Overlays → Side of the screen**; they apply immediately. A HUD held by the pointer on its edge lets go when the pointer has not moved for 6 seconds. A HUD can be opened from its edge only while both its overlay and its edge hover are on, and an opened HUD stays while the pointer is on its card. When both HUDs sit on the same edge, they stack as a centred pair, volume above brightness, and hovering that edge opens every HUD that can be opened from it. If the pair doesn't fit the screen's height at the current scale, both stay centred and only one shows at a time: hovering the edge opens the volume HUD, or the brightness HUD while the volume HUD can't be opened from it, and either HUD's keys replace the other. The other edge then opens neither. Edge hover only counts at the edges of the primary monitor, not on a neighbouring monitor.
 
 ### Appearance
 
@@ -172,15 +204,16 @@ Example:
 | `bloom-focus-mode`             | `"true"` / `"false"` | `"false"` | Focus mode: hides the Dock (no AppBar reserved, edge doesn't reveal it) and silences Bloom's notices (peeks, agent alerts, low battery). Timer end still alerts. Toggled by the moon button in the Command Center. |
 | `bloom-auto-update`            | `"true"` / `"false"` | `"false"` | Check for and download updates automatically on startup.                                             |
 | `bloom-show-update-indicator`  | `"true"` / `"false"` | `"true"`  | Show a green dot on the notch when an update is available.                                           |
-| `bloom-announcement-dismissed` | announcement id      | `""`      | ID of the last dismissed in-app announcement (published via `website/public/announcements.json`).    |
 | `bloom-time-format-24h`        | `"true"` / `"false"` | `"false"` | Use 24-hour clock format in the notch. When `"false"`, displays 12-hour format with AM/PM.           |
 
 ### Internal (Do Not Edit Manually)
 
 | Key                 | Type     | Description                                                                           |
 | ------------------- | -------- | ------------------------------------------------------------------------------------- |
-| `bloom-first-run`   | sentinel | Set to `"done"` after first launch. Triggers splash screen if absent.                 |
+| `bloom-first-run`   | sentinel | Set to `"done"` after first launch. If absent, Bloom's flower opens at startup: as a splash, or as the start of the welcome in a new installation. |
 | `bloom-app-version` | string   | Last known app version. If it differs from current, splash screen is shown on update. |
+| `bloom-whats-new-seen` | string | Version whose What's new page was already shown. If it differs from current, Settings opens on that page once. A new installation saves it when the welcome ends or is skipped. |
+| `bloom-search-history` | JSON object | What was opened from the search before, to rank it. Only in the webview's local storage, never in `settings.json`. |
 
 ## Event System
 
@@ -223,15 +256,15 @@ UI re-renders with new values
 
 ```powershell
 # PowerShell: switch dock to smart mode
-$json = Get-Content "$env:APPDATA\bloom\settings.json" | ConvertFrom-Json
+$json = Get-Content "$env:APPDATA\com.sehaz.bloom\settings.json" | ConvertFrom-Json
 $json.'bloom-dock-mode' = 'smart'
-$json | ConvertTo-Json | Set-Content "$env:APPDATA\bloom\settings.json"
+$json | ConvertTo-Json | Set-Content "$env:APPDATA\com.sehaz.bloom\settings.json"
 ```
 
 ```python
 # Python: disable dock
 import json, os
-path = os.path.join(os.environ['APPDATA'], 'bloom', 'settings.json')
+path = os.path.join(os.environ['APPDATA'], 'com.sehaz.bloom', 'settings.json')
 with open(path) as f: settings = json.load(f)
 settings['bloom-dock-enabled'] = 'false'
 with open(path, 'w') as f: json.dump(settings, f)
@@ -243,5 +276,5 @@ with open(path, 'w') as f: json.dump(settings, f)
 - The `useSettingsSync` hook auto-converts `"true"` / `"false"` strings to booleans.
 - `auto-hide` mode values in `bloom-dock-mode` and `bloom-notch-mode` are legacy aliases for `smart` — they are mapped automatically.
 - Changing `bloom-scale` triggers AppBar re-registration to adjust reserved screen space.
-- Settings → General → Reset to Defaults removes every `bloom-` key from `settings.json` and `localStorage` (except the `bloom-first-run` / `bloom-app-version` lifecycle sentinels), then restarts Bloom. Pinned apps (`pinned_apps.json`) and uploaded icons (`custom_icons/`) are preserved.
+- Settings → General → Reset to Defaults removes every `bloom-` key from `settings.json` and `localStorage` (except the lifecycle sentinels `bloom-first-run`, `bloom-app-version` and `bloom-whats-new-seen`, what you wrote: `bloom-notes-text` and `bloom-reminders`, and what you arranged in the dock: `bloom-dock-groups` and `bloom-dock-flowers`), then restarts Bloom. The saved profiles are removed too; one in effect goes back to Normal first. Pinned apps (`pinned_apps.json`) and uploaded icons (`custom_icons/`) are preserved.
 - Theme changes (`bloom-theme-*`) are applied by reading all theme values from `localStorage` and calling `applyTheme()` — the theme system depends on all five theme keys being in sync.

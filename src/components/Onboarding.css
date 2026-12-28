@@ -1,436 +1,745 @@
-.onboarding-root {
-	--guide-panel: #202020;
-	--guide-text: #f3f3f3;
-	--guide-muted: #b7b7b7;
-	--guide-border: #ffffff29;
-	--guide-control: #292929;
-	--guide-selected: #ffffff17;
-	--guide-hover: #ffffff0e;
-	--guide-primary: #eeeeee;
-	--guide-primary-text: #202020;
-	--guide-primary-hover: #ffffff;
-	--guide-arrow: #d3d3d3;
-	--guide-error: #ffc4b9;
-	--guide-toggle: #686868;
+/* The welcome: a card in the middle of the screen, which makes room for the
+   real Island or Dock while it talks about them (see Onboarding.tsx). */
+.onboarding {
+	--ink: var(--bloom-text, #fff);
+	--muted: color-mix(in srgb, var(--ink) 72%, transparent);
+	--fill: color-mix(in srgb, var(--ink) 7%, transparent);
+	--fill-hover: color-mix(in srgb, var(--ink) 12%, transparent);
+	--line: color-mix(in srgb, var(--ink) 9%, transparent);
+	--panel: #17181c;
+	--accent: var(--bloom-accent, #007aff);
+	/* The accent, seen on a card of the accent's own color too. */
+	--ring: color-mix(in srgb, var(--accent) 55%, var(--ink));
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 	position: fixed;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	pointer-events: none;
-	z-index: 10000;
-	font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
-	color: var(--guide-text);
-	color-scheme: dark;
-}
-.onboarding-window {
-	position: absolute;
-	left: 0;
 	top: 0;
-	will-change: transform;
-	display: flex;
-	flex-direction: column;
-	overflow: visible;
-	pointer-events: auto;
-	border: 1px solid var(--guide-border);
-	border-radius: 24px;
-	background: var(--guide-panel);
-	box-shadow: inset 0 1px 0 #ffffff0c;
-	text-align: left;
+	left: 0;
+	z-index: 10000;
+	color: var(--ink);
+	font:
+		500 13px / 1.5 "Inter Variable",
+		"Segoe UI",
+		sans-serif;
 	user-select: none;
 }
-.onboarding-watermark-clip {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	border-radius: 24px;
-	pointer-events: none;
+
+.light-mode .onboarding {
+	--panel: #fff;
 }
-.onboarding-arrow {
-	position: absolute;
-	width: 112px;
-	height: 56px;
-	color: var(--guide-arrow);
-	pointer-events: none;
+
+.light-mode:is(.theme-custom, .theme-adaptive) .onboarding {
+	--muted: color-mix(in srgb, var(--ink) 84%, transparent);
 }
-.onboarding-arrow path {
-	stroke: currentColor;
-	stroke-width: 1.6;
-	stroke-linecap: round;
-	stroke-linejoin: round;
+
+.onboarding :is(button, input) {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
 }
-.onboarding-arrow.is-outside.points-up {
-	left: calc(50% + 76px);
-	top: -56px;
+
+.onboarding :focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
 }
-.onboarding-arrow.is-outside.points-down {
-	left: calc(50% - 188px);
-	bottom: -54px;
-	rotate: 180deg;
-}
-.onboarding-arrow.is-inside {
-	right: 24px;
-	top: 65px;
-	width: 32px;
-	height: 28px;
-}
-.onboarding-arrow.is-inside.points-down {
-	top: 63px;
-	rotate: 180deg;
-}
-.onboarding-watermark {
-	position: absolute;
-	width: 430px;
-	height: 430px;
-	left: -235px;
-	bottom: -124px;
-	opacity: 0.055;
-	pointer-events: none;
-}
-.onboarding-header {
+
+.onboarding-card {
 	position: relative;
 	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 17px 23px;
+	flex-direction: column;
+	width: 560px;
+	height: 424px;
+	animation: onboarding-arrive 280ms var(--ease-out) backwards;
 }
-.onboarding-header > span {
-	font-size: 21px;
-	font-weight: 600;
-	letter-spacing: -1px;
+
+/* The card itself, on its own layer: the first time the flower comes before it. */
+.onboarding-card::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: 1px solid var(--bloom-border, rgb(255 255 255 / 0.1));
+	border-radius: 26px;
+	background: linear-gradient(var(--bloom-bg-expanded, rgb(0 0 0 / 0.92)) 0 0), var(--panel);
+	box-shadow: 0 14px 30px -6px rgb(0 0 0 / 0.42);
 }
-.onboarding-root button {
-	font: inherit;
-	cursor: pointer;
-	border: 0;
-}
-.onboarding-header button,
-.onboarding-back {
-	display: grid;
-	place-items: center;
-	width: 30px;
-	height: 30px;
-	background: transparent;
-	color: var(--guide-muted);
-	border-radius: 50%;
-}
-.onboarding-header button:hover,
-.onboarding-back:hover {
-	background: var(--guide-hover);
-	color: var(--guide-text);
-}
-.onboarding-root button:focus-visible,
-.onboarding-segments label:has(input:focus-visible),
-.onboarding-preferences label:has(input:focus-visible) {
-	outline: 2px solid #8fb7fa;
-	outline-offset: 4px;
-}
-.onboarding-root button:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-.onboarding-content {
+
+/* ─── Pages ─────────────────────────────────────────────────────────────── */
+
+.onboarding-page {
 	position: relative;
 	flex: 1;
 	min-height: 0;
-	padding: 16px 32px 0;
+	display: flex;
+	flex-direction: column;
+	padding: 36px 36px 0;
 }
-.onboarding-content h1 {
-	font-size: 27px;
-	line-height: 1.16;
-	font-weight: 600;
-	letter-spacing: -0.9px;
+
+.onboarding-page > * {
+	animation: onboarding-rise 320ms var(--ease-out) backwards;
+}
+
+.onboarding-page > :nth-child(2) {
+	animation-delay: 35ms;
+}
+
+.onboarding-page > :nth-child(3) {
+	animation-delay: 70ms;
+}
+
+.onboarding-page > :nth-child(4) {
+	animation-delay: 105ms;
+}
+
+.onboarding-page h1 {
+	font-size: 24px;
+	font-weight: 650;
+	line-height: 1.25;
+	letter-spacing: -0.5px;
+}
+
+/* It takes the keyboard on every step, for the screen readers. */
+.onboarding h1:focus-visible {
 	outline: none;
-	margin: 0 0 12px;
 }
-.onboarding-description {
+
+.onboarding-page > p {
+	margin-top: 6px;
+	font-size: 13.5px;
+	color: var(--muted);
 	text-wrap: pretty;
-	font-size: 14px;
-	line-height: 1.5;
-	color: var(--guide-muted);
-	margin: 0;
 }
+
+.onboarding-page:is(.is-welcome, .is-finish) {
+	align-items: center;
+	text-align: center;
+}
+
+.onboarding-page.is-welcome {
+	justify-content: center;
+	padding-top: 20px;
+}
+
+/* The flower lights up the card. */
+.onboarding-page.is-welcome::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 -60px;
+	border-radius: 26px;
+	background: radial-gradient(
+		300px 210px at 50% 134px,
+		rgb(140 92 246 / 0.34),
+		rgb(200 80 192 / 0.13) 55%,
+		transparent
+	);
+	animation: onboarding-glow 900ms 300ms ease backwards;
+}
+
+.onboarding-page.is-welcome > p {
+	max-width: 380px;
+}
+
+.onboarding-hero {
+	width: 84px;
+	margin-bottom: 14px;
+}
+
+.is-welcome > .onboarding-hero {
+	width: 152px;
+	margin-bottom: 22px;
+}
+
+.onboarding-tips {
+	display: grid;
+	gap: 14px;
+	margin-top: 32px;
+	font-size: 13.5px;
+	list-style: none;
+	text-align: left;
+}
+
+.onboarding-tips > li {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.onboarding-tips > li > span {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background: var(--fill);
+}
+
+.is-finish > .onboarding-tips {
+	gap: 8px;
+	margin-top: 20px;
+	font-size: 13px;
+}
+
+.is-finish > .onboarding-tips span {
+	width: 36px;
+	height: 36px;
+}
+
+/* ─── Styles ────────────────────────────────────────────────────────────── */
+
+.onboarding-styles {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 12px;
+	margin-top: 20px;
+}
+
+.onboarding-style {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 6px 6px 12px;
+	border-radius: 18px;
+	background: var(--fill);
+	cursor: pointer;
+	transition:
+		transform 90ms ease-out,
+		background-color 140ms ease;
+}
+
+.onboarding-style:hover {
+	background: var(--fill-hover);
+}
+
+.onboarding-style:active {
+	transform: scale(0.97);
+}
+
+.onboarding-style:has(:checked) {
+	background: var(--fill-hover);
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.onboarding-style:has(:focus-visible) {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
+
+.onboarding-style > input {
+	position: absolute;
+	opacity: 0;
+}
+
+.onboarding-style > b {
+	margin: 10px 8px 2px;
+	font-weight: 650;
+}
+
+.onboarding-style > small {
+	margin: 0 8px;
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--muted);
+	text-wrap: pretty;
+}
+
+.onboarding-style-check {
+	position: absolute;
+	top: 120px;
+	right: 12px;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--bloom-on-accent, #fff);
+	opacity: 0;
+	transform: scale(0.4);
+	transition:
+		transform 260ms cubic-bezier(0.34, 1.4, 0.64, 1),
+		opacity 110ms ease;
+}
+
+:checked ~ .onboarding-style-check {
+	opacity: 1;
+	transform: none;
+}
+
+/* A small desktop: its own colors, whatever the theme. */
+.style-scene {
+	--glass: rgb(10 11 15 / 0.92);
+	position: relative;
+	height: 104px;
+	overflow: hidden;
+	border-radius: 12px;
+	background: linear-gradient(165deg, #1d2655, #5a3a7e 58%, #c0667a);
+	color: #fff;
+}
+
+.style-scene.is-colorful {
+	--glass: hsl(255 42% 20% / 0.94);
+}
+
+.is-colorful > :is(.style-island, .style-dock) {
+	box-shadow: 0 0 0 1px rgb(167 139 250 / 0.55);
+}
+
+.style-island,
+.style-dock {
+	position: absolute;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	background: var(--glass);
+	transform: translateX(-50%);
+}
+
+.style-island {
+	top: 0;
+	justify-content: center;
+	min-width: 62px;
+	height: 17px;
+	border-radius: 0 0 8px 8px;
+	font-size: 9px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.is-full > .style-island {
+	flex-wrap: wrap;
+	gap: 7px 12px;
+	width: 104px;
+	height: 43px;
+	border-radius: 0 0 11px 11px;
+}
+
+.style-search {
+	display: flex;
+	align-items: center;
+	width: 88px;
+	height: 15px;
+	padding: 0 5px;
+	border-radius: 5px;
+	background: rgb(255 255 255 / 0.16);
+}
+
+.style-dock {
+	bottom: 0;
+	align-items: flex-end;
+	gap: 5px;
+	height: 29px;
+	padding: 0 8px 5px;
+	border-radius: 10px 10px 0 0;
+}
+
+.style-dock > span {
+	width: 19px;
+	height: 19px;
+	transform-origin: 50% 100%;
+}
+
+.style-dock :is(img, .bloom-badge) {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* The magnifier, open over the middle one. */
+.is-full .style-dock > :nth-child(2),
+.is-full .style-dock > :nth-child(4) {
+	transform: scale(1.18);
+}
+
+.is-full .style-dock > :nth-child(3) {
+	transform: scale(1.5);
+}
+
+/* They come alive under the pointer: the petals turn, the magnifier goes by. */
+.onboarding-style:hover .bloom-badge-petals {
+	transform: rotate(var(--petal));
+	transition-delay: calc(var(--i) * 50ms);
+}
+
+.onboarding-style:hover .is-full .style-dock > span {
+	animation: style-magnify 620ms calc(var(--i) * 80ms) ease-in-out;
+}
+
+@keyframes style-magnify {
+	50% {
+		transform: scale(1.5);
+	}
+}
+
+/* ─── Last details ──────────────────────────────────────────────────────── */
+
+.onboarding-rows {
+	margin-top: 20px;
+	border-radius: 18px;
+	background: var(--fill);
+}
+
+.onboarding-rows > * {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 56px;
+	margin: 0 14px;
+}
+
+.onboarding-rows > * + * {
+	border-top: 1px solid var(--line);
+}
+
+.onboarding-rows > * > :first-child {
+	flex: 1;
+	min-width: 0;
+	line-height: 1.35;
+}
+
+.onboarding-rows b {
+	display: block;
+	font-weight: 600;
+}
+
+.onboarding-rows small {
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.onboarding .segments {
+	position: relative;
+	display: grid;
+	width: 246px;
+	padding: 2px;
+	border-radius: 9px;
+	background: var(--fill);
+}
+
+.onboarding .segments-thumb {
+	position: absolute;
+	inset: 2px auto 2px 2px;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--ink) 17%, transparent);
+	transition: transform 240ms var(--ease-out);
+}
+
+.light-mode .onboarding .segments-thumb {
+	background: #fff;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+}
+
+.onboarding .segments button {
+	position: relative;
+	height: 26px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 7px;
+	background: none;
+	font-size: 12px;
+	color: var(--muted);
+	transition: color 140ms ease;
+}
+
+.onboarding .segments button:is(:hover, [aria-checked="true"]) {
+	color: var(--ink);
+}
+
+.onboarding .segments button[aria-checked="true"] {
+	font-weight: 600;
+}
+
+/* Swatches: how the glass will look. */
+.onboarding-look {
+	appearance: none;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: var(--look);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent);
+	transition: transform 90ms ease-out;
+}
+
+.onboarding-look:active {
+	transform: scale(0.92);
+}
+
+.onboarding-look.is-dark {
+	background: #0c0d10;
+}
+
+.onboarding-look.is-light {
+	background: #f5f5f7;
+}
+
+/* The four panes of Windows, in its color. */
+.onboarding-look.is-adaptive {
+	background:
+		linear-gradient(#fff 0 0) 50% / 1.5px 100% no-repeat,
+		linear-gradient(#fff 0 0) 50% / 100% 1.5px no-repeat,
+		var(--look);
+}
+
+.onboarding-look:checked {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.onboarding-look:checked:focus-visible {
+	outline-color: var(--ink);
+}
+
+.onboarding-switch {
+	appearance: none;
+	flex: none;
+	position: relative;
+	width: 38px;
+	height: 22px;
+	border-radius: 11px;
+	background: color-mix(in srgb, var(--ink) 20%, transparent);
+	transition: background-color 180ms ease;
+}
+
+.onboarding-switch::before {
+	content: "";
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+	transition: transform 240ms var(--ease-out);
+}
+
+.onboarding-switch:checked {
+	background: var(--accent);
+}
+
+.onboarding-switch:checked::before {
+	background: var(--bloom-on-accent, #fff);
+	transform: translateX(16px);
+}
+
+/* ─── Foot ──────────────────────────────────────────────────────────────── */
+
+.onboarding-error {
+	position: relative;
+	margin: 0 36px 10px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: #ff8078;
+	user-select: text;
+}
+
+.light-mode .onboarding-error {
+	color: #a01414;
+}
+
 .onboarding-footer {
 	position: relative;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	padding: 19px 24px;
-	min-height: 74px;
+	gap: 6px;
+	padding: 0 24px 24px 36px;
 }
-.onboarding-progress {
-	font-size: 11px;
-	color: var(--guide-muted);
-	font-variant-numeric: tabular-nums;
-}
-.onboarding-actions {
+
+.onboarding-dots {
+	flex: 1;
 	display: flex;
-	gap: 17px;
-	align-items: center;
+	gap: 6px;
 }
-.onboarding-primary {
-	display: flex;
-	gap: 12px;
-	align-items: center;
-	justify-content: center;
-	color: var(--guide-primary-text);
-	background: var(--guide-primary);
-	padding: 11px 17px;
-	border-radius: 24px;
-	font-size: 12px !important;
-	font-weight: 600 !important;
-	min-width: 114px;
-	box-shadow: none;
+
+.onboarding-dots > i {
+	width: 6px;
+	height: 6px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--ink) 28%, transparent);
+	transition: background-color 200ms ease;
 }
-.onboarding-primary:hover {
-	background: var(--guide-primary-hover);
+
+.onboarding-dots > .is-current {
+	width: 18px;
+	background: var(--ink);
 }
-.onboarding-link {
-	background: none;
-	color: var(--guide-muted);
-	font-size: 12px !important;
-	padding: 6px 0;
-}
-.onboarding-link:hover {
-	color: var(--guide-text);
-	text-decoration: underline;
-}
-.onboarding-mode-choices {
-	margin-top: 28px;
-	display: grid;
-	gap: 16px;
-}
-.onboarding-mode-group {
+
+.onboarding-footer > button {
+	height: 36px;
+	padding: 0 14px;
 	border: 0;
-	min-width: 0;
+	border-radius: 12px;
+	background: none;
+	color: var(--muted);
+	transition:
+		transform 90ms ease-out,
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.onboarding-footer > button:hover {
+	background: var(--fill);
+	color: var(--ink);
+}
+
+.onboarding-footer > button:active {
+	transform: scale(0.97);
+}
+
+.onboarding-footer > .onboarding-back {
+	display: grid;
+	place-items: center;
+	width: 36px;
 	padding: 0;
-	margin: 0;
 }
-.onboarding-mode-group legend {
-	display: flex;
-	width: 100%;
-	justify-content: space-between;
-	align-items: baseline;
-	font-size: 14px;
-	font-weight: 600;
-	margin-bottom: 9px;
+
+.onboarding-footer > .onboarding-primary {
+	min-width: 116px;
+	margin-left: 4px;
+	background: var(--ink);
+	color: var(--panel);
+	font-weight: 650;
 }
-.onboarding-mode-group legend span {
-	color: var(--guide-muted);
-	font-size: 10px;
-	font-weight: 400;
+
+.onboarding-footer > .onboarding-primary:hover {
+	background: color-mix(in srgb, var(--ink) 88%, var(--panel));
+	color: var(--panel);
 }
-.onboarding-segments {
-	display: flex;
-	border: 1px solid var(--guide-border);
-	background: var(--guide-control);
-	border-radius: 11px;
-	padding: 3px;
-}
-.onboarding-segments label {
-	position: relative;
-	flex: 1;
-	display: flex;
-	gap: 7px;
-	justify-content: center;
-	align-items: center;
-	padding: 7px 0;
-	border-radius: 8px;
-	font-size: 12px;
-	color: var(--guide-muted);
-	cursor: pointer;
-}
-.onboarding-segments input {
+
+/* ─── The arrow to the real Island or Dock ──────────────────────────────── */
+
+.onboarding-arrow {
 	position: absolute;
-	opacity: 0;
-	width: 1px;
-	height: 1px;
+	bottom: 100%;
+	left: calc(50% - 32px);
+	width: 64px;
+	height: 88px;
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
 }
-.onboarding-segments label.selected {
-	color: var(--guide-text);
-	background: var(--guide-selected);
-	box-shadow:
-		0 1px 4px #0000001c,
-		inset 0 1px 0 #ffffff0e;
+
+.onboarding-arrow.is-down {
+	top: 100%;
+	bottom: auto;
+	transform: scaleY(-1);
 }
-.onboarding-mode-group > p {
-	text-wrap: pretty;
-	white-space: pre-line;
-	color: var(--guide-muted);
-	font-size: 11px;
-	line-height: 1.45;
-	min-height: 32px;
-	margin: 8px 0 0;
+
+.onboarding-arrow > .is-outline {
+	stroke: rgb(0 0 0 / 0.4);
+	stroke-width: 6;
 }
-.onboarding-preferences {
-	margin-top: 14px;
+
+.onboarding-arrow > .is-ink {
+	stroke: #fff;
+	stroke-width: 2.6;
 }
-.onboarding-preferences > label {
-	display: flex;
-	align-items: center;
-	gap: 16px;
-	padding: 8px 0;
-	min-height: 42px;
-	cursor: pointer;
+
+.light-mode .onboarding-arrow > .is-outline {
+	stroke: rgb(255 255 255 / 0.7);
 }
-.onboarding-preferences > label + label {
-	border-top: 1px solid var(--guide-border);
+
+.light-mode .onboarding-arrow > .is-ink {
+	stroke: #1c1c1e;
 }
-.onboarding-preferences select {
-	max-width: 200px;
-	padding: 6px 10px;
-	border: 1px solid var(--guide-border);
-	border-radius: 8px;
-	background: var(--guide-control);
-	color: inherit;
-	font: inherit;
-	font-size: 12px;
+
+.onboarding-arrow path {
+	stroke-dasharray: 1;
+	animation: onboarding-draw 420ms 260ms ease-in-out backwards;
 }
-.onboarding-preferences select:focus-visible {
-	outline: 2px solid #8fb7fa;
-	outline-offset: 3px;
+
+.onboarding-arrow path:last-child {
+	animation-duration: 140ms;
+	animation-delay: 660ms;
 }
-.onboarding-preferences label > span:first-child {
-	flex: 1;
-	font-size: 14px;
+
+/* ─── The first time ────────────────────────────────────────────────────── */
+
+/* The flower opens in the middle of the screen. Then the card appears around it
+   while it goes to its place, and what the card says comes in. */
+.onboarding-card.is-opening {
+	animation: none;
 }
-.onboarding-preferences small {
-	display: block;
-	font-size: 10px;
-	margin-top: 5px;
-	color: var(--guide-muted);
+
+.is-opening .onboarding-hero {
+	animation: onboarding-settle 760ms 1180ms cubic-bezier(0.5, 0, 0.1, 1) backwards;
 }
-.onboarding-preferences input {
-	position: absolute;
-	opacity: 0;
-	width: 1px;
-	height: 1px;
+
+.onboarding-card.is-opening::before {
+	animation: onboarding-arrive 520ms 1300ms var(--ease-out) backwards;
 }
-.onboarding-toggle {
-	display: block;
-	width: 35px;
-	height: 20px;
-	border-radius: 20px;
-	background: var(--guide-toggle);
-	padding: 2px;
-	transition: background 0.16s;
+
+.is-opening .is-welcome::before {
+	animation-delay: 1500ms;
 }
-.onboarding-toggle::before {
-	content: "";
-	display: block;
-	height: 16px;
-	width: 16px;
-	border-radius: 50%;
-	background: #fafafa;
-	box-shadow: 0 1px 3px #0005;
-	transition: transform 0.16s;
+
+.is-opening :is(h1, p, .onboarding-footer) {
+	animation: onboarding-rise 420ms var(--ease-out) backwards;
+	animation-delay: 1620ms;
 }
-.onboarding-preferences input:checked + .onboarding-toggle {
-	background: #397cef;
+
+.is-opening p {
+	animation-delay: 1690ms;
 }
-.onboarding-preferences input:checked + .onboarding-toggle::before {
-	transform: translateX(15px);
+
+.is-opening .onboarding-footer {
+	animation-delay: 1800ms;
 }
-.onboarding-preferences > p {
-	font-size: 10px;
-	color: var(--guide-muted);
-	margin-top: 28px;
+
+@keyframes onboarding-arrive {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
 }
-.onboarding-error {
-	font-size: 11px;
-	color: var(--guide-error);
-	margin-top: 13px;
-	line-height: 1.4;
-	max-height: 44px;
-	overflow: auto;
-	user-select: text;
+
+@keyframes onboarding-rise {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
 }
-.onboarding-status {
-	font-size: 12px;
-	color: var(--guide-muted);
-	margin-top: 18px;
+
+@keyframes onboarding-glow {
+	from {
+		opacity: 0;
+	}
 }
-.onboarding-card {
-	position: relative;
-	width: 500px;
-	height: 400px;
-	display: flex;
-	flex-direction: column;
+
+@keyframes onboarding-settle {
+	from {
+		transform: translateY(76px) scale(1.5);
+	}
 }
-.onboarding-page {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
+
+@keyframes onboarding-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
 }
-.onboarding-hint {
-	color: var(--guide-muted);
-	font-size: 13px;
-	line-height: 1.5;
-	margin-top: 20px;
-	text-wrap: pretty;
-}
-.onboarding-hint > p {
-	margin: 0;
-}
-.onboarding-hint > p + p {
-	margin-top: 8px;
-}
-.is-welcome .onboarding-content {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	text-align: center;
-	padding: 0 36px 12px;
-}
-.is-welcome .onboarding-content h1 {
-	font-size: 32px;
-	letter-spacing: -1.1px;
-}
-.is-welcome .onboarding-hint {
-	font-size: 11px;
-	margin: 22px auto 0;
-}
-.light-mode .onboarding-root {
-	--guide-panel: #f5f5f5;
-	--guide-text: #1c1c1e;
-	--guide-muted: #5c5c60;
-	--guide-border: #00000024;
-	--guide-control: #eaeaea;
-	--guide-selected: #ffffff;
-	--guide-hover: #0000000a;
-	--guide-primary: #262626;
-	--guide-primary-text: #fafafa;
-	--guide-primary-hover: #101010;
-	--guide-arrow: #454548;
-	--guide-error: #a83225;
-	--guide-toggle: #a0a0a0;
-	color-scheme: light;
-}
-.light-mode .onboarding-watermark {
-	filter: brightness(0);
-}
-.theme-adaptive .onboarding-root,
-.theme-custom .onboarding-root {
-	/* Keep desktop accent colors, with an opaque panel for legibility. */
-	--guide-panel: rgb(from var(--bloom-bg) r g b / 1);
-}
+
 @media (prefers-reduced-motion: reduce) {
-	.onboarding-root *,
-	.onboarding-root *::before {
+	.onboarding *,
+	.onboarding *::before {
+		animation: none !important;
 		transition: none !important;
 	}
 }
+
 @media (forced-colors: active) {
-	.onboarding-window {
-		border: 1px solid CanvasText;
-		background: Canvas;
-		color: CanvasText;
+	.onboarding-style:has(:checked) {
+		outline: 2px solid Highlight;
 	}
-	.onboarding-watermark {
-		display: none;
+
+	.onboarding-dots > i {
+		background: GrayText;
 	}
-	.onboarding-primary,
-	.onboarding-segments label.selected {
-		border: 1px solid Highlight;
+
+	.onboarding-dots > .is-current {
+		background: Highlight;
+	}
+
+	.onboarding-footer > .onboarding-primary {
+		border: 1px solid ButtonText;
 	}
 }

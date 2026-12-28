@@ -1,33 +1,33 @@
-import { Volume2, Sun, ArrowLeftToLine, ArrowRightToLine } from "lucide-react";
-import { SettingRow } from "./SettingRow";
+import { ArrowLeftToLine, ArrowRightToLine, MoveHorizontal, Sun, Volume2 } from "lucide-react";
+import type { HudSide } from "../hudSide";
 import { t, useTranslation } from "../i18n";
+import { Segments, Switch } from "./controls";
+import { SettingRow } from "./SettingRow";
+import type { useSettings } from "./useSettings";
 
-interface OverlaysTabProps {
-	volumeOverlayEnabled: boolean;
-	toggleVolumeOverlay: () => void;
-	volumeEdgeEnabled: boolean;
-	toggleVolumeEdge: () => void;
-	brightnessOverlayEnabled: boolean;
-	toggleBrightnessOverlay: () => void;
-	brightnessEdgeEnabled: boolean;
-	toggleBrightnessEdge: () => void;
-}
+const edgeIcon = (side: HudSide) => (side === "left" ? ArrowLeftToLine : ArrowRightToLine);
 
-export function OverlaysTab({
-	volumeOverlayEnabled,
-	toggleVolumeOverlay,
-	volumeEdgeEnabled,
-	toggleVolumeEdge,
-	brightnessOverlayEnabled,
-	toggleBrightnessOverlay,
-	brightnessEdgeEnabled,
-	toggleBrightnessEdge
-}: OverlaysTabProps) {
+const edgeDesc = (side: HudSide) =>
+	t(side === "left" ? "settings.overlays.edgeDescLeft" : "settings.overlays.edgeDescRight");
+
+export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
 	useTranslation();
+	const { volumeOverlayEnabled, brightnessOverlayEnabled } = settings;
+	// With both HUDs on one edge and volume able to open from it, the edge is
+	// shared: one hover opens both when they stack, else volume first (see
+	// `hud::edge_claims` in services.rs). Settings can't tell which applies,
+	// so the hint covers both.
+	const volumeOwnsSharedEdge =
+		settings.volumeOverlayPosition === settings.brightnessOverlayPosition &&
+		volumeOverlayEnabled &&
+		settings.volumeEdgeEnabled;
+	const sides = [
+		{ value: "left", label: t("common.left") },
+		{ value: "right", label: t("common.right") }
+	] as const;
 
 	return (
 		<>
-			<div className="setting-group-label">{t("settings.groups.overlays")}</div>
 			<div className="setting-group">
 				<SettingRow
 					previewId="volume-hud"
@@ -35,60 +35,77 @@ export function OverlaysTab({
 					label={t("settings.overlays.volume")}
 					desc={t("settings.overlays.volumeDesc")}
 				>
-					<label className="toggle-switch">
-						<input type="checkbox" checked={volumeOverlayEnabled} onChange={toggleVolumeOverlay} />
-						<span className="slider"></span>
-					</label>
+					<Switch checked={volumeOverlayEnabled} onChange={settings.toggleVolumeOverlay} />
 				</SettingRow>
+				<SettingRow
+					previewId="volume-position"
+					icon={MoveHorizontal}
+					label={t("settings.overlays.position")}
+					of={t("notch.music.volume")}
+					desc={t("settings.overlays.volumePositionDesc")}
+				>
+					<Segments
+						value={settings.volumeOverlayPosition}
+						options={sides}
+						disabled={!volumeOverlayEnabled}
+						onChange={settings.handleVolumeOverlayPositionChange}
+					/>
+				</SettingRow>
+				<SettingRow
+					previewId="volume-edge-hover"
+					icon={edgeIcon(settings.volumeOverlayPosition)}
+					label={t("settings.overlays.volumeEdge")}
+					of={t("notch.music.volume")}
+					desc={edgeDesc(settings.volumeOverlayPosition)}
+				>
+					<Switch
+						checked={settings.volumeEdgeEnabled}
+						disabled={!volumeOverlayEnabled}
+						onChange={settings.toggleVolumeEdge}
+					/>
+				</SettingRow>
+			</div>
 
-				{volumeOverlayEnabled && (
-					<SettingRow
-						previewId="volume-edge-hover"
-						icon={ArrowLeftToLine}
-						label={t("settings.overlays.volumeEdge")}
-						desc={t("settings.overlays.volumeEdgeDesc")}
-					>
-						<label className="toggle-switch">
-							<input type="checkbox" checked={volumeEdgeEnabled} onChange={toggleVolumeEdge} />
-							<span className="slider"></span>
-						</label>
-					</SettingRow>
-				)}
-
+			<div className="setting-group">
 				<SettingRow
 					previewId="brightness-hud"
 					icon={Sun}
 					label={t("settings.overlays.brightness")}
 					desc={t("settings.overlays.brightnessDesc")}
 				>
-					<label className="toggle-switch">
-						<input
-							type="checkbox"
-							checked={brightnessOverlayEnabled}
-							onChange={toggleBrightnessOverlay}
-						/>
-						<span className="slider"></span>
-					</label>
+					<Switch checked={brightnessOverlayEnabled} onChange={settings.toggleBrightnessOverlay} />
 				</SettingRow>
-
-				{brightnessOverlayEnabled && (
-					<SettingRow
-						previewId="brightness-edge-hover"
-						icon={ArrowRightToLine}
-						label={t("settings.overlays.brightnessEdge")}
-						desc={t("settings.overlays.brightnessEdgeDesc")}
-						divider={false}
-					>
-						<label className="toggle-switch">
-							<input
-								type="checkbox"
-								checked={brightnessEdgeEnabled}
-								onChange={toggleBrightnessEdge}
-							/>
-							<span className="slider"></span>
-						</label>
-					</SettingRow>
-				)}
+				<SettingRow
+					previewId="brightness-position"
+					icon={MoveHorizontal}
+					label={t("settings.overlays.position")}
+					of={t("notch.commandCenter.brightness")}
+					desc={t("settings.overlays.brightnessPositionDesc")}
+				>
+					<Segments
+						value={settings.brightnessOverlayPosition}
+						options={sides}
+						disabled={!brightnessOverlayEnabled}
+						onChange={settings.handleBrightnessOverlayPositionChange}
+					/>
+				</SettingRow>
+				<SettingRow
+					previewId="brightness-edge-hover"
+					icon={edgeIcon(settings.brightnessOverlayPosition)}
+					label={t("settings.overlays.brightnessEdge")}
+					of={t("notch.commandCenter.brightness")}
+					desc={
+						volumeOwnsSharedEdge
+							? t("settings.overlays.edgeSharedDesc")
+							: edgeDesc(settings.brightnessOverlayPosition)
+					}
+				>
+					<Switch
+						checked={settings.brightnessEdgeEnabled}
+						disabled={!brightnessOverlayEnabled}
+						onChange={settings.toggleBrightnessEdge}
+					/>
+				</SettingRow>
 			</div>
 		</>
 	);

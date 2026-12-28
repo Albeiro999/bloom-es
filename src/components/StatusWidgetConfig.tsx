@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
 	DndContext,
 	DragOverlay,
@@ -18,6 +19,7 @@ import {
 	arrayMove
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { QUIET_DRAG } from "../settings/quietDrag";
 import {
 	CloudSun,
 	BatteryFull,
@@ -61,24 +63,36 @@ const DEFAULT_CONFIG: WidgetConfig = {
 
 const MAX_PER_ZONE = 2;
 
-/* ── Draggable pool chip ── */
-function PoolChip({ id }: { id: string }) {
+/* ── Pool chip: click it or drag it to a side ── */
+function PoolChip({ id, onAdd }: { id: string; onAdd?: () => void }) {
 	const def = WIDGET_DEFS.find((w) => w.id === id)!;
 	useTranslation();
-	const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
+	const { listeners, setNodeRef, isDragging } = useDraggable({ id });
 	const Icon = def.icon;
 	return (
-		<div
+		<button
+			type="button"
 			ref={setNodeRef}
+			data-widget={id}
 			className={`widget-pill widget-pill--available ${isDragging ? "dragging" : ""}`}
+			disabled={!onAdd}
+			onClick={onAdd}
 			{...listeners}
-			{...attributes}
 		>
 			<Icon size={12} strokeWidth={2} style={{ color: def.color }} />
 			<span>{t(def.labelKey)}</span>
-		</div>
+		</button>
 	);
 }
+
+/*
+ * Settings applies the interface scale with CSS `zoom` on its container, but
+ * dnd-kit measures rects and pointer movement in on-screen pixels, which
+ * already include that zoom. A transform set inside the zoomed tree is zoomed
+ * again, so it is divided by the zoom here, and the drag overlay is portalled
+ * out of the tree (see StatusWidgetConfig).
+ */
+const CssZoomContext = createContext(1);
 
 /* ── Sortable placed chip ── */
 function SortablePlacedChip({
@@ -98,46 +112,62 @@ function SortablePlacedChip({
 }) {
 	const def = WIDGET_DEFS.find((w) => w.id === id)!;
 	useTranslation();
-	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-		id
-	});
+	const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+	const zoom = useContext(CssZoomContext);
 
 	const style = {
-		transform: CSS.Transform.toString(transform),
+		transform: CSS.Transform.toString(
+			transform && { ...transform, x: transform.x / zoom, y: transform.y / zoom }
+		),
 		transition,
 		opacity: isDragging ? 0.4 : 1,
 		zIndex: isDragging ? 50 : ("auto" as const)
 	};
 
 	const Icon = def.icon;
+	/** What a button does; for the screen reader, also to which one. */
+	const says = (does: string) => ({ title: does, "aria-label": `${does}: ${t(def.labelKey)}` });
 
 	return (
 		<div
 			ref={setNodeRef}
 			style={style}
+			data-widget={id}
 			className={`widget-pill widget-pill--placed ${isDragging ? "dragging" : ""}`}
 		>
-			<div {...attributes} {...listeners} className="widget-pill-drag-handle">
+			<div {...listeners} className="widget-pill-drag-handle">
 				<Icon size={12} strokeWidth={2} style={{ color: def.color }} />
 				<span>{t(def.labelKey)}</span>
 			</div>
 			<div className="widget-pill-btns">
 				{idx > 0 && (
-					<button className="widget-pill-btn" onClick={() => onMove(id, -1)}>
+					<button
+						className="widget-pill-btn"
+						{...says(t("common.moveEarlier"))}
+						onClick={() => onMove(id, -1)}
+					>
 						<ChevronUp size={9} />
 					</button>
 				)}
 				{idx < total - 1 && (
-					<button className="widget-pill-btn" onClick={() => onMove(id, 1)}>
+					<button
+						className="widget-pill-btn"
+						{...says(t("common.moveLater"))}
+						onClick={() => onMove(id, 1)}
+					>
 						<ChevronDown size={9} />
 					</button>
 				)}
-				<button className="widget-pill-btn" title={t("common.swapSide")} onClick={() => onSwap(id)}>
+				<button
+					className="widget-pill-btn"
+					{...says(t("common.swapSide"))}
+					onClick={() => onSwap(id)}
+				>
 					<ArrowLeftRight size={9} />
 				</button>
 				<button
 					className="widget-pill-btn widget-pill-btn--x"
-					title={t("common.remove")}
+					{...says(t("common.remove"))}
 					onClick={() => onRemove(id)}
 				>
 					<X size={10} />
@@ -205,7 +235,10 @@ interface StatusWidgetConfigProps {
 export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps) {
 	const [config, setConfig] = useState<WidgetConfig>(() => value || DEFAULT_CONFIG);
 	const [activeId, setActiveId] = useState<string | null>(null);
+	const [zoom, setZoom] = useState(1);
+	const containerRef = useRef<HTMLDivElement>(null);
 	const draggedFromZone = useRef<"left" | "right" | null>(null);
+	const changed = useRef<string | null>(null);
 
 	useEffect(() => {
 		setConfig(value || DEFAULT_CONFIG);
@@ -216,25 +249,42 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 	const allPlaced = new Set([...config.left, ...config.right]);
 	const pool = WIDGET_DEFS.filter((w) => !allPlaced.has(w.id)).map((w) => w.id);
 
-	const emit = (next: WidgetConfig) => {
+	const emit = (next: WidgetConfig, id: string) => {
+		changed.current = id;
 		setConfig(next);
 		onChange(next);
 	};
 
+	// The keyboard stays on the widget that changed, wherever it went.
+	useEffect(() => {
+		const id = changed.current;
+		changed.current = null;
+		containerRef.current
+			?.querySelector<HTMLElement>(`button[data-widget="${id}"], [data-widget="${id}"] button`)
+			?.focus();
+	}, [config]);
+
+	const roomy = (["left", "right"] as const).find((side) => config[side].length < MAX_PER_ZONE);
+	const add = (side: "left" | "right", id: string) =>
+		emit({ ...config, [side]: [...config[side], id] }, id);
+
 	const remove = (id: string) => {
-		emit({
-			left: config.left.filter((x) => x !== id),
-			right: config.right.filter((x) => x !== id)
-		});
+		emit(
+			{
+				left: config.left.filter((x) => x !== id),
+				right: config.right.filter((x) => x !== id)
+			},
+			id
+		);
 	};
 
 	const swapSide = (id: string) => {
 		if (config.left.includes(id)) {
 			if (config.right.length >= MAX_PER_ZONE) return;
-			emit({ left: config.left.filter((x) => x !== id), right: [...config.right, id] });
+			emit({ left: config.left.filter((x) => x !== id), right: [...config.right, id] }, id);
 		} else {
 			if (config.left.length >= MAX_PER_ZONE) return;
-			emit({ right: config.right.filter((x) => x !== id), left: [...config.left, id] });
+			emit({ right: config.right.filter((x) => x !== id), left: [...config.left, id] }, id);
 		}
 	};
 
@@ -245,7 +295,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 			if (idx === -1) continue;
 			const swap = idx + dir;
 			if (swap < 0 || swap >= arr.length) return;
-			emit({ ...config, [side]: arrayMove(arr, idx, swap) });
+			emit({ ...config, [side]: arrayMove(arr, idx, swap) }, id);
 			return;
 		}
 	};
@@ -261,6 +311,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 		(event: DragStartEvent) => {
 			const id = event.active.id as string;
 			setActiveId(id);
+			setZoom(containerRef.current?.currentCSSZoom || 1);
 			const zone = getZoneOf(id);
 			draggedFromZone.current = zone === "pool" ? null : (zone as "left" | "right" | null);
 		},
@@ -291,7 +342,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 			// Pool item → add to zone
 			if (isPoolItem && targetZone) {
 				if (config[targetZone].length >= MAX_PER_ZONE) return;
-				emit({ ...config, [targetZone]: [...config[targetZone], itemId] });
+				add(targetZone, itemId);
 				return;
 			}
 
@@ -303,7 +354,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 					const oldIdx = arr.indexOf(itemId);
 					const newIdx = arr.indexOf(overId);
 					if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
-						emit({ ...config, [sourceZone]: arrayMove(arr, oldIdx, newIdx) });
+						emit({ ...config, [sourceZone]: arrayMove(arr, oldIdx, newIdx) }, itemId);
 					}
 				} else {
 					// Move between zones
@@ -316,7 +367,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 					} else {
 						targetArr.push(itemId);
 					}
-					emit({ ...config, [sourceZone]: newSource, [targetZone]: targetArr });
+					emit({ ...config, [sourceZone]: newSource, [targetZone]: targetArr }, itemId);
 				}
 				return;
 			}
@@ -334,7 +385,7 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 					if (!el) continue;
 					const r = el.getBoundingClientRect();
 					if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-						emit({ ...config, [side]: [...config[side], itemId] });
+						add(side, itemId);
 						return;
 					}
 				}
@@ -350,46 +401,58 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 		<DndContext
 			sensors={sensors}
 			collisionDetection={rectIntersection}
+			accessibility={QUIET_DRAG}
 			onDragStart={handleDragStart}
 			onDragEnd={handleDragEnd}
 		>
-			<div className="widget-config">
-				<DropZone
-					id="zone-left"
-					side="left"
-					items={config.left}
-					onSwap={swapSide}
-					onRemove={remove}
-					onMove={moveInSide}
-				/>
-				<DropZone
-					id="zone-right"
-					side="right"
-					items={config.right}
-					onSwap={swapSide}
-					onRemove={remove}
-					onMove={moveInSide}
-				/>
+			<CssZoomContext.Provider value={zoom}>
+				<div className="widget-config" ref={containerRef}>
+					<DropZone
+						id="zone-left"
+						side="left"
+						items={config.left}
+						onSwap={swapSide}
+						onRemove={remove}
+						onMove={moveInSide}
+					/>
+					<DropZone
+						id="zone-right"
+						side="right"
+						items={config.right}
+						onSwap={swapSide}
+						onRemove={remove}
+						onMove={moveInSide}
+					/>
 
-				{pool.length > 0 && (
-					<div className="widget-config-pool">
-						<div className="widget-config-pool-chips">
-							{pool.map((id) => (
-								<PoolChip key={id} id={id} />
-							))}
+					{pool.length > 0 && (
+						<div className="widget-config-pool">
+							<div className="widget-config-pool-chips">
+								{pool.map((id) => (
+									<PoolChip key={id} id={id} onAdd={roomy && (() => add(roomy, id))} />
+								))}
+							</div>
 						</div>
-					</div>
-				)}
-			</div>
+					)}
+				</div>
+			</CssZoomContext.Provider>
 
-			<DragOverlay>
-				{activeDef ? (
-					<div className="widget-pill widget-pill--dragging">
-						<activeDef.icon size={12} strokeWidth={2} style={{ color: activeDef.color }} />
-						<span>{t(activeDef.labelKey)}</span>
-					</div>
-				) : null}
-			</DragOverlay>
+			{/* Outside the zoomed (and backdrop-filtered) Settings tree, the
+			    overlay's fixed position lines up with the pointer; the inner
+			    zoom keeps the chip at the scaled size. */}
+			{createPortal(
+				<DragOverlay>
+					{activeDef ? (
+						<div
+							className="widget-pill widget-pill--dragging"
+							style={{ zoom, verticalAlign: "top" }}
+						>
+							<activeDef.icon size={12} strokeWidth={2} style={{ color: activeDef.color }} />
+							<span>{t(activeDef.labelKey)}</span>
+						</div>
+					) : null}
+				</DragOverlay>,
+				document.body
+			)}
 		</DndContext>
 	);
 }

@@ -1,6 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { t } from "../i18n";
+import { motion, useIsPresent } from "framer-motion";
+import { File, Folder, SquareArrowOutUpRight } from "lucide-react";
+import { layoutRect } from "../dockGeometry";
+import { stepGrid, stepIndex } from "../dockMenuNav";
+import { t, useTranslation } from "../i18n";
+import type { RegionRect } from "../windowRegion";
 import "./FolderStack.css";
 
 interface FolderEntry {
@@ -12,47 +17,51 @@ interface FolderEntry {
 
 const MAX_ITEMS = 20;
 const FAN_MAX = 8;
+/** Height of a fan item with its gap. */
+const FAN_STEP = 42;
+/** Height of a grid row with its gap, and of the rest of its card. */
+const GRID_STEP = 83.5;
+const GRID_REST = 52;
 const MARGIN = 8;
 
 interface FolderStackProps {
-	containerRef: React.RefObject<HTMLDivElement | null>;
 	/** Path of the dock extra; the backend only lists folders the Dock shows. */
 	folderPath: string;
-	/** Horizontal center of the folder icon, in visual (window) pixels. */
+	/** Horizontal center of the folder icon, in window pixels. */
 	anchorX: number;
-	/** Distance from the window's bottom edge to the popup, in visual pixels. */
+	/** Distance from the window's bottom edge to the popup, in window pixels. */
 	bottom: number;
-	scale: number;
 	mono: boolean;
+	/** Brings the keyboard to the dock and calls back once it is there; returns what gives it back. */
+	borrowKeyboard: (focus: () => void) => () => void;
 	onClose: () => void;
 	onError: (error: unknown) => void;
-	/** Called after the popup is placed, so the Dock can refresh its click region. */
-	onLayout: () => void;
+	/** The box of the popup once placed, for the dock's click area. */
+	onLayout: (rect: RegionRect) => void;
 }
 
+/** The newest files of a folder: fanned out from its icon while they are few, in a grid when not. */
 export function FolderStack({
-	containerRef,
 	folderPath,
 	anchorX,
 	bottom,
-	scale,
 	mono,
+	borrowKeyboard,
 	onClose,
 	onError,
 	onLayout
 }: FolderStackProps) {
+	useTranslation();
+	const present = useIsPresent();
+	const rootRef = useRef<HTMLDivElement>(null);
 	const [entries, setEntries] = useState<FolderEntry[] | null>(null);
 	const [failed, setFailed] = useState(false);
-	const [left, setLeft] = useState<number | null>(null);
+	const [width, setWidth] = useState(0);
 	const onCloseRef = useRef(onClose);
-	const onLayoutRef = useRef(onLayout);
 	onCloseRef.current = onClose;
-	onLayoutRef.current = onLayout;
 
 	useEffect(() => {
 		let disposed = false;
-		setEntries(null);
-		setFailed(false);
 		invoke<FolderEntry[]>("list_folder_entries", { path: folderPath, limit: MAX_ITEMS })
 			.then((list) => {
 				if (!disposed) setEntries(list);
@@ -65,25 +74,47 @@ export function FolderStack({
 		};
 	}, [folderPath]);
 
-	// Centered over the icon, kept inside the screen. The element's CSS zoom
-	// scales left/bottom, so visual pixels are divided by the scale below.
+	const room = window.innerHeight - bottom - MARGIN;
+	const count = entries?.length ?? 0;
+	const grid = count > Math.min(FAN_MAX, Math.floor(room / FAN_STEP) - 1);
+	// A fifth column when four would have to be scrolled.
+	const columns = count > 4 * Math.floor((room - GRID_REST) / GRID_STEP) ? 5 : 4;
+
+	// The fan starts with its first icon right over the folder's; the grid is
+	// centered on it. Both stay inside the window.
+	const left = Math.max(
+		MARGIN,
+		Math.min(anchorX - (grid ? width / 2 : 19), window.innerWidth - width - MARGIN)
+	);
+	useLayoutEffect(() => setWidth(rootRef.current!.offsetWidth), [entries, failed]);
+
 	useLayoutEffect(() => {
-		const el = containerRef.current;
-		if (!el) return;
-		const width = el.getBoundingClientRect().width;
-		setLeft(Math.max(MARGIN, Math.min(anchorX - width / 2, window.innerWidth - width - MARGIN)));
-		onLayoutRef.current();
-	}, [entries, failed, anchorX, scale]);
+		if (width) onLayout(layoutRect(rootRef.current!));
+	}, [entries, failed, left, width]);
 
 	useEffect(() => {
+		if (present) return borrowKeyboard(() => rootRef.current?.focus());
+	}, [present]);
+
+	useEffect(() => {
+		if (!present) return;
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") onCloseRef.current();
+			if (e.key === "Escape") return onCloseRef.current();
+			const buttons = Array.from(rootRef.current?.querySelectorAll("button") ?? []);
+			const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+			// The fan grows upwards: its first item is the one at the bottom.
+			const upwards: Record<string, string> = { ArrowUp: "ArrowDown", ArrowDown: "ArrowUp" };
+			const next = grid
+				? stepGrid(e.key, at, buttons.length, columns)
+				: stepIndex(upwards[e.key] ?? e.key, at, buttons.length);
+			if (next === null) return;
+			e.preventDefault();
+			buttons[next].focus();
 		};
 		// Presses on a dock extra are handled by its own click (toggle / switch).
 		const onMouseDown = (e: MouseEvent) => {
 			const target = e.target as Element | null;
-			if (containerRef.current?.contains(target as Node)) return;
-			if (target?.closest?.("[data-extra-id]")) return;
+			if (target?.closest?.(".folder-stack button, .folder-stack-grid, [data-extra-id]")) return;
 			onCloseRef.current();
 		};
 		window.addEventListener("keydown", onKeyDown);
@@ -92,67 +123,81 @@ export function FolderStack({
 			window.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("mousedown", onMouseDown);
 		};
-	}, []);
+	}, [present, grid, columns]);
 
 	const openPath = (path: string) => {
 		onClose();
 		invoke("open_dock_extra", { kind: "custom", path }).catch(onError);
 	};
 
-	const fan = !!entries && entries.length > 0 && entries.length <= FAN_MAX;
-	const maxHeight = Math.max(96, (window.innerHeight - bottom - MARGIN) / scale);
+	const item = (path: string, name: string, icon: React.ReactNode, i: number, className = "") => (
+		<button
+			type="button"
+			key={path}
+			className={`folder-stack-item ${className}`}
+			title={name}
+			onClick={() => openPath(path)}
+			// Each step of the fan leans out a little more than the one before.
+			style={{ "--i": i, "--lean": `${Math.round(i * i * 1.5)}px` } as CSSProperties}
+		>
+			{icon}
+			<span className="folder-stack-name">{name}</span>
+		</button>
+	);
 
+	const message = failed
+		? t("ui.dock.folderError")
+		: !entries
+			? t("ui.dock.folderLoading")
+			: count === 0
+				? t("ui.dock.folderEmpty")
+				: null;
 	return (
-		<div
-			ref={containerRef}
-			className={`folder-stack ${mono ? "folder-stack-mono" : ""}`}
+		<motion.div
+			ref={rootRef}
+			className={`folder-stack ${grid ? "folder-stack-grid" : "folder-stack-fan"} ${mono ? "folder-stack-mono" : ""}`}
+			tabIndex={-1}
 			style={{
-				left: (left ?? 0) / scale,
-				bottom: bottom / scale,
-				maxHeight,
-				visibility: left === null ? "hidden" : "visible",
-				zoom: scale
+				left,
+				bottom,
+				maxHeight: room,
+				pointerEvents: present ? undefined : "none"
 			}}
+			exit={{ opacity: 0, transition: { duration: 0.11 } }}
 			onClick={(e) => e.stopPropagation()}
 		>
-			{failed ? (
-				<div className="folder-stack-message">{t("ui.dock.folderError")}</div>
-			) : !entries ? (
-				<div className="folder-stack-message">{t("ui.dock.folderLoading")}</div>
-			) : entries.length === 0 ? (
-				<div className="folder-stack-message">{t("ui.dock.folderEmpty")}</div>
+			{message ? (
+				<div
+					className={`folder-stack-message${entries || failed ? "" : " is-loading"}`}
+					role="status"
+				>
+					{message}
+				</div>
 			) : (
-				<div className={fan ? "folder-stack-fan" : "folder-stack-grid"}>
-					{entries.map((entry, index) => (
-						<button
-							type="button"
-							key={entry.path}
-							className="folder-stack-item"
-							title={entry.name}
-							onClick={() => openPath(entry.path)}
-							style={fan ? { marginLeft: Math.round(index * index * 1.5) } : undefined}
-						>
-							{entry.icon ? (
-								<img
-									className="folder-stack-icon"
-									src={entry.icon}
-									alt=""
-									draggable={false}
-								/>
+				<div className="folder-stack-items" style={{ "--columns": columns } as CSSProperties}>
+					{entries!.map((entry, i) =>
+						item(
+							entry.path,
+							entry.name,
+							entry.icon ? (
+								<img className="folder-stack-icon" src={entry.icon} alt="" draggable={false} />
 							) : (
-								<div className="folder-stack-icon folder-stack-fallback">
-									{entry.name.charAt(0)}
-								</div>
-							)}
-							<span className="folder-stack-name">{entry.name}</span>
-						</button>
-					))}
+								<span className="folder-stack-icon">
+									{entry.is_dir ? <Folder strokeWidth={1.5} /> : <File strokeWidth={1.5} />}
+								</span>
+							),
+							i
+						)
+					)}
 				</div>
 			)}
-			<div className="folder-stack-divider" />
-			<button type="button" className="folder-stack-footer" onClick={() => openPath(folderPath)}>
-				{t("ui.dock.openInExplorer")}
-			</button>
-		</div>
+			{item(
+				folderPath,
+				t("ui.dock.openInExplorer"),
+				<SquareArrowOutUpRight size={16} strokeWidth={1.75} />,
+				count || 1,
+				"is-explorer"
+			)}
+		</motion.div>
 	);
 }

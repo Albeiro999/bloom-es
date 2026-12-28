@@ -1,10 +1,17 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { agentAlertReducer, EMPTY_ALERTS, type AgentAlert } from "../agentAlerts";
+import {
+	agentAlertReducer,
+	agentSessions,
+	EMPTY_ALERTS,
+	shouldHoldSoleAttention,
+	unreadSessions,
+	type AgentAlert
+} from "../agentAlerts";
 import { useSettingsSync } from "./useSettingsSync";
 
-export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = false) {
+export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = false, hold = false) {
 	const [enabledSetting, setEnabled] = useState(
 		() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false"
 	);
@@ -30,6 +37,7 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = fa
 		};
 	}, [mainWindow]);
 	const hasEntries = state.entries.length > 0;
+	const liveSessionCount = state.entries.reduce((count, entry) => count + (entry.ended ? 0 : 1), 0);
 	useEffect(() => {
 		if (!hasEntries) return;
 		const timer = setInterval(() => dispatch({ type: "prune", now: Date.now() }), 30_000);
@@ -59,22 +67,27 @@ export function useAgentAlerts(mainWindow: boolean, blocked: boolean, muted = fa
 		};
 	}, [mainWindow, enabled, blocked, hasEntries, state.active]);
 	useEffect(() => {
-		if (!state.active || state.active.kind === "working" || blocked) return;
+		// An expanded live activity owns the pill until the user collapses it.
+		const soleAttention = shouldHoldSoleAttention(state.entries, state.active);
+		// A lone attention state stays visible in the pill; a lone completed
+		// response finishes normally and is acknowledged without a side bubble.
+		if (!state.active || state.active.kind === "working" || blocked || hold || soleAttention)
+			return;
 		const timer = setTimeout(
 			() => dispatch({ type: "finish" }),
 			state.active.kind === "attention" ? 8000 : 4000
 		);
 		return () => clearTimeout(timer);
-	}, [state.active, blocked]);
+	}, [state.active, liveSessionCount, blocked, hold]);
+	const sessions = agentSessions(state.entries);
+	const unread = unreadSessions(state.entries);
 	return {
 		active: blocked ? null : state.active,
-		attention: state.entries.filter((entry) => entry.kind === "attention"),
+		sessions,
+		unread,
 		dismiss: () => {
 			if (state.active) dispatch({ type: "dismiss", entry: state.active });
 		},
-		replay: () => {
-			const entry = state.entries.find((e) => e.kind === "attention");
-			if (entry) dispatch({ type: "replay", entry });
-		}
+		focus: (entry: AgentAlert) => dispatch({ type: "focus", entry })
 	};
 }

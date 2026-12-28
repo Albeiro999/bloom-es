@@ -3,17 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import {
-	ChevronLeft,
-	LoaderCircle,
-	Lock,
-	MapPin,
-	RefreshCw,
-	Wifi,
-	WifiHigh,
-	WifiLow,
-	WifiZero
-} from "lucide-react";
+import { ChevronLeft, LoaderCircle, Lock, MapPin, RefreshCw, WifiOff } from "lucide-react";
+import { Skeleton } from "./Skeleton";
 import "./QuickPanel.css";
 
 interface WifiNetwork {
@@ -60,12 +51,33 @@ const ERROR_TEXT: Record<string, string> = {
 	}
 };
 
+// Lucide's Wi-Fi, from the dot outwards.
+const WAVES = [
+	"M12 20h.01",
+	"M8.5 16.429a5 5 0 0 1 7 0",
+	"M5 12.859a10 10 0 0 1 14 0",
+	"M2 8.82a15 15 0 0 1 20 0"
+];
+
+/** The whole sign always shows; only what the signal reaches is lit. */
 function SignalIcon({ signal }: { signal: number }) {
-	if (signal >= 75) return <Wifi />;
-	if (signal >= 50) return <WifiHigh />;
-	if (signal >= 25) return <WifiLow />;
-	return <WifiZero />;
+	return (
+		<svg
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2.4"
+			strokeLinecap="round"
+		>
+			{WAVES.map((wave, i) => (
+				<path key={i} d={wave} opacity={signal >= i * 25 ? 1 : 0.28} />
+			))}
+		</svg>
+	);
 }
+
+/** What a row opens can fall below the visible part of the list. */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 interface WifiPanelProps {
 	enabled: boolean;
@@ -134,6 +146,12 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 		};
 	}, [refresh, onPinChange]);
 
+	// Out of reach, a network leaves with its field, which can't report its blur.
+	const inReach = !!list?.networks.some((n) => n.ssid === selected);
+	useEffect(() => {
+		if (!inReach) onPinChange(false);
+	}, [inReach, onPinChange]);
+
 	const collapse = () => {
 		setSelected(null);
 		setAskPassword(null);
@@ -201,7 +219,7 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 		if (busy === n.ssid) return t("ui.bluetoothPanel.connecting");
 		if (n.connected) return t("notch.commandCenter.connected");
 		if (n.saved) return t("ui.wifiPanel.saved");
-		return n.security === "open" ? t("ui.dock.open") : t("ui.wifiPanel.secured");
+		return n.security === "open" ? t("ui.wifiPanel.openNetwork") : t("ui.wifiPanel.secured");
 	};
 
 	const renderActions = (n: WifiNetwork) => {
@@ -211,7 +229,7 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 
 		if (handledByWindows) {
 			return (
-				<div className="qp-row-actions">
+				<div ref={reveal} className="qp-row-actions">
 					<span className="qp-note">{t("ui.wifiPanel.thisNetworkNeedsASignInWindowsHandles")}</span>
 					<button className="qp-btn" onClick={() => invoke("wifi_open_settings", { page: "wifi" })}>
 						{t("dock.options.openSettings")}
@@ -221,37 +239,37 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 		}
 
 		return (
-			<div className="qp-row-actions">
-				{needsPassword && !n.connected && (
-					<input
-						className="qp-input"
-						type="password"
-						placeholder={t("ui.wifiPanel.password")}
-						autoFocus
-						// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
-						// typing, so the window is focused first (as the timer's edit field does).
-						ref={(el) => {
-							if (!el || keyboardFor.current === el) return;
-							keyboardFor.current = el;
-							void getCurrentWebviewWindow()
-								.setFocus()
-								.then(() => el.focus())
-								.catch(console.error);
-						}}
-						onMouseDown={() => void getCurrentWebviewWindow().setFocus().catch(console.error)}
-						value={password}
-						readOnly={isBusy}
-						onChange={(e) => setPassword(e.target.value)}
-						onFocus={() => onPinChange(true)}
-						onBlur={() => onPinChange(false)}
-						onKeyDown={(e) => {
-							e.stopPropagation();
-							if (e.key === "Enter" && password) void connect(n, true);
-							if (e.key === "Escape") collapse();
-						}}
-					/>
-				)}
+			<div ref={reveal} className="qp-row-actions">
 				<div className="qp-btn-row">
+					{needsPassword && !n.connected && (
+						<input
+							className="qp-input"
+							type="password"
+							placeholder={t("ui.wifiPanel.password")}
+							autoFocus
+							// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
+							// typing, so the window is focused first (as the timer's edit field does).
+							ref={(el) => {
+								if (!el || keyboardFor.current === el) return;
+								keyboardFor.current = el;
+								void getCurrentWebviewWindow()
+									.setFocus()
+									.then(() => el.focus())
+									.catch(console.error);
+							}}
+							onMouseDown={() => void getCurrentWebviewWindow().setFocus().catch(console.error)}
+							value={password}
+							readOnly={isBusy}
+							onChange={(e) => setPassword(e.target.value)}
+							onFocus={() => onPinChange(true)}
+							onBlur={() => onPinChange(false)}
+							onKeyDown={(e) => {
+								e.stopPropagation();
+								if (e.key === "Enter" && password) void connect(n, true);
+								if (e.key === "Escape") collapse();
+							}}
+						/>
+					)}
 					{n.connected ? (
 						<button className="qp-btn" onClick={() => void disconnect(n)}>
 							{t("ui.bluetoothPanel.disconnect")}
@@ -276,7 +294,13 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 	};
 
 	const renderBody = () => {
-		if (!enabled) return <div className="qp-empty">{t("ui.wifiPanel.wiFiIsOff")}</div>;
+		if (!enabled)
+			return (
+				<div className="qp-empty">
+					<WifiOff />
+					{t("ui.wifiPanel.wiFiIsOff")}
+				</div>
+			);
 		if (list?.location_denied) {
 			return (
 				<div className="qp-empty">
@@ -291,19 +315,11 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 				</div>
 			);
 		}
-		if (list === null) {
-			return (
-				<div className="qp-empty">
-					<LoaderCircle className="qp-spin" />
-				</div>
-			);
+		if (list === null || (list.networks.length === 0 && scanning)) {
+			return <Skeleton rows={4} label={t("ui.wifiPanel.lookingForNetworks")} />;
 		}
 		if (list.networks.length === 0) {
-			return (
-				<div className="qp-empty">
-					{scanning ? t("ui.wifiPanel.lookingForNetworks") : t("ui.wifiPanel.noNetworksFound")}
-				</div>
-			);
+			return <div className="qp-empty">{t("ui.wifiPanel.noNetworksFound")}</div>;
 		}
 		return (
 			<ul className="qp-list">
@@ -341,7 +357,7 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 		<div className="qp" onClick={(e) => e.stopPropagation()}>
 			<div className="qp-header">
 				<button
-					className="qp-icon-btn"
+					className="qp-icon-btn qp-back"
 					onClick={onBack}
 					aria-label={t("ui.bluetoothPanel.backToControls")}
 				>

@@ -1,7 +1,9 @@
-import { t, useTranslation, getLocale } from "../i18n";
-import { useEffect, useRef, useState } from "react";
+import { t, tCount, useTranslation, getLocale } from "../i18n";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { startOfDay, type Reminder } from "../reminders";
+import "./Reminders.css";
 
 export function calendarOffset(month: Date, mondayFirst = false): number {
 	return (month.getDay() + (mondayFirst ? 6 : 0)) % 7;
@@ -19,13 +21,25 @@ export function Calendar({
 	month,
 	mondayFirst = false,
 	onMonthChange,
-	onPinChange
+	onPinChange,
+	reminders,
+	picked = null,
+	draft = null,
+	onPick
 }: {
 	month: Date;
 	mondayFirst?: boolean;
 	onMonthChange: (month: Date) => void;
 	/** Keeps the notch open while the month/year picker is being edited. */
 	onPinChange?: (pinned: boolean) => void;
+	/** Their days carry a dot. */
+	reminders?: readonly Reminder[];
+	/** Day chosen (midnight, local time). */
+	picked?: number | null;
+	/** Day of the reminder being written. */
+	draft?: number | null;
+	/** Lets the days be chosen; choosing the same one again lets go of it. */
+	onPick?: (day: number | null) => void;
 }) {
 	useTranslation();
 	const monthNames = Array.from({ length: 12 }, (_, month) =>
@@ -58,6 +72,31 @@ export function Calendar({
 	};
 	const isCurrentMonth = year === today.getFullYear() && monthIndex === today.getMonth();
 	const totalDays = new Date(year, monthIndex + 1, 0).getDate();
+	const todayAt = startOfDay(today);
+	const perDay = new Map<number, number>();
+	for (const { at } of reminders ?? []) {
+		perDay.set(startOfDay(at), (perDay.get(startOfDay(at)) ?? 0) + 1);
+	}
+
+	// Arrow keys go from day to day, also into the next month.
+	const gridRef = useRef<HTMLDivElement>(null);
+	const goingTo = useRef<number | null>(null);
+	const focusDay = () => {
+		if (goingTo.current === null) return;
+		gridRef.current?.querySelector<HTMLElement>(`[data-day="${goingTo.current}"]`)?.focus();
+		goingTo.current = null;
+	};
+	useEffect(focusDay, [month]);
+	const onDayKey = (event: KeyboardEvent, day: number) => {
+		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+		if (!step) return;
+		event.preventDefault();
+		const next = new Date(year, monthIndex, day + step);
+		if (next.getTime() < todayAt) return;
+		goingTo.current = next.getDate();
+		if (next.getMonth() === monthIndex) focusDay();
+		else onMonthChange(new Date(next.getFullYear(), next.getMonth(), 1));
+	};
 
 	return (
 		<div
@@ -65,7 +104,8 @@ export function Calendar({
 			tabIndex={0}
 			aria-label={t("ui.calendar.calendarPageUpAndPageDownChangeMonthHoldShift")}
 			onKeyDown={(event) => {
-				if ((event.target as HTMLElement).matches("input, select, button")) return;
+				if ((event.target as HTMLElement).matches("input, select, button:not(.calendar-day)"))
+					return;
 				if (event.key === "PageUp" || event.key === "PageDown") {
 					event.preventDefault();
 					changeMonth((event.key === "PageUp" ? -1 : 1) * (event.shiftKey ? 12 : 1));
@@ -188,6 +228,7 @@ export function Calendar({
 				</button>
 			</div>
 			<div
+				ref={gridRef}
 				className="calendar-grid"
 				aria-label={month.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}
 			>
@@ -205,15 +246,44 @@ export function Calendar({
 				))}
 				{Array.from({ length: totalDays }, (_, index) => {
 					const day = index + 1;
-					const isToday = isCurrentMonth && day === today.getDate();
+					const at = new Date(year, monthIndex, day).getTime();
+					const isToday = at === todayAt;
+					const count = perDay.get(at) ?? 0;
+					const className = `calendar-day${isToday ? " today" : ""}${count ? " has-reminders" : ""}${at === draft ? " is-draft" : ""}`;
+					const current = isToday ? ("date" as const) : undefined;
+					if (!onPick) {
+						return (
+							<div key={day} className={className} aria-current={current}>
+								{day}
+							</div>
+						);
+					}
+					const date = new Date(at).toLocaleDateString(getLocale(), {
+						weekday: "long",
+						day: "numeric",
+						month: "long"
+					});
 					return (
-						<div
+						<button
 							key={day}
-							className={`calendar-day${isToday ? " today" : ""}`}
-							aria-current={isToday ? "date" : undefined}
+							type="button"
+							data-day={day}
+							className={className}
+							// Only one day is a stop for Tab; the arrows reach the others.
+							tabIndex={
+								at === picked || (picked === null && (isToday || (!isCurrentMonth && day === 1)))
+									? 0
+									: -1
+							}
+							disabled={at < todayAt && !count}
+							aria-current={current}
+							aria-pressed={at === picked}
+							aria-label={count ? tCount("notch.reminders.onDay", count, { day: date }) : date}
+							onKeyDown={(event) => onDayKey(event, day)}
+							onClick={() => onPick(at === picked ? null : at)}
 						>
 							{day}
-						</div>
+						</button>
 					);
 				})}
 			</div>

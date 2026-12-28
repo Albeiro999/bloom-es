@@ -205,6 +205,9 @@ export function EdgeSurface({
 			className={`edge-surface edge-surface--${edge}${flares ? " show-flares" : ""}`}
 			aria-hidden="true"
 		>
+			<span className="edge-surface-anim">
+				<span />
+			</span>
 			<span className="edge-surface-flare edge-surface-flare--start" />
 			<span className="edge-surface-flare edge-surface-flare--end" />
 			{reflective && (

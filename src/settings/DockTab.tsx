@@ -1,32 +1,26 @@
-import { t, tCount, useTranslation } from "../i18n";
-import { useEffect, useState, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-	Monitor,
+	AppWindow,
+	Bell,
+	Check,
+	Circle,
+	Columns2,
+	Copy,
 	Eye,
 	EyeOff,
-	Circle,
-	Bell,
-	Palette,
-	Layers,
-	Columns2,
-	Maximize2,
 	Keyboard,
-	Sparkles,
-	RotateCcw,
-	Timer,
+	LayoutGrid,
 	LayoutPanelLeft,
-	HardDrive,
-	Trash2,
-	Copy,
-	FolderOpen,
-	FolderPlus,
+	Layers,
+	Palette,
+	PanelBottom,
 	Plus,
-	Check,
+	Sparkles,
 	X,
-	LayoutGrid
+	ZoomIn
 } from "lucide-react";
-import { SettingRow } from "./SettingRow";
+import { t, tCount, useTranslation } from "../i18n";
 import type { AppInfo } from "../dockApps";
 import { MAX_GROUP_APPS, parseGroups, type DockGroup } from "../dockGroups";
 import {
@@ -37,35 +31,34 @@ import {
 	parseHiddenDrives,
 	type DockExtra
 } from "../dockExtras";
+import { EdgeDelayRange, ModeSegments, Switch } from "./controls";
+import { IconTonePicker } from "./IconTonePicker";
+import { SettingRow } from "./SettingRow";
+import type { useSettings } from "./useSettings";
 
-/** Where a setting row's label starts: the row icon's 28px plus its 12px margin.
- * Content under a label (chips, lists) is indented by this to line up with it. */
-const ROW_CONTENT_INDENT = "40px";
+type Settings = ReturnType<typeof useSettings>;
 
 const normalizeText = (s: string) =>
 	s
 		.normalize("NFD")
-		.replace(/[̀-ͯ]/g, "")
+		.replace(/[\u0300-\u036f]/g, "")
 		.toLowerCase();
 
-/** Group list plus a form to create or edit one, picking from every app the user has. */
-function GroupsSection({
-	dockGroups,
-	onCreate,
-	onUpdate,
-	onRemove
+/** Name and apps of a group, picked from every app the user has. */
+function GroupForm({
+	group,
+	onSave,
+	onClose
 }: {
-	dockGroups: string;
-	onCreate: (name: string, apps: string[]) => void;
-	onUpdate: (id: string, name: string, apps: string[]) => void;
-	onRemove: (id: string) => void;
+	group: DockGroup | null;
+	onSave: (name: string, apps: string[]) => void;
+	onClose: () => void;
 }) {
 	const [apps, setApps] = useState<AppInfo[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [name, setName] = useState("");
+	const [name, setName] = useState(group?.name ?? "");
 	const [search, setSearch] = useState("");
-	const [selected, setSelected] = useState<string[]>([]);
-	const [editingId, setEditingId] = useState<string | null>(null);
+	const [selected, setSelected] = useState<string[]>(group?.apps ?? []);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -74,25 +67,26 @@ function GroupsSection({
 				console.error(`Failed to load apps (${command}):`, error);
 				return [] as AppInfo[];
 			});
-		Promise.all([load("get_installed_apps"), load("get_active_windows"), load("load_pinned_apps")]).then(
-			(lists) => {
-				if (cancelled) return;
-				const byPath = new Map<string, AppInfo>();
-				for (const app of lists.flat()) {
-					if (!app.path || !app.name) continue;
-					const key = app.path.toLowerCase();
-					if (!byPath.has(key)) byPath.set(key, app);
-				}
-				setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, "es")));
-				setLoading(false);
+		Promise.all([
+			load("get_installed_apps"),
+			load("get_active_windows"),
+			load("load_pinned_apps")
+		]).then((lists) => {
+			if (cancelled) return;
+			const byPath = new Map<string, AppInfo>();
+			for (const app of lists.flat()) {
+				if (!app.path || !app.name) continue;
+				const key = app.path.toLowerCase();
+				if (!byPath.has(key)) byPath.set(key, app);
 			}
-		);
+			setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, "es")));
+			setLoading(false);
+		});
 		return () => {
 			cancelled = true;
 		};
 	}, []);
 
-	const groups = parseGroups(dockGroups);
 	const canSave = name.trim() !== "" && selected.length > 0;
 	const query = normalizeText(search.trim());
 	const visible = query ? apps.filter((app) => normalizeText(app.name).includes(query)) : apps;
@@ -110,160 +104,129 @@ function GroupsSection({
 					: current
 		);
 
-	const reset = () => {
-		setName("");
-		setSearch("");
-		setSelected([]);
-		setEditingId(null);
-	};
-
-	const save = () => {
-		if (!canSave) return;
-		if (editingId) onUpdate(editingId, name.trim(), selected);
-		else onCreate(name.trim(), selected);
-		reset();
-	};
-
-	const edit = (group: DockGroup) => {
-		setEditingId(group.id);
-		setName(group.name);
-		setSelected(group.apps);
-		setSearch("");
-	};
-
-	const remove = (id: string) => {
-		if (id === editingId) reset();
-		onRemove(id);
-	};
-
 	return (
-		<div
-			data-preview-id="dock-groups"
-			className="setting-item"
-			style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}
+		<form
+			className="group-editor"
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (canSave) onSave(name.trim(), selected);
+			}}
 		>
-			<div style={{ display: "flex", alignItems: "center", width: "100%" }}>
-				<div className="setting-icon-bg">
-					<LayoutGrid size={14} strokeWidth={1.5} />
+			<input
+				type="text"
+				className="settings-input"
+				autoFocus
+				placeholder={t("settings.dock.groupName")}
+				aria-label={t("settings.dock.groupName")}
+				value={name}
+				onChange={(e) => setName(e.target.value)}
+			/>
+			{selected.length > 0 && (
+				<div className="group-selected-chips">
+					{selected.map((path) => (
+						<span key={path} className="folder-chip">
+							{appName(path)}
+							<button
+								type="button"
+								className="extra-folder-remove"
+								aria-label={t("settings.dock.groupRemoveApp", { name: appName(path) })}
+								onClick={() => toggleApp(path)}
+							>
+								<X size={12} strokeWidth={2} aria-hidden="true" />
+							</button>
+						</span>
+					))}
 				</div>
-				<div className="setting-info">
-					<span className="setting-label">{t("settings.dock.groups")}</span>
-					<span className="setting-desc">{t("settings.dock.groupsDesc")}</span>
-				</div>
-			</div>
-			<div
-				style={{
-					display: "flex",
-					flexDirection: "column",
-					gap: "6px",
-					width: "100%",
-					paddingLeft: ROW_CONTENT_INDENT,
-					boxSizing: "border-box"
-				}}
-			>
-				{groups.length === 0 && <span className="setting-desc">{t("settings.dock.groupsEmptyNew")}</span>}
-				{groups.map((group) => (
-					<div key={group.id} className="extra-folder-row">
-						<span className="extra-folder-name">{group.name}</span>
-						<span className="extra-folder-path">{tCount("settings.dock.groupApps", group.apps.length)}</span>
-						<button type="button" className="folder-chip" onClick={() => edit(group)}>
-							{t("settings.dock.groupEdit")}
-						</button>
-						<button
-							type="button"
-							className="extra-folder-remove"
-							title={t("settings.dock.groupDelete")}
-							aria-label={t("settings.dock.groupDelete")}
-							onClick={() => remove(group.id)}
-						>
-							<X size={14} strokeWidth={2} />
-						</button>
-					</div>
-				))}
-				<input
-					type="text"
-					className="group-input"
-					placeholder={t("settings.dock.groupName")}
-					aria-label={t("settings.dock.groupName")}
-					value={name}
-					onChange={(e) => setName(e.target.value)}
-					onKeyDown={(e) => e.key === "Enter" && save()}
-				/>
-				{selected.length > 0 && (
-					<div className="group-selected-chips">
-						{selected.map((path) => (
-							<span key={path} className="folder-chip active">
-								{appName(path)}
-								<button
-									type="button"
-									className="extra-folder-remove"
-									aria-label={t("settings.dock.groupRemoveApp", { name: appName(path) })}
-									onClick={() => toggleApp(path)}
-								>
-									<X size={12} strokeWidth={2} />
-								</button>
+			)}
+			<input
+				type="text"
+				className="settings-input"
+				placeholder={t("settings.dock.groupSearch")}
+				aria-label={t("settings.dock.groupSearch")}
+				value={search}
+				onChange={(e) => setSearch(e.target.value)}
+			/>
+			<div className="group-app-list">
+				{loading || visible.length === 0 ? (
+					<p className="setting-note">
+						{t(loading ? "settings.dock.groupLoading" : "settings.dock.groupNoResults")}
+					</p>
+				) : (
+					visible.map((app) => (
+						<label key={app.path} className="group-app-row">
+							<input
+								type="checkbox"
+								checked={selected.includes(app.path)}
+								onChange={() => toggleApp(app.path)}
+							/>
+							<span className="group-app-icon">
+								{app.icon ? <img src={app.icon} alt="" draggable={false} /> : app.name[0]}
 							</span>
-						))}
-					</div>
+							<span className="group-app-name">{app.name}</span>
+							{selected.includes(app.path) && (
+								<Check size={14} strokeWidth={2.25} aria-hidden="true" />
+							)}
+						</label>
+					))
 				)}
-				<input
-					type="text"
-					className="group-input"
-					placeholder={t("settings.dock.groupSearch")}
-					aria-label={t("settings.dock.groupSearch")}
-					value={search}
-					onChange={(e) => setSearch(e.target.value)}
-				/>
-				<div className="group-app-list">
-					{loading ? (
-						<span className="setting-desc">{t("settings.dock.groupLoading")}</span>
-					) : visible.length === 0 ? (
-						<span className="setting-desc">{t("settings.dock.groupNoResults")}</span>
-					) : (
-						visible.map((app) => {
-							const checked = selected.includes(app.path);
-							return (
-								<div
-									key={app.path}
-									role="checkbox"
-									aria-checked={checked}
-									tabIndex={0}
-									className="group-app-row"
-									onClick={() => toggleApp(app.path)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter" || e.key === " ") {
-											e.preventDefault();
-											toggleApp(app.path);
-										}
-									}}
-								>
-									<span className="group-app-icon">
-										{app.icon ? <img src={app.icon} alt="" draggable={false} /> : app.name[0]}
-									</span>
-									<span className="group-app-name">{app.name}</span>
-									{checked && <Check size={14} strokeWidth={2} />}
-								</div>
-							);
-						})
-					)}
-				</div>
-				<div style={{ display: "flex", gap: "8px" }}>
+			</div>
+			<div className="group-actions">
+				<button type="submit" className="settings-button" disabled={!canSave}>
+					{t(group ? "settings.dock.groupSave" : "settings.dock.groupCreate")}
+				</button>
+				<button type="button" className="settings-button" onClick={onClose}>
+					{t("settings.dock.groupCancel")}
+				</button>
+			</div>
+		</form>
+	);
+}
+
+function GroupsEditor({ settings }: { settings: Settings }) {
+	const [editing, setEditing] = useState<DockGroup | "new" | null>(null);
+	const groups = parseGroups(settings.dockGroups);
+
+	if (editing) {
+		const group = editing === "new" ? null : editing;
+		return (
+			<GroupForm
+				group={group}
+				onSave={(name, apps) => {
+					if (group) settings.handleUpdateDockGroup(group.id, name, apps);
+					else settings.handleCreateDockGroup(name, apps);
+					setEditing(null);
+				}}
+				onClose={() => setEditing(null)}
+			/>
+		);
+	}
+	return (
+		<div className="group-editor">
+			{groups.map((group) => (
+				<div key={group.id} className="extra-folder-row">
+					<span className="extra-folder-name">{group.name}</span>
+					<span className="extra-folder-path">
+						{tCount("settings.dock.groupApps", group.apps.length)}
+					</span>
+					<button type="button" className="settings-button" onClick={() => setEditing(group)}>
+						{t("settings.dock.groupEdit")}
+					</button>
 					<button
 						type="button"
-						className="folder-chip add"
-						disabled={!canSave}
-						style={{ opacity: canSave ? 1 : 0.4, cursor: canSave ? "pointer" : "default" }}
-						onClick={save}
+						className="extra-folder-remove"
+						title={t("settings.dock.groupDelete")}
+						aria-label={`${t("settings.dock.groupDelete")}: ${group.name}`}
+						onClick={() => settings.handleRemoveDockGroup(group.id)}
 					>
-						{!editingId && <Plus size={13} strokeWidth={2} />}
-						{editingId ? t("settings.dock.groupSave") : t("settings.dock.groupCreate")}
+						<X size={14} strokeWidth={2} aria-hidden="true" />
 					</button>
-					{editingId && (
-						<button type="button" className="folder-chip add" onClick={reset}>
-							{t("settings.dock.groupCancel")}
-						</button>
-					)}
 				</div>
+			))}
+			<div className="group-actions">
+				<button type="button" className="settings-button" onClick={() => setEditing("new")}>
+					<Plus size={13} strokeWidth={2} aria-hidden="true" />
+					{t("settings.dock.groupCreate")}
+				</button>
 			</div>
 		</div>
 	);
@@ -298,15 +261,39 @@ function DrivePicker({
 		.map((letter) => ({ letter, name: t("settings.dock.driveNotConnected", { letter }) }));
 
 	return (
-		<div style={{ display: "flex", gap: "8px", flexWrap: "wrap", paddingLeft: ROW_CONTENT_INDENT }}>
-			{[...drives, ...disconnected].map((drive) => (
+		<Chips
+			label={t("ui.dockTab.drives")}
+			items={[...drives, ...disconnected].map(({ letter, name }) => ({ id: letter, label: name }))}
+			isOn={(letter) => !hidden.includes(letter)}
+			onToggle={onToggle}
+		/>
+	);
+}
+
+/** Names that light up when they are on. */
+function Chips({
+	label,
+	items,
+	isOn,
+	onToggle
+}: {
+	label: string;
+	items: readonly { id: string; label: string }[];
+	isOn: (id: string) => boolean;
+	onToggle: (id: string) => void;
+}) {
+	if (items.length === 0) return null;
+	return (
+		<div className="setting-block" role="group" aria-label={label}>
+			{items.map((item) => (
 				<button
-					key={drive.letter}
+					key={item.id}
 					type="button"
-					className={`folder-chip ${hidden.includes(drive.letter) ? "" : "active"}`}
-					onClick={() => onToggle(drive.letter)}
+					className={`folder-chip${isOn(item.id) ? " active" : ""}`}
+					aria-pressed={isOn(item.id)}
+					onClick={() => onToggle(item.id)}
 				>
-					{drive.name}
+					{item.label}
 				</button>
 			))}
 		</div>
@@ -321,589 +308,343 @@ const START_ICON_PRESETS = [
 	{ key: "windows", src: "/windows-11.png", labelKey: "settings.dock.iconWindows" }
 ];
 
-const startIconTileStyle = (active: boolean): CSSProperties => ({
-	width: "48px",
-	height: "48px",
-	borderRadius: "12px",
-	border: active ? "2px solid var(--bloom-accent, #007aff)" : "2px solid rgba(255,255,255,0.1)",
-	background: active ? "rgba(0,122,255,0.15)" : "rgba(255,255,255,0.05)",
-	display: "flex",
-	alignItems: "center",
-	justifyContent: "center",
-	cursor: "pointer",
-	transition: "all 0.15s ease",
-	padding: "6px",
-	color: "rgba(255,255,255,0.5)"
-});
+function StartIconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+	const file = useRef<HTMLInputElement>(null);
+	const custom = value.startsWith("custom:") ? value.slice(7) : null;
 
-interface DockTabProps {
-	dockEnabled: boolean;
-	toggleDock: () => void;
-	dockMode: string;
-	setDockModeValue: (mode: string) => void;
-	dockEdgeDelay: number;
-	handleDockEdgeDelayChange: (val: number) => void;
-	dockPreviewEnabled: boolean;
-	toggleDockPreview: () => void;
-	dockShowBackgroundApps: boolean;
-	toggleDockShowBackgroundApps: () => void;
-	dockIconOnly: boolean;
-	toggleDockIconOnly: () => void;
-	dockIconStyle: string;
-	handleDockIconStyleChange: (style: string) => void;
-	dockBadges: boolean;
-	toggleDockBadges: () => void;
-	dockSeparatorEnabled: boolean;
-	toggleDockSeparator: () => void;
-	dockAdaptive: boolean;
-	toggleDockAdaptive: () => void;
-	dockWinNumberEnabled: boolean;
-	toggleDockWinNumber: () => void;
-	dockExtrasPosition: string;
-	handleDockExtrasPositionChange: (position: string) => void;
-	dockExtrasDrives: boolean;
-	toggleDockExtrasDrives: () => void;
-	dockExtrasHiddenDrives: string;
-	toggleDockExtrasDrive: (letter: string) => void;
-	dockExtrasRecycleBin: boolean;
-	toggleDockExtrasRecycleBin: () => void;
-	dockTaskView: boolean;
-	toggleDockTaskView: () => void;
-	dockFolderStack: boolean;
-	toggleDockFolderStack: () => void;
-	dockExtrasFolders: string;
-	toggleDockExtraFolder: (id: string) => void;
-	dockExtrasCustomFolders: string;
-	handleAddDockExtraFolder: () => void;
-	handleRemoveDockExtraFolder: (path: string) => void;
-	dockGroups: string;
-	handleCreateDockGroup: (name: string, apps: string[]) => void;
-	handleUpdateDockGroup: (id: string, name: string, apps: string[]) => void;
-	handleRemoveDockGroup: (id: string) => void;
-	startIcon: string;
-	handleStartIconChange: (icon: string) => void;
-}
-
-export function DockTab({
-	dockEnabled,
-	toggleDock,
-	dockMode,
-	setDockModeValue,
-	dockEdgeDelay,
-	handleDockEdgeDelayChange,
-	dockPreviewEnabled,
-	toggleDockPreview,
-	dockShowBackgroundApps,
-	toggleDockShowBackgroundApps,
-	dockIconOnly,
-	toggleDockIconOnly,
-	dockIconStyle,
-	handleDockIconStyleChange,
-	dockBadges,
-	toggleDockBadges,
-	dockSeparatorEnabled,
-	toggleDockSeparator,
-	dockAdaptive,
-	toggleDockAdaptive,
-	dockWinNumberEnabled,
-	toggleDockWinNumber,
-	dockExtrasPosition,
-	handleDockExtrasPositionChange,
-	dockExtrasDrives,
-	toggleDockExtrasDrives,
-	dockExtrasHiddenDrives,
-	toggleDockExtrasDrive,
-	dockExtrasRecycleBin,
-	toggleDockExtrasRecycleBin,
-	dockTaskView,
-	toggleDockTaskView,
-	dockFolderStack,
-	toggleDockFolderStack,
-	dockExtrasFolders,
-	toggleDockExtraFolder,
-	dockExtrasCustomFolders,
-	handleAddDockExtraFolder,
-	handleRemoveDockExtraFolder,
-	dockGroups,
-	handleCreateDockGroup,
-	handleUpdateDockGroup,
-	handleRemoveDockGroup,
-	startIcon,
-	handleStartIconChange
-}: DockTabProps) {
-	useTranslation();
-
-	const handleStartIconUpload = (e: ChangeEvent<HTMLInputElement>) => {
-		const file = e.target.files?.[0];
-		if (!file) return;
+	const upload = (e: ChangeEvent<HTMLInputElement>) => {
+		const image = e.target.files?.[0];
+		if (!image) return;
 		const reader = new FileReader();
-		reader.onload = () => {
-			handleStartIconChange(`custom:${reader.result as string}`);
-		};
-		reader.readAsDataURL(file);
+		reader.onload = () => onChange(`custom:${reader.result as string}`);
+		reader.readAsDataURL(image);
 		e.target.value = "";
 	};
 
 	return (
+		<div className="start-icons" role="radiogroup">
+			{START_ICON_PRESETS.map((icon) => (
+				<button
+					key={icon.key}
+					type="button"
+					role="radio"
+					aria-checked={value === icon.key}
+					aria-label={t(icon.labelKey)}
+					title={t(icon.labelKey)}
+					onClick={() => onChange(icon.key)}
+				>
+					<img src={icon.src} alt="" draggable={false} />
+				</button>
+			))}
+			<button
+				type="button"
+				role="radio"
+				aria-checked={custom !== null}
+				aria-label={t("settings.dock.startIconCustom")}
+				title={t("settings.dock.startIconCustom")}
+				onClick={() => file.current?.click()}
+			>
+				{custom ? (
+					<img src={custom} alt="" draggable={false} />
+				) : (
+					<Plus size={16} strokeWidth={2} aria-hidden="true" />
+				)}
+			</button>
+			<input
+				ref={file}
+				type="file"
+				accept=".png,.ico,.jpg,.jpeg,.svg,.bmp"
+				hidden
+				onChange={upload}
+			/>
+		</div>
+	);
+}
+
+/** What the extras section holds: drives, the Recycle Bin and folders. */
+function ExtrasOptions({ settings }: { settings: Settings }) {
+	const enabledFolders = parseEnabledFolders(settings.dockExtrasFolders);
+	return (
 		<>
-			<div className="setting-group-label">{t("settings.groups.dock")}</div>
+			<SettingRow
+				previewId="drives"
+				label={t("ui.dockTab.drives")}
+				desc={t("ui.dockTab.fixedRemovableAndConnectedNetworkDrives")}
+			>
+				<Switch checked={settings.dockExtrasDrives} onChange={settings.toggleDockExtrasDrives} />
+			</SettingRow>
+			{settings.dockExtrasDrives && (
+				<DrivePicker
+					hiddenDrives={settings.dockExtrasHiddenDrives}
+					onToggle={settings.toggleDockExtrasDrive}
+				/>
+			)}
+			<SettingRow previewId="recycle-bin" label={t("ui.dockTab.recycleBin")}>
+				<Switch
+					checked={settings.dockExtrasRecycleBin}
+					onChange={settings.toggleDockExtrasRecycleBin}
+				/>
+			</SettingRow>
+			<SettingRow previewId="special-folders" label={t("ui.dockTab.specialFolders")} />
+			<Chips
+				label={t("ui.dockTab.specialFolders")}
+				items={KNOWN_FOLDER_OPTIONS}
+				isOn={(id) => enabledFolders.includes(id)}
+				onToggle={settings.toggleDockExtraFolder}
+			/>
+			<SettingRow
+				previewId="custom-folders"
+				label={t("ui.dockTab.customFolders")}
+				desc={t("ui.dockTab.addAnyFolderToTheExtrasSection")}
+			>
+				<button
+					type="button"
+					className="settings-button"
+					onClick={() => void settings.handleAddDockExtraFolder()}
+				>
+					<Plus size={13} strokeWidth={2} aria-hidden="true" />
+					{t("ui.dockTab.addFolder")}
+				</button>
+			</SettingRow>
+			{parseCustomFolders(settings.dockExtrasCustomFolders).map((folder) => (
+				<div key={folder.path} className="setting-block">
+					<div className="extra-folder-row">
+						<span className="extra-folder-name">{folder.name}</span>
+						<span className="extra-folder-path">{folder.path}</span>
+						<button
+							type="button"
+							className="extra-folder-remove"
+							title={t("ui.dockTab.removeFolder")}
+							aria-label={`${t("ui.dockTab.removeFolder")}: ${folder.name}`}
+							onClick={() => settings.handleRemoveDockExtraFolder(folder.path)}
+						>
+							<X size={14} strokeWidth={2} aria-hidden="true" />
+						</button>
+					</div>
+				</div>
+			))}
+			<SettingRow
+				previewId="folder-stack"
+				label={t("settings.dock.folderStack")}
+				desc={t("settings.dock.folderStackDesc")}
+			>
+				<Switch checked={settings.dockFolderStack} onChange={settings.toggleDockFolderStack} />
+			</SettingRow>
+		</>
+	);
+}
+
+export function DockTab({ settings }: { settings: Settings }) {
+	useTranslation();
+	const { dockEnabled, dockMode, dockIconStyle, dockExtrasPosition } = settings;
+	const isFixed = dockMode === "fixed";
+
+	return (
+		<>
 			<div className="setting-group">
 				<SettingRow
 					previewId="bloom-dock"
-					icon={Monitor}
+					icon={PanelBottom}
 					label={t("settings.dock.enabled")}
 					desc={t("settings.dock.enabledDesc")}
 				>
-					<label className="toggle-switch">
-						<input type="checkbox" checked={dockEnabled} onChange={toggleDock} />
-						<span className="slider"></span>
-					</label>
+					<Switch checked={dockEnabled} onChange={settings.toggleDock} />
 				</SettingRow>
-
 				{dockEnabled && (
-					<>
-						<SettingRow
-							previewId="behavior"
-							icon={dockMode === "fixed" ? EyeOff : Eye}
-							label={t("settings.dock.behavior")}
-							desc={t("settings.dock.behaviorDesc")}
-						>
-							<select
-								className="settings-select"
-								value={dockMode}
-								onChange={(e) => setDockModeValue(e.target.value)}
-							>
-								<option value="fixed">{t("common.behavior.fixed")}</option>
-								<option value="smart">{t("common.behavior.smart")}</option>
-								<option value="peek">{t("common.behavior.peek")}</option>
-							</select>
-						</SettingRow>
+					<SettingRow
+						previewId="behavior"
+						icon={Eye}
+						label={t("settings.dock.behavior")}
+						desc={t(`settings.plus.modes.dock.${dockMode}`)}
+						more={
+							<>
+								<SettingRow
+									previewId="peek-delay"
+									label={t("settings.notch.peekDelay")}
+									desc={t("settings.plus.peekDelayDesc")}
+								>
+									<EdgeDelayRange
+										value={settings.dockEdgeDelay}
+										disabled={isFixed}
+										onChange={settings.handleDockEdgeDelayChange}
+									/>
+								</SettingRow>
+								<SettingRow
+									previewId="adaptive-mode"
+									label={t("settings.dock.adaptive")}
+									desc={t("settings.dock.adaptiveDesc")}
+								>
+									<Switch
+										checked={settings.dockAdaptive}
+										disabled={!isFixed}
+										onChange={settings.toggleDockAdaptive}
+									/>
+								</SettingRow>
+							</>
+						}
+					>
+						<ModeSegments value={dockMode} onChange={settings.setDockModeValue} />
+					</SettingRow>
+				)}
+			</div>
 
-						{dockMode !== "fixed" && (
-							<SettingRow
-								previewId="peek-delay"
-								icon={Timer}
-								label={t("settings.notch.peekDelay")}
-								desc={
-									dockEdgeDelay === 0
-										? t("ui.dockTab.revealInstantlyOnBottomEdgeContact")
-										: t("ui.dockTab.restOnTheBottomEdgeForDockedgedelayMsToReveal", {
-												dockEdgeDelay: dockEdgeDelay
-											})
-								}
-							>
-								<input
-									type="range"
-									min="0"
-									max="800"
-									step="50"
-									value={dockEdgeDelay}
-									onChange={(e) => handleDockEdgeDelayChange(parseInt(e.target.value))}
-									className="settings-slider"
-								/>
-							</SettingRow>
-						)}
-
-						<SettingRow
-							previewId="show-app-previews"
-							icon={Eye}
-							label={t("settings.dock.previews")}
-							desc={t("settings.dock.previewsDesc")}
-						>
-							<label className="toggle-switch">
-								<input type="checkbox" checked={dockPreviewEnabled} onChange={toggleDockPreview} />
-								<span className="slider"></span>
-							</label>
-						</SettingRow>
-
-						<SettingRow
-							previewId="show-background-apps"
-							icon={Layers}
-							label={t("ui.dockTab.showBackgroundApps")}
-							desc={t("ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe")}
-						>
-							<label className="toggle-switch">
-								<input
-									type="checkbox"
-									aria-label={t("ui.dockTab.showBackgroundApps")}
-									checked={dockShowBackgroundApps}
-									onChange={toggleDockShowBackgroundApps}
-								/>
-								<span className="slider"></span>
-							</label>
-						</SettingRow>
-
-						<SettingRow
-							previewId="icon-only"
-							icon={Circle}
-							label={t("settings.dock.iconOnly")}
-							desc={t("settings.dock.iconOnlyDesc")}
-						>
-							<label className="toggle-switch">
-								<input type="checkbox" checked={dockIconOnly} onChange={toggleDockIconOnly} />
-								<span className="slider"></span>
-							</label>
-						</SettingRow>
-
+			{dockEnabled && (
+				<>
+					<h2 className="setting-group-label">{t("settings.plus.lookGroup")}</h2>
+					<div className="setting-group">
 						<SettingRow
 							previewId="icon-style"
 							icon={Palette}
 							label={t("settings.dock.iconStyle")}
 							desc={t("settings.dock.iconStyleDesc")}
+							on={dockIconStyle === "bloom"}
+							more={
+								<IconTonePicker
+									value={settings.dockIconTone}
+									onChange={settings.handleDockIconToneChange}
+								/>
+							}
 						>
 							<select
 								className="settings-select"
 								value={dockIconStyle}
-								onChange={(e) => handleDockIconStyleChange(e.target.value)}
+								onChange={(e) => settings.handleDockIconStyleChange(e.target.value)}
 							>
 								<option value="system">{t("settings.dock.iconStyleSystem")}</option>
 								<option value="mono">{t("settings.dock.iconStyleMono")}</option>
 								<option value="bloom">{t("settings.dock.iconStyleBloom")}</option>
 							</select>
 						</SettingRow>
-
+						<SettingRow
+							previewId="start-menu-icon"
+							icon={Sparkles}
+							label={t("settings.dock.startIcon")}
+						>
+							<StartIconPicker
+								value={settings.startIcon}
+								onChange={settings.handleStartIconChange}
+							/>
+						</SettingRow>
+						<SettingRow
+							previewId="dock-lens"
+							icon={ZoomIn}
+							label={t("settings.plus.dockLens.title")}
+							desc={t("settings.plus.dockLens.desc")}
+						>
+							<Switch checked={settings.dockLens} onChange={settings.toggleDockLens} />
+						</SettingRow>
+						<SettingRow
+							previewId="icon-only"
+							icon={Circle}
+							label={t("settings.dock.iconOnly")}
+							desc={t("settings.dock.iconOnlyDesc")}
+						>
+							<Switch checked={settings.dockIconOnly} onChange={settings.toggleDockIconOnly} />
+						</SettingRow>
 						<SettingRow
 							previewId="badges"
 							icon={Bell}
 							label={t("settings.dock.badges")}
 							desc={t("settings.dock.badgesDesc")}
 						>
-							<label className="toggle-switch">
-								<input type="checkbox" checked={dockBadges} onChange={toggleDockBadges} />
-								<span className="slider"></span>
-							</label>
+							<Switch checked={settings.dockBadges} onChange={settings.toggleDockBadges} />
 						</SettingRow>
-
 						<SettingRow
 							previewId="app-separator"
 							icon={Columns2}
 							label={t("ui.dockTab.appSeparator")}
 							desc={t("ui.dockTab.showADividerBeforeUnpinnedApps")}
 						>
-							<label className="toggle-switch">
-								<input
-									type="checkbox"
-									checked={dockSeparatorEnabled}
-									onChange={toggleDockSeparator}
-								/>
-								<span className="slider"></span>
-							</label>
+							<Switch
+								checked={settings.dockSeparatorEnabled}
+								onChange={settings.toggleDockSeparator}
+							/>
 						</SettingRow>
+					</div>
 
+					<h2 className="setting-group-label">{t("settings.plus.appsGroup")}</h2>
+					<div className="setting-group">
+						<SettingRow
+							previewId="show-app-previews"
+							icon={AppWindow}
+							label={t("settings.dock.previews")}
+							desc={t("settings.dock.previewsDesc")}
+						>
+							<Switch checked={settings.dockPreviewEnabled} onChange={settings.toggleDockPreview} />
+						</SettingRow>
+						<SettingRow
+							previewId="show-background-apps"
+							icon={Layers}
+							label={t("ui.dockTab.showBackgroundApps")}
+							desc={t("ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe")}
+						>
+							<Switch
+								checked={settings.dockShowBackgroundApps}
+								onChange={settings.toggleDockShowBackgroundApps}
+							/>
+						</SettingRow>
+						<SettingRow
+							previewId="show-hidden-icons"
+							icon={EyeOff}
+							label={t("settings.dock.showHiddenIcons")}
+							desc={t("settings.dock.showHiddenIconsDesc")}
+						>
+							<Switch
+								checked={settings.dockShowHiddenIcons}
+								onChange={settings.toggleDockShowHiddenIcons}
+							/>
+						</SettingRow>
+						<SettingRow
+							previewId="win-number-shortcuts"
+							icon={Keyboard}
+							label={t("settings.dock.winNumber")}
+							desc={t("settings.dock.winNumberDesc")}
+						>
+							<Switch
+								checked={settings.dockWinNumberEnabled}
+								onChange={settings.toggleDockWinNumber}
+							/>
+						</SettingRow>
+						<SettingRow
+							previewId="dock-groups"
+							icon={LayoutGrid}
+							label={t("settings.dock.groups")}
+							desc={t("settings.dock.groupsDesc")}
+							more={<GroupsEditor settings={settings} />}
+						/>
+					</div>
+
+					<h2 className="setting-group-label">{t("settings.plus.extrasGroup")}</h2>
+					<div className="setting-group">
 						<SettingRow
 							previewId="task-view"
 							icon={Copy}
 							label={t("ui.dock.taskView")}
 							desc={t("ui.dockTab.showTheTaskViewButtonBesideStart")}
 						>
-							<label className="toggle-switch">
-								<input type="checkbox" checked={dockTaskView} onChange={toggleDockTaskView} />
-								<span className="slider"></span>
-							</label>
+							<Switch checked={settings.dockTaskView} onChange={settings.toggleDockTaskView} />
 						</SettingRow>
-
-						<SettingRow
-							previewId="win-number-shortcuts"
-							icon={Keyboard}
-							label={t("settings.dock.winNumber")}
-							desc={t("settings.dock.winNumberDesc")}
-							divider={dockMode === "fixed"}
-						>
-							<label className="toggle-switch">
-								<input
-									type="checkbox"
-									checked={dockWinNumberEnabled}
-									onChange={toggleDockWinNumber}
-								/>
-								<span className="slider"></span>
-							</label>
-						</SettingRow>
-
-						{dockMode === "fixed" && (
-							<SettingRow
-								previewId="adaptive-mode"
-								icon={Maximize2}
-								label={t("settings.dock.adaptive")}
-								desc={t("settings.dock.adaptiveDesc")}
-								divider={false}
-							>
-								<label className="toggle-switch">
-									<input type="checkbox" checked={dockAdaptive} onChange={toggleDockAdaptive} />
-									<span className="slider"></span>
-								</label>
-							</SettingRow>
-						)}
-
 						<SettingRow
 							previewId="dock-extras"
 							icon={LayoutPanelLeft}
 							label={t("ui.dockTab.dockExtras")}
 							desc={t("ui.dockTab.showDrivesFoldersAndTheRecycleBinBesideTheApps")}
+							on={dockExtrasPosition !== "off"}
+							more={<ExtrasOptions settings={settings} />}
 						>
 							<select
 								className="settings-select"
 								value={dockExtrasPosition}
-								onChange={(e) => handleDockExtrasPositionChange(e.target.value)}
+								onChange={(e) => settings.handleDockExtrasPositionChange(e.target.value)}
 							>
 								<option value="off">{t("notch.commandCenter.off")}</option>
 								<option value="left">{t("common.left")}</option>
 								<option value="right">{t("common.right")}</option>
 							</select>
 						</SettingRow>
-
-						{dockExtrasPosition !== "off" && (
-							<details className="settings-disclosure">
-								<summary>
-									{t("ui.dockTab.manageDockExtras")}
-									<span>{t("ui.dockTab.drivesFoldersAndRecycleBin")}</span>
-								</summary>
-								<SettingRow
-									previewId="drives"
-									icon={HardDrive}
-									label={t("ui.dockTab.drives")}
-									desc={t("ui.dockTab.fixedRemovableAndConnectedNetworkDrives")}
-									divider={!dockExtrasDrives}
-								>
-									<label className="toggle-switch">
-										<input
-											type="checkbox"
-											checked={dockExtrasDrives}
-											onChange={toggleDockExtrasDrives}
-										/>
-										<span className="slider"></span>
-									</label>
-								</SettingRow>
-
-								{dockExtrasDrives && (
-									<>
-										<div
-											data-preview-id="dock-extras"
-											className="setting-item"
-											style={{ paddingTop: 0, paddingBottom: 12 }}
-										>
-											<DrivePicker
-												hiddenDrives={dockExtrasHiddenDrives}
-												onToggle={toggleDockExtrasDrive}
-											/>
-										</div>
-										<div className="setting-divider" />
-									</>
-								)}
-
-								<SettingRow
-									previewId="recycle-bin"
-									icon={Trash2}
-									label={t("ui.dockTab.recycleBin")}
-									desc={t("ui.dockTab.showTheRecycleBinInTheExtras")}
-								>
-									<label className="toggle-switch">
-										<input
-											type="checkbox"
-											checked={dockExtrasRecycleBin}
-											onChange={toggleDockExtrasRecycleBin}
-										/>
-										<span className="slider"></span>
-									</label>
-								</SettingRow>
-
-								<SettingRow
-									previewId="dock-extras"
-									icon={FolderOpen}
-									label={t("settings.dock.folderStack")}
-									desc={t("settings.dock.folderStackDesc")}
-								>
-									<label className="toggle-switch">
-										<input
-											type="checkbox"
-											checked={dockFolderStack}
-											onChange={toggleDockFolderStack}
-										/>
-										<span className="slider"></span>
-									</label>
-								</SettingRow>
-
-								<div
-									data-preview-id="dock-extras"
-									className="setting-item"
-									style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}
-								>
-									<div style={{ display: "flex", alignItems: "center", width: "100%" }}>
-										<div className="setting-icon-bg">
-											<FolderOpen size={14} strokeWidth={1.5} />
-										</div>
-										<div className="setting-info">
-											<span className="setting-label">{t("ui.dockTab.specialFolders")}</span>
-											<span className="setting-desc">
-												{t("ui.dockTab.pickTheFoldersThatAppearInTheExtras")}
-											</span>
-										</div>
-									</div>
-									<div
-										style={{
-											display: "flex",
-											gap: "8px",
-											flexWrap: "wrap",
-											paddingLeft: ROW_CONTENT_INDENT
-										}}
-									>
-										{KNOWN_FOLDER_OPTIONS.map((folder) => {
-											const active = parseEnabledFolders(dockExtrasFolders).includes(folder.id);
-											return (
-												<button
-													key={folder.id}
-													type="button"
-													className={`folder-chip ${active ? "active" : ""}`}
-													onClick={() => toggleDockExtraFolder(folder.id)}
-												>
-													{folder.label}
-												</button>
-											);
-										})}
-									</div>
-								</div>
-								<div className="setting-divider" />
-
-								<div
-									data-preview-id="dock-extras"
-									className="setting-item"
-									style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}
-								>
-									<div style={{ display: "flex", alignItems: "center", width: "100%" }}>
-										<div className="setting-icon-bg">
-											<FolderPlus size={14} strokeWidth={1.5} />
-										</div>
-										<div className="setting-info">
-											<span className="setting-label">{t("ui.dockTab.customFolders")}</span>
-											<span className="setting-desc">
-												{t("ui.dockTab.addAnyFolderToTheExtrasSection")}
-											</span>
-										</div>
-									</div>
-									<div
-										style={{
-											display: "flex",
-											flexDirection: "column",
-											gap: "6px",
-											width: "100%",
-											paddingLeft: ROW_CONTENT_INDENT,
-											boxSizing: "border-box"
-										}}
-									>
-										{parseCustomFolders(dockExtrasCustomFolders).map((folder) => (
-											<div key={folder.path} className="extra-folder-row">
-												<span className="extra-folder-name">{folder.name}</span>
-												<span className="extra-folder-path">{folder.path}</span>
-												<button
-													type="button"
-													className="extra-folder-remove"
-													title={t("ui.dockTab.removeFolder")}
-													onClick={() => handleRemoveDockExtraFolder(folder.path)}
-												>
-													<X size={14} strokeWidth={2} />
-												</button>
-											</div>
-										))}
-										<button
-											type="button"
-											className="folder-chip add"
-											onClick={handleAddDockExtraFolder}
-										>
-											<Plus size={13} strokeWidth={2} />
-											{t("ui.dockTab.addFolder")}
-										</button>
-									</div>
-								</div>
-							</details>
-						)}
-
-						<div className="setting-divider" />
-						<GroupsSection
-							dockGroups={dockGroups}
-							onCreate={handleCreateDockGroup}
-							onUpdate={handleUpdateDockGroup}
-							onRemove={handleRemoveDockGroup}
-						/>
-
-						<div className="setting-divider" />
-						<div
-							data-preview-id="start-menu-icon"
-							className="setting-item"
-							style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}
-						>
-							<div style={{ display: "flex", alignItems: "center", width: "100%" }}>
-								<div className="setting-icon-bg">
-									<Sparkles size={14} strokeWidth={1.5} />
-								</div>
-								<div className="setting-info">
-									<span className="setting-label">{t("settings.dock.startIcon")}</span>
-									<span className="setting-desc">{t("settings.dock.startIconDesc")}</span>
-								</div>
-							</div>
-							<div
-								style={{
-									display: "flex",
-									gap: "8px",
-									flexWrap: "wrap",
-									paddingLeft: ROW_CONTENT_INDENT
-								}}
-							>
-								{START_ICON_PRESETS.map((icon) => (
-									<div
-										key={icon.key}
-										onClick={() => handleStartIconChange(icon.key)}
-										style={startIconTileStyle(startIcon === icon.key)}
-										title={t(icon.labelKey)}
-									>
-										<img
-											src={icon.src}
-											alt={t(icon.labelKey)}
-											style={{ width: "100%", height: "100%", objectFit: "contain" }}
-											draggable={false}
-										/>
-									</div>
-								))}
-								<div
-									onClick={() => document.getElementById("start-icon-file-input")?.click()}
-									style={startIconTileStyle(startIcon.startsWith("custom:"))}
-									title={t("settings.dock.startIconCustom")}
-								>
-									{startIcon.startsWith("custom:") ? (
-										<img
-											src={startIcon.replace("custom:", "")}
-											alt={t("settings.dock.startIconCustom")}
-											style={{
-												width: "100%",
-												height: "100%",
-												objectFit: "contain",
-												borderRadius: "8px"
-											}}
-											draggable={false}
-										/>
-									) : (
-										<Plus size={20} strokeWidth={2} />
-									)}
-								</div>
-								{startIcon !== "default" && (
-									<div
-										onClick={() => handleStartIconChange("default")}
-										style={startIconTileStyle(false)}
-										title={t("settings.dock.startIconReset")}
-									>
-										<RotateCcw size={18} strokeWidth={1.5} />
-									</div>
-								)}
-							</div>
-							<input
-								id="start-icon-file-input"
-								type="file"
-								accept=".png,.ico,.jpg,.jpeg,.svg,.bmp"
-								style={{ display: "none" }}
-								onChange={handleStartIconUpload}
-							/>
-						</div>
-					</>
-				)}
-			</div>
+					</div>
+				</>
+			)}
 		</>
 	);
 }

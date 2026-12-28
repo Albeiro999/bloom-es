@@ -1,0 +1,392 @@
+/* The windows of the page's desktop. Their glass is .pane, in style.css. */
+
+.windows {
+	position: fixed;
+	inset: 0;
+	z-index: 15;
+	pointer-events: none;
+}
+
+.windows > .window {
+	position: absolute;
+	left: var(--x);
+	top: var(--y);
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+	width: 420px;
+	/* The room between the Island and the Dock. */
+	max-height: calc(100% - 132px);
+	overflow: hidden;
+	border-radius: 18px;
+	font-size: 0.9rem;
+	line-height: 1.5;
+	pointer-events: auto;
+}
+
+.windows > .window[hidden] {
+	display: none;
+}
+
+.window:focus-visible,
+.window :focus-visible {
+	outline-color: #fff;
+}
+
+/* The edge of the window would cut these. */
+.window:focus-visible,
+.window-bar button:focus-visible,
+.is-files a:focus-visible {
+	outline-offset: -3px;
+}
+
+.windows > .is-chat,
+.windows > .is-music,
+.windows > .is-other {
+	width: 380px;
+}
+
+.windows > .is-browser,
+.windows > .is-code {
+	width: 460px;
+}
+
+.window-bar {
+	display: flex;
+	align-items: center;
+	height: 48px;
+	padding: 0 8px 0 14px;
+	cursor: grab;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.window-bar:active {
+	cursor: grabbing;
+}
+
+.window-bar img {
+	width: 24px;
+	height: 24px;
+	margin-right: 10px;
+	pointer-events: none;
+}
+
+.window-bar span {
+	flex: 1;
+	overflow: hidden;
+	font-size: 0.85rem;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.window-bar button {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 0;
+	border-radius: 10px;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.window .line {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.window-body {
+	overflow: auto;
+	padding: 4px 18px 18px;
+	scrollbar-width: thin;
+	scrollbar-color: rgb(255 255 255 / 0.35) transparent;
+}
+
+.window-body button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 42px;
+	padding: 0 20px;
+	border: 0;
+	border-radius: 12px;
+	background: #fff;
+	color: #17113f;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+	transition: transform 160ms ease-out;
+}
+
+.window-body button:active {
+	transform: scale(0.97);
+}
+
+.window-body button .line {
+	fill: currentColor;
+}
+
+.window textarea,
+.window code {
+	font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+	font-weight: 350;
+}
+
+/* ── Descargas ── */
+
+.is-files .window-body {
+	padding: 0 8px 8px;
+}
+
+.is-files ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.is-files a {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 12px 8px 10px;
+	border-radius: 12px;
+	text-decoration: none;
+}
+
+.is-files .picture {
+	flex: none;
+	width: 36px;
+	height: 36px;
+}
+
+.is-files a > span {
+	flex: 1;
+	min-width: 0;
+}
+
+.is-files b,
+.is-files small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.is-files b {
+	font-weight: 600;
+}
+
+.is-files small {
+	font-size: 0.78rem;
+	line-height: 1.35;
+}
+
+/* ── cosas-para-probar.txt ── */
+
+.is-notes textarea {
+	display: block;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: inherit;
+	font-size: 0.8rem;
+	line-height: 1.65;
+	caret-color: #ff9a7c;
+	resize: none;
+}
+
+/* ── WhatsApp ── */
+
+.is-chat .window-body {
+	display: grid;
+	gap: 8px;
+}
+
+.is-chat p {
+	justify-self: start;
+	max-width: 84%;
+	padding: 8px 13px;
+	border-radius: 14px 14px 14px 4px;
+	background: rgb(0 0 0 / 0.3);
+}
+
+.is-chat .is-own {
+	justify-self: end;
+	border-radius: 14px 14px 4px 14px;
+	background: #0b6b50;
+}
+
+.is-chat .window-body button {
+	margin-top: 8px;
+}
+
+/* ── Chrome ── */
+
+.is-browser .address {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 18px;
+	padding: 7px 14px;
+	border-radius: 999px;
+	background: rgb(0 0 0 / 0.3);
+	font-size: 0.82rem;
+}
+
+.is-browser b {
+	display: block;
+	margin-bottom: 6px;
+	font:
+		800 1.5rem/1.2 "Syne",
+		sans-serif;
+}
+
+/* ── Spotify ── */
+
+.is-music .window-body {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.is-music p {
+	font-weight: 600;
+}
+
+/* ── Visual Studio Code ── */
+
+.is-code .window-body {
+	padding: 0 0 16px;
+}
+
+.is-code pre {
+	margin: 0;
+	padding: 12px 14px;
+	background: rgb(0 0 0 / 0.3);
+	font-size: 0.7rem;
+	line-height: 1.75;
+	white-space: pre-wrap;
+}
+
+/* A line that does not fit goes on a step further in. */
+.is-code code span {
+	display: block;
+	padding-left: calc(var(--tabs) * 2ch + 2ch);
+	text-indent: -2ch;
+}
+
+.is-code pre b {
+	color: #cdbbff;
+	font-weight: inherit;
+}
+
+.is-code pre i {
+	color: #ffb89f;
+	font-style: normal;
+}
+
+.is-code .petals {
+	display: flex;
+	justify-content: space-between;
+	padding: 16px 18px 10px;
+}
+
+.is-code .petals svg {
+	width: 38px;
+	height: 38px;
+	fill: #fff;
+}
+
+.is-code p {
+	padding: 0 18px;
+}
+
+.is-code a .line {
+	margin-left: 4px;
+	vertical-align: -0.2em;
+}
+
+/* ── The rest ── */
+
+.is-other .window-body {
+	display: grid;
+	justify-items: center;
+	gap: 14px;
+	padding-block: 10px 26px;
+	text-align: center;
+}
+
+.is-other .window-body img {
+	width: 132px;
+	height: 132px;
+}
+
+/* The flowers open with their window. */
+@media (prefers-reduced-motion: no-preference) {
+	.window img[src],
+	.is-code .petals svg {
+		animation: window-flower 420ms calc(120ms + var(--i, 0) * 45ms) cubic-bezier(0.3, 1.5, 0.5, 1)
+			backwards;
+	}
+}
+
+@keyframes window-flower {
+	from {
+		transform: rotate(-70deg) scale(0);
+	}
+}
+
+@media (hover: hover) {
+	.window-bar button:hover,
+	.is-files a:hover {
+		background: rgb(0 0 0 / 0.3);
+	}
+
+	.window-bar button:last-child:hover {
+		background: #c9343f;
+	}
+
+	.window-body button:hover {
+		background: #ebe7ff;
+	}
+}
+
+@media (max-width: 720px) {
+	.windows > .window {
+		inset: 48px 0 84px;
+		margin: auto;
+		width: 92vw;
+		height: fit-content;
+	}
+
+	.window-bar {
+		height: 52px;
+		cursor: default;
+		touch-action: auto;
+	}
+
+	.window-bar button {
+		width: 44px;
+		height: 44px;
+	}
+
+	/* Any smaller, and a phone zooms in to write. */
+	.window textarea {
+		field-sizing: content;
+		font-size: 16px;
+	}
+}

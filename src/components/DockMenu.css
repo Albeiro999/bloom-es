@@ -1,0 +1,125 @@
+/* The dock's context menu: 32px rows with a 16px icon, in groups. Neutral
+   highlight; red only for what cannot be undone. */
+.context-menu {
+	position: fixed;
+	z-index: 9999;
+	outline: none;
+	color: var(--bloom-text, white);
+	font-size: 12.5px;
+	font-weight: 500;
+	--menu-danger: #ff6b63;
+	--menu-danger-tint: 17%;
+}
+
+.light-mode .context-menu {
+	--menu-danger: #b01a15;
+	--menu-danger-tint: 11%;
+}
+
+.menu-panel {
+	box-sizing: border-box;
+	min-width: 212px;
+	padding: 6px;
+	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+	border-radius: 14px;
+	background: var(--bloom-bg-expanded, rgba(20, 20, 22, 0.95));
+	backdrop-filter: blur(var(--bloom-blur, 20px));
+	box-shadow: var(--pop-shadow);
+}
+
+.menu-scroll {
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.menu-flyout {
+	position: absolute;
+	left: calc(100% - 4px);
+	min-width: 196px;
+}
+
+.menu-flyout.to-left {
+	left: auto;
+	right: calc(100% - 4px);
+}
+
+.menu-group + .menu-group {
+	margin-top: 5px;
+	padding-top: 5px;
+	border-top: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+}
+
+.menu-title {
+	padding: 4px 10px 5px;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.menu-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 32px;
+	padding: 0 10px;
+	border-radius: 8px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.menu-item svg {
+	flex: none;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+}
+
+.menu-item.is-active {
+	background: var(--pop-active);
+}
+
+.menu-item.is-active svg {
+	color: inherit;
+}
+
+.menu-item:active {
+	background: var(--pop-pressed);
+}
+
+.by-keyboard .menu-item.is-active {
+	outline: 1.5px solid color-mix(in srgb, currentColor 70%, transparent);
+	outline-offset: -1.5px;
+}
+
+.menu-item.is-danger,
+.menu-item.is-danger svg {
+	color: var(--menu-danger);
+}
+
+.menu-item.is-danger.is-active {
+	background: color-mix(in srgb, var(--menu-danger) var(--menu-danger-tint), transparent);
+}
+
+.menu-asks {
+	display: grid;
+}
+
+.menu-asks > * {
+	grid-area: 1 / 1;
+	visibility: hidden;
+}
+
+.menu-asks > .is-shown {
+	visibility: visible;
+}
+
+.menu-item kbd {
+	margin-left: auto;
+	padding-left: 18px;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	font: inherit;
+	font-size: 10.5px;
+}
+
+.menu-item .menu-more {
+	margin-left: auto;
+	margin-right: -3px;
+}

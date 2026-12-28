@@ -1,29 +1,80 @@
-/* Shared layout for the notch's Wi-Fi and Bluetooth views, opened from the
-   controls panel's tiles. Sits below the notch's 36px top strip, like the
-   controls panel itself. */
+/* What the notch's small panels share: Wi-Fi, Bluetooth, devices, notes,
+   clipboard and reminders. Fills are neutral; the accent is kept for what is on. */
+.qp,
+.rem,
+.rem-alert {
+	--qp-fill: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	--qp-fill-on: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+/* Below the notch's 36px clock row */
 .qp {
 	position: absolute;
-	top: 36px;
-	left: 0;
-	width: 100%;
-	height: calc(100% - 36px);
-	box-sizing: border-box;
+	inset: 36px 0 0;
 	z-index: 2;
-	padding: 4px 12px 8px;
+	box-sizing: border-box;
+	padding: 4px 12px 10px;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
-	overflow: hidden;
-	font-size: 11px;
+	font-size: 11.5px;
+	font-weight: 500;
+	white-space: normal;
+	user-select: none;
 }
 
+.qp button {
+	font: inherit;
+	cursor: pointer;
+}
+
+.qp button:disabled {
+	cursor: default;
+}
+
+.qp :focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 1px;
+}
+
+/* The blocks come in one after another. */
+.qp > * {
+	animation: qp-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.qp > :nth-child(2) {
+	animation-delay: 35ms;
+}
+
+.qp > :nth-child(3) {
+	animation-delay: 70ms;
+}
+
+@keyframes qp-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+@keyframes qp-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.qp-spin {
+	animation: qp-spin 0.9s linear infinite;
+}
+
+/* Header */
 .qp-header {
+	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	flex: none;
+	height: 26px;
 }
 
 .qp-title {
@@ -33,30 +84,33 @@
 }
 
 .qp-icon-btn {
-	width: 24px;
-	height: 24px;
+	flex: none;
+	width: 26px;
+	height: 26px;
 	padding: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border: none;
-	border-radius: 8px;
-	background: transparent;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
-	cursor: pointer;
+	display: grid;
+	place-items: center;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--bloom-text-muted);
 	transition:
-		background 0.15s ease,
-		color 0.15s ease;
+		background-color 140ms ease,
+		color 140ms ease,
+		transform 90ms ease;
 }
 
 .qp-icon-btn:hover:not(:disabled) {
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.08));
+	background: var(--qp-fill-on);
 	color: var(--bloom-text, white);
 }
 
+.qp-icon-btn:active:not(:disabled) {
+	transform: scale(0.9);
+}
+
 .qp-icon-btn:disabled {
-	opacity: 0.4;
-	cursor: default;
+	opacity: 0.5;
 }
 
 .qp-icon-btn svg {
@@ -64,42 +118,56 @@
 	height: 14px;
 }
 
-/* On/off switch for the radio. */
+/* Takes the column of the rows' icons, so the title stands over their names. */
+.qp-back {
+	margin-right: 6px;
+}
+
+.qp-back svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* The last button lines up its drawing, not its box, with the rows' edge. */
+.qp-header > .qp-icon-btn:last-child {
+	margin-right: -6px;
+}
+
+/* On/off switch for the radio */
 .qp-switch {
+	flex: none;
 	position: relative;
-	width: 30px;
-	height: 17px;
-	margin-left: 4px;
+	width: 34px;
+	height: 20px;
+	margin-left: 6px;
 	padding: 0;
-	border: none;
-	border-radius: 9px;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.15));
-	cursor: pointer;
-	transition: background 0.2s ease;
+	border: 0;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+	transition: background-color 200ms ease;
 }
 
 .qp-switch span {
 	position: absolute;
 	top: 2px;
 	left: 2px;
-	width: 13px;
-	height: 13px;
+	width: 16px;
+	height: 16px;
 	border-radius: 50%;
-	background: var(--bloom-text-muted, rgba(255, 255, 255, 0.7));
-	transition:
-		transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-		background 0.2s ease;
+	background: #fff;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .qp-switch.on {
-	background: var(--bloom-text, white);
+	background: var(--bloom-accent, #007aff);
 }
 
 .qp-switch.on span {
-	transform: translateX(13px);
-	background: var(--bloom-bg-expanded, black);
+	transform: translateX(14px);
 }
 
+/* Rows */
 .qp-body {
 	flex: 1;
 	min-height: 0;
@@ -108,13 +176,63 @@
 }
 
 .qp-list {
-	list-style: none;
 	margin: 0;
-	padding: 0 2px 0 0;
+	padding: 0;
+	list-style: none;
 	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
+}
+
+/* What the pointer lights up is wider than the content, which stays in line
+   with the header. */
+.qp .qp-list {
+	margin: 0 -8px;
+}
+
+/* What scrolls fades where it goes on. When everything fits there is no scroll,
+   so none of this applies. */
+@property --qp-above {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --qp-below {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+	.qp-list,
+	.qp-notes-page {
+		mask-image: linear-gradient(
+			transparent,
+			#000 var(--qp-above),
+			#000 calc(100% - var(--qp-below)),
+			transparent
+		);
+		animation: qp-edges linear both;
+		animation-timeline: scroll(self);
+	}
+}
+
+@keyframes qp-edges {
+	from {
+		--qp-above: 0px;
+		--qp-below: 22px;
+	}
+	12%,
+	88% {
+		--qp-above: 22px;
+		--qp-below: 22px;
+	}
+	to {
+		--qp-above: 22px;
+		--qp-below: 0px;
+	}
 }
 
 /* Same thin themed scrollbar as the dock's app popup. Setting the standard
@@ -137,52 +255,61 @@
 }
 
 .qp-row {
+	flex: none;
 	border-radius: 10px;
-	transition: background 0.15s ease;
+	transition: background-color 140ms ease;
 }
 
 .qp-row.expanded {
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
+	background: var(--qp-fill);
 }
 
 .qp-row-main {
+	box-sizing: border-box;
 	width: 100%;
+	min-height: 38px;
 	display: flex;
 	align-items: center;
-	gap: 9px;
+	gap: 10px;
 	padding: 5px 8px;
-	border: none;
+	border: 0;
 	border-radius: 10px;
-	background: transparent;
+	background: none;
 	color: inherit;
-	font: inherit;
 	text-align: left;
-	cursor: pointer;
 }
 
-.qp-row:not(.expanded) .qp-row-main:hover {
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
+.qp-list :focus-visible {
+	outline-offset: -2px;
+}
+
+.qp-row:not(.expanded):hover {
+	background: var(--qp-fill);
 }
 
 .qp-row-icon {
 	flex: none;
-	width: 24px;
-	height: 24px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
+	width: 26px;
+	height: 26px;
+	display: grid;
+	place-items: center;
 	border-radius: 50%;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.08));
+	background: var(--qp-fill-on);
 }
 
 .qp-row-icon svg {
-	width: 13px;
-	height: 13px;
+	width: 14px;
+	height: 14px;
+}
+
+/* The Wi-Fi sign sits low in its box. */
+.qp-row-icon svg:has(path[opacity]) {
+	margin-top: -2px;
 }
 
 .qp-row.active .qp-row-icon {
-	background: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, white);
 }
 
 .qp-row-text {
@@ -190,38 +317,86 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	line-height: 1.25;
+	line-height: 15px;
 }
 
 .qp-row-name {
-	font-weight: 600;
-	white-space: nowrap;
 	overflow: hidden;
+	font-weight: 600;
 	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .qp-row-sub {
-	font-size: 9.5px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	line-height: 13px;
+	font-variant-numeric: tabular-nums;
 }
 
 .qp-row-badge {
 	flex: none;
-	width: 11px;
-	height: 11px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.45));
+	width: 12px;
+	height: 12px;
+	color: var(--bloom-text-muted);
 }
 
+/* What a row opens, under its name */
 .qp-row-actions {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 0 8px 8px 41px;
+	gap: 8px;
+	padding: 1px 8px 9px 44px;
+	animation: qp-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .qp-btn-row {
 	display: flex;
 	gap: 6px;
+}
+
+.qp-btn {
+	height: 28px;
+	min-width: 72px;
+	padding: 0 12px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	border-radius: 9px;
+	background: var(--qp-fill-on);
+	color: var(--bloom-text, white);
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.qp-btn:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--bloom-text, white) 18%, transparent);
+}
+
+.qp-btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+/* A shade under the accent, for its text to read; the pointer lights it up. */
+.qp-btn.primary {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 88%, black);
+	color: var(--bloom-on-accent, white);
+	font-weight: 600;
+}
+
+.qp-btn.primary:hover:not(:disabled) {
+	background: var(--bloom-accent, #007aff);
+}
+
+.qp-btn:disabled {
+	opacity: 0.45;
+}
+
+.qp-btn svg {
+	width: 14px;
+	height: 14px;
 }
 
 .qp-chips {
@@ -231,20 +406,25 @@
 	gap: 4px;
 }
 
+.qp-chips .qp-note {
+	margin-right: 4px;
+}
+
 .qp-chip {
-	height: 20px;
-	padding: 0 8px;
-	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
-	border-radius: 10px;
-	background: transparent;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.55));
-	font: inherit;
-	font-size: 10px;
-	font-weight: 600;
-	cursor: pointer;
+	height: 22px;
+	padding: 0 9px;
+	border: 0;
+	border-radius: 11px;
+	background: var(--qp-fill);
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
 	transition:
-		background 0.15s ease,
-		color 0.15s ease;
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.qp .qp-chip {
+	font-size: 10.5px;
 }
 
 .qp-chip:hover {
@@ -252,81 +432,56 @@
 }
 
 .qp-chip.on {
-	background: var(--bloom-text, white);
-	border-color: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
-}
-
-.qp-btn {
-	min-width: 64px;
-	height: 24px;
-	padding: 0 10px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
-	border-radius: 8px;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
+	background: color-mix(in srgb, var(--bloom-text, white) 20%, transparent);
 	color: var(--bloom-text, white);
-	font: inherit;
-	font-size: 10.5px;
-	font-weight: 600;
-	cursor: pointer;
-	transition:
-		background 0.15s ease,
-		opacity 0.15s ease;
-}
-
-.qp-btn:hover:not(:disabled) {
-	background: var(--bloom-border, rgba(255, 255, 255, 0.14));
-}
-
-.qp-btn.primary {
-	background: var(--bloom-text, white);
-	border-color: var(--bloom-text, white);
-	color: var(--bloom-bg-expanded, black);
-}
-
-.qp-btn.primary:hover:not(:disabled) {
-	opacity: 0.9;
-	background: var(--bloom-text, white);
-}
-
-.qp-btn:disabled {
-	opacity: 0.45;
-	cursor: default;
-}
-
-.qp-btn svg {
-	width: 13px;
-	height: 13px;
 }
 
 .qp-input {
-	height: 26px;
-	padding: 0 9px;
+	flex: 1 1 auto;
+	min-width: 0;
 	box-sizing: border-box;
-	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.14));
-	border-radius: 8px;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--qp-fill-on);
 	color: var(--bloom-text, white);
 	font: inherit;
-	outline: none;
+	caret-color: var(--bloom-accent, #007aff);
+	user-select: text;
 }
 
-.qp-input:focus {
-	border-color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
+.qp .qp-input:focus {
+	outline: 1.5px solid var(--bloom-accent, #007aff);
+	outline-offset: 0;
+}
+
+.qp-input::placeholder {
+	color: var(--bloom-text-muted);
 }
 
 .qp-note {
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.55));
-	font-size: 10px;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	line-height: 14px;
 }
 
 .qp-error {
-	padding: 0 8px 7px 41px;
+	padding: 0 8px 8px 44px;
 	color: #ff8a80;
-	font-size: 10px;
+	font-size: 10.5px;
+	line-height: 14px;
+}
+
+.light-mode .qp-error {
+	color: #b3261e;
+}
+
+/* A pairing PIN, spaced so it's easy to compare with the device's */
+.qp-pin {
+	color: var(--bloom-text, white);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.08em;
 }
 
 .qp-empty {
@@ -335,60 +490,422 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
+	gap: 9px;
 	padding: 0 24px;
+	color: var(--bloom-text-muted);
+	line-height: 16px;
 	text-align: center;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.55));
+	text-wrap: balance;
 }
 
 .qp-empty > svg {
-	width: 18px;
-	height: 18px;
+	width: 20px;
+	height: 20px;
 }
 
 .qp-footer {
 	flex: none;
 	align-self: center;
-	padding: 2px 8px;
-	border: none;
-	border-radius: 6px;
-	background: transparent;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.55));
-	font: inherit;
-	font-size: 10px;
-	cursor: pointer;
+	height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--bloom-text-muted);
+	transition: color 140ms ease;
+}
+
+.qp .qp-footer {
+	font-size: 10.5px;
 }
 
 .qp-footer:hover {
+	background: var(--qp-fill);
 	color: var(--bloom-text, white);
 }
 
-.qp-spin {
-	animation: qp-spin 0.9s linear infinite;
+.qp-looking {
+	margin: 2px 0 6px;
 }
 
-@keyframes qp-spin {
-	to {
-		transform: rotate(360deg);
+/* Rows to come, while the list loads */
+.qp-skeleton {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 2px;
+	animation: qp-breathe 900ms 150ms ease-in-out infinite alternate both;
+}
+
+.qp-skeleton li {
+	display: grid;
+	grid-template: 1fr 1fr / 26px 1fr;
+	gap: 5px 10px;
+	height: 38px;
+	box-sizing: border-box;
+	padding: 6px 0;
+}
+
+.qp-skeleton li::before {
+	content: "";
+	grid-row: 1 / 3;
+	border-radius: 50%;
+	background: var(--qp-fill-on);
+}
+
+.qp-skeleton i {
+	align-self: end;
+	width: 42%;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--qp-fill-on);
+}
+
+.qp-skeleton i + i {
+	align-self: start;
+	width: 24%;
+	height: 7px;
+}
+
+.qp-skeleton li:nth-child(even) i:first-child {
+	width: 30%;
+}
+
+@keyframes qp-breathe {
+	from {
+		opacity: 0.45;
 	}
 }
 
-.qp-row-main:disabled {
-	cursor: default;
+/* A text field that grows with its text. A copy of the text sits over it and is
+   what shows, so parts of it can be drawn another way (a checkbox, a time that
+   was understood). Both take the same cell and wrap at the same places. */
+.qp-mirrored {
+	flex: 1;
+	min-width: 0;
+	display: grid;
 }
 
-/* A pairing PIN, spaced so it's easy to compare with the device's. */
-.qp-pin {
-	color: var(--bloom-text, white);
+.qp-mirrored > * {
+	grid-area: 1 / 1;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font: inherit;
+	letter-spacing: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+.qp-mirrored > div {
+	z-index: 1;
+	pointer-events: none;
+}
+
+.qp-mirrored > textarea {
+	display: block;
+	overflow: hidden;
+	resize: none;
+	outline: 0;
+	background: none;
+	color: transparent;
+	caret-color: var(--bloom-accent, #007aff);
+	user-select: text;
+}
+
+.qp-mirrored > textarea::placeholder {
+	color: var(--bloom-text-muted);
+}
+
+.qp-mirrored > textarea::selection {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 45%, transparent);
+	color: transparent;
+}
+
+/* The caret already says where it is being written. */
+:is(.qp, .rem) .qp-mirrored > textarea {
+	outline: 0;
+}
+
+/* Notes */
+.qp-notes-saved {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
-	letter-spacing: 0.08em;
+	opacity: 0;
+	transition: opacity 400ms ease;
+}
+
+.qp-notes-saved.is-shown {
+	opacity: 1;
+	transition-duration: 140ms;
+}
+
+.qp-notes-count {
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.qp-notes-page {
+	flex: 1;
+	min-height: 0;
+	margin: 0 -8px;
+	padding: 0 8px;
+	display: flex;
+	overflow-y: auto;
+	cursor: text;
+	font-size: 13px;
+	font-weight: 450;
+	line-height: 20px;
+	letter-spacing: -0.003em;
+}
+
+.qp-notes-page p {
+	margin: 0;
+}
+
+.qp-notes-page .is-done > span:last-child {
+	color: var(--bloom-text-muted);
+	text-decoration: line-through;
+}
+
+/* The checkbox, drawn over its character */
+.qp-notes-box {
+	position: relative;
+	color: transparent;
+}
+
+.qp-notes-box button {
+	position: absolute;
+	top: 50%;
+	left: 0;
+	width: 14px;
+	height: 14px;
+	margin-top: -7px;
+	padding: 0;
+	display: grid;
+	place-items: center;
+	border: 1.5px solid var(--bloom-text-muted);
+	border-radius: 4.5px;
+	background: none;
+	color: transparent;
+	pointer-events: auto;
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+/* Easier to hit than it looks: the whole height of its line */
+.qp-notes-box button::before {
+	content: "";
+	position: absolute;
+	inset: -4.5px -6px;
+}
+
+.qp-notes-box button:hover {
+	border-color: var(--bloom-text, white);
+}
+
+.qp-notes-box button:active {
+	transform: scale(0.88);
+}
+
+.qp-notes-box button[aria-checked="true"] {
+	border-color: var(--bloom-accent, #007aff);
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, white);
+}
+
+.qp-notes-box svg {
+	width: 10px;
+	height: 10px;
+}
+
+/* Clipboard */
+.qp-search {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	height: 28px;
+	margin: 0 -8px;
+	padding-left: 9px;
+	border-radius: 9px;
+	background: var(--qp-fill-on);
+}
+
+.qp-search > svg {
+	flex: none;
+	width: 13px;
+	height: 13px;
+	color: var(--bloom-text-muted);
+}
+
+.qp-search input {
+	flex: 1;
+	min-width: 0;
+	padding: 0 8px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	caret-color: var(--bloom-accent, #007aff);
+	user-select: text;
+}
+
+.qp .qp-search input {
+	outline: 0;
+}
+
+.qp-search input::placeholder {
+	color: var(--bloom-text-muted);
+}
+
+.qp-clip {
+	position: relative;
+}
+
+.qp-clip-text {
+	flex: 1;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	line-height: 15px;
+}
+
+.qp-clip-text.is-line {
+	display: block;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.qp-clip-text small {
+	color: var(--bloom-text-muted);
+	font-size: inherit;
+}
+
+code.qp-clip-text {
+	font-family: "Cascadia Code", Consolas, monospace;
+	font-size: 10.5px;
+	font-weight: 400;
+	line-height: 14px;
+	white-space: pre-wrap;
+}
+
+/* The copied color itself; the squares show through one that is not solid. */
+.qp-clip-color {
+	overflow: hidden;
+	background: repeating-conic-gradient(#bbb 0 25%, #fff 0 50%) 50% / 10px 10px;
+}
+
+.qp-clip-color span {
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 25%, transparent);
+}
+
+.qp-clip-ago {
+	flex: none;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	transition: opacity 140ms ease;
+}
+
+/* Over the time, for the row in use */
+.qp-clip-do {
+	position: absolute;
+	top: 50%;
+	right: 5px;
+	margin-top: -13px;
+	display: flex;
+	opacity: 0;
+	transition: opacity 140ms ease;
+}
+
+.qp-clip:is(:hover, :focus-within, .is-copied) .qp-clip-do {
+	opacity: 1;
+}
+
+.qp-clip:is(:hover, :focus-within, .is-copied) .qp-clip-ago {
+	opacity: 0;
+}
+
+.qp-clip:is(:hover, :focus-within, .is-copied) .qp-clip-text {
+	mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent calc(100% - 16px));
+}
+
+.is-copied .qp-icon-btn:first-child {
+	color: var(--bloom-text, white);
+}
+
+/* What was deleted can come back for five seconds. */
+.qp-undo {
+	position: absolute;
+	inset: auto 0 10px;
+	overflow: hidden;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: fit-content;
+	height: 32px;
+	margin: 0 auto;
+	padding-left: 13px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--bloom-text, white) 22%, #17181c);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+	color: #fff;
+	font-variant-numeric: tabular-nums;
+}
+
+.qp-undo button {
+	height: 100%;
+	padding: 0 13px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font-weight: 600;
+}
+
+.qp-undo button:hover {
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.qp-undo i {
+	position: absolute;
+	inset: auto 0 0;
+	height: 2px;
+	background: #fff;
+	opacity: 0.5;
+	transform-origin: left;
+	animation: qp-undo 5s linear both;
+}
+
+@keyframes qp-undo {
+	to {
+		transform: scaleX(0);
+	}
 }
 
 /* Battery hub: connected devices' batteries, grouped by priority */
-.bh-title-icon {
-	width: 22px;
-	height: 22px;
-	margin-right: 4px;
+.qp .bh-title-icon {
+	margin: 0 8px 0 2px;
+	border-radius: 0;
+	background: none;
+}
+
+.bh-title-icon svg {
+	width: 16px;
+	height: 16px;
 }
 
 .bh-list {
@@ -396,9 +913,9 @@
 }
 
 .bh-group ul {
-	list-style: none;
 	margin: 0;
 	padding: 0;
+	list-style: none;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -407,54 +924,51 @@
 .bh-group-title {
 	margin: 0 0 2px;
 	padding: 0 8px;
-	font-size: 9.5px;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	font-weight: 500;
 }
 
-.bh-group.low .bh-group-title {
-	color: #ff453a;
+.bh-group.low .bh-group-title,
+.bh-meter.low .bh-meter-value {
+	color: #ff6961;
+}
+
+.light-mode :is(.bh-group.low .bh-group-title, .bh-meter.low .bh-meter-value) {
+	color: #b3261e;
 }
 
 .bh-row {
+	box-sizing: border-box;
+	min-height: 38px;
 	display: flex;
 	align-items: center;
-	gap: 9px;
+	gap: 10px;
 	padding: 4px 8px;
 	border-radius: 10px;
 }
 
-.bh-row:hover {
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
+.bh-item {
+	border-radius: 10px;
+	transition: background-color 140ms ease;
+}
+
+.bh-item:hover,
+.bh-item.expanded {
+	background: var(--qp-fill);
 }
 
 /* Audio rows open their "Looks like" choice */
 .bh-row-button {
 	width: 100%;
-	border: none;
-	background: transparent;
+	border: 0;
+	background: none;
 	color: inherit;
-	font: inherit;
 	text-align: left;
-	cursor: pointer;
-}
-
-.bh-item {
-	border-radius: 10px;
-}
-
-.bh-item.expanded {
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.06));
-}
-
-.bh-item.expanded .bh-row:hover {
-	background: transparent;
 }
 
 .bh-looks {
-	padding: 0 8px 8px 47px;
+	padding: 0 8px 8px 48px;
 }
 
 .bh-art {
@@ -496,8 +1010,8 @@
 
 .bh-meter-label {
 	margin-right: 2px;
-	font-size: 9px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
+	color: var(--bloom-text-muted);
+	font-size: 9.5px;
 }
 
 .bh-meter-bolt {
@@ -512,7 +1026,7 @@
 	width: 100%;
 	height: 3px;
 	border-radius: 2px;
-	background: rgba(255, 255, 255, 0.14);
+	background: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
 	overflow: hidden;
 }
 
@@ -528,36 +1042,24 @@
 	background: #ff453a;
 }
 
-.bh-meter.low .bh-meter-value {
-	color: #ff453a;
-}
-
 .bh-unknown {
 	flex: none;
-	font-size: 9.5px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.5));
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
 }
 
-.qp-notes {
-	flex: 1;
-	min-height: 0;
-	padding: 6px 9px;
-	resize: none;
-	line-height: 1.4;
-}
+@media (prefers-reduced-motion: reduce) {
+	.qp > *,
+	.qp-row-actions,
+	.qp-skeleton {
+		animation: none;
+	}
 
-.qp-clip-list {
-	flex: 1;
-	min-height: 0;
-}
+	.qp-undo i {
+		display: none;
+	}
 
-.qp-clip-text {
-	flex: 1;
-	min-width: 0;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	overflow: hidden;
-	overflow-wrap: anywhere;
-	line-height: 1.3;
+	.qp * {
+		transition: none;
+	}
 }

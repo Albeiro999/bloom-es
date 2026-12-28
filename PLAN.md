@@ -1,5 +1,7 @@
 # Plan: funciones nuevas de Bloom en español
 
+> **Histórico:** es el plan de la 3.10.2-plus, ya terminado. Lo que trae la 4.0 está en `NOVEDADES.md`.
+
 > **Para agentes:** SUB-SKILL REQUERIDA: usar superpowers:subagent-driven-development (recomendado) o superpowers:executing-plans para ejecutar este plan tarea por tarea. Los pasos usan casillas (`- [ ]`).
 
 **Objetivo:** completar las 4 funciones a medias y agregar las 7 que faltan, de la más simple a la más difícil.

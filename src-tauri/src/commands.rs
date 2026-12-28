@@ -16,16 +16,61 @@ use crate::utils::*;
 use std::collections::HashMap;
 
 #[tauri::command]
-pub async fn set_menu_open(open: bool, rect: Option<IntRect>) {
+pub async fn set_menu_open(open: bool, rect: Option<IntRect>, scale: Option<f64>) {
+    store_webview_scale("dock", scale);
     MENU_IS_OPEN.store(open, Ordering::Relaxed);
     if let Ok(mut r) = MENU_RECT.lock() {
         *r = rect;
     }
+    crate::services::wake_cursor_worker();
 }
 
 #[tauri::command]
 pub async fn set_dock_hovered(hovered: bool) {
     DOCK_IS_HOVERED.store(hovered, Ordering::Relaxed);
+    crate::services::wake_cursor_worker();
+}
+
+#[tauri::command]
+pub fn set_dock_keyboard_focus(window: Window, active: bool) -> Result<(), String> {
+    if window.label() != "dock" {
+        return Err("Only the dock can change popup keyboard focus".into());
+    }
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, IsWindow, SetForegroundWindow, WS_EX_NOACTIVATE,
+    };
+    if active {
+        DOCK_KEYBOARD_FOCUS.store(true, Ordering::Relaxed);
+        unsafe {
+            let foreground = GetForegroundWindow();
+            if foreground != hwnd {
+                DOCK_PREVIOUS_FOREGROUND.store(foreground.0 as isize, Ordering::Relaxed);
+            }
+        }
+        crate::utils::update_window_ex_style(hwnd, |style| style & !WS_EX_NOACTIVATE.0);
+        crate::utils::set_click_through(hwnd, false);
+        window.set_focus().map_err(|e| e.to_string())?;
+        unsafe {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    } else {
+        DOCK_KEYBOARD_FOCUS.store(false, Ordering::Relaxed);
+        let dock_is_foreground = unsafe { GetForegroundWindow() == hwnd };
+        let previous = DOCK_PREVIOUS_FOREGROUND.swap(0, Ordering::Relaxed);
+        crate::utils::re_assert_topmost(hwnd);
+        // Only return focus if the dock still owns it. If the user clicked
+        // another app, that app already has focus and must keep it.
+        if dock_is_foreground && previous != 0 {
+            unsafe {
+                let previous = HWND(previous as *mut _);
+                if IsWindow(Some(previous)).as_bool() {
+                    let _ = SetForegroundWindow(previous);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -55,17 +100,19 @@ pub fn set_dock_popup_active(app: AppHandle, window: Window, active: bool) {
 }
 
 #[tauri::command]
-pub async fn set_notch_hovered(app: AppHandle, hovered: bool) {
+pub async fn set_notch_hovered(hovered: bool) {
     NOTCH_IS_HOVERED.store(hovered, Ordering::Relaxed);
     // Re-evaluate right away. During a native drag the webview never sees the
     // pointer leave, so waiting for the next mouse move can leave the notch
     // (and its edge-hover state) stuck expanded in peek/smart mode.
-    crate::services::refresh_main_interaction(&app);
+    crate::services::wake_cursor_worker();
 }
 
 #[tauri::command]
 pub async fn set_notch_visible(visible: bool) {
     NOTCH_IS_VISIBLE.store(visible, Ordering::Relaxed);
+    crate::services::wake_cursor_worker();
+    crate::services::wake_visualizer();
 }
 
 #[tauri::command]
@@ -154,7 +201,8 @@ pub fn shelf_drag_icon() -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn update_dock_rect(rect: IntRect, overlap_rect: Option<IntRect>) {
+pub async fn update_dock_rect(rect: IntRect, overlap_rect: Option<IntRect>, scale: Option<f64>) {
+    store_webview_scale("dock", scale);
     if let Ok(mut r) = DOCK_RECT.lock() {
         *r = Some(rect);
     }
@@ -163,22 +211,33 @@ pub async fn update_dock_rect(rect: IntRect, overlap_rect: Option<IntRect>) {
             *r = Some(rect);
         }
     }
+    crate::services::wake_cursor_worker();
 }
 
 #[tauri::command]
-pub async fn update_notch_rect(rect: IntRect) {
+pub async fn update_notch_rect(rect: IntRect, scale: Option<f64>) {
+    store_webview_scale("main", scale);
     if let Ok(mut r) = NOTCH_RECT.lock() {
         *r = Some(rect);
     }
+    crate::services::wake_cursor_worker();
 }
 
 #[tauri::command]
-pub fn set_window_height(window: Window, height: f64) {
-    if let Ok(scale_factor) = window.scale_factor() {
-        if let Ok(physical_size) = window.inner_size() {
-            let logical_width = physical_size.width as f64 / scale_factor;
-            let _ = window.set_size(tauri::LogicalSize::new(logical_width, height));
-        }
+pub fn set_window_height(window: Window, height: f64, scale: Option<f64>) {
+    let fallback = window.scale_factor().unwrap_or(1.0);
+    let scale = scale
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| s.clamp(0.5, 4.0))
+        .unwrap_or(fallback);
+    if let Ok(physical_size) = window.inner_size() {
+        // `height` is the webview's CSS height. Convert it to physical pixels
+        // with the ratio the webview reported, not the monitor DPI alone.
+        let physical_height = (height * scale).round().max(0.0) as u32;
+        let _ = window.set_size(tauri::PhysicalSize::new(
+            physical_size.width,
+            physical_height,
+        ));
     }
 }
 
@@ -186,6 +245,10 @@ pub fn set_window_height(window: Window, height: f64) {
 pub fn resize_settings_window(app: AppHandle, width: f64, height: f64) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.set_size(tauri::LogicalSize::new(width, height));
+        // It grows from its top-left corner, off the edge of a small screen.
+        if let Ok(hwnd) = win.hwnd() {
+            unsafe { bring_inside_work_area(hwnd) };
+        }
     }
 }
 
@@ -725,16 +788,26 @@ fn is_bloom_launch_target(target: &str, identifier: &str) -> bool {
 /// Running browser PWAs are relaunched through their Start Menu shortcut so the
 /// new window belongs to the web app rather than the bare browser.
 #[tauri::command]
-pub async fn launch_new_instance(app_path: String, app_name: Option<String>) {
+pub async fn launch_new_instance(
+    app: AppHandle,
+    app_path: String,
+    app_name: Option<String>,
+) -> Result<(), String> {
+    if app_path == "start" {
+        return Ok(());
+    }
+
+    if is_bloom_launch_target(&app_path, &app.config().identifier) {
+        open_settings_window(app);
+        return Ok(());
+    }
+
     tauri::async_runtime::spawn_blocking(move || {
-        if app_path == "start" {
-            return;
-        }
         let target = pwa_launch_target(&app_path, app_name.as_deref()).unwrap_or(app_path);
-        if let Err(error) = launch_path(&target) {
-            eprintln!("{error}");
-        }
-    });
+        launch_path(&target)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Finds the Start Menu shortcut of an installed PWA that matches a running
@@ -855,6 +928,29 @@ fn launch_path(path: &str) -> Result<(), String> {
     }
 }
 
+/// The current title of a top-level window, or an empty string.
+fn window_title(hwnd: isize) -> String {
+    if hwnd == 0 {
+        return String::new();
+    }
+    let mut text = [0u16; 512];
+    let len = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowTextW(HWND(hwnd as *mut _), &mut text)
+    };
+    String::from_utf16_lossy(&text[..len.max(0) as usize])
+}
+
+/// The label for one window in the dock's hover preview: its own title, or the
+/// app name when the window has none.
+fn preview_title(window_title: &str, app_name: &str) -> String {
+    let title = window_title.trim();
+    if title.is_empty() {
+        app_name.to_string()
+    } else {
+        title.to_string()
+    }
+}
+
 #[tauri::command]
 pub async fn get_active_windows(app: AppHandle) -> Vec<AppInfo> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -867,17 +963,17 @@ pub async fn get_active_windows(app: AppHandle) -> Vec<AppInfo> {
         // through the shell property store.
         let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
 
-        let mut apps: Vec<AppInfo> = Vec::new();
+        let mut scan: (Vec<AppInfo>, Option<isize>) = (Vec::new(), settings_hwnd);
         unsafe {
             let _ = EnumWindows(
                 Some(enum_windows_proc),
-                LPARAM(&mut apps as *mut Vec<AppInfo> as isize),
+                LPARAM(&mut scan as *mut (Vec<AppInfo>, Option<isize>) as isize),
             );
         }
 
         let mut grouped: HashMap<String, AppInfo> = HashMap::new();
 
-        for mut app in apps {
+        for mut app in scan.0 {
             crate::settings_window::identify_running_window(&mut app, settings_hwnd);
             let path = app.path.to_lowercase();
             let name = app.name.to_lowercase();
@@ -896,18 +992,18 @@ pub async fn get_active_windows(app: AppHandle) -> Vec<AppInfo> {
                 path.clone()
             };
 
+            // `all_hwnds` labels each window in the hover preview, so it carries
+            // the window's own title ("Report.docx - Word"), not the app name
+            // every window of the app shares ("Microsoft Word").
+            let hwnd = app.hwnd.unwrap_or(0);
+            let title = preview_title(&window_title(hwnd), &app.name);
             if let Some(existing) = grouped.get_mut(&key) {
                 if let Some(ref mut hwnds) = existing.all_hwnds {
-                    hwnds.push((app.hwnd.unwrap_or(0), app.name.clone()));
-                } else {
-                    existing.all_hwnds = Some(vec![
-                        (existing.hwnd.unwrap_or(0), existing.name.clone()),
-                        (app.hwnd.unwrap_or(0), app.name.clone()),
-                    ]);
+                    hwnds.push((hwnd, title));
                 }
             } else {
                 let mut new_app = app.clone();
-                new_app.all_hwnds = Some(vec![(app.hwnd.unwrap_or(0), app.name.clone())]);
+                new_app.all_hwnds = Some(vec![(hwnd, title)]);
                 grouped.insert(key, new_app);
             }
         }
@@ -980,6 +1076,66 @@ fn on_screen_restore_rect(
     }
 }
 
+/// `rect` moved just enough to lie inside `work`, and shrunk where it doesn't fit.
+fn rect_inside(
+    rect: windows::Win32::Foundation::RECT,
+    work: windows::Win32::Foundation::RECT,
+) -> windows::Win32::Foundation::RECT {
+    let w = (rect.right - rect.left).min(work.right - work.left);
+    let h = (rect.bottom - rect.top).min(work.bottom - work.top);
+    let left = rect.left.clamp(work.left, work.right - w);
+    let top = rect.top.clamp(work.top, work.bottom - h);
+    windows::Win32::Foundation::RECT {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+    }
+}
+
+/// Moves a window (and shrinks it if it must) so all of it lies in its
+/// monitor's work area.
+unsafe fn bring_inside_work_area(hwnd: HWND) {
+    use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, IsIconic, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+    };
+
+    let mut rect = windows::Win32::Foundation::RECT::default();
+    // Windows parks a minimized window off every screen.
+    if IsIconic(hwnd).as_bool() || GetWindowRect(hwnd, &mut rect).is_err() {
+        return;
+    }
+    let Some(monitor) = monitor_info(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) else {
+        return;
+    };
+    let inside = rect_inside(rect, monitor.rcWork);
+    if inside != rect {
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            inside.left,
+            inside.top,
+            inside.right - inside.left,
+            inside.bottom - inside.top,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+unsafe fn monitor_info(
+    monitor: windows::Win32::Graphics::Gdi::HMONITOR,
+) -> Option<windows::Win32::Graphics::Gdi::MONITORINFO> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    GetMonitorInfoW(monitor, &mut info)
+        .as_bool()
+        .then_some(info)
+}
+
 /// Before the dock restores a minimized window: if the position Windows will
 /// restore it to lies on no monitor, move that position onto the monitor
 /// under the cursor (the dock's), so the window doesn't come back off-screen.
@@ -989,8 +1145,8 @@ fn on_screen_restore_rect(
 unsafe fn bring_restore_position_on_screen(hwnd: HWND) {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-        MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
+        MonitorFromPoint, MonitorFromRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+        MONITOR_DEFAULTTOPRIMARY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetCursorPos, GetWindowLongW, GetWindowPlacement, SetWindowPlacement, GWL_EXSTYLE,
@@ -1005,15 +1161,6 @@ unsafe fn bring_restore_position_on_screen(hwnd: HWND) {
         return;
     }
 
-    let monitor_info = |monitor| {
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        GetMonitorInfoW(monitor, &mut info)
-            .as_bool()
-            .then_some(info)
-    };
     // The restore rectangle is in workspace coordinates, which are offset by
     // the work area of the monitor it belongs to, unless the window is a tool
     // window. An off-screen rectangle has no monitor; the nearest one is it.
@@ -1239,6 +1386,13 @@ pub async fn focus_app_windows(app: AppHandle, hwnds: Vec<isize>, toggle: Option
     .unwrap_or_default();
 }
 
+/// The resolved-icon cache in the config folder. Version 2 dropped icons
+/// resolved before windows' own and relaunch icons took precedence over their
+/// class icon, which had cached helper programs' icons (VSCodium's for
+/// Windhawk) for good.
+const ICON_CACHE_FILE: &str = "icons_cache_v2.json";
+const OLD_ICON_CACHE_FILES: &[&str] = &["icons_cache.json"];
+
 fn get_cache_key(path: &str, name: Option<&str>) -> String {
     let path_lc = path.to_lowercase();
     let name_lc = name.map(|n| n.to_lowercase()).unwrap_or_default();
@@ -1374,6 +1528,105 @@ pub(crate) fn shell_app_name(aumid: &str) -> Option<String> {
 /// Resolves the icon of a shell application id (Store/UWP/packaged PWA) through
 /// `shell:AppsFolder`. `SHGetFileInfoW` cannot handle these; `IShellItemImageFactory` can.
 fn icon_from_aumid(aumid: &str) -> Option<String> {
+    let id = aumid.trim().trim_start_matches("shell:AppsFolder\\");
+    if id.is_empty() {
+        return None;
+    }
+    shell_item_icon(&format!("shell:AppsFolder\\{}", id), false)
+}
+
+/// Size of a 32-bit bitmap and the box around its pixels that have any opacity,
+/// as `(width, height, [left, top, right, bottom])` with an inclusive box.
+/// `None` when the bitmap can't be read or is fully transparent.
+unsafe fn opaque_bounds(
+    hbitmap: windows::Win32::Graphics::Gdi::HBITMAP,
+) -> Option<(i32, i32, [i32; 4])> {
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, DeleteDC, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
+        BI_RGB, DIB_RGB_COLORS,
+    };
+
+    let mut bitmap = BITMAP::default();
+    if GetObjectW(
+        hbitmap.into(),
+        std::mem::size_of::<BITMAP>() as i32,
+        Some(&mut bitmap as *mut BITMAP as *mut _),
+    ) == 0
+    {
+        return None;
+    }
+    let (width, height) = (bitmap.bmWidth, bitmap.bmHeight.abs());
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+
+    let mut info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    let dc = CreateCompatibleDC(None);
+    let rows = GetDIBits(
+        dc,
+        hbitmap,
+        0,
+        height as u32,
+        Some(pixels.as_mut_ptr() as *mut _),
+        &mut info,
+        DIB_RGB_COLORS,
+    );
+    let _ = DeleteDC(dc);
+    if rows == 0 {
+        return None;
+    }
+
+    let (mut left, mut top, mut right, mut bottom) = (width, height, -1, -1);
+    for y in 0..height {
+        for x in 0..width {
+            if pixels[((y * width + x) * 4 + 3) as usize] != 0 {
+                left = left.min(x);
+                right = right.max(x);
+                top = top.min(y);
+                bottom = bottom.max(y);
+            }
+        }
+    }
+    if right < 0 {
+        return None;
+    }
+    Some((width, height, [left, top, right, bottom]))
+}
+
+/// The smallest standard icon size whose square, centered in a `width` x
+/// `height` bitmap, holds the whole inclusive `bounds` box. `None` when only the
+/// full bitmap does.
+fn centered_icon_size(width: i32, height: i32, bounds: [i32; 4]) -> Option<i32> {
+    let [left, top, right, bottom] = bounds;
+    [16, 20, 24, 32, 40, 48, 64, 72, 96, 128]
+        .into_iter()
+        .find(|&size| {
+            let (x, y) = ((width - size) / 2, (height - size) / 2);
+            size < width.min(height)
+                && left >= x
+                && top >= y
+                && right < x + size
+                && bottom < y + size
+        })
+}
+
+/// Renders a shell item's icon (an app id or a file path) at 256x256 through
+/// `IShellItemImageFactory`. With `trim_small`, a file whose largest icon is
+/// smaller comes back as just that icon: the shell draws it in the middle of
+/// the 256 px canvas, which would otherwise show up as a dot in the dock.
+fn shell_item_icon(parsing_name: &str, trim_small: bool) -> Option<String> {
     unsafe {
         use windows::Win32::Foundation::SIZE;
         use windows::Win32::UI::Shell::{
@@ -1381,12 +1634,6 @@ fn icon_from_aumid(aumid: &str) -> Option<String> {
             SIIGBF_ICONONLY,
         };
 
-        let id = aumid.trim().trim_start_matches("shell:AppsFolder\\");
-        if id.is_empty() {
-            return None;
-        }
-
-        let parsing_name = format!("shell:AppsFolder\\{}", id);
         let wide: Vec<u16> = parsing_name
             .encode_utf16()
             .chain(std::iter::once(0))
@@ -1402,8 +1649,21 @@ fn icon_from_aumid(aumid: &str) -> Option<String> {
         if hbitmap.0.is_null() {
             return None;
         }
+        let region = if trim_small {
+            let Some((width, height, bounds)) = opaque_bounds(hbitmap) else {
+                let _ = windows::Win32::Graphics::Gdi::DeleteObject(hbitmap.into());
+                return None;
+            };
+            centered_icon_size(width, height, bounds)
+                .map(|size| ((width - size) / 2, (height - size) / 2, size))
+        } else {
+            None
+        };
 
-        let result = crate::utils::hbitmap_to_base64(hbitmap);
+        let result = match region {
+            Some((x, y, size)) => crate::utils::hbitmap_region_to_base64(hbitmap, x, y, size, size),
+            None => crate::utils::hbitmap_to_base64(hbitmap),
+        };
         let _ = windows::Win32::Graphics::Gdi::DeleteObject(hbitmap.into());
         result
     }
@@ -1776,7 +2036,7 @@ pub fn schedule_icon_cache_save(app: AppHandle) {
         let last = LAST_ICON_SAVE_REQUEST.load(Ordering::Relaxed);
         if now == last || crate::utils::get_now_ms() - last >= 950 {
             if let Ok(dir) = app.path().app_config_dir() {
-                let cache_path = dir.join("icons_cache.json");
+                let cache_path = dir.join(ICON_CACHE_FILE);
                 if let Some(c) = crate::state::ICON_CACHE.get() {
                     let snapshot = if let Ok(lock) = c.lock() {
                         serde_json::to_string(&*lock).unwrap_or_default()
@@ -1795,16 +2055,72 @@ pub fn schedule_icon_cache_save(app: AppHandle) {
     });
 }
 
+/// The icon a window shows for itself, in the order the taskbar uses: the
+/// window's own icon, which apps set per window, before the generic icon of its
+/// window class.
+unsafe fn window_icon(hwnd: HWND) -> Option<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassLongPtrW, SendMessageTimeoutW, GCLP_HICON, HICON, ICON_BIG, ICON_SMALL2,
+        SMTO_ABORTIFHUNG, WM_GETICON,
+    };
+
+    let own_icon = |kind: u32| {
+        let mut res = 0usize;
+        let _ = SendMessageTimeoutW(
+            hwnd,
+            WM_GETICON,
+            windows::Win32::Foundation::WPARAM(kind as usize),
+            windows::Win32::Foundation::LPARAM(0),
+            SMTO_ABORTIFHUNG,
+            250,
+            Some(&mut res),
+        );
+        HICON(res as *mut _)
+    };
+    let mut h_icon = own_icon(ICON_BIG);
+    if h_icon.is_invalid() {
+        h_icon = HICON(GetClassLongPtrW(hwnd, GCLP_HICON) as *mut _);
+    }
+    if h_icon.is_invalid() {
+        h_icon = own_icon(ICON_SMALL2);
+    }
+
+    if h_icon.is_invalid() {
+        None
+    } else {
+        icon_to_base64(h_icon)
+    }
+}
+
+/// Whether an executable is a runtime that hosts other apps' windows, so its
+/// file icon (the Java cup) isn't the app's.
+fn is_app_runtime(path: &str) -> bool {
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    ["java.exe", "javaw.exe", "python.exe", "pythonw.exe"]
+        .iter()
+        .any(|runtime| name.eq_ignore_ascii_case(runtime))
+}
+
 #[tauri::command]
 pub async fn get_app_icon(
     app: AppHandle,
     path: String,
     name: Option<String>,
     hwnd: Option<isize>,
+    large: Option<bool>,
 ) -> Result<Option<String>, String> {
     let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    let cache_path = cache_dir.join("icons_cache.json");
+    let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let cache_key = get_cache_key(&path, name.as_deref());
+    // Only the dock asks for 256 px file icons; the tray popup and other lists
+    // keep the shell's 32 px icon, which every app provides. The two are cached
+    // separately because the same exe can show in both.
+    let large = large.unwrap_or(false);
+    let memo_key = if large {
+        format!("{cache_key}|256")
+    } else {
+        cache_key.clone()
+    };
 
     // Strategy 0: Check for custom icon first
     let custom_icons_dir = cache_dir.join("custom_icons");
@@ -1818,6 +2134,9 @@ pub async fn get_app_icon(
     }
 
     let cache = ICON_CACHE.get_or_init(|| {
+        for old in OLD_ICON_CACHE_FILES {
+            let _ = std::fs::remove_file(cache_dir.join(old));
+        }
         let mut map = std::collections::HashMap::new();
         if let Ok(content) = std::fs::read_to_string(&cache_path) {
             if let Ok(existing) =
@@ -1831,7 +2150,7 @@ pub async fn get_app_icon(
 
     // Strategy 1: Check persistent in-memory cache
     if let Ok(c) = cache.lock() {
-        if let Some(icon) = c.get(&cache_key) {
+        if let Some(icon) = c.get(&memo_key) {
             return Ok(Some(icon.clone()));
         }
     }
@@ -1887,7 +2206,7 @@ pub async fn get_app_icon(
 
         if let Some(base64) = result {
             if let Ok(mut c) = cache.lock() {
-                c.insert(cache_key.clone(), base64.clone());
+                c.insert(memo_key.clone(), base64.clone());
             }
             schedule_icon_cache_save(app);
             return Ok(Some(base64));
@@ -1901,10 +2220,6 @@ pub async fn get_app_icon(
             use windows::Win32::System::Com::{
                 CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
             };
-            use windows::Win32::UI::WindowsAndMessaging::{
-                GetClassLongPtrW, SendMessageTimeoutW, GCLP_HICON, ICON_BIG, SMTO_ABORTIFHUNG,
-                WM_GETICON,
-            };
 
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
 
@@ -1914,44 +2229,32 @@ pub async fn get_app_icon(
             if is_browser_host_process(&path_owned) {
                 if let Some(icon) = pwa_icon_for_window(HWND(h as *mut _), &path_owned) {
                     CoUninitialize();
-                    return Some(icon);
+                    return Some((icon, true));
                 }
             }
 
             let h_hwnd = HWND(h as *mut _);
 
-            let mut h_icon = windows::Win32::UI::WindowsAndMessaging::HICON(GetClassLongPtrW(
-                h_hwnd, GCLP_HICON,
-            )
-                as *mut _);
-            if h_icon.is_invalid() {
-                h_icon = windows::Win32::UI::WindowsAndMessaging::HICON(GetClassLongPtrW(
-                    h_hwnd,
-                    windows::Win32::UI::WindowsAndMessaging::GCL_HICON,
-                )
-                    as *mut _);
+            // The icon the window names for the taskbar comes first: apps whose
+            // window belongs to a helper process (Windhawk runs in VSCodium.exe)
+            // set it to their own icon, while the window class carries the
+            // helper's.
+            if let Some(icon) = crate::utils::get_window_relaunch_icon(h_hwnd)
+                .and_then(|location| crate::utils::icon_location_to_base64(&location))
+            {
+                CoUninitialize();
+                return Some((icon, true));
             }
 
-            if h_icon.is_invalid() {
-                let mut res = 0usize;
-                let _ = SendMessageTimeoutW(
-                    h_hwnd,
-                    WM_GETICON,
-                    windows::Win32::Foundation::WPARAM(ICON_BIG as usize),
-                    windows::Win32::Foundation::LPARAM(0),
-                    SMTO_ABORTIFHUNG,
-                    250,
-                    Some(&mut res),
-                );
-                if res != 0 {
-                    h_icon = windows::Win32::UI::WindowsAndMessaging::HICON(res as *mut _);
-                }
-            }
-
-            let res = if !h_icon.is_invalid() {
-                icon_to_base64(h_icon)
-            } else {
+            // The window icon is usually 32 px, so dock requests try the 256 px
+            // file icon first and use this one as a fallback in Strategy 4. A
+            // runtime's own icon says nothing about the app it runs, so there
+            // the window icon stays first; it isn't cached under the runtime's
+            // 256 px key, which every app it runs shares.
+            let res = if large && !is_app_runtime(&path_owned) {
                 None
+            } else {
+                window_icon(h_hwnd).map(|icon| (icon, !large))
             };
 
             CoUninitialize();
@@ -1960,18 +2263,20 @@ pub async fn get_app_icon(
         .await
         .unwrap_or(None);
 
-        if let Some(base64) = result {
-            if let Ok(mut c) = cache.lock() {
-                c.insert(cache_key.clone(), base64.clone());
+        if let Some((base64, cacheable)) = result {
+            if cacheable {
+                if let Ok(mut c) = cache.lock() {
+                    c.insert(memo_key.clone(), base64.clone());
+                }
+                schedule_icon_cache_save(app);
             }
-            schedule_icon_cache_save(app);
             return Ok(Some(base64));
         }
     }
 
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
-    let ck_clone = cache_key.clone();
+    let ck_clone = memo_key.clone();
     let file_icon = tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
         use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
@@ -2013,6 +2318,23 @@ pub async fn get_app_icon(
                 }
             }
 
+            // A 256 px icon stays sharp when the dock is scaled above 100%;
+            // SHGetFileInfoW's large icon is only 32x32 and stays as the fallback.
+            if large && icon_data.is_none() {
+                icon_data = shell_item_icon(&actual_path, true);
+            }
+
+            // Without a file icon of its own, a running app keeps its window icon,
+            // as outside the dock. It belongs to that window, so it isn't cached
+            // under the path's 256 px key.
+            let mut cache_result = true;
+            if large && icon_data.is_none() {
+                if let Some(h) = hwnd {
+                    icon_data = window_icon(HWND(h as *mut _));
+                    cache_result = icon_data.is_none();
+                }
+            }
+
             if icon_data.is_none() {
                 let mut shfi: SHFILEINFOW = std::mem::zeroed();
                 let path_u16: Vec<u16> = actual_path
@@ -2034,8 +2356,10 @@ pub async fn get_app_icon(
             }
 
             if let Some(ref base64) = icon_data {
-                if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
-                    lock.insert(ck_clone, base64.clone());
+                if cache_result {
+                    if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
+                        lock.insert(ck_clone, base64.clone());
+                    }
                 }
             }
             icon_data
@@ -2106,6 +2430,14 @@ fn web_app_id_for_pin(path: &str, name: &str, installed: &[AppInfo]) -> Option<S
 /// scan emits `installed-apps-updated`, then saves the corrected list. Names
 /// that differ from the file name are kept as they are.
 fn refresh_pinned_names(mut apps: Vec<AppInfo>) -> Vec<AppInfo> {
+    // A Windows program that only starts a Store app (notepad.exe on
+    // Windows 11) is pinned as that app, so its window matches the pin.
+    for app in &mut apps {
+        if let Some(id) = crate::utils::packaged_app_for_program(&app.path) {
+            app.path = id;
+            app.executable = None;
+        }
+    }
     // A web app pinned from its running window was saved as its browser
     // (chrome.exe), so it launched the browser and showed its icon; it gets
     // the installed web app's id instead.
@@ -2117,6 +2449,21 @@ fn refresh_pinned_names(mut apps: Vec<AppInfo>) -> Vec<AppInfo> {
         }
     }
     for app in &mut apps {
+        // Before 4.0 it was saved as "Settings" in every language.
+        if app.path == "bloom-settings" {
+            app.name = crate::i18n::native_text("/settings/title");
+            continue;
+        }
+        // So were the other two it starts with, in English.
+        let id = match app.name.as_str() {
+            "File Explorer" => "Microsoft.Windows.Explorer",
+            "Notepad" => app.path.as_str(),
+            _ => "",
+        };
+        if let Some(name) = (!id.is_empty()).then(|| shell_app_name(id)).flatten() {
+            app.name = name;
+            continue;
+        }
         let stem = std::path::Path::new(&app.path)
             .file_stem()
             .and_then(|s| s.to_str())
@@ -2132,35 +2479,92 @@ fn refresh_pinned_names(mut apps: Vec<AppInfo>) -> Vec<AppInfo> {
 }
 
 #[tauri::command]
-pub async fn load_pinned_apps(app: AppHandle) -> Vec<AppInfo> {
+pub async fn refresh_pinned_apps(apps: Vec<AppInfo>) -> Result<Vec<AppInfo>, String> {
+    crate::quick_actions::with_com(move || Ok(refresh_pinned_names(apps))).await
+}
+
+#[tauri::command]
+pub async fn load_pinned_apps(app: AppHandle, raw: Option<bool>) -> Vec<AppInfo> {
     let path = app
         .path()
         .app_config_dir()
         .unwrap_or_default()
         .join("pinned_apps.json");
-    if let Ok(content) = std::fs::read_to_string(&path) {
-        if let Ok(apps) = serde_json::from_str::<Vec<AppInfo>>(&content) {
-            return tauri::async_runtime::spawn_blocking(move || {
-                let before: Vec<String> = apps.iter().map(|a| a.path.clone()).collect();
-                let apps = refresh_pinned_names(apps);
-                // A repaired pin (a web app saved as its browser) is saved
-                // right away; the dock only saves its pins when they change.
-                if apps.iter().map(|a| &a.path).ne(before.iter()) {
-                    if let (Ok(_guard), Ok(json)) =
-                        (PINNED_FILE_LOCK.lock(), serde_json::to_string(&apps))
-                    {
-                        let _ = crate::utils::atomic_write_file(&path, json.as_bytes());
-                    }
-                }
-                apps
-            })
-            .await
-            .unwrap_or_default();
+    let apps = match std::fs::read_to_string(&path) {
+        Ok(content) => serde_json::from_str::<Vec<AppInfo>>(&content).ok(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            taskbar_pins_for_new_user(&app, &path).await
         }
+        Err(_) => None,
+    };
+    if let Some(apps) = apps {
+        return if raw == Some(true) {
+            apps
+        } else {
+            refresh_pinned_apps(apps).await.unwrap_or_default()
+        };
     }
+    crate::quick_actions::with_com(|| Ok(default_pinned_apps()))
+        .await
+        .unwrap_or_default()
+}
+
+/// A new installation's dock starts with the apps pinned to the taskbar,
+/// saved once so later taskbar changes don't move it. Existing installations
+/// keep the dock they had, and a taskbar with no readable pins gets the
+/// default dock.
+async fn taskbar_pins_for_new_user(
+    app: &AppHandle,
+    path: &std::path::Path,
+) -> Option<Vec<AppInfo>> {
+    if crate::onboarding::get_onboarding_completed(app.clone()).unwrap_or(true) {
+        return None;
+    }
+    let shortcut_folder = path.with_file_name("pinned shortcuts");
+    let pins = tauri::async_runtime::spawn_blocking(move || unsafe {
+        use windows::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+        };
+        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let pins = crate::taskbar_pins::read(&shortcut_folder);
+        if initialized {
+            CoUninitialize();
+        }
+        pins
+    })
+    .await
+    .ok()
+    .filter(|pins| !pins.is_empty())?;
+
+    let _guard = PINNED_FILE_LOCK.lock().ok()?;
+    // The dock and the settings preview can both get here first.
+    if let Ok(content) = std::fs::read_to_string(path) {
+        return serde_json::from_str(&content).ok();
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let content = serde_json::to_string(&pins).ok()?;
+    crate::utils::atomic_write_file(path, content.as_bytes()).ok()?;
+    crate::diagnostics::record("dock", &format!("source=taskbar-pins count={}", pins.len()));
+    Some(pins)
+}
+
+/// The dock of an installation without readable pins, under the names Start
+/// shows. Needs COM on the calling thread.
+fn default_pinned_apps() -> Vec<AppInfo> {
+    let name = |path: &str, app_id: Option<&str>| {
+        app_id
+            .and_then(shell_app_name)
+            .unwrap_or_else(|| app_display_name(path, None))
+    };
+    let notepad = crate::utils::packaged_app_for_program("notepad.exe");
     vec![
         AppInfo {
-            name: "File Explorer".into(),
+            name: name(
+                "C:\\Windows\\explorer.exe",
+                Some("Microsoft.Windows.Explorer"),
+            ),
             path: "C:\\Windows\\explorer.exe".into(),
             icon: None,
             is_running: false,
@@ -2178,7 +2582,7 @@ pub async fn load_pinned_apps(app: AppHandle) -> Vec<AppInfo> {
             all_hwnds: None,
         },
         AppInfo {
-            name: "Notepad".into(),
+            name: name("notepad.exe", notepad.as_deref()),
             path: "notepad.exe".into(),
             icon: None,
             is_running: false,
@@ -2187,7 +2591,7 @@ pub async fn load_pinned_apps(app: AppHandle) -> Vec<AppInfo> {
             all_hwnds: None,
         },
         AppInfo {
-            name: "Settings".into(),
+            name: crate::i18n::native_text("/settings/title"),
             path: "bloom-settings".into(),
             icon: None,
             is_running: false,
@@ -2201,7 +2605,7 @@ pub async fn load_pinned_apps(app: AppHandle) -> Vec<AppInfo> {
 #[tauri::command]
 pub async fn clear_icon_cache(app: AppHandle) -> Result<(), String> {
     let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    let cache_path = cache_dir.join("icons_cache.json");
+    let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let _ = std::fs::remove_file(&cache_path);
     if let Some(c) = ICON_CACHE.get() {
         if let Ok(mut lock) = c.lock() {
@@ -2324,6 +2728,22 @@ pub async fn remove_custom_icon(
     Ok(())
 }
 
+/// Notepad, Paint, Snipping Tool and Calculator are pinned as their Store app
+/// since 4.0 (see `refresh_pinned_names`): the icon the user gave them goes along.
+fn move_icons_to_packaged(
+    dir: &std::path::Path,
+    manifest: &HashMap<String, String>,
+    packaged: impl Fn(&str) -> Option<String>,
+) {
+    for (stem, key) in manifest {
+        let Some(id) = packaged(key) else { continue };
+        let to = dir.join(format!("{}.png", sanitize_filename(&id)));
+        if !to.exists() {
+            let _ = std::fs::rename(dir.join(format!("{stem}.png")), to);
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>, String> {
     let icons_dir = get_custom_icons_dir(&app)?;
@@ -2334,6 +2754,11 @@ pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>,
         } else {
             std::collections::HashMap::new()
         };
+    move_icons_to_packaged(
+        &icons_dir,
+        &manifest,
+        crate::utils::packaged_app_for_program,
+    );
     let mut result = HashMap::new();
     if let Ok(entries) = std::fs::read_dir(&icons_dir) {
         for entry in entries.flatten() {
@@ -2352,6 +2777,14 @@ pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>,
                     }
                 }
             }
+        }
+    }
+    // A group of the dock made before keeps the program's old name.
+    for key in manifest.values() {
+        let icon =
+            crate::utils::packaged_app_for_program(key).and_then(|id| result.get(&id).cloned());
+        if let Some(icon) = icon {
+            result.entry(key.clone()).or_insert(icon);
         }
     }
     Ok(result)
@@ -2926,8 +3359,21 @@ pub fn set_volume(volume: f32) {
     }
 }
 
-/// Full path of a running process, or `None` when it can't be opened.
+#[tauri::command]
+pub fn set_volume_muted(muted: bool) {
+    if let Some(sender) = COMMAND_SENDER.get() {
+        let _ = sender.send(crate::types::SystemCommand::SetMuted(muted));
+    }
+}
+
+/// Full path of a running process. A process this user can't open (one
+/// running elevated or as a service, such as NVIDIA's tray host, #476) is
+/// looked up in the system's process list instead. `None` when neither works.
 pub(crate) unsafe fn process_image_path(pid: u32) -> Option<String> {
+    opened_process_image_path(pid).or_else(|| listed_process_image_path(pid))
+}
+
+unsafe fn opened_process_image_path(pid: u32) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
@@ -2946,6 +3392,109 @@ pub(crate) unsafe fn process_image_path(pid: u32) -> Option<String> {
     let _ = CloseHandle(handle);
     res.ok()?;
     Some(String::from_utf16_lossy(&buf[..size as usize]))
+}
+
+/// A process's image path from the system's process list
+/// (`SystemProcessIdInformation`), which needs no handle to the process. The
+/// kernel names the file by its device (`\Device\HarddiskVolume3\...`);
+/// that is mapped back to a drive letter.
+unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
+    use windows::Wdk::System::SystemInformation::{
+        NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
+    };
+
+    #[repr(C)]
+    struct UnicodeString {
+        length: u16,
+        maximum_length: u16,
+        buffer: *mut u16,
+    }
+    #[repr(C)]
+    struct SystemProcessIdInformation {
+        process_id: usize,
+        image_name: UnicodeString,
+    }
+    const SYSTEM_PROCESS_ID_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(88);
+
+    if pid == 0 {
+        return None;
+    }
+    // The longest path a UNICODE_STRING can hold.
+    let mut buffer = vec![0u16; (u16::MAX / 2) as usize];
+    let mut info = SystemProcessIdInformation {
+        process_id: pid as usize,
+        image_name: UnicodeString {
+            length: 0,
+            maximum_length: (buffer.len() * 2) as u16,
+            buffer: buffer.as_mut_ptr(),
+        },
+    };
+    let status = NtQuerySystemInformation(
+        SYSTEM_PROCESS_ID_INFORMATION,
+        &mut info as *mut SystemProcessIdInformation as *mut std::ffi::c_void,
+        std::mem::size_of::<SystemProcessIdInformation>() as u32,
+        std::ptr::null_mut(),
+    );
+    if status.is_err() || info.image_name.length == 0 {
+        return None;
+    }
+    let nt_path = String::from_utf16_lossy(&buffer[..info.image_name.length as usize / 2]);
+    // Tray polls look up every window, so the drive map is reused briefly.
+    type DriveMap = Vec<(String, String)>;
+    static DEVICES: std::sync::Mutex<Option<(std::time::Instant, DriveMap)>> =
+        std::sync::Mutex::new(None);
+    let mut cached = DEVICES.lock().ok()?;
+    if cached
+        .as_ref()
+        .is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(10))
+    {
+        *cached = Some((std::time::Instant::now(), dos_devices()));
+    }
+    dos_path_from_device_path(&nt_path, &cached.as_ref()?.1)
+}
+
+/// Each drive letter with the device it maps to (`C:` → `\Device\HarddiskVolume3`).
+unsafe fn dos_devices() -> Vec<(String, String)> {
+    use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
+    let mut devices = Vec::new();
+    let mut target = vec![0u16; 1024];
+    for letter in b'A'..=b'Z' {
+        let drive = format!("{}:", letter as char);
+        let wide: Vec<u16> = drive.encode_utf16().chain(std::iter::once(0)).collect();
+        let len = QueryDosDeviceW(windows::core::PCWSTR(wide.as_ptr()), Some(&mut target));
+        if len == 0 {
+            continue;
+        }
+        // The first of the NUL-separated targets is the current one.
+        let first = target[..len as usize]
+            .split(|&c| c == 0)
+            .next()
+            .unwrap_or_default();
+        if !first.is_empty() {
+            devices.push((drive, String::from_utf16_lossy(first)));
+        }
+    }
+    devices
+}
+
+/// A kernel device path as a Win32 path, given the drive letters' devices.
+/// Network paths (`\Device\Mup\server\share`) become UNC paths.
+fn dos_path_from_device_path(nt_path: &str, devices: &[(String, String)]) -> Option<String> {
+    let starts_with = |path: &str, prefix: &str| {
+        path.as_bytes().get(prefix.len()) == Some(&b'\\')
+            && path
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+    };
+    for (drive, device) in devices {
+        if starts_with(nt_path, device) {
+            return Some(format!("{drive}{}", &nt_path[device.len()..]));
+        }
+    }
+    if starts_with(nt_path, "\\Device\\Mup") {
+        return Some(format!("\\{}", &nt_path["\\Device\\Mup".len()..]));
+    }
+    None
 }
 
 /// The name an app goes by in the Start menu, from the installed-apps scan:
@@ -2981,12 +3530,22 @@ pub(crate) fn installed_app_name(path_or_aumid: &str) -> Option<String> {
         }
     }
     let exe = std::path::Path::new(path_or_aumid).file_name()?.to_str()?;
+    // Two programs can have a file of the same name ("Launcher.exe"): with both
+    // files at hand, what they say of themselves tells them apart.
+    let same_program = |path: &str| {
+        !path_or_aumid.contains('\\')
+            || !path.to_lowercase().ends_with(".exe")
+            || path.eq_ignore_ascii_case(path_or_aumid)
+            || !std::path::Path::new(path).exists()
+            || unsafe { friendly_process_name(path) == friendly_process_name(path_or_aumid) }
+    };
     unique(
         apps.iter()
             .filter(|app| {
                 app.executable
                     .as_deref()
                     .is_some_and(|e| e.eq_ignore_ascii_case(exe))
+                    && same_program(&app.path)
             })
             .map(|app| app.name.as_str())
             .collect(),
@@ -3263,7 +3822,8 @@ pub async fn set_app_mute(pid: u32, muted: bool) -> Result<(), String> {
 /// Reports the on-screen bounds of the expanded mixer panel (overlay CSS px)
 /// so the mouse hook keeps forwarding cursor events while it is open.
 #[tauri::command]
-pub fn set_volume_mixer_rect(x: f64, y: f64, width: f64, height: f64) {
+pub fn set_volume_mixer_rect(x: f64, y: f64, width: f64, height: f64, scale: Option<f64>) {
+    store_webview_scale("overlay", scale);
     if let Ok(mut rect) = VOLUME_MIXER_RECT.lock() {
         *rect = Some((x, y, width, height));
     }
@@ -3332,19 +3892,19 @@ pub async fn restart_bloom(handle: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn close_window(hwnd: isize) {
+pub async fn close_window(hwnd: isize) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-        let hwnd = HWND(hwnd as *mut _);
-        let _ = PostMessageW(
-            Some(hwnd),
+        PostMessageW(
+            Some(HWND(hwnd as *mut _)),
             WM_CLOSE,
             windows::Win32::Foundation::WPARAM(0),
             windows::Win32::Foundation::LPARAM(0),
-        );
+        )
+        .map_err(|error| error.to_string())
     })
     .await
-    .unwrap_or_default();
+    .map_err(|error| error.to_string())?
 }
 
 pub(crate) fn re_register_appbars(app: &AppHandle, settings: &HashMap<String, serde_json::Value>) {
@@ -3369,6 +3929,9 @@ pub(crate) static SAVE_COMMAND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::ne
 
 #[tauri::command(async)]
 pub fn save_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<(), String> {
+    if key == "bloom-profiles" && crate::profiles::save_without_active(&app, &value)? {
+        return Ok(());
+    }
     let _save_guard = SAVE_COMMAND_LOCK.lock().map_err(|e| e.to_string())?;
     let path = app
         .path()
@@ -3587,8 +4150,14 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
 }
 
 #[tauri::command]
-pub fn get_brightness() -> u32 {
-    crate::state::CURRENT_BRIGHTNESS.load(std::sync::atomic::Ordering::Relaxed)
+pub async fn get_brightness() -> Result<u32, String> {
+    // The windows ask as they open, and a monitor takes a while to answer.
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::state::BRIGHTNESS_READ.wait();
+        crate::state::CURRENT_BRIGHTNESS.load(Ordering::Relaxed)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Wi-Fi radio and association state, so the notch quick settings tile can show
@@ -3980,6 +4549,7 @@ pub fn get_system_accent_color() -> Result<String, String> {
 pub async fn export_settings_to_file(
     app: AppHandle,
     window: Window,
+    title: String,
 ) -> Result<Option<String>, String> {
     if window.label() != "settings" {
         return Err("Settings export is only available from the Settings window".into());
@@ -3994,9 +4564,16 @@ pub async fn export_settings_to_file(
     }
     // Validates it's valid JSON (a UTF-8 BOM is tolerated) before offering it for export.
     let mut exported = crate::utils::read_settings_file(&source)?;
-    // The notes are the user's own text, not a preference to share. Import keeps
-    // the notes already on the machine (see `is_reset_kept`).
-    exported.remove("bloom-notes-text");
+    // Notes, reminders and past searches are the user's own content, not a
+    // preference to share. Import keeps the notes and the reminders already on
+    // the machine (see `is_reset_kept`).
+    for key in [
+        "bloom-notes-text",
+        "bloom-reminders",
+        "bloom-search-history",
+    ] {
+        exported.remove(key);
+    }
     let content = serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?;
 
     let picked = tauri::async_runtime::spawn_blocking(move || {
@@ -4004,9 +4581,7 @@ pub async fn export_settings_to_file(
         app.dialog()
             .file()
             .set_parent(&window)
-            .set_title(crate::i18n::native_text(
-                "/settings/about/exportDialogTitle",
-            ))
+            .set_title(title)
             .set_file_name("bloom-settings.json")
             .add_filter("JSON", &["json"])
             .blocking_save_file()
@@ -4026,6 +4601,7 @@ pub async fn export_settings_to_file(
 pub async fn import_settings_from_file(
     app: AppHandle,
     window: Window,
+    title: String,
 ) -> Result<Option<String>, String> {
     if window.label() != "settings" {
         return Err("Settings import is only available from the Settings window".into());
@@ -4037,9 +4613,7 @@ pub async fn import_settings_from_file(
             app.dialog()
                 .file()
                 .set_parent(&window)
-                .set_title(crate::i18n::native_text(
-                    "/settings/about/importDialogTitle",
-                ))
+                .set_title(title)
                 .add_filter("JSON", &["json"])
                 .blocking_pick_file()
         }
@@ -4085,6 +4659,9 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     let mut imported: HashMap<String, serde_json::Value> =
         serde_json::from_str(settings.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("Invalid JSON: {}", e))?;
+    // Under a profile the settings and the pins are its own: the imported ones
+    // would be lost, and yours with them, on going back to "Normal".
+    crate::profiles::release_to_normal(app)?;
 
     let path = app
         .path()
@@ -4103,6 +4680,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     for key in [
         "bloom-profiles",
         "bloom-profiles-enabled",
+        "bloom-profile-active",
         "bloom-dock-groups",
         "bloom-dock-extras-custom-folders",
         "bloom-notch-clipboard-enabled",
@@ -4146,7 +4724,16 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
 
 /// Keys that survive "Reset settings": lifecycle sentinels and user content.
 fn is_reset_kept(key: &str) -> bool {
-    ["bloom-first-run", "bloom-app-version", "bloom-notes-text"].contains(&key)
+    [
+        "bloom-first-run",
+        "bloom-app-version",
+        "bloom-whats-new-seen",
+        "bloom-notes-text",
+        "bloom-reminders",
+        "bloom-dock-groups",
+        "bloom-dock-flowers",
+    ]
+    .contains(&key)
 }
 
 /// Copies the keys that survive a reset from `current` into `imported`,
@@ -4160,8 +4747,11 @@ fn merge_kept_keys(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reset_settings(app: AppHandle) -> Result<(), String> {
+    // The profiles go too. With one in effect, the pins and groups that stay
+    // must be the user's own, which only "Normal" remembers.
+    crate::profiles::release_to_normal(&app)?;
     let path = app
         .path()
         .app_config_dir()
@@ -4173,9 +4763,9 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
 
     // Keep non-Bloom keys (the file is user-editable), the first-run/version
     // sentinels (lifecycle markers, not preferences — keeping them avoids
-    // replaying the splash after a reset) and the quick notes (user content,
-    // not a preference). Everything else falls back to defaults in both the
-    // backend and the frontends.
+    // replaying the splash after a reset) and what the user wrote or arranged
+    // by hand (see is_reset_kept). Everything else falls back to defaults in
+    // both the backend and the frontends.
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let mut settings = crate::utils::read_settings_file(&path)?;
     let removed: Vec<String> = settings
@@ -4298,11 +4888,15 @@ pub fn setup_settings_watcher(app: AppHandle) {
                                 .collect();
 
                             *cache = new_settings.clone();
-                            (changed, removed)
+                            let hud_changed = crate::services::publish_hud_config(&cache);
+                            (changed, removed, hud_changed)
                         })
                 };
-                if let Some((changed, removed)) = changes {
+                if let Some((changed, removed, hud_changed)) = changes {
                     // Both file and cache locks are released before emitting.
+                    if hud_changed {
+                        crate::services::wake_cursor_worker();
+                    }
                     for (key, value) in &changed {
                         let _ = app.emit(
                             "settings-external-changed",
@@ -4321,6 +4915,44 @@ pub fn setup_settings_watcher(app: AppHandle) {
             let _ = CloseHandle(dir_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod app_runtime_tests {
+    use super::is_app_runtime;
+
+    #[test]
+    fn matches_runtimes_by_file_name() {
+        assert!(is_app_runtime(r"C:\Program Files\Java\bin\javaw.exe"));
+        assert!(is_app_runtime(r"C:\Python\PYTHONW.EXE"));
+        assert!(!is_app_runtime(r"C:\Java\launcher.exe"));
+        assert!(!is_app_runtime(r"C:\apps\notjavaw.exe"));
+    }
+}
+
+#[cfg(test)]
+mod centered_icon_size_tests {
+    use super::centered_icon_size;
+
+    #[test]
+    fn keeps_a_full_size_icon_whole() {
+        assert_eq!(centered_icon_size(256, 256, [8, 8, 247, 247]), None);
+        assert_eq!(centered_icon_size(256, 256, [0, 0, 255, 255]), None);
+    }
+
+    #[test]
+    fn finds_a_small_icon_drawn_in_the_middle() {
+        // A 32 px icon centered on 256 px starts at 112.
+        assert_eq!(centered_icon_size(256, 256, [112, 112, 143, 143]), Some(32));
+        // Its own transparent margin doesn't change the square.
+        assert_eq!(centered_icon_size(256, 256, [115, 113, 140, 142]), Some(32));
+        assert_eq!(centered_icon_size(256, 256, [64, 64, 191, 191]), Some(128));
+    }
+
+    #[test]
+    fn uses_the_next_size_when_the_box_is_off_center() {
+        assert_eq!(centered_icon_size(256, 256, [111, 112, 143, 143]), Some(40));
+    }
 }
 
 #[cfg(test)]
@@ -4400,7 +5032,16 @@ mod reset_kept_tests {
     fn keeps_lifecycle_sentinels_and_notes() {
         assert!(is_reset_kept("bloom-first-run"));
         assert!(is_reset_kept("bloom-app-version"));
+        assert!(is_reset_kept("bloom-whats-new-seen"));
         assert!(is_reset_kept("bloom-notes-text"));
+        assert!(is_reset_kept("bloom-reminders"));
+    }
+
+    #[test]
+    fn keeps_the_dock_apps_and_icons_the_dialog_promises() {
+        assert!(is_reset_kept("bloom-dock-groups"));
+        assert!(is_reset_kept("bloom-dock-flowers"));
+        assert!(!is_reset_kept("bloom-dock-icon-style"));
     }
 
     #[test]
@@ -4493,6 +5134,98 @@ mod restore_rect_tests {
     }
 
     #[test]
+    fn an_icon_of_a_windows_program_follows_it_to_its_store_app() {
+        let dir = std::env::temp_dir().join(format!("bloom-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str| std::fs::write(dir.join(name), name).unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+        let manifest: HashMap<String, String> = ["notepad.exe", "mspaint.exe", "C__Apps_a.exe"]
+            .map(|stem| (stem.to_string(), stem.replace("C__Apps_", "C:\\Apps\\")))
+            .into();
+        let packaged = |key: &str| match key {
+            "notepad.exe" => Some("Store.Notepad_1!App".to_string()),
+            "mspaint.exe" => Some("Store.Paint_1!App".to_string()),
+            _ => None,
+        };
+        for name in ["notepad.exe.png", "mspaint.exe.png", "C__Apps_a.exe.png"] {
+            write(name);
+        }
+        // Paint already has a newer one, given to it since the update.
+        write("Store.Paint_1!App.png");
+        for _ in 0..2 {
+            move_icons_to_packaged(&dir, &manifest, packaged);
+            assert_eq!(
+                read("Store.Notepad_1!App.png").as_deref(),
+                Some("notepad.exe.png")
+            );
+            assert_eq!(read("notepad.exe.png"), None);
+            assert_eq!(
+                read("Store.Paint_1!App.png").as_deref(),
+                Some("Store.Paint_1!App.png")
+            );
+            assert!(read("C__Apps_a.exe.png").is_some());
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_window_that_grew_moves_only_as_far_as_its_work_area() {
+        // Settings at 130 % (962x728) from where it opened at 100 % on a
+        // 1366x768 screen, with 32px kept for the notch.
+        let work = rect(0, 32, 1366, 736);
+        assert_eq!(
+            rect_inside(rect(313, 104, 962, 728), work),
+            rect(313, 40, 962, 728)
+        );
+        // Already inside: it stays where the user left it.
+        let inside = rect(100, 90, 962, 600);
+        assert_eq!(rect_inside(inside, work), inside);
+        // Past the right edge, on a monitor to the left of the main one.
+        assert_eq!(
+            rect_inside(rect(-500, 200, 962, 728), rect(-1920, 0, 1920, 1080)),
+            rect(-962, 200, 962, 728)
+        );
+        // Taller than the work area: as tall as it.
+        assert_eq!(
+            rect_inside(rect(313, 104, 962, 728), rect(0, 32, 1366, 646)),
+            rect(313, 32, 962, 646)
+        );
+    }
+
+    #[test]
+    fn a_window_past_the_corner_of_its_screen_comes_back_whole() {
+        use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTOPRIMARY};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, GetWindowRect, WINDOW_EX_STYLE, WS_POPUP,
+        };
+        unsafe {
+            let main = MonitorFromWindow(HWND::default(), MONITOR_DEFAULTTOPRIMARY);
+            let work = monitor_info(main).unwrap().rcWork;
+            // Never shown.
+            let hwnd = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                windows::core::w!("STATIC"),
+                None,
+                WS_POPUP,
+                work.right - 200,
+                work.bottom - 200,
+                300,
+                250,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            bring_inside_work_area(hwnd);
+            let mut placed = RECT::default();
+            GetWindowRect(hwnd, &mut placed).unwrap();
+            let _ = DestroyWindow(hwnd);
+            assert_eq!(placed, rect(work.right - 300, work.bottom - 250, 300, 250));
+        }
+    }
+
+    #[test]
     fn shrinks_an_oversized_window_to_the_work_area_of_its_monitor() {
         let work = rect(2880, 100, 1920, 980);
         assert_eq!(
@@ -4543,6 +5276,16 @@ mod pwa_icon_tests {
             web_app_id_for_pin(r"C:\Apps\Netflix.exe", "Netflix", &installed),
             None
         );
+    }
+
+    #[test]
+    fn the_settings_pin_takes_its_name_in_the_current_language() {
+        let pins = refresh_pinned_names(vec![
+            app("Ajustes", "bloom-settings"),
+            app("Mi editor", r"C:\Apps\editor.exe"),
+        ]);
+        assert_eq!(pins[0].name, crate::i18n::native_text("/settings/title"));
+        assert_eq!(pins[1].name, "Mi editor");
     }
 
     #[test]
@@ -4912,5 +5655,68 @@ mod radio_and_disk_tests {
         assert_eq!(system_drive_root(Some("D:".to_string())), "D:\\");
         assert_eq!(system_drive_root(Some(" ".to_string())), "C:\\");
         assert_eq!(system_drive_root(None), "C:\\");
+    }
+}
+
+#[cfg(test)]
+mod preview_title_tests {
+    use super::preview_title;
+
+    #[test]
+    fn uses_the_window_title() {
+        assert_eq!(
+            preview_title("Report.docx - Word", "Microsoft Word"),
+            "Report.docx - Word"
+        );
+    }
+
+    #[test]
+    fn falls_back_to_the_app_name_for_untitled_windows() {
+        assert_eq!(preview_title("", "Microsoft Word"), "Microsoft Word");
+        assert_eq!(preview_title("   ", "Microsoft Word"), "Microsoft Word");
+    }
+}
+
+#[cfg(test)]
+mod process_path_tests {
+    use super::{dos_path_from_device_path, listed_process_image_path};
+
+    #[test]
+    fn maps_a_device_path_to_its_drive() {
+        let devices = vec![
+            ("C:".to_string(), r"\Device\HarddiskVolume3".to_string()),
+            ("D:".to_string(), r"\Device\HarddiskVolume12".to_string()),
+        ];
+        assert_eq!(
+            dos_path_from_device_path(
+                r"\Device\HarddiskVolume3\Windows\System32\DriverStore\NVDisplay.Container.exe",
+                &devices
+            ),
+            Some(r"C:\Windows\System32\DriverStore\NVDisplay.Container.exe".into())
+        );
+        // Volume3 must not claim Volume12's paths.
+        assert_eq!(
+            dos_path_from_device_path(r"\Device\HarddiskVolume12\Games\game.exe", &devices),
+            Some(r"D:\Games\game.exe".into())
+        );
+        assert_eq!(
+            dos_path_from_device_path(r"\Device\Mup\server\share\app.exe", &devices),
+            Some(r"\\server\share\app.exe".into())
+        );
+        assert_eq!(
+            dos_path_from_device_path(r"\Device\HarddiskVolume9\ü.exe", &devices),
+            None
+        );
+    }
+
+    #[test]
+    fn finds_a_process_path_without_opening_it() {
+        let own = std::env::current_exe().unwrap();
+        let listed = unsafe { listed_process_image_path(std::process::id()) }.unwrap();
+        assert!(
+            listed.eq_ignore_ascii_case(&own.to_string_lossy()),
+            "{listed} != {}",
+            own.display()
+        );
     }
 }

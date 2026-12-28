@@ -11,7 +11,7 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - HECHO: catálogo completo `src/i18n/locales/es.json` (677/677 mensajes), +23 claves nuevas en `en.json`, textos hardcodeados pasados a `t()`, bugs de frontend y Rust corregidos (hooks de clima, búsqueda de ciudad, listeners de App.tsx, Dock togglePin con rollback, servicios de audio/appbar, etc.).
 - HECHO: CI `.github/workflows/build-es.yml` (único workflow). Corrida 46520753559 sobre commit 4bc4413: **success**. Existe el tag `v3.10.2-es.2`. Verificación: `gh run list -R Albeiro999/bloom-es`.
 - HECHO: README en español.
-- INSTALADO en la PC de Albeiro: `bloom_3.10.2_x64-setup.exe` (SHA256 E2B5454E27CC0917410AD4519268FC8A7FAE27CF781071739BF9D24B4A674787) en `C:\Users\ALBEIRO\Downloads\bloom-es\`. Él estaba en la pantalla "Already Installed" del instalador; se le dijo "Add/Reinstall components".
+- INSTALADO en la PC de Albeiro: Bloom Plus. Para actualizar se corre el instalador nuevo encima; los ajustes quedan.
 - VERIFICADO por Albeiro (2026-12-01): la UI instalada se ve toda en español (su PC, su laptop y la laptop de un amigo). (Corrección: el Release SÍ existe, "Bloom 3.10.2 en español (compilación 2)", verificado 2026-12-01 con `gh api repos/Albeiro999/bloom-es/releases`; `gh release list` no sirve porque GraphQL está bloqueado.)
 
 ## Optimizaciones y cambios (2026-12-01)
@@ -47,16 +47,23 @@ bun run build          # frontend
 ```
 En la PC de Albeiro (Windows 11, tiene Rust, Bun y Build Tools) también se corren en `src-tauri`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`. Rama `plus`: además `bun test tests/`. `bun run tauri dev` funciona en `C:\dev\bloom-es`. La PC tuvo pantallas azules de memoria (0x1A, 0x0A, 0xBE, 0x4E) con carga alta: compilar de a uno (hay un `src-tauri/.cargo/config.toml` local con `jobs = 4`, excluido de git).
 
-## Bloom Plus (rama `plus`, desde 2026-12-01)
-- **Dos versiones en el mismo repo.** `main` = versión clásica (Release "Bloom 3.10.2 en español (compilación N)", tag `v3.10.2-es.N`). Rama `plus` = versión mejorada: su CI publica el Release **"Bloom Plus"** (tag `v3.10.2-plus.N`, instalador `Bloom-Plus_3.10.2_x64-setup.exe`, no "latest"). El README de `main` ofrece las dos descargas y una tabla comparativa.
-- Plus = la clásica + funciones nuevas, todas APAGADAS de fábrica salvo lo visual que no cambia nada (principio de Albeiro: "minimalista, y el que quiera más funciones las activa en Ajustes"): papelera vaciable, desenfoque, notas, portapapeles, íconos B/N y estilo Bloom, carpetas en abanico, grupos de apps, modo concentración, perfiles automáticos, insignias de no leídos, progreso de descargas, brillo de la Island con colores/fondo (lee Wallpaper Engine)/música, fondo animado, temporizador+Pomodoro opcional (la Island queda solo con calendario por defecto). Detalle y verificación: `PLAN.md` y `PRUEBAS-PENDIENTES.md` (rama `plus`).
-- Los cambios de `main` se unen a `plus` con merge (`git merge origin/main` en `plus`), nunca al revés sin que Albeiro lo pida. Commits solo de documentación en `main`: usar `[skip ci]` en el mensaje, porque cada push a `main` publica un Release clásico nuevo.
-- Repo privado de pruebas: https://github.com/Albeiro999/bloom-es-pruebas (remoto `pruebas`, rama `espanol`), donde se probó todo antes de publicar.
+## Bloom Plus (rama `plus`), la versión oficial desde la 4.0
+- **Dos versiones en el mismo repo.** `plus` = Bloom Plus, la oficial: Release "Bloom Plus X.Y.Z", tag `vX.Y.Z`, instalador `Bloom-Plus_X.Y.Z_x64-setup.exe`, marcado "latest". `main` = la clásica (tag `v3.10.2-es.N`, nunca "latest").
+- **Publicar otra versión de Plus:** `bun run bump X.Y.Z`, reescribir `NOVEDADES.md` (son las notas del Release, en voseo) y subir a `plus`. El CI publica solo si el tag no existe; si existe, compila y revisa sin publicar. **`build-es.yml` va igual en `main` y en `plus`**: el de `main` decide si una clásica queda marcada "latest" por encima de Plus; si cambia, se sube **primero** a `main` con `[skip ci]` y recién después a `plus`, porque GitHub no deja que el CI cree el tag desde un commit con un workflow distinto al de la rama principal (403 al final de la corrida). Subir a `main` o a `plus` publica: **hacerlo solo con el sí de Albeiro**. Commits de documentación en `main`: `[skip ci]`.
+- **La web:** https://albeiro999.github.io/bloom-es/ (carpeta `web/`; cómo está armada, en `AGENTS.md`). "Un día con Bloom puesto": un mundo 3D de vidrio con el Illimani, y la Isla, el Dock y los Ajustes de verdad funcionando adentro. Se publica sola con cada subida a `plus` (job `web` de `build-es.yml`, rama `gh-pages`: no tocarla a mano). Para verla en la PC: `bun run web` y abrir http://localhost:1440. Sus textos van en voseo.
+- **Principio de Albeiro:** "minimalista, y el que quiera más funciones las activa en Ajustes". Lo nuevo viene apagado, salvo lo visual que no cambia nada. Qué trae la 4.0: `NOVEDADES.md`; cada ajuste: `SETTINGS.md`; cómo está armado: `AGENTS.md`. `PLAN.md` es el historial de la 3.10.2-plus.
+- **Íconos Bloom:** cada programa es una flor propia (`src/bloomIcons/`). El catálogo es para programas conocidos; cualquier otro toma los colores de su ícono real.
+- Incluye Bloom 3.11 del upstream. El identificador `com.sehaz.bloom` y el nombre `bloom` no se cambian: ahí viven los ajustes de los usuarios.
+- Los cambios de `main` se unen a `plus` con merge (`git merge origin/main` en `plus`), nunca al revés sin que Albeiro lo pida.
+- Repo privado de pruebas: https://github.com/Albeiro999/bloom-es-pruebas (remoto `pruebas`, rama `espanol`).
 - Tests de TS de Plus en `tests/` (raíz): `tsconfig` incluye solo `src` y no conoce `bun:test`.
+- Textos de la interfaz en español neutro con "tú"; README, notas de versión y charla con Albeiro, en voseo. El notch se llama "Isla".
 
 ## Restricciones del entorno (sesión anterior)
 - El proxy del sandbox bloquea crear forks/repos y escribir ajustes del repo vía API (403); eso se hizo desde la UI de GitHub.
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
-## Próxima acción exacta
-1. Que Albeiro confirme en "Acerca de" el crédito y el botón "Descargar nuevas versiones".
+## Pendiente para más adelante
+1. Firma del instalador (SignPath, gratis para código abierto): la tiene que pedir Albeiro. Sin firma, Windows muestra el aviso azul.
+2. Dock e Isla en todos los monitores.
+3. Actualización automática propia (necesita guardar una clave secreta en GitHub).

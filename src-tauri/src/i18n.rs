@@ -14,6 +14,7 @@ pub struct TrayMessages {
 
 fn catalog(locale: &str) -> Value {
     let source = match locale {
+        "it" => include_str!("../../src/i18n/locales/it.json"),
         "ru" => include_str!("../../src/i18n/locales/ru.json"),
         "fr" => include_str!("../../src/i18n/locales/fr.json"),
         "es" => include_str!("../../src/i18n/locales/es.json"),
@@ -50,6 +51,9 @@ pub fn native_text(key: &str) -> String {
 pub fn set_tray_language(app: AppHandle, locale: String) -> Result<(), String> {
     if let Ok(mut current) = NATIVE_LOCALE.lock() {
         current.clone_from(&locale);
+    }
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.set_title(&native_text("/settings/title"));
     }
     let Some(menu) = app.try_state::<TrayMessages>() else {
         return Ok(()); // Webviews can initialize before setup finishes.
@@ -99,12 +103,13 @@ mod tests {
     fn native_catalogs_share_the_frontend_messages() {
         let english: Value =
             serde_json::from_str(include_str!("../../src/i18n/locales/en.json")).unwrap();
-        for locale in ["en", "fr", "es", "pt-BR", "pt-PT", "ru", "unknown"] {
+        for locale in ["en", "it", "fr", "es", "pt-BR", "pt-PT", "ru", "unknown"] {
             let translated = catalog(locale);
             for key in [
                 "/dock/options/openSettings",
                 "/dock/options/restart",
                 "/dock/options/quit",
+                "/settings/title",
             ] {
                 let text = message(&english, &translated, key);
                 assert!(!text.is_empty());

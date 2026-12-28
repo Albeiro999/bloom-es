@@ -1,0 +1,569 @@
+/* Reminders: the column beside the calendar, the marks on its days and the card
+   the notch opens when one is due. */
+.rem {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	color: var(--bloom-text, white);
+	font-size: 11.5px;
+	font-weight: 500;
+	/* Rows can show the ring of their focus outside the column */
+	margin: 0 -4px;
+	padding: 0 4px;
+}
+
+.rem button,
+.rem-alert button {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.rem button:focus-visible,
+.rem-alert :focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 1px;
+}
+
+/* Where it is written: it grows with the text */
+.rem-field {
+	flex: none;
+	display: flex;
+	gap: 7px;
+	max-height: 48px;
+	overflow-y: auto;
+	scrollbar-width: none;
+	padding: 7px 9px;
+	border-radius: 9px;
+	background: var(--qp-fill);
+	line-height: 16px;
+	white-space: normal;
+	cursor: text;
+	transition: background-color 140ms ease;
+}
+
+.rem-field:hover,
+.rem-field:focus-within {
+	background: var(--qp-fill-on);
+}
+
+.rem-field > svg {
+	position: sticky;
+	top: 0;
+	flex: none;
+	margin-top: 1.5px;
+	color: var(--bloom-text-muted);
+}
+
+/* The words that say when */
+.rem mark {
+	margin: 0 -2px;
+	padding: 0 2px;
+	border-radius: 4px;
+	box-decoration-break: clone;
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 22%, transparent);
+	color: color-mix(in srgb, var(--bloom-accent, #007aff) 30%, var(--bloom-text, white));
+}
+
+/* What was understood */
+.rem-draft {
+	display: flex;
+	flex-direction: column;
+	animation: qp-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rem .rem-card {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px;
+	border-radius: 12px;
+	background: var(--qp-fill);
+	text-align: left;
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.rem .rem-card:hover {
+	background: var(--qp-fill-on);
+}
+
+.rem .rem-card:active {
+	transform: scale(0.97);
+}
+
+.rem-page {
+	flex: none;
+	width: 32px;
+	height: 34px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	border-radius: 8px;
+	background: var(--qp-fill-on);
+	font-variant-numeric: tabular-nums;
+}
+
+.rem-page small {
+	font-size: 8.5px;
+	font-weight: 600;
+	line-height: 10px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.rem-page b {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 17px;
+}
+
+/* A new day or a new time comes in from below */
+.rem-page b,
+.rem-card .rem-when {
+	animation: qp-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rem-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	white-space: normal;
+}
+
+.rem-what {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	line-height: 15px;
+}
+
+.rem-when,
+.rem-every {
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	line-height: 14px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* How it repeats */
+.rem-every {
+	white-space: normal;
+}
+
+.rem-every svg {
+	width: 9px;
+	height: 9px;
+	margin-right: 4px;
+	vertical-align: -0.5px;
+}
+
+.rem-card .rem-what {
+	font-weight: 600;
+}
+
+.rem-card .rem-when {
+	white-space: normal;
+}
+
+.rem-enter {
+	flex: none;
+	box-sizing: content-box;
+	padding: 6px;
+	border-radius: 50%;
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, white);
+}
+
+/* No time said: some to choose from */
+.rem-ask {
+	margin: 0;
+	padding: 0 8px 2px;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	line-height: 15px;
+}
+
+.rem .rem-offer {
+	display: flex;
+	justify-content: space-between;
+	height: 25px;
+	align-items: center;
+	padding: 0 8px;
+	border-radius: 8px;
+}
+
+.rem .rem-offer.is-chosen {
+	background: var(--qp-fill-on);
+}
+
+.rem-offer span {
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The list */
+.rem-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	animation: qp-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rem .rem-day {
+	align-self: flex-start;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	height: 20px;
+	padding: 0 7px 0 8px;
+	border-radius: 10px;
+	background: var(--qp-fill-on);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.rem-list {
+	flex: 1;
+	min-height: 0;
+}
+
+.rem-row {
+	position: relative;
+	display: flex;
+	border-radius: 9px;
+	padding-right: 4px;
+}
+
+/* Ticking one that repeats is only for this time: this ends it */
+.rem-row .qp-icon-btn {
+	position: absolute;
+	top: -1px;
+	/* Room for the ring of its focus */
+	right: 3px;
+	color: var(--bloom-text-muted);
+	opacity: 0;
+	transition:
+		opacity 140ms ease,
+		background-color 140ms ease,
+		color 140ms ease,
+		transform 90ms ease;
+}
+
+.rem-row:is(:hover, :focus-within) .qp-icon-btn {
+	opacity: 1;
+}
+
+.rem-row:is(:hover, :focus-within):has(.qp-icon-btn) .rem-text {
+	mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent calc(100% - 22px));
+}
+
+.rem .rem-check {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	/* In line with the first line of the text */
+	height: 23px;
+	border-radius: 9px;
+}
+
+.rem-check svg {
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	padding: 2px;
+	border: 1.5px solid var(--bloom-text-muted);
+	border-radius: 50%;
+	color: transparent;
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.rem-check:hover svg {
+	border-color: var(--bloom-text, white);
+	color: var(--bloom-text, white);
+}
+
+.rem-check:active svg {
+	transform: scale(0.88);
+}
+
+.rem-row .rem-text {
+	padding: 4px 0;
+	transition: opacity 140ms ease;
+}
+
+.is-done .rem-check svg {
+	border-color: var(--bloom-accent, #007aff);
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, white);
+}
+
+.is-done .rem-text {
+	opacity: 0.55;
+}
+
+.is-done .rem-what {
+	text-decoration: line-through;
+}
+
+.is-late .rem-when {
+	color: #ff9f0a;
+}
+
+.light-mode .is-late .rem-when {
+	color: #a34700;
+}
+
+/* The one just added */
+.is-fresh {
+	animation: rem-fresh 1400ms ease-out;
+}
+
+@keyframes rem-fresh {
+	0%,
+	30% {
+		background: color-mix(in srgb, var(--bloom-accent, #007aff) 26%, transparent);
+	}
+	100% {
+		background: transparent;
+	}
+}
+
+.rem-empty {
+	margin: auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	color: var(--bloom-text-muted);
+	text-align: center;
+	white-space: normal;
+}
+
+.rem-empty p {
+	margin: 0;
+}
+
+.rem .rem-empty button {
+	padding: 5px 12px;
+	border-radius: 9px;
+	background: var(--qp-fill);
+	color: var(--bloom-text, white);
+	line-height: 16px;
+	text-wrap: balance;
+}
+
+.rem .rem-empty button:hover {
+	background: var(--qp-fill-on);
+}
+
+/* The calendar's days, when they can be chosen */
+.calendar-grid .calendar-day {
+	position: relative;
+	box-sizing: border-box;
+	padding: 0;
+	border: 0;
+	font-family: inherit;
+}
+
+.calendar-grid button.calendar-day:not(.today) {
+	background: none;
+	color: inherit;
+}
+
+.calendar-grid button.calendar-day:enabled {
+	cursor: pointer;
+}
+
+.calendar-grid button.calendar-day:enabled:not(.today):hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+.calendar-grid button.calendar-day[aria-pressed="true"]:not(.today) {
+	background: color-mix(in srgb, var(--bloom-text, white) 20%, transparent);
+	font-weight: 600;
+}
+
+.calendar-grid .calendar-day.today[aria-pressed="true"] {
+	box-shadow:
+		0 0 0 1.5px var(--bloom-bg-expanded, black),
+		0 0 0 3px var(--bloom-text, white);
+}
+
+.calendar-day.has-reminders::after {
+	content: "";
+	position: absolute;
+	bottom: 3px;
+	left: 50%;
+	width: 4px;
+	height: 4px;
+	margin-left: -2px;
+	border-radius: 50%;
+	/* Some accents are pale: towards the text on the panel, away from it on today */
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 60%, var(--bloom-text, white));
+}
+
+.calendar-day.today.has-reminders::after {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 60%, var(--bloom-bg-expanded, black));
+}
+
+/* The day of the reminder being written lights up */
+.calendar-day.is-draft::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: 1.5px solid var(--bloom-accent, #007aff);
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 26%, transparent);
+	animation: rem-point 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.calendar-day.today.is-draft::before {
+	inset: -3px;
+	border-radius: 12px;
+	background: none;
+}
+
+@keyframes rem-point {
+	from {
+		opacity: 0;
+		transform: scale(0.7);
+	}
+}
+
+/* One that is due, filling the collapsed pill (360 x 92) */
+.rem-alert {
+	position: absolute;
+	inset: 0;
+	box-sizing: border-box;
+	padding: 12px 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	color: var(--bloom-text, white);
+	font-size: 11.5px;
+	font-weight: 500;
+	user-select: none;
+}
+
+.rem-bell {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	border-radius: 50%;
+	background: var(--qp-fill-on);
+}
+
+.rem-bell svg {
+	transform-origin: 50% 55%;
+	animation: rem-ring 1100ms 160ms ease-in-out;
+}
+
+@keyframes rem-ring {
+	0%,
+	100% {
+		transform: none;
+	}
+	12%,
+	36%,
+	60% {
+		transform: rotate(-13deg);
+	}
+	24%,
+	48%,
+	72% {
+		transform: rotate(13deg);
+	}
+	84% {
+		transform: rotate(-5deg);
+	}
+}
+
+.rem-alert-text {
+	flex: 1;
+	min-width: 0;
+	animation: qp-in 200ms 35ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rem-alert-text p {
+	margin: 0 0 1px;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 17px;
+	white-space: normal;
+}
+
+.rem-alert-text span {
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	line-height: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.rem-alert-do {
+	flex: none;
+	width: 96px;
+	display: grid;
+	gap: 5px;
+	animation: qp-in 200ms 70ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rem-alert .rem-alert-do button {
+	height: 30px;
+	border-radius: 9px;
+	background: var(--qp-fill);
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.rem-alert .rem-alert-do button:hover {
+	background: var(--qp-fill-on);
+}
+
+.rem-alert .rem-alert-do button:active {
+	transform: scale(0.97);
+}
+
+.rem-alert .rem-alert-do .is-main {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 88%, black);
+	color: var(--bloom-on-accent, white);
+	font-weight: 600;
+}
+
+.rem-alert .rem-alert-do .is-main:hover {
+	background: var(--bloom-accent, #007aff);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rem :not(.qp-list),
+	.rem-alert *,
+	.calendar-day.is-draft::before {
+		animation: none;
+		transition: none;
+	}
+}

@@ -1,0 +1,122 @@
+/* The themes, as pictures of the desktop with each one on. */
+.theme-gallery {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px 10px;
+}
+
+.theme-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	cursor: pointer;
+}
+
+/* The eight places are always taken: without a look of the user's own, Bloom is twice as wide. */
+.theme-card:first-child:nth-last-child(7) {
+	grid-column: span 2;
+}
+
+.theme-card input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.theme-card-picture {
+	position: relative;
+	height: 74px;
+	border-radius: 12px;
+	overflow: hidden;
+	transition: transform 90ms ease;
+}
+
+.theme-card:active .theme-card-picture {
+	transform: scale(0.97);
+}
+
+.theme-scene {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.theme-scene-place {
+	transform-origin: 50% 60%;
+	transition: transform 500ms var(--ease-out);
+}
+
+.theme-card:hover .theme-scene-place {
+	transform: scale(1.07);
+}
+
+/* The edge, and the ring of the one that is on. */
+.theme-card-picture::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-color) 14%, transparent);
+	transition: box-shadow 140ms ease;
+}
+
+.theme-card:hover .theme-card-picture::after {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-color) 34%, transparent);
+}
+
+.theme-card input:checked + .theme-card-picture {
+	outline: 2px solid var(--text-color);
+	outline-offset: 2px;
+}
+
+.theme-card input:focus-visible + .theme-card-picture {
+	outline-width: 3px;
+}
+
+.theme-card-check {
+	position: absolute;
+	right: 6px;
+	bottom: 6px;
+	z-index: 1;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: #fff;
+	color: #101114;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+	opacity: 0;
+	transform: scale(0.6);
+	transition:
+		opacity 140ms ease,
+		transform 260ms var(--ease-out);
+}
+
+.theme-card input:checked + .theme-card-picture .theme-card-check {
+	opacity: 1;
+	transform: none;
+}
+
+.theme-card-name,
+.theme-card-mood {
+	overflow: hidden;
+	padding: 0 2px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.theme-card-name {
+	margin-top: 8px;
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.theme-card-mood {
+	color: var(--text-muted);
+	font-size: 11px;
+	line-height: 1.4;
+}

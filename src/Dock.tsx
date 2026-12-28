@@ -1,32 +1,84 @@
 import { t, tCount, useTranslation, resolveLanguage, setLocale } from "./i18n";
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo } from "react";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from "react";
+import { motion, AnimatePresence, Reorder, type PanInfo } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
+import {
+	Activity,
+	AppWindow,
+	BatteryCharging,
+	BrushCleaning,
+	Check,
+	ChevronUp,
+	Cpu,
+	Eye,
+	EyeOff,
+	Flower,
+	Flower2,
+	FolderOpen,
+	HardDrive,
+	ImagePlus,
+	Layers,
+	LayoutGrid,
+	MonitorCog,
+	Network,
+	OctagonX,
+	Package,
+	PanelBottom,
+	Pin,
+	PinOff,
+	Plus,
+	Power,
+	RotateCw,
+	Search,
+	Settings,
+	SquareMenu,
+	Trash2,
+	Undo2,
+	X,
+	type LucideIcon
+} from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./Dock.css";
+import { DockMenu, type DockMenuItem } from "./components/DockMenu";
+import { DockPreview, type PreviewWindow } from "./components/DockPreview";
 import { EdgeSurface } from "./components/EdgeSurface";
+import { FlowerPicker } from "./components/FlowerPicker";
 import { FolderStack } from "./components/FolderStack";
 import { initTheme } from "./theme";
+import { useFlag } from "./hooks/useFlag";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
-import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
-import { dockOverlapSpan } from "./dockGeometry";
-import { parseIconStyle, type DockIconStyle } from "./dockIconStyle";
+import { dockOverlapSpan, layoutRect, rowFit, shiftInside } from "./dockGeometry";
+import {
+	parseIconStyle,
+	parseIconTone,
+	type BloomIconTone,
+	type DockIconStyle
+} from "./dockIconStyle";
 import { badgeForApp, formatBadge, parseBadges } from "./dockBadges";
-import { extraGlyph, glyphForApp } from "./bloomGlyphs";
+import { LENS_OVERFLOW, createDockLens } from "./dockLens";
+import { FLOWERS_KEY, parseFlowers, withFlower, type FlowerChoice } from "./bloomIcons/flowers";
+import { bloomLook, bloomLookOf, programKey } from "./bloomIcons/match";
 import { BloomBadge } from "./components/BloomBadge";
 import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
 
 import {
 	canMatchByProgram,
+	isOtherProgram,
 	isSameWebApp,
 	isWebAppId,
 	dockIconKey,
 	matchesPackagedExecutable,
 	mergeTrayApps,
+	parseHiddenBackgroundPaths,
 	pinnableApp,
+	refreshDockPins,
 	selectDockTrayApps,
+	selectHiddenTrayApps,
+	trayIconLabel,
+	trayInteractionIds,
 	type AppInfo,
 	type TrayApp
 } from "./dockApps";
@@ -37,7 +89,16 @@ import {
 	removeCustomFolder,
 	type DockExtra
 } from "./dockExtras";
-import { createRegionSender, measureElements, padRect, type RegionRect } from "./windowRegion";
+import {
+	DRAG_RAISE_DELAY_MS,
+	droppedFiles,
+	insertionIndex,
+	isPinningDrag,
+	type DockDragEvent,
+	type DraggedItem
+} from "./dockDrop";
+import { plain } from "./search/math";
+import { createRegionSender, measureElements, type RegionRect } from "./windowRegion";
 
 // Host processes (Edge/Chrome/Brave/ApplicationFrameHost) run every PWA/UWP
 // window, so their window title must be part of their identity — otherwise two
@@ -62,6 +123,14 @@ export function appIdentity(p: string, executable?: string, name?: string) {
 }
 
 const itemKey = (app: AppInfo) => appIdentity(app.path, app.executable, app.name);
+
+const windowsOf = (app: AppInfo) =>
+	app.all_hwnds?.map(([hwnd]) => hwnd) ?? (app.hwnd ? [app.hwnd] : []);
+
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A drag this short was a click with a shaky hand: they start at 3 px. */
+const isTremble = ({ offset }: PanInfo) => Math.hypot(offset.x, offset.y) < 10;
 
 // WinEvent notifications can arrive for windows that do not change the dock.
 // Keep the existing array when its visible content is identical so Framer
@@ -124,7 +193,7 @@ export function isSameApp(a: AppInfo, b: AppInfo): boolean {
 	const aExe = a.executable?.toLowerCase() || fileOf(a.path);
 	const bExe = b.executable?.toLowerCase() || fileOf(b.path);
 	if (!aExe || !bExe) return false;
-	return normExe(aExe) === normExe(bExe);
+	return normExe(aExe) === normExe(bExe) && !isOtherProgram(a, b);
 }
 
 const fileOf = (p: string) =>
@@ -139,12 +208,67 @@ const isIdentifier = (p: string) => !p.includes("/") && !p.includes("\\");
 // Task View's glyph: a window in front of another, as on the taskbar.
 function TaskViewIcon() {
 	return (
-		<svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round">
+		<svg
+			viewBox="0 0 24 24"
+			fill="none"
+			strokeWidth="1.8"
+			strokeLinecap="round"
+			role="img"
+			aria-label={t("ui.dock.taskView")}
+		>
 			<rect x="3.5" y="7.5" width="13" height="13" rx="3" />
 			<path d="M8 3.5h9.5a3 3 0 0 1 3 3V16" />
 		</svg>
 	);
 }
+
+/** Lucide has no eject symbol. */
+function Eject({ size, strokeWidth }: { size?: number; strokeWidth?: number }) {
+	return (
+		<svg
+			width={size}
+			height={size}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={strokeWidth}
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d="M12 4.5 4.5 14h15zM4.5 19h15" />
+		</svg>
+	);
+}
+
+/** A hop under gravity: slows down on the way up, speeds up on the way down. */
+const HOP = [
+	[1 / 3, 2 / 3, 2 / 3, 1],
+	[1 / 3, 0, 2 / 3, 1 / 3]
+] as [number, number, number, number][];
+
+/** What a context menu is about. */
+type MenuTarget =
+	| { kind: "app"; app: AppInfo }
+	| { kind: "extra"; extra: DockExtra }
+	| { kind: "group"; group: DockGroup }
+	| { kind: "task-view" }
+	| { kind: "dock" };
+
+/** What floats over the bar, one at a time: a menu, a folder's files or the
+ * flowers to choose from. */
+type Over = {
+	/** The icon it opened from, which stays raised meanwhile. */
+	key: string;
+	/** Center of that icon, and distance from the window's bottom, in window pixels. */
+	x: number;
+	bottom: number;
+} &
+	// `hung` is a window of its program that stopped answering.
+	(
+		| { kind: "menu"; target: MenuTarget; hung?: number }
+		| { kind: "folder"; extra: DockExtra }
+		| { kind: "flower"; app: AppInfo }
+	);
 
 function resolveStartIcon(startIcon: string): string {
 	if (startIcon === "bloom-colorful") return "/bloom-colorful.png";
@@ -165,6 +289,19 @@ const ITEM_INITIAL = { opacity: 0, scale: 0 };
 const ITEM_ANIMATE = { opacity: 1, scale: 1 };
 const ITEM_EXIT = { opacity: 0, scale: 0 };
 
+/** Add App and the hidden tray icons come and go like the menus. */
+const POPUP_MOTION = {
+	initial: { opacity: 0, scale: 0.94, y: 4 },
+	animate: { opacity: 1, scale: 1, y: 0 },
+	exit: { opacity: 0, transition: { duration: 0.11 } },
+	transition: { duration: 0.14, ease: [0.16, 1, 0.3, 1] as const }
+};
+
+/** The name of an icon near the end of the bar stays inside the window. */
+const keepInside = (name: HTMLElement | null) => {
+	if (name) name.style.left = `calc(50% + ${shiftInside(name)}px)`;
+};
+
 // One dot per open window, capped at three.
 function WindowDots({ count, background }: { count: number; background?: boolean }) {
 	useTranslation();
@@ -184,16 +321,49 @@ function WindowDots({ count, background }: { count: number; background?: boolean
 }
 
 const Dock = memo(function Dock() {
-	useTranslation();
+	const { locale } = useTranslation();
 
 	useEffect(() => {
 		return initTheme();
 	}, []);
 
 	const [pinnedApps, setPinnedApps] = useState<AppInfo[]>([]);
+	const pinsRef = useRef<AppInfo[] | null>(null);
+	const pinWriteRef = useRef(Promise.resolve());
+	const reorderingPins = useRef(false);
+	const orderBefore = useRef("");
+	/** The icon being dragged went somewhere: bringing it back is not a click. */
+	const strayed = useRef(false);
+	const refreshAfterReorder = useRef<(() => void) | null>(null);
+
+	const updatePins = (apps: AppInfo[], persist = true) => {
+		const previous = pinsRef.current;
+		pinsRef.current = apps;
+		setPinnedApps(apps);
+		if (!persist) return;
+		// Writes go to the same file. Let older writes finish before sending newer ones.
+		pinWriteRef.current = pinWriteRef.current
+			.then(() => invoke<void>("save_pinned_apps", { apps }))
+			.catch((error: unknown) => {
+				console.error("Failed to save dock pins:", error);
+				// Undo a failed change, unless a newer one has already replaced it.
+				if (pinsRef.current === apps && previous) {
+					pinsRef.current = previous;
+					setPinnedApps(previous);
+				}
+				showActionError(t("dock.toast.actionFailed"));
+			});
+	};
 	const [activeApps, setActiveApps] = useState<AppInfo[]>([]);
+	const [installedApps, setInstalledApps] = useState<AppInfo[]>([]);
+	const [trayApps, setTrayApps] = useState<TrayApp[]>([]);
 	const iconsRef = useRef<Record<string, string>>({});
 	const pendingIconsRef = useRef(new Set<string>());
+	// Keys whose icon was fetched at dock size (256 px). The tray popup fetches the
+	// smaller shell icon, so an app pinned after showing there fetches again.
+	const largeIconKeysRef = useRef(new Set<string>());
+	// Keys of the icons that belong to one window, to drop them when it closes.
+	const windowIconKeysRef = useRef(new Set<string>());
 	const iconGenerationRef = useRef(0);
 	const [, setIconsTick] = useState(0);
 	const [dockMode, setDockMode] = useState(() => {
@@ -207,6 +377,12 @@ const Dock = memo(function Dock() {
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
 	);
+	const [dockShowHiddenIcons, setDockShowHiddenIcons] = useState(
+		() => localStorage.getItem("bloom-dock-show-hidden-icons") === "true"
+	);
+	const [hiddenBackgroundPaths, setHiddenBackgroundPaths] = useState<string[]>(() =>
+		parseHiddenBackgroundPaths(localStorage.getItem("bloom-dock-hidden-background-paths"))
+	);
 	const [edgeShineEnabled, setEdgeShineEnabled] = useState(
 		() => localStorage.getItem("bloom-edge-shine-enabled") !== "false"
 	);
@@ -216,9 +392,16 @@ const Dock = memo(function Dock() {
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
+	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
+		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
+	);
 	const [dockBadges, setDockBadges] = useState(() =>
 		parseBadges(localStorage.getItem("bloom-dock-badges"))
 	);
+	const [dockLens, setDockLens] = useState(
+		() => localStorage.getItem("bloom-dock-lens") === "true"
+	);
+	const [flowers, setFlowers] = useState(() => parseFlowers(localStorage.getItem(FLOWERS_KEY)));
 	const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
@@ -244,7 +427,7 @@ const Dock = memo(function Dock() {
 	const [isMaximized, setIsMaximized] = useState(false);
 	const [previewData, setPreviewData] = useState<{
 		id: string;
-		previews: { hwnd: number; title: string; image: string }[];
+		previews: PreviewWindow[];
 	} | null>(null);
 	const [isDockHovered, setIsDockHovered] = useState(false);
 	const [isEdgeHovered, setIsEdgeHovered] = useState(false);
@@ -253,29 +436,31 @@ const Dock = memo(function Dock() {
 	const [shellInteraction, setShellInteraction] = useState(false);
 	const isVisible = systemVisible || shellInteraction;
 	const [showAddPopup, setShowAddPopup] = useState(false);
-	const [nativeMenuOpen, setNativeMenuOpen] = useState(false);
-	const [contextMenu, setContextMenu] = useState<{
-		x: number;
-		y: number;
-		app: AppInfo | null;
-		extra?: DockExtra | null;
-		taskView?: boolean;
-		group?: DockGroup | null;
+	const [showTrayPopup, setShowTrayPopup] = useState(false);
+	const [trayTooltip, setTrayTooltip] = useState<{
+		id: string;
+		name: string;
+		left: number;
+		top: number;
 	} | null>(null);
+	const popupOpen = showAddPopup || showTrayPopup;
+	const [nativeMenuOpen, setNativeMenuOpen] = useState(false);
+	const [over, setOver] = useState<Over | null>(null);
+	/** Its box, for the window's click area. */
+	const [overRect, setOverRect] = useState<RegionRect | null>(null);
+	/** Draws again so the window's region lets go of a popup that is gone. */
+	const [, trimRegion] = useState(0);
 	const [dockGroups, setDockGroups] = useState(() =>
 		parseGroups(localStorage.getItem("bloom-dock-groups"))
 	);
-	const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
-	// Folder stack open over a folder extra; positions are visual (window) pixels.
-	const [folderStack, setFolderStack] = useState<{
-		extra: DockExtra;
-		anchorX: number;
-		bottom: number;
-	} | null>(null);
-	const [folderStackLayout, setFolderStackLayout] = useState(0);
 	const [activeOrder, setActiveOrder] = useState<string[]>([]);
 	const observedTrayPathsRef = useRef(new Set<string>());
 	const [isDragging, setIsDragging] = useState(false);
+	/** Closed programs that were just opened: their icons hop until a window shows up. */
+	const [launching, setLaunching] = useState<{ key: string }[]>([]);
+	const isLaunching = (key: string) => launching.some((launch) => launch.key === key);
+	const lensOn = dockLens && !reduceMotion();
+	const lens = useMemo(() => createDockLens(() => dockRef.current), []);
 	const [hoveredApp, setHoveredApp] = useState<string | null>(null);
 	const [pressedApp, setPressedApp] = useState<string | null>(null);
 	const [isReady, setIsReady] = useState(false);
@@ -287,37 +472,55 @@ const Dock = memo(function Dock() {
 	const iconPickerTargetRef = useRef<string | null>(null);
 	const toastTimerRef = useRef<any>(null);
 	const dockRef = useRef<HTMLDivElement>(null);
-	const [popupBottom, setPopupBottom] = useState(56);
+	const trayButtonRef = useRef<HTMLButtonElement>(null);
+	/** Where Add App or the hidden tray icons float (see anchorOver). */
+	const [popupAt, setPopupAt] = useState({ x: 0, bottom: 0 });
 	const pinnedItemsRef = useRef<AppInfo[]>([]);
 	const handleAppClickRef = useRef<(app: AppInfo) => void>(() => {});
-	const [scale, setScale] = useState(() =>
+	// The interface scale is applied as webview zoom, so the dock is laid out and
+	// rasterized at its real size. Scaling it with a CSS transform left icons
+	// blurry while idle (#477).
+	const [userScale, setScale] = useState(() =>
 		parseFloat(localStorage.getItem("bloom-scale") || "1.0")
 	);
+	useEffect(() => {
+		getCurrentWebview()
+			.setZoom(userScale)
+			.catch(() => {});
+	}, [userScale]);
 	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+	const [viewportHeight, setViewportHeight] = useState(() => window.innerHeight);
+	const updateDockRectRef = useRef<() => void>(() => {});
 
 	useEffect(() => {
-		const onResize = () => setViewportWidth(window.innerWidth);
+		const onResize = () => {
+			setViewportWidth(window.innerWidth);
+			setViewportHeight(window.innerHeight);
+		};
 		window.addEventListener("resize", onResize);
 		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
-	// Measure the dock pill when the popup opens; the card tucks ~14px
-	// behind the pill (which paints above it), so the seam stays fused even
-	// if the measurement is off by a few px at some scale.
-	useEffect(() => {
-		if (showAddPopup) {
-			const h = dockRef.current?.getBoundingClientRect().height ?? 0;
-			if (h > 0) setPopupBottom(h / (scale || 1) - 14);
-		}
-	}, [showAddPopup, scale]);
+	// Add App floats over the middle of the bar; the hidden tray icons, over their
+	// button. The bar changes size meanwhile: programs open and close.
+	useLayoutEffect(() => {
+		if (!popupOpen) return;
+		const bar = dockRef.current!;
+		const place = () => {
+			const at = anchorOver((showTrayPopup && trayButtonRef.current) || bar);
+			setPopupAt((prev) => (prev.x === at.x && prev.bottom === at.bottom ? prev : at));
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		observer.observe(bar);
+		return () => observer.disconnect();
+	}, [popupOpen, showTrayPopup, lensOn, viewportWidth, viewportHeight]);
 
 	const isCurrentlyHovered = isDockHovered || isEdgeHovered;
 	const [interactionState, setInteractionState] = useState<"active" | "grace" | "none">("none");
-	const isAnyInteraction =
-		isCurrentlyHovered || !!contextMenu || showAddPopup || nativeMenuOpen || !!folderStack;
+	const isAnyInteraction = isCurrentlyHovered || !!over || popupOpen || nativeMenuOpen;
 
 	const previewTimerRef = useRef<any>(null);
-	const isPreviewHoveredRef = useRef(false);
 	const hoveredAppRef = useRef<string | null>(null);
 
 	useEffect(() => {
@@ -341,17 +544,27 @@ const Dock = memo(function Dock() {
 			!startupAnimating &&
 			((dockMode === "smart" && isOverlapped && interactionState === "none") ||
 				(dockMode === "peek" && interactionState === "none")));
+	const dockEnabled = useFlag("bloom-dock-enabled", true);
+	// Nothing of the bar shows, so what it draws can wait until it does.
+	const barGone = !dockEnabled || !isReady || isHidden || !isVisible;
 
 	// Adaptive mode (fixed dock only): stretch into a full-width taskbar while a
 	// standard maximized window is in the foreground, so the reserved strip no
 	// longer looks like a cut-out around the centered pill.
 	const isAdaptive =
 		dockAdaptive && dockMode === "fixed" && isMaximized && isExpanded && !isHidden && isVisible;
-	// Nearly full width — 24px margin per side at the visual (scaled) size.
-	// Pre-transform: visual = width * scale, so width = (viewport - 48*scale) / scale.
-	const adaptiveWidth = (viewportWidth - 48 * scale) / scale;
+	// Nearly full width: 24px margin per side.
+	const adaptiveWidth = viewportWidth - 48;
+
+	// The row never gets wider than that: with many programs, it shrinks.
+	const [fit, setFit] = useState(1);
+	useLayoutEffect(() => {
+		const count = (selector: string) => dockRef.current!.querySelectorAll(selector).length;
+		setFit(rowFit(adaptiveWidth, count(".dock-icon-wrapper"), count(".dock-app-divider")));
+	});
 
 	useEffect(() => {
+		if (!dockEnabled || isReady) return;
 		let cleared = false;
 
 		const checkVisibility = async (): Promise<boolean> => {
@@ -370,8 +583,8 @@ const Dock = memo(function Dock() {
 			return false;
 		};
 
-		// Keep polling until visible — no time cap, since the dock can be
-		// enabled at runtime from settings after any delay.
+		// Keep polling until visible — no time cap, since Windows can take any
+		// time to show it. A dock that is turned off waits for its setting instead.
 		const interval = setInterval(async () => {
 			if (cleared) return;
 			if (await checkVisibility()) {
@@ -392,37 +605,56 @@ const Dock = memo(function Dock() {
 			clearInterval(interval);
 			cleared = true;
 		};
-	}, []);
+	}, [dockEnabled]);
 
+	const lensLift = lensOn && isDockHovered ? LENS_OVERFLOW : 0;
 	useEffect(() => {
+		let lastGeometry = "";
 		const updateRect = () => {
 			if (dockRef.current) {
 				const rect = dockRef.current.getBoundingClientRect();
-				const hasPreview = !!previewData;
+				// Above the bar it takes clicks only where the preview of the windows
+				// or the icons under the lens reach.
+				const previews = previewData ? dockRef.current.querySelectorAll(".dock-preview") : [];
+				const top = Math.round(
+					Math.min(
+						rect.y - lensLift,
+						...Array.from(previews, (preview) => preview.getBoundingClientRect().y)
+					)
+				);
 				const content = dockRef.current.querySelector<HTMLElement>(".dock-reorder-container");
 				const style = getComputedStyle(dockRef.current);
 				const overlap = content
 					? dockOverlapSpan(
 							window.innerWidth,
 							content.scrollWidth,
-							parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
-							scale
+							parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
 						)
 					: null;
-				invoke("update_dock_rect", {
+				const geometry = {
 					rect: {
-						x: Math.round(rect.x) - (hasPreview ? 500 : 0),
-						y: Math.round(rect.y) - (hasPreview ? 320 : 0),
-						width: Math.round(rect.width) + (hasPreview ? 1000 : 0),
-						height: Math.round(rect.height) + (hasPreview ? 320 : 0)
+						x: Math.round(rect.x) - (previewData ? 500 : 0),
+						y: top,
+						width: Math.round(rect.width) + (previewData ? 1000 : 0),
+						height: Math.round(rect.bottom) - top
 					},
 					overlapRect: overlap
 						? { ...overlap, y: Math.round(rect.y), height: Math.round(rect.height) }
-						: null
-				}).catch(() => {});
+						: null,
+					scale: window.devicePixelRatio
+				};
+				const key = JSON.stringify(geometry);
+				if (key !== lastGeometry) {
+					lastGeometry = key;
+					invoke("update_dock_rect", geometry).catch(() => {
+						if (lastGeometry === key) lastGeometry = "";
+					});
+				}
+				lens.refresh();
 			}
 		};
 
+		updateDockRectRef.current = updateRect;
 		updateRect();
 		window.addEventListener("resize", updateRect);
 		const observer = new ResizeObserver(updateRect);
@@ -431,15 +663,49 @@ const Dock = memo(function Dock() {
 		if (content) observer.observe(content);
 
 		return () => {
+			updateDockRectRef.current = () => {};
 			window.removeEventListener("resize", updateRect);
 			observer.disconnect();
 		};
-	}, [pinnedApps, activeApps, isHidden, isExpanded, previewData, scale]);
+	}, [pinnedApps, activeApps, isHidden, isExpanded, previewData, lensLift]);
 
 	useEffect(() => {
+		if (lensOn) return lens.stop;
+	}, [lensOn]);
+
+	// The lens lets go while icons are rearranged, and stays put under an open menu.
+	useEffect(() => {
+		if (isDragging || (!isDockHovered && !over)) lens.leave();
+	}, [isDragging, isDockHovered, over]);
+
+	useEffect(() => {
+		let disposed = false;
+		let refreshRequest = 0;
+		const refreshPins = () => {
+			const request = ++refreshRequest;
+			void refreshDockPins(
+				() => {
+					if (disposed || request !== refreshRequest) return null;
+					// A migrated identity changes Framer's drag keys. Apply it after the drop.
+					if (reorderingPins.current) {
+						refreshAfterReorder.current = refreshPins;
+						return null;
+					}
+					return pinsRef.current;
+				},
+				(apps) => invoke<AppInfo[]>("refresh_pinned_apps", { apps }),
+				(apps) => {
+					updatePins(apps);
+					apps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+				}
+			).catch(console.error);
+		};
+		const loadInstalledApps = () =>
+			invoke<AppInfo[]>("get_installed_apps")
+				.then(setInstalledApps)
+				.catch(() => {});
 		const init = async () => {
 			const settings: any = await invoke("load_settings").catch(() => ({}));
-			if (await reloadIfMirrorWasStale(settings)) return;
 			const getVal = (key: string, fallback: string | null = null) => {
 				const val = settings[key];
 				if (val !== undefined && val !== null) return String(val);
@@ -460,12 +726,19 @@ const Dock = memo(function Dock() {
 			const preview = getVal("bloom-dock-preview-enabled", "true");
 			setDockPreviewEnabled(preview === "true");
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
+			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
+			setHiddenBackgroundPaths(
+				parseHiddenBackgroundPaths(getVal("bloom-dock-hidden-background-paths"))
+			);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled", "true") !== "false");
 
 			const iconOnly = getVal("bloom-dock-icon-only", "false");
 			setDockIconOnly(iconOnly === "true");
 			setDockIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
+			setDockIconTone(parseIconTone(getVal("bloom-dock-icon-tone")));
 			setDockBadges(parseBadges(getVal("bloom-dock-badges")));
+			setDockLens(getVal("bloom-dock-lens", "false") === "true");
+			setFlowers(parseFlowers(getVal(FLOWERS_KEY)));
 			setDockGroups(parseGroups(getVal("bloom-dock-groups")));
 
 			const separator = getVal("bloom-dock-separator-enabled", "true");
@@ -485,13 +758,18 @@ const Dock = memo(function Dock() {
 			const scaleVal = getVal("bloom-scale");
 			if (scaleVal !== null) setScale(parseFloat(scaleVal));
 
-			const pinned = await invoke<AppInfo[]>("load_pinned_apps");
-			setPinnedApps(pinned.map((a) => ({ ...a, is_pinned: true })));
-			pinned.forEach((app) => fetchIcon(app.path, app.name));
+			const pinned = await invoke<AppInfo[]>("load_pinned_apps", { raw: true });
+			if (disposed || pinsRef.current) return;
+			updatePins(
+				pinned.map((a) => ({ ...a, is_pinned: true })),
+				false
+			);
+			refreshPins();
+			pinned.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
 
-			// Warm the installed-apps cache in the background so the add-app
-			// popup opens with data ready instead of waiting on the scan.
-			invoke<AppInfo[]>("get_installed_apps").catch(() => {});
+			// Also warms the cache in the background, so the add-app popup opens
+			// with data ready instead of waiting on the scan.
+			loadInstalledApps();
 
 			// Load custom icons
 			try {
@@ -504,37 +782,20 @@ const Dock = memo(function Dock() {
 		// The installed-apps scan finishes after the first load; pins saved under
 		// their executable's name then get their Start menu name, and web apps
 		// pinned as their browser get the web app's id.
-		const unlistenInstalledApps = listen("installed-apps-updated", async () => {
-			try {
-				const refreshed = await invoke<AppInfo[]>("load_pinned_apps");
-				setPinnedApps((prev) => {
-					// The backend keeps the pins' order; anything else means they
-					// changed meanwhile, and the refresh is stale.
-					if (refreshed.length !== prev.length) return prev;
-					const next = prev.map((a, i) => ({
-						...a,
-						name: refreshed[i].name,
-						path: refreshed[i].path
-					}));
-					if (!next.some((a, i) => a.name !== prev[i].name || a.path !== prev[i].path)) return prev;
-					next.forEach((a, i) => {
-						if (a.path !== prev[i].path) fetchIcon(a.path, a.name);
-					});
-					// Pins are otherwise saved only when they change; keep the corrections.
-					queueMicrotask(() => {
-						invoke("save_pinned_apps", { apps: next }).catch(console.error);
-					});
-					return next;
-				});
-			} catch (_) {}
+		const unlistenInstalledApps = listen("installed-apps-updated", () => {
+			refreshPins();
+			loadInstalledApps();
 		});
 
 		// A profile switch replaces the pinned apps from the backend.
 		const unlistenPinnedApps = listen("pinned-apps-changed", async () => {
 			try {
 				const pinned = await invoke<AppInfo[]>("load_pinned_apps");
-				setPinnedApps(pinned.map((a) => ({ ...a, is_pinned: true })));
-				pinned.forEach((app) => fetchIcon(app.path, app.name));
+				updatePins(
+					pinned.map((a) => ({ ...a, is_pinned: true })),
+					false
+				);
+				pinned.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
 			} catch (_) {}
 		});
 
@@ -555,6 +816,7 @@ const Dock = memo(function Dock() {
 		});
 
 		return () => {
+			disposed = true;
 			unlistenOverlap.then((f) => f());
 			unlistenInstalledApps.then((f) => f());
 			unlistenPinnedApps.then((f) => f());
@@ -572,15 +834,30 @@ const Dock = memo(function Dock() {
 		"bloom-focus-mode": setFocusMode,
 		"bloom-dock-preview-enabled": { set: setDockPreviewEnabled, defaultValue: true },
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
+		"bloom-dock-show-hidden-icons": { set: setDockShowHiddenIcons, defaultValue: false },
+		"bloom-dock-hidden-background-paths": {
+			set: (value) => setHiddenBackgroundPaths(parseHiddenBackgroundPaths(value)),
+			defaultValue: []
+		},
 		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
 		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
 		"bloom-dock-icon-style": {
 			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
 			defaultValue: "system"
 		},
+		"bloom-dock-icon-tone": {
+			set: (v) => setDockIconTone(parseIconTone(String(v))),
+			defaultValue: "color"
+		},
 		"bloom-dock-badges": {
 			set: (v) => setDockBadges(parseBadges(String(v))),
 			defaultValue: false
+		},
+		"bloom-dock-lens": { set: setDockLens, defaultValue: false },
+		[FLOWERS_KEY]: {
+			set: (v) => setFlowers(parseFlowers(v)),
+			defaultValue: "{}",
+			raw: true
 		},
 		"bloom-dock-groups": {
 			set: (v) => setDockGroups(parseGroups(String(v))),
@@ -597,11 +874,26 @@ const Dock = memo(function Dock() {
 			defaultValue: "system"
 		},
 		"bloom-dock-extras-position": { set: setDockExtrasPosition, defaultValue: "off" },
-		"bloom-dock-extras-drives": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
-		"bloom-dock-extras-recycle-bin": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
-		"bloom-dock-extras-hidden-drives": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
-		"bloom-dock-extras-folders": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" },
-		"bloom-dock-extras-custom-folders": { set: () => setDockExtrasRevision((r) => r + 1), defaultValue: "" }
+		"bloom-dock-extras-drives": {
+			set: () => setDockExtrasRevision((r) => r + 1),
+			defaultValue: ""
+		},
+		"bloom-dock-extras-recycle-bin": {
+			set: () => setDockExtrasRevision((r) => r + 1),
+			defaultValue: ""
+		},
+		"bloom-dock-extras-hidden-drives": {
+			set: () => setDockExtrasRevision((r) => r + 1),
+			defaultValue: ""
+		},
+		"bloom-dock-extras-folders": {
+			set: () => setDockExtrasRevision((r) => r + 1),
+			defaultValue: ""
+		},
+		"bloom-dock-extras-custom-folders": {
+			set: () => setDockExtrasRevision((r) => r + 1),
+			defaultValue: ""
+		}
 	});
 
 	useEffect(() => {
@@ -610,7 +902,6 @@ const Dock = memo(function Dock() {
 			lastExtrasRef.current = null;
 			return;
 		}
-		lastExtrasRef.current = null;
 		let stopped = false;
 		let loadSeq = 0;
 		const load = async () => {
@@ -632,14 +923,15 @@ const Dock = memo(function Dock() {
 
 		// Drives can be plugged in or removed at any time; converge like the
 		// window list does instead of trusting a one-shot fetch.
-		const interval = setInterval(load, 10000);
+		const interval = barGone ? undefined : setInterval(load, 10000);
 		return () => {
 			stopped = true;
 			clearInterval(interval);
 		};
-	}, [dockExtrasPosition, dockExtrasRevision]);
+	}, [dockExtrasPosition, dockExtrasRevision, barGone]);
 
 	useEffect(() => {
+		if (!dockEnabled) return;
 		let pollSeq = 0;
 		let stopped = false;
 
@@ -660,6 +952,7 @@ const Dock = memo(function Dock() {
 			// Ignore responses that arrive out of order: an older poll must never
 			// overwrite a newer state, which would resurrect closed apps.
 			if (stopped || seq !== pollSeq) return;
+			setTrayApps((prev) => (JSON.stringify(prev) === JSON.stringify(tray) ? prev : tray));
 			const selected = selectDockTrayApps(windows, tray, observedTrayPathsRef.current, (app) =>
 				pinnedApps.some((pinned) =>
 					isSameApp(pinned, {
@@ -685,8 +978,17 @@ const Dock = memo(function Dock() {
 					: next;
 			});
 
-			pinnedApps.forEach((app) => fetchIcon(app.path, app.name));
-			running.forEach((app) => fetchIcon(app.path, app.name, app.hwnd));
+			const open = new Set(
+				running.flatMap((app) => windowsOf(app).map((hwnd) => `${app.path}-${hwnd}`))
+			);
+			for (const key of windowIconKeysRef.current) {
+				if (open.has(key)) continue;
+				windowIconKeysRef.current.delete(key);
+				largeIconKeysRef.current.delete(key);
+				delete iconsRef.current[key];
+			}
+			pinnedApps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+			running.forEach((app) => fetchIcon(app.path, app.name, app.hwnd, true));
 		};
 
 		poll();
@@ -696,33 +998,37 @@ const Dock = memo(function Dock() {
 		});
 
 		// Safety net: even if a window event is missed, converge on the real state
-		const interval = setInterval(poll, 10000);
+		const interval = barGone ? undefined : setInterval(poll, 10000);
 
 		return () => {
 			stopped = true;
 			clearInterval(interval);
 			unlistenWindowChange.then((f) => f());
 		};
-	}, [isDragging, pinnedApps]);
+	}, [isDragging, pinnedApps, barGone, dockEnabled]);
 
-	const fetchIcon = async (path: string, name?: string, hwnd?: number) => {
+	const fetchIcon = async (path: string, name?: string, hwnd?: number, large = false) => {
 		// This is an internal launch target, not an executable the shell can resolve.
 		if (path === "bloom-settings") return;
 		const isHost = isBrowserHost(path);
 		const cacheKey =
 			isHost && name ? `${path}:${name.toLowerCase()}` : hwnd ? `${path}-${hwnd}` : path;
 
-		if (iconsRef.current[cacheKey] || pendingIconsRef.current.has(cacheKey)) return;
+		const cached = iconsRef.current[cacheKey] && (!large || largeIconKeysRef.current.has(cacheKey));
+		if (cached || pendingIconsRef.current.has(cacheKey)) return;
 		pendingIconsRef.current.add(cacheKey);
 		const generation = iconGenerationRef.current;
 		try {
 			const icon = await invoke<string | null>("get_app_icon", {
 				path,
 				name: name || null,
-				hwnd: hwnd || null
+				hwnd: hwnd || null,
+				large
 			});
 			if (icon && generation === iconGenerationRef.current) {
 				iconsRef.current[cacheKey] = icon;
+				if (cacheKey === `${path}-${hwnd}`) windowIconKeysRef.current.add(cacheKey);
+				if (large) largeIconKeysRef.current.add(cacheKey);
 				if (!isHost) iconsRef.current[path] = icon;
 				setIconsTick((t) => t + 1);
 			}
@@ -749,9 +1055,11 @@ const Dock = memo(function Dock() {
 			await invoke("clear_icon_cache");
 			iconGenerationRef.current += 1;
 			pendingIconsRef.current.clear();
+			largeIconKeysRef.current.clear();
 			iconsRef.current = {};
 			setIconsTick((t) => t + 1);
-			pinnedApps.forEach((app) => fetchIcon(app.path, app.name));
+			pinnedApps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+			activeApps.forEach((app) => fetchIcon(app.path, app.name, app.hwnd, true));
 			for (const path of new Set(groupPathsKey ? groupPathsKey.split("\n") : [])) fetchIcon(path);
 		} catch (e) {
 			console.error("Failed to clear icon cache:", e);
@@ -805,28 +1113,30 @@ const Dock = memo(function Dock() {
 			delete iconsRef.current[app.path];
 			if (app.hwnd) delete iconsRef.current[`${app.path}-${app.hwnd}`];
 			setIconsTick((t) => t + 1);
-			fetchIcon(app.path, app.name, app.hwnd);
+			fetchIcon(app.path, app.name, app.hwnd, true);
 		} catch (err) {
 			console.error("Failed to remove custom icon:", err);
 		}
 	};
 
-	const handleClosePreview = async (e: React.MouseEvent, hwnd: number) => {
-		e.stopPropagation();
+	const handleClosePreview = async (hwnd: number) => {
 		try {
 			await invoke("close_window", { hwnd });
-			setPreviewData((prev) => {
-				if (!prev) return null;
-				const remaining = prev.previews.filter((p) => p.hwnd !== hwnd);
-				if (remaining.length === 0) {
-					setHoveredApp(null);
-					return null;
-				}
-				return { ...prev, previews: remaining };
-			});
+			// Windows can reject or defer WM_CLOSE. The window list removes
+			// the card only when that window disappears from the dock.
 		} catch (err) {
 			console.error("Failed to close window:", err);
+			showActionError(t("dock.toast.actionFailed"));
 		}
+	};
+
+	const stopLaunch = (key: string) =>
+		setLaunching((all) => all.filter((launch) => launch.key !== key));
+	/** Hops the icon of a program that is opening, for 6 s at most. */
+	const startLaunch = (key: string) => {
+		const launch = { key };
+		setLaunching((all) => [...all, launch]);
+		setTimeout(() => setLaunching((all) => all.filter((other) => other !== launch)), 6000);
 	};
 
 	const handleAppClick = async (app: AppInfo) => {
@@ -834,16 +1144,18 @@ const Dock = memo(function Dock() {
 			if (app.path === "start") {
 				await invoke("open_app", { appName: "start" });
 			} else if (app.is_background && app.tray_ids?.length) {
-				await invoke("activate_tray_icon", { trayId: app.tray_ids[0] });
+				await activateTrayApp(app.tray_ids);
 			} else if (app.all_hwnds && app.all_hwnds.length > 1) {
 				// Several windows: bring the most recent forward, then cycle.
 				await invoke("focus_app_windows", { hwnds: app.all_hwnds.map(([hwnd]) => hwnd) });
 			} else if (app.hwnd) {
 				await invoke("focus_window", { hwnd: app.hwnd });
 			} else {
+				startLaunch(itemKey(app));
 				await invoke("open_app", { appName: app.path });
 			}
 		} catch (e) {
+			stopLaunch(itemKey(app));
 			console.error(`Failed to interact with ${app.name}:`, e);
 			showActionError(null);
 		}
@@ -855,6 +1167,7 @@ const Dock = memo(function Dock() {
 			await invoke("launch_new_instance", { appPath: app.path, appName: app.name });
 		} catch (e) {
 			console.error(`Failed to launch a new instance of ${app.name}:`, e);
+			showActionError(null);
 		}
 	};
 
@@ -867,55 +1180,104 @@ const Dock = memo(function Dock() {
 		handleNewInstance(app);
 	};
 
-	const togglePin = async (app: AppInfo) => {
-		let newPinned;
-		if (app.is_pinned) {
-			newPinned = pinnedApps.filter((a) => itemKey(a) !== itemKey(app));
-		} else {
-			// Fuzzy guard: the same app pinned via another entry shape (running
-			// window vs installed shortcut) must never create a duplicate.
-			if (pinnedApps.some((a) => isSameApp(a, app))) return;
-			// A web app's window carries the web app's id as its path. One that
-			// doesn't (an unusual browser) is its browser's process: pin the
-			// installed web app with its name instead.
-			const installed = await invoke<AppInfo[]>("get_installed_apps").catch(() => []);
-			const pin = pinnableApp(app, installed);
-			// Not in the list yet (installed a moment ago): scan again, and the
-			// pin is repaired when the new list arrives.
-			if (pin === app && isBrowserHost(app.path)) invoke("refresh_installed_apps").catch(() => {});
-			newPinned = [...pinnedApps, { ...pin, is_pinned: true, is_running: false, hwnd: undefined }];
-			fetchIcon(pin.path, pin.name);
+	/** Pins apps at `index` among the stored pins (the end by default),
+	 * skipping any already pinned under another entry shape. */
+	const insertPins = (apps: AppInfo[], index?: number) => {
+		const current = pinsRef.current;
+		if (!current) return;
+		const added: AppInfo[] = [];
+		for (const app of apps) {
+			if ([...current, ...added].some((a) => isSameApp(a, app))) continue;
+			added.push({ ...app, is_pinned: true, is_running: false, hwnd: undefined });
 		}
-		const previousPinned = pinnedApps;
-		setPinnedApps(newPinned);
-		try {
-			await invoke("save_pinned_apps", { apps: newPinned });
-		} catch (error) {
-			console.error("Failed to save pinned apps:", error);
-			setPinnedApps(previousPinned);
-			showActionError(error);
-		} finally {
-			closeMenu();
+		if (!added.length) return;
+		const at = index === undefined ? current.length : Math.max(0, Math.min(index, current.length));
+		updatePins([...current.slice(0, at), ...added, ...current.slice(at)]);
+		added.forEach((pin) => fetchIcon(pin.path, pin.name, undefined, true));
+	};
+
+	/** Pins a running app, as its context menu's Pin does. */
+	const pinRunningApp = async (app: AppInfo, index?: number) => {
+		if (!pinsRef.current || app.path === "start") return;
+		// Fuzzy guard: the same app pinned via another entry shape (running
+		// window vs installed shortcut) must never create a duplicate.
+		if (pinsRef.current.some((a) => isSameApp(a, app))) return;
+		// A web app's window carries the web app's id as its path. One that
+		// doesn't (an unusual browser) is its browser's process: pin the
+		// installed web app with its name instead.
+		const installed = await invoke<AppInfo[]>("get_installed_apps").catch(() => []);
+		const pin = pinnableApp(app, installed);
+		// Not in the list yet (installed a moment ago): scan again, and the
+		// pin is repaired when the new list arrives.
+		if (pin === app && isBrowserHost(app.path)) invoke("refresh_installed_apps").catch(() => {});
+		insertPins([pin], index);
+	};
+
+	const togglePin = async (app: AppInfo) => {
+		if (!pinsRef.current || app.path === "start") return;
+		if (app.is_pinned) {
+			updatePins(pinsRef.current.filter((a) => itemKey(a) !== itemKey(app)));
+		} else {
+			await pinRunningApp(app);
 		}
 	};
 
-	const menuRef = useRef<HTMLDivElement>(null);
+	/** Saves a setting; this window already shows it. */
+	const saveSetting = (key: string, value: string) => {
+		localStorage.setItem(key, value);
+		invoke("save_setting", { key, value }).catch(showActionError);
+	};
+
+	const saveHiddenBackgroundPaths = (paths: string[]) => {
+		const normalized = parseHiddenBackgroundPaths(paths);
+		setHiddenBackgroundPaths(normalized);
+		saveSetting("bloom-dock-hidden-background-paths", JSON.stringify(normalized));
+	};
+
+	const toggleHiddenBackground = (app: AppInfo) => {
+		const path = app.path.toLowerCase();
+		saveHiddenBackgroundPaths(
+			hiddenBackgroundPaths.includes(path)
+				? hiddenBackgroundPaths.filter((candidate) => candidate !== path)
+				: [...hiddenBackgroundPaths, path]
+		);
+	};
+
 	const popupRef = useRef<HTMLDivElement>(null);
-	const folderStackRef = useRef<HTMLDivElement>(null);
+	const trayPopupRef = useRef<HTMLDivElement>(null);
 
 	// Backend errors are English: log them, show the generic text. `localized`
 	// marks a message already translated by the caller.
 	const showActionError = (error: unknown, localized = false) => {
 		if (!localized && error) console.error(error);
 		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-		setToast(localized && typeof error === "string" ? error : t("dock.actionFailed"));
+		setToast(localized && typeof error === "string" ? error : t("dock.toast.actionFailed"));
 		toastTimerRef.current = setTimeout(() => setToast(null), 5000);
 	};
 
-	const openTrayMenu = async (trayId: string) => {
+	// An app can register several tray icons (NVIDIA Settings and its GPU
+	// status, for example). Try them in order until one resolves; stale
+	// registry entries reject without changing the app's state.
+	const activateTrayApp = async (trayIds: string[]) => {
+		let lastError: unknown = null;
+		for (const trayId of trayIds) {
+			try {
+				await invoke("activate_tray_icon", { trayId });
+				return;
+			} catch (error) {
+				lastError = error;
+			}
+		}
+		if (lastError) throw lastError;
+	};
+
+	const openTrayMenu = async (trayIds: string | string[]) => {
+		const ids = Array.isArray(trayIds) ? trayIds : [trayIds];
 		setNativeMenuOpen(true);
+		closePopup();
 		closeMenu();
 		setPreviewData(null);
+		let lastError: unknown = null;
 		try {
 			// DOCK_RECT can still include the preview's padded hit area until
 			// the next render. Publish the actual bar before placing its menu.
@@ -927,10 +1289,19 @@ const Dock = memo(function Dock() {
 						y: Math.round(bar.y),
 						width: Math.round(bar.width),
 						height: Math.round(bar.height)
-					}
+					},
+					scale: window.devicePixelRatio
 				});
 			}
-			await invoke("show_tray_context_menu", { trayId });
+			for (const trayId of ids) {
+				try {
+					await invoke("show_tray_context_menu", { trayId });
+					return;
+				} catch (error) {
+					lastError = error;
+				}
+			}
+			showActionError(lastError);
 		} catch (error) {
 			showActionError(error);
 		} finally {
@@ -938,44 +1309,67 @@ const Dock = memo(function Dock() {
 		}
 	};
 
-	const handleContextMenu = (e: React.MouseEvent, app: AppInfo | null) => {
+	/** The first of these windows that stopped answering, if any. */
+	const hungWindow = (hwnds: number[]) =>
+		hwnds.length
+			? invoke<number | null>("hung_window", { hwnds }).catch(() => null)
+			: Promise.resolve(null);
+
+	const endProgram = (hwnd: number) => {
+		invoke("end_hung_program", { hwnd }).catch(async (error) => {
+			// It came back meanwhile: nothing was ended.
+			if (await hungWindow([hwnd])) showActionError(error);
+			else showActionError(t("dock.toast.respondingAgain"), true);
+		});
+	};
+
+	/** Where something opens over the bar: centered on its icon, clear of the bar
+	 * and of what the lens lifts over it. */
+	const anchorOver = (icon: Element) => {
+		const box = icon.getBoundingClientRect();
+		const bar = dockRef.current?.getBoundingClientRect() ?? box;
+		return {
+			x: box.left + box.width / 2,
+			bottom: window.innerHeight - bar.top + 10 + (lensOn ? LENS_OVERFLOW : 0)
+		};
+	};
+
+	/** Opens a menu over its icon; the bar's own, over the pointer. */
+	const openMenu = (e: React.MouseEvent<HTMLElement>, key: string, target: MenuTarget) => {
 		e.stopPropagation();
 		e.preventDefault();
-		setContextMenu({ x: e.clientX, y: e.clientY, app });
+		const anchor = anchorOver(e.currentTarget);
+		if (target.kind === "dock") anchor.x = e.clientX;
+		const opened: Over = { kind: "menu", key, target, ...anchor };
+		setOver(opened);
+		if (target.kind === "app") {
+			void hungWindow(windowsOf(target.app)).then((hung) => {
+				if (hung) setOver((now) => (now === opened ? { ...opened, hung } : now));
+			});
+		}
 	};
 
 	const openExtraInExplorer = (extra: DockExtra) => {
 		invoke("open_dock_extra", { kind: extra.kind, path: extra.path }).catch(showActionError);
 	};
 
-	// With the folder stack on, folders open a stack of their newest files; Ctrl+click goes to Explorer.
+	/** With the folder stack on, folders open a stack of their newest files; Ctrl+click goes to Explorer. */
+	const opensStack = (extra: DockExtra) =>
+		dockFolderStack && (extra.kind === "folder" || extra.kind === "custom");
 	const handleExtraClick = (extra: DockExtra, e: React.MouseEvent<HTMLElement>) => {
-		if (
-			!dockFolderStack ||
-			(extra.kind !== "folder" && extra.kind !== "custom") ||
-			e.ctrlKey
-		) {
+		if (!opensStack(extra) || e.ctrlKey) {
 			openExtraInExplorer(extra);
 			return;
 		}
-		if (folderStack?.extra.id === extra.id) {
-			setFolderStack(null);
-			return;
-		}
-		const icon = e.currentTarget.getBoundingClientRect();
-		const bar = dockRef.current?.getBoundingClientRect();
-		setContextMenu(null);
-		setActiveSubmenu(null);
-		setShowAddPopup(false);
-		setFolderStack({
-			extra,
-			anchorX: icon.left + icon.width / 2,
-			bottom: window.innerHeight - (bar?.top ?? icon.top) + 8
-		});
+		if (over?.kind === "folder" && over.key === extra.id) return closeMenu();
+		setOver({ kind: "folder", key: extra.id, extra, ...anchorOver(e.currentTarget) });
 	};
 
+	/** The program behind a group's path: a Store app's id doesn't say its name. */
 	const findGroupApp = (path: string) =>
-		[...pinnedApps, ...activeApps].find((a) => a.path.toLowerCase() === path.toLowerCase());
+		[...pinnedApps, ...activeApps, ...installedApps].find(
+			(a) => a.path.toLowerCase() === path.toLowerCase()
+		);
 
 	const groupAppIcon = (path: string) =>
 		customIcons[path] || iconsRef.current[path] || findGroupApp(path)?.icon || undefined;
@@ -983,20 +1377,22 @@ const Dock = memo(function Dock() {
 	// Opens every app in the group; one toast lists the ones that failed.
 	const openGroup = async (group: DockGroup) => {
 		closeMenu();
-		// Apps del menú Inicio (AUMID/.lnk) no están fijadas: sin su nombre isSameApp no
-		// las reconoce abiertas y se lanzaría otra instancia.
-		const installed = await invoke<AppInfo[]>("get_installed_apps").catch(() => [] as AppInfo[]);
+		// Right after the start the list is not here yet.
+		const installed = installedApps.length
+			? installedApps
+			: await invoke<AppInfo[]>("get_installed_apps").catch(() => [] as AppInfo[]);
+		const appOf = (path: string) =>
+			findGroupApp(path) ?? installed.find((a) => a.path.toLowerCase() === path.toLowerCase());
 		const failed = await openGroupApps(group.apps, async (path) => {
 			// Already running: focus/restore it like a click on its icon, but never
 			// minimize it (toggle: false). A rejection marks the app as failed.
-			const pinned =
-				findGroupApp(path) ?? installed.find((a) => a.path.toLowerCase() === path.toLowerCase());
+			const app = appOf(path);
 			const running = activeApps.find(
-				(a) => a.path.toLowerCase() === path.toLowerCase() || (pinned && isSameApp(pinned, a))
+				(a) => a.path.toLowerCase() === path.toLowerCase() || (app && isSameApp(app, a))
 			);
 			if (running) {
-				if (running.is_background && running.tray_ids?.length === 1) {
-					return invoke("activate_tray_icon", { trayId: running.tray_ids[0] });
+				if (running.is_background && running.tray_ids?.length) {
+					return activateTrayApp(running.tray_ids);
 				}
 				if (running.all_hwnds && running.all_hwnds.length > 1) {
 					return invoke("focus_app_windows", {
@@ -1010,71 +1406,38 @@ const Dock = memo(function Dock() {
 			return invoke("open_app", { appName: path });
 		});
 		if (failed.length === 0) return;
-		const names = failed.map(
-			(path) =>
-				findGroupApp(path)?.name ??
-				installed.find((a) => a.path.toLowerCase() === path.toLowerCase())?.name ??
-				path.split(/[\\/]/).pop() ??
-				path
-		);
+		const names = failed.map((path) => appOf(path)?.name ?? path.split(/[\\/]/).pop() ?? path);
 		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }), true);
 	};
 
 	const removeGroup = (group: DockGroup) => {
 		const next = removeGroupRaw(localStorage.getItem("bloom-dock-groups"), group.id);
 		setDockGroups(parseGroups(next));
-		localStorage.setItem("bloom-dock-groups", next);
-		invoke("save_setting", { key: "bloom-dock-groups", value: next }).catch(showActionError);
-		closeMenu();
+		saveSetting("bloom-dock-groups", next);
 	};
 
-	const handleGroupContextMenu = (e: React.MouseEvent, group: DockGroup) => {
-		e.stopPropagation();
-		e.preventDefault();
-		setContextMenu({ x: e.clientX, y: e.clientY, app: null, group });
-	};
-
-	const handleExtraContextMenu = (e: React.MouseEvent, extra: DockExtra) => {
-		e.stopPropagation();
-		e.preventDefault();
-		setContextMenu({ x: e.clientX, y: e.clientY, app: null, extra });
-	};
-
-	const ejectExtra = (extra: DockExtra) => {
-		closeMenu();
-		invoke("eject_dock_extra", { path: extra.path }).catch(showActionError);
+	const changeFlower = (app: AppInfo, choice: FlowerChoice) => {
+		const next = withFlower(flowers, programKey(app.name), choice);
+		setFlowers(next);
+		saveSetting(FLOWERS_KEY, JSON.stringify(next));
 	};
 
 	const emptyRecycleBin = () => {
-		closeMenu();
 		invoke("empty_recycle_bin")
 			.catch(() => showActionError(null))
 			.finally(() => setDockExtrasRevision((r) => r + 1));
 	};
 
 	const removeExtraFromDock = (extra: DockExtra) => {
-		const next = removeCustomFolder(
-			localStorage.getItem("bloom-dock-extras-custom-folders"),
-			extra.path
-		);
-		localStorage.setItem("bloom-dock-extras-custom-folders", next);
-		invoke("save_setting", {
-			key: "bloom-dock-extras-custom-folders",
-			value: next
-		}).catch(console.error);
-		closeMenu();
+		const key = "bloom-dock-extras-custom-folders";
+		saveSetting(key, removeCustomFolder(localStorage.getItem(key), extra.path));
 	};
 
 	// Settings > Dock > Drives shows it again.
 	const hideDriveFromDock = (extra: DockExtra) => {
 		const letter = driveLetter(extra);
-		if (!letter) return;
-		const next = hideDrive(localStorage.getItem("bloom-dock-extras-hidden-drives"), letter);
-		localStorage.setItem("bloom-dock-extras-hidden-drives", next);
-		invoke("save_setting", { key: "bloom-dock-extras-hidden-drives", value: next }).catch(
-			showActionError
-		);
-		closeMenu();
+		const key = "bloom-dock-extras-hidden-drives";
+		if (letter) saveSetting(key, hideDrive(localStorage.getItem(key), letter));
 	};
 
 	const openTaskView = () => {
@@ -1084,38 +1447,312 @@ const Dock = memo(function Dock() {
 	// Like the taskbar's "Hide Task View button"; Settings turns it back on.
 	const hideTaskView = () => {
 		setDockTaskView(false);
-		localStorage.setItem("bloom-dock-task-view", "false");
-		invoke("save_setting", { key: "bloom-dock-task-view", value: "false" }).catch(showActionError);
-		closeMenu();
+		saveSetting("bloom-dock-task-view", "false");
 	};
 
-	// Measured before paint: the menu's height depends on which items it shows,
-	// so it opens just above the cursor and stays inside the dock window.
-	// Positions are in visual pixels; the menu's CSS zoom scales left/top.
-	const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
-	useLayoutEffect(() => {
-		if (!contextMenu || !menuRef.current) {
-			setMenuPos(null);
-			return;
+	const pickIconFile = (iconKey: string) => {
+		iconPickerTargetRef.current = iconKey;
+		setTimeout(() => document.getElementById("icon-file-input")?.click(), 50);
+	};
+
+	// Every window of the item, like the taskbar's "Close all windows".
+	const closeWindows = async (hwnds: number[]) => {
+		try {
+			await Promise.all(hwnds.map((hwnd) => invoke("close_window", { hwnd })));
+		} catch (error) {
+			showActionError(error);
 		}
-		const margin = 8;
-		const r = menuRef.current.getBoundingClientRect();
-		setMenuPos({
-			left: Math.max(margin, Math.min(contextMenu.x, window.innerWidth - r.width - margin)),
-			top: Math.max(margin, contextMenu.y - r.height - margin)
-		});
-	}, [contextMenu, scale]);
-
-	const closeMenu = () => {
-		setContextMenu(null);
-		setActiveSubmenu(null);
-		setFolderStack(null);
-		invoke("set_menu_open", { open: false, rect: null }).catch(() => {});
 	};
+
+	const menuLabel = (target: MenuTarget) =>
+		target.kind === "app"
+			? target.app.path === "start"
+				? t("dock.tooltip.start")
+				: target.app.name
+			: target.kind === "extra"
+				? dockExtraDisplayName(target.extra)
+				: target.kind === "group"
+					? target.group.name
+					: target.kind === "task-view"
+						? t("ui.dock.taskView")
+						: t("dock.menu.bloomOptions");
+
+	/** The rows of a menu, in groups: Bloom's own first, and what is used most at
+	 * the bottom, next to the icon. */
+	const menuGroups = ({
+		target,
+		hung,
+		...place
+	}: Extract<Over, { kind: "menu" }>): DockMenuItem[][] => {
+		const system = (rows: [string, string, LucideIcon][]) =>
+			rows.map(([action, label, icon]) => ({
+				id: action,
+				label,
+				icon,
+				run: () => invoke("open_system_action", { action }).catch(showActionError)
+			}));
+		const bloom: DockMenuItem[] = [
+			{ id: "add", label: t("dock.menu.addApp"), icon: Plus, run: () => setShowAddPopup(true) },
+			{
+				id: "bloom",
+				label: t("dock.menu.bloomOptions"),
+				icon: Flower,
+				items: [
+					[
+						{
+							id: "settings",
+							label: t("dock.options.openSettings"),
+							icon: Settings,
+							run: () => invoke("open_settings_window")
+						},
+						{
+							id: "restart",
+							label: t("dock.options.restart"),
+							icon: RotateCw,
+							run: () => invoke("restart_bloom")
+						},
+						{
+							id: "clear-icons",
+							label: t("dock.options.clearIconCache"),
+							icon: BrushCleaning,
+							run: handleClearIconCache
+						},
+						...(hiddenBackgroundPaths.length > 0
+							? [
+									{
+										id: "show-hidden",
+										label: t("dock.options.showHiddenBackground"),
+										icon: Eye,
+										run: () => saveHiddenBackgroundPaths([])
+									}
+								]
+							: [])
+					],
+					[
+						{
+							id: "quit",
+							label: t("dock.options.quit"),
+							icon: Power,
+							danger: true,
+							run: () => invoke("quit_bloom")
+						}
+					]
+				]
+			}
+		];
+
+		if (target.kind === "dock")
+			return [
+				bloom,
+				system([
+					["taskbar-settings", t("ui.dock.taskbarSettings"), PanelBottom],
+					["task-manager", t("ui.dock.taskManager"), Activity]
+				])
+			];
+		if (target.kind === "task-view")
+			return [
+				[
+					{
+						id: "hide",
+						label: t("ui.dock.hideTaskView"),
+						icon: EyeOff,
+						run: hideTaskView
+					}
+				],
+				[{ id: "open", label: t("ui.dock.openTaskView"), icon: Layers, run: openTaskView }]
+			];
+		if (target.kind === "group") {
+			const { group } = target;
+			return [
+				[
+					{
+						id: "remove",
+						label: t("ui.dock.removeGroup"),
+						icon: Trash2,
+						danger: true,
+						run: () => removeGroup(group)
+					}
+				],
+				[
+					{
+						id: "open",
+						label: t("ui.dock.openGroup"),
+						icon: LayoutGrid,
+						run: () => void openGroup(group)
+					}
+				]
+			];
+		}
+		if (target.kind === "extra") {
+			const { extra } = target;
+			const remove = { id: "remove", label: t("ui.dock.removeFromDock"), icon: PinOff };
+			return [
+				extra.kind === "drive"
+					? [{ ...remove, run: () => hideDriveFromDock(extra) }]
+					: extra.kind === "custom"
+						? [{ ...remove, run: () => removeExtraFromDock(extra) }]
+						: [],
+				extra.kind === "recycle-bin"
+					? [
+							{
+								id: "empty",
+								label: t("ui.dock.emptyRecycleBin"),
+								icon: Trash2,
+								danger: true,
+								run: emptyRecycleBin
+							}
+						]
+					: [],
+				[
+					...(extra.kind === "drive" && extra.removable
+						? [
+								{
+									id: "eject",
+									label: t("ui.dock.eject"),
+									icon: Eject,
+									run: () => invoke("eject_dock_extra", { path: extra.path }).catch(showActionError)
+								}
+							]
+						: []),
+					{
+						id: "open",
+						label: t("ui.dock.open"),
+						icon: extra.kind === "drive" ? HardDrive : FolderOpen,
+						hint: opensStack(extra) ? t("dock.menu.ctrlClick") : undefined,
+						run: () => openExtraInExplorer(extra)
+					}
+				]
+			];
+		}
+
+		// As it is now: its windows can change while the menu is open.
+		const app = dockItems.find((item) => itemKey(item) === place.key) ?? target.app;
+		if (app.path === "start")
+			return [
+				bloom,
+				system([
+					["installed-apps", t("ui.dock.installedApps"), Package],
+					["power-options", t("ui.dock.powerOptions"), BatteryCharging],
+					["device-manager", t("ui.dock.deviceManager"), Cpu],
+					["network-connections", t("ui.dock.networkConnections"), Network],
+					["disk-management", t("ui.dock.diskManagement"), HardDrive],
+					["computer-management", t("ui.dock.computerManagement"), MonitorCog]
+				]),
+				system([
+					["task-manager", t("ui.dock.taskManager"), Activity],
+					["settings", t("ui.dock.windowsSettings"), Settings]
+				])
+			];
+
+		const iconKey = isBrowserHost(app.path) ? `${app.path}:${app.name.toLowerCase()}` : app.path;
+		const trayIds = app.tray_ids ?? [];
+		const hwnds = windowsOf(app);
+		const hidden = hiddenBackgroundPaths.includes(app.path.toLowerCase());
+		return [
+			hung && hwnds.includes(hung)
+				? [
+						{
+							id: "end",
+							title: t("dock.menu.notResponding"),
+							label: t("dock.menu.endProgram"),
+							confirm: t("dock.menu.endProgramConfirm"),
+							icon: OctagonX,
+							danger: true,
+							run: () => endProgram(hung)
+						}
+					]
+				: [],
+			bloom,
+			[
+				...(app.is_pinned && customIcons[iconKey]
+					? [
+							{
+								id: "reset-icon",
+								label: t("dock.menu.resetIcon"),
+								icon: Undo2,
+								run: () => void handleRemoveCustomIcon(app)
+							}
+						]
+					: []),
+				...(app.is_pinned
+					? [
+							{
+								id: "change-icon",
+								label: t("dock.menu.changeIcon"),
+								icon: ImagePlus,
+								run: () => pickIconFile(iconKey)
+							}
+						]
+					: []),
+				...(isFlower(app)
+					? [
+							{
+								id: "change-flower",
+								label: t("dock.menu.changeFlower"),
+								icon: Flower2,
+								run: () => setOver({ ...place, kind: "flower", app })
+							}
+						]
+					: []),
+				...(!app.is_pinned && app.is_running && !dockShowHiddenIcons && trayIds.length
+					? [
+							{
+								id: "background",
+								label: hidden ? t("dock.menu.showInBackground") : t("dock.menu.hideInBackground"),
+								icon: hidden ? Eye : EyeOff,
+								run: () => toggleHiddenBackground(app)
+							}
+						]
+					: []),
+				{
+					id: "pin",
+					label: app.is_pinned ? t("dock.menu.unpin") : t("dock.menu.pin"),
+					icon: app.is_pinned ? PinOff : Pin,
+					run: () => void togglePin(app)
+				}
+			],
+			[
+				...trayIds.map((id, index) => ({
+					id: `tray-${id}`,
+					label:
+						trayIds.length > 1
+							? t("ui.dock.trayMenuValue1", { value1: index + 1 })
+							: t("ui.dock.appTrayMenu"),
+					icon: SquareMenu,
+					run: () => void openTrayMenu(id)
+				})),
+				...(app.is_running
+					? [
+							{
+								id: "new",
+								label: t("dock.menu.openNewInstance"),
+								icon: AppWindow,
+								hint: t("dock.menu.middleClick"),
+								run: () => void handleNewInstance(app)
+							}
+						]
+					: [])
+			],
+			app.is_running && !app.is_background && hwnds.length > 0
+				? [
+						{
+							id: "close",
+							label: tCount("dock.menu.closeWindows", hwnds.length),
+							icon: X,
+							danger: true,
+							run: () => void closeWindows(hwnds)
+						}
+					]
+				: []
+		];
+	};
+
+	const closeMenu = () => setOver(null);
 
 	const closePopup = () => {
 		setShowAddPopup(false);
-		invoke("set_menu_open", { open: false, rect: null }).catch(() => {});
+		setShowTrayPopup(false);
+		setTrayTooltip(null);
 	};
 
 	// A press outside the dock while a menu or the Add App popup is open. The
@@ -1123,10 +1760,8 @@ const Dock = memo(function Dock() {
 	// dock out of the way), so the backend's mouse hook reports it instead.
 	useEffect(() => {
 		const unlisten = listen("dock-dismiss-menu", () => {
-			setContextMenu(null);
-			setActiveSubmenu(null);
-			setShowAddPopup(false);
-			setFolderStack(null);
+			closeMenu();
+			closePopup();
 		});
 		return () => {
 			unlisten.then((f) => f());
@@ -1138,7 +1773,7 @@ const Dock = memo(function Dock() {
 	const sendDockRegion = useMemo(
 		() =>
 			createRegionSender((rects) => {
-				invoke("set_window_region", { rects }).catch(() => {});
+				invoke("set_window_region", { rects, scale: window.devicePixelRatio }).catch(() => {});
 			}),
 		[]
 	);
@@ -1155,7 +1790,7 @@ const Dock = memo(function Dock() {
 		if (bar && isExpanded && !isHidden && isVisible) {
 			dockBandHeightRef.current = Math.max(dockBandHeightRef.current, bar.height);
 		}
-		const band = (dockBandHeightRef.current || 72 * scale) + 64 * scale;
+		const band = (dockBandHeightRef.current || 72) + 64;
 		const wanted: RegionRect[] = [
 			{ x: 0, y: window.innerHeight - band, width: window.innerWidth, height: band }
 		];
@@ -1164,77 +1799,75 @@ const Dock = memo(function Dock() {
 		}
 		wanted.push(
 			...measureElements([
-				[".preview-tooltip", 40],
+				[".dock-preview", 40],
 				[".context-menu", 34],
+				[".menu-flyout", 34],
 				[".folder-stack", 34],
-				[".submenu", 34],
-				[".dock-toast", 20]
+				[".flower-picker", 34],
+				[".add-app-popup", 34],
+				[".dock-toast", 20],
+				[".tray-icon-tooltip", 8]
 			])
 		);
-		// The Add App popup grows from scaleY 0, and that animation doesn't
-		// re-render the dock, so its own box would be measured collapsed. Its
-		// anchor isn't transformed and is exactly as tall as the open popup, so
-		// the height comes from there and the width from the popup itself.
-		const popup = popupRef.current;
-		const anchor = popup?.parentElement;
-		if (popup && anchor) {
-			const p = popup.getBoundingClientRect();
-			const a = anchor.getBoundingClientRect();
-			wanted.push(padRect({ x: p.left, y: a.top, width: p.width, height: a.height }, 40));
-		}
 		sendDockRegion(wanted);
 	});
 
-	useEffect(() => {
+	// Reports the native menu/popup hit rectangle, where it will rest. In CSS
+	// pixels: Rust applies the webview DPR (#418), covering text scaling and
+	// fractional displays.
+	const reportMenuRect = useCallback(() => {
 		let open = false;
 		let rect = null;
 
-		if (contextMenu && menuRef.current) {
-			const r = menuRef.current.getBoundingClientRect();
-			rect = {
-				x: Math.round(r.x),
-				y: Math.round(r.y),
-				width: Math.round(r.width + (activeSubmenu ? 160 : 0)),
-				height: Math.round(r.height)
-			};
+		if (over && overRect) {
+			rect = overRect;
 			open = true;
-		} else if (showAddPopup && popupRef.current) {
-			const r = popupRef.current.getBoundingClientRect();
-			rect = {
-				x: Math.round(r.x),
-				y: Math.round(r.y),
-				width: Math.round(r.width),
-				height: Math.round(r.height)
-			};
-			open = true;
-		} else if (folderStack && folderStackRef.current) {
-			const r = folderStackRef.current.getBoundingClientRect();
-			rect = {
-				x: Math.round(r.x),
-				y: Math.round(r.y),
-				width: Math.round(r.width),
-				height: Math.round(r.height)
-			};
-			open = true;
+		} else if (popupOpen) {
+			const popup = showTrayPopup ? trayPopupRef.current : popupRef.current;
+			if (popup) {
+				rect = layoutRect(popup);
+				open = true;
+			}
 		}
 
-		invoke("set_menu_open", { open, rect }).catch(() => {});
-	}, [
-		contextMenu,
-		menuPos,
-		showAddPopup,
-		folderStack,
-		folderStackLayout,
-		pinnedApps,
-		activeApps,
-		activeSubmenu,
-		scale
-	]);
+		invoke("set_menu_open", { open, rect, scale: window.devicePixelRatio }).catch(() => {});
+	}, [over, overRect, popupOpen, showTrayPopup]);
 
-	// Another menu, the Add App popup or a native tray menu replaces the stack.
 	useEffect(() => {
-		if (contextMenu || showAddPopup || nativeMenuOpen) setFolderStack(null);
-	}, [contextMenu, showAddPopup, nativeMenuOpen]);
+		reportMenuRect();
+	}, [reportMenuRect, pinnedApps, activeApps, trayApps, popupAt, viewportWidth, viewportHeight]);
+
+	// The dock is WS_EX_NOACTIVATE so it never steals focus from the user's app,
+	// which leaves its menus and popups without a keyboard. While one is open the
+	// dock is made activatable; then it goes back to no-activate and the window
+	// that had focus gets it again. `focus` runs after the activation: Windows only
+	// delivers keys once the window is foreground. The request counter is shared,
+	// so opening one of them cancels the hand-back of the one it replaces.
+	const keyboardRequest = useRef(0);
+	const borrowKeyboard = (focus: () => void) => {
+		const request = ++keyboardRequest.current;
+		invoke("set_dock_keyboard_focus", { active: true })
+			.then(() => {
+				if (keyboardRequest.current === request) focus();
+			})
+			.catch(() => {});
+		return () => {
+			// StrictMode mounts effects twice; defer deactivation so a second
+			// mount cancels it before it hands focus back.
+			setTimeout(() => {
+				if (keyboardRequest.current === request) {
+					invoke("set_dock_keyboard_focus", { active: false }).catch(() => {});
+				}
+			}, 0);
+		};
+	};
+
+	useEffect(() => {
+		if (showAddPopup)
+			return borrowKeyboard(() =>
+				popupRef.current?.querySelector<HTMLInputElement>(".popup-search-input")?.focus()
+			);
+	}, [showAddPopup]);
 
 	const dockItems = useMemo(() => {
 		const runningMap = new Map();
@@ -1244,6 +1877,10 @@ const Dock = memo(function Dock() {
 		});
 
 		const matchedRunningKeys = new Set<string>();
+
+		// A window that is exactly another pin's is not up for the looser matches.
+		const pinKeys = new Set(pinnedApps.map(itemKey));
+		const looseApps = activeApps.filter((a) => !pinKeys.has(itemKey(a)));
 
 		const findRunningApp = (p: AppInfo) => {
 			// 1. Try exact match by identity
@@ -1264,7 +1901,7 @@ const Dock = memo(function Dock() {
 
 			// A web app pinned by its id is running only as a window with its name.
 			if (isWebAppId(p.path)) {
-				const found = activeApps.find(
+				const found = looseApps.find(
 					(a) => !matchedRunningKeys.has(itemKey(a)) && isSameWebApp(p, a)
 				);
 				if (found) matchedRunningKeys.add(itemKey(found));
@@ -1274,7 +1911,7 @@ const Dock = memo(function Dock() {
 			// 3. Try fallback match by executable name if defined
 			if (p.executable) {
 				const targetExe = p.executable.toLowerCase();
-				const found = activeApps.find(
+				const found = looseApps.find(
 					(a) =>
 						!isIdentifier(a.path) &&
 						a.executable?.toLowerCase() === targetExe &&
@@ -1289,7 +1926,7 @@ const Dock = memo(function Dock() {
 			// 4. Try fallback match by path's file name (e.g., if path is "msedge" and running app's executable is "msedge.exe")
 			const pinFilename = p.path.split("/").pop()?.split("\\").pop()?.toLowerCase() || "";
 			if (pinFilename) {
-				const found = activeApps.find((a) => {
+				const found = looseApps.find((a) => {
 					if (isIdentifier(a.path) || !canMatchByProgram(p, a)) return false;
 					const runExe =
 						a.executable?.toLowerCase() ||
@@ -1310,7 +1947,7 @@ const Dock = memo(function Dock() {
 			// A pinned shell id and a visible window can have different paths
 			// (for example com.sehaz.bloom and bloom.exe). Match both visible
 			// and background apps so the window cannot become a second dock item.
-			const equivalent = activeApps.find(
+			const equivalent = looseApps.find(
 				(app) => !matchedRunningKeys.has(itemKey(app)) && isSameApp(p, app)
 			);
 			if (equivalent) {
@@ -1338,6 +1975,8 @@ const Dock = memo(function Dock() {
 				const liveIcon = running && !isWebAppId(p.path) ? running : undefined;
 				return {
 					...p,
+					// Saved with the name it had in the language of that day.
+					name: p.path === "bloom-settings" ? t("settings.title") : p.name,
 					is_running: !!running,
 					icon_path: liveIcon?.path,
 					icon_name: liveIcon?.name,
@@ -1349,23 +1988,109 @@ const Dock = memo(function Dock() {
 			})
 		];
 
+		const hiddenBackground = new Set(hiddenBackgroundPaths);
 		const unpinned = activeOrder
 			.map((id) => activeApps.find((a) => appIdentity(a.path, a.executable, a.name) === id))
 			.filter(
 				(a): a is AppInfo =>
-					!!a && (dockShowBackgroundApps || !a.is_background) && !matchedRunningKeys.has(itemKey(a))
+					!!a &&
+					(dockShowBackgroundApps || !a.is_background) &&
+					!matchedRunningKeys.has(itemKey(a)) &&
+					!(
+						a.is_background &&
+						!a.is_pinned &&
+						(dockShowHiddenIcons || hiddenBackground.has(a.path.toLowerCase()))
+					)
 			);
 
 		return [...pinned, ...unpinned];
-	}, [pinnedApps, activeApps, activeOrder, dockShowBackgroundApps]);
+	}, [
+		pinnedApps,
+		activeApps,
+		activeOrder,
+		dockShowBackgroundApps,
+		dockShowHiddenIcons,
+		hiddenBackgroundPaths,
+		locale
+	]);
+
+	// Its window is up (or the icon is gone): the program is not opening any more.
+	useEffect(() => {
+		for (const { key } of launching) {
+			const app = dockItems.find((item) => itemKey(item) === key);
+			if (!app || (app.is_running && !app.is_background)) stopLaunch(key);
+		}
+	}, [launching, dockItems]);
+
+	// What floats over the bar goes with the icon it opened from (its program
+	// closed, its disk was unplugged) and with the bar itself.
+	useEffect(() => {
+		if (barGone) closePopup();
+		const shown = [
+			"dock",
+			"task-view",
+			...dockItems.map(itemKey),
+			...dockExtras.map((extra) => extra.id),
+			...dockGroups.map((group) => `group:${group.id}`)
+		];
+		if (over && (barGone || !shown.includes(over.key))) closeMenu();
+	}, [over, barGone, dockItems, dockExtras, dockGroups]);
 
 	const startItem = useMemo(
 		() => dockItems.find((i) => i.path === "start") as AppInfo,
 		[dockItems]
 	);
+	const hiddenTrayApps = useMemo(
+		() => selectHiddenTrayApps(trayApps, dockItems),
+		[trayApps, dockItems]
+	);
+	const trayIds = hiddenTrayApps.flatMap((app) => app.tray_ids);
+	const trayColumns = Math.min(4, Math.max(1, trayIds.length));
+	const trayWidth = trayIds.length ? trayColumns * 48 + 16 : 208;
+
+	useEffect(() => {
+		if (!dockShowHiddenIcons || isDragging || over || showAddPopup) setShowTrayPopup(false);
+	}, [dockShowHiddenIcons, isDragging, over, showAddPopup]);
+
+	useEffect(() => {
+		if (!showTrayPopup) return;
+		for (const app of hiddenTrayApps) void fetchIcon(app.path, app.name);
+	}, [showTrayPopup, hiddenTrayApps]);
+
+	useEffect(() => {
+		if (!showTrayPopup) {
+			setTrayTooltip(null);
+			return;
+		}
+		trayPopupRef.current?.focus();
+		const giveKeyboardBack = borrowKeyboard(() => trayPopupRef.current?.focus());
+		const keydown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			closePopup();
+			trayButtonRef.current?.focus();
+		};
+		const mousedown = (event: MouseEvent) => {
+			if (
+				!trayPopupRef.current?.contains(event.target as Node) &&
+				!trayButtonRef.current?.contains(event.target as Node)
+			)
+				closePopup();
+		};
+		const blur = () => closePopup();
+		window.addEventListener("keydown", keydown);
+		window.addEventListener("blur", blur);
+		document.addEventListener("mousedown", mousedown, true);
+		return () => {
+			window.removeEventListener("keydown", keydown);
+			window.removeEventListener("blur", blur);
+			document.removeEventListener("mousedown", mousedown, true);
+			giveKeyboardBack();
+		};
+	}, [showTrayPopup]);
 	// Only a deliberate icon hover dismisses Start. Once dismissed, the session
 	// belongs to the whole dock, including the gaps between icons and its popups.
-	const dockPopupRequested = !!contextMenu || showAddPopup || nativeMenuOpen;
+	const dockPopupRequested = !!over || popupOpen || nativeMenuOpen;
 	const dockHoverTarget =
 		hoveredApp !== null && (!startItem || hoveredApp !== itemKey(startItem)) ? hoveredApp : null;
 	const keepShellInteraction =
@@ -1400,18 +2125,13 @@ const Dock = memo(function Dock() {
 	);
 	const unpinnedItems = useMemo(() => dockItems.filter((i) => !i.is_pinned), [dockItems]);
 
-	// Unread counts live in window titles ("(3) WhatsApp"), which change without
-	// any window event, so poll only while the setting is on.
-	const dockItemsRef = useRef(dockItems);
-	dockItemsRef.current = dockItems;
+	// Unread counts live in window titles ("(3) WhatsApp"), which can change without
+	// any window event, so poll while they are on show.
 	useEffect(() => {
-		if (!dockBadges) {
-			setBadgeCounts({});
-			return;
-		}
+		if (!dockBadges || barGone) return;
 		let stopped = false;
 		const poll = async () => {
-			const apps = dockItemsRef.current.filter((app) => app.is_running);
+			const apps = dockItems.filter((app) => app.is_running);
 			const hwnds = apps.flatMap((app) => (app.all_hwnds ?? []).map(([hwnd]) => hwnd));
 			try {
 				const titles = new Map(
@@ -1441,7 +2161,146 @@ const Dock = memo(function Dock() {
 			stopped = true;
 			clearInterval(interval);
 		};
-	}, [dockBadges]);
+	}, [dockBadges, dockItems, barGone]);
+
+	const runningDragRef = useRef(false);
+	/** The shown pin index a running app dragged to `x` (CSS pixels) would be
+	 * pinned at, or null while it's still outside the pinned icons. */
+	const runningDropIndex = (x: number) => {
+		const pinned = Array.from(document.querySelectorAll<HTMLElement>("[data-dock-pinned]"));
+		const last = pinned[pinned.length - 1]?.getBoundingClientRect();
+		if (!last || x > last.right + 8 * fit) return null;
+		return insertionIndex(
+			x,
+			pinned.map((element) => {
+				const rect = element.getBoundingClientRect();
+				return rect.left + rect.width / 2;
+			})
+		);
+	};
+	/** The stored pin index for a shown pin index; shown and stored pins share
+	 * their order. */
+	const storedPinIndex = (shownIndex: number) => {
+		const before = pinnedItems[shownIndex];
+		if (!before) return undefined;
+		const index = (pinsRef.current ?? []).findIndex((app) => itemKey(app) === itemKey(before));
+		return index === -1 ? undefined : index;
+	};
+
+	// Drags from other apps (see dockDrop.ts). A file held over a running
+	// app's icon brings its window forward; dropped on an icon it opens with
+	// that app. Apps (from Start, or program and shortcut files) are pinned
+	// where they're dropped.
+	const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
+	const [pinInsertIndex, setPinInsertIndex] = useState<number | null>(null);
+	const externalDragRef = useRef<{
+		items: DraggedItem[];
+		pinning: boolean;
+		hoverKey: string | null;
+		raiseTimer: ReturnType<typeof setTimeout> | null;
+	} | null>(null);
+	const dropStateRef = useRef({ dockItems, storedPinIndex, insertPins, showActionError });
+	dropStateRef.current = { dockItems, storedPinIndex, insertPins, showActionError };
+
+	useEffect(() => {
+		invoke("setup_dock_drop").catch(() => {});
+	}, []);
+
+	useEffect(() => {
+		const pinnedCenters = () =>
+			Array.from(document.querySelectorAll<HTMLElement>("[data-dock-pinned]")).map((element) => {
+				const rect = element.getBoundingClientRect();
+				return rect.left + rect.width / 2;
+			});
+		const keyAt = (x: number, y: number) =>
+			document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-dock-key]")?.dataset.dockKey ??
+			null;
+		const appFor = (key: string | null) =>
+			key ? dropStateRef.current.dockItems.find((app) => itemKey(app) === key) : undefined;
+		const stopRaise = () => {
+			const drag = externalDragRef.current;
+			if (drag?.raiseTimer) clearTimeout(drag.raiseTimer);
+			if (drag) drag.raiseTimer = null;
+		};
+		const finish = () => {
+			stopRaise();
+			externalDragRef.current = null;
+			setDropTargetKey(null);
+			setPinInsertIndex(null);
+		};
+		/** Updates the drag's target for a point in physical window pixels and
+		 * returns it in CSS pixels. */
+		const track = (event: DockDragEvent) => {
+			const drag = externalDragRef.current;
+			if (!drag || event.x === undefined || event.y === undefined) return null;
+			const x = event.x / window.devicePixelRatio;
+			const y = event.y / window.devicePixelRatio;
+			if (drag.pinning) {
+				setPinInsertIndex(insertionIndex(x, pinnedCenters()));
+				return { x, y };
+			}
+			const key = keyAt(x, y);
+			setDropTargetKey(key);
+			if (key !== drag.hoverKey) {
+				drag.hoverKey = key;
+				stopRaise();
+				const app = appFor(key);
+				const hwnd = app?.all_hwnds?.[0]?.[0] ?? app?.hwnd;
+				if (hwnd) {
+					drag.raiseTimer = setTimeout(() => {
+						invoke("raise_window_for_drag", { hwnd }).catch(() => {});
+					}, DRAG_RAISE_DELAY_MS);
+				}
+			}
+			return { x, y };
+		};
+		const drop = async (event: DockDragEvent) => {
+			const drag = externalDragRef.current;
+			const point = track(event);
+			const items = event.items?.length ? event.items : (drag?.items ?? []);
+			const {
+				storedPinIndex: storedIndex,
+				insertPins: pin,
+				showActionError: fail
+			} = dropStateRef.current;
+			finish();
+			if (!drag || !point) return;
+			if (drag.pinning) {
+				const stored = storedIndex(insertionIndex(point.x, pinnedCenters()));
+				const pins = await invoke<AppInfo[]>("dock_pins_for_dropped", { items }).catch(() => null);
+				if (!pins) fail(null);
+				else if (pins.length) pin(pins, stored);
+				return;
+			}
+			const app = appFor(keyAt(point.x, point.y));
+			const files = droppedFiles(items);
+			if (!app || !files.length) return;
+			invoke("open_files_with_app", { appPath: app.path, files }).catch(() => fail(null));
+		};
+		const unlisten = listen<DockDragEvent>("dock-drag", ({ payload }) => {
+			if (payload.kind === "enter") {
+				stopRaise();
+				const items = payload.items ?? [];
+				externalDragRef.current = {
+					items,
+					pinning: isPinningDrag(items),
+					hoverKey: null,
+					raiseTimer: null
+				};
+				track(payload);
+			} else if (payload.kind === "over") {
+				track(payload);
+			} else if (payload.kind === "leave") {
+				finish();
+			} else {
+				void drop(payload);
+			}
+		});
+		return () => {
+			stopRaise();
+			void unlisten.then((stop) => stop());
+		};
+	}, []);
 
 	// Latest state for the Win+Number listener, which subscribes only once.
 	useEffect(() => {
@@ -1464,19 +2323,27 @@ const Dock = memo(function Dock() {
 	// Items are keyed by identity, not path: web apps running in the same
 	// browser share one executable path.
 	const handleReorder = (newKeys: string[]) => {
-		const oldKeys = pinnedApps.map(itemKey);
-		if (JSON.stringify(newKeys) !== JSON.stringify(oldKeys)) {
-			const reordered = newKeys
-				.map((key) => pinnedApps.find((p) => itemKey(p) === key))
-				.filter((p): p is AppInfo => !!p);
-			setPinnedApps(reordered);
+		const apps = pinsRef.current;
+		if (!apps || newKeys.length !== apps.length) return;
+		const reordered = newKeys.map((key) => apps.find((app) => itemKey(app) === key));
+		if (
+			reordered.every((app): app is AppInfo => app !== undefined) &&
+			reordered.some((app, index) => app !== apps[index])
+		) {
+			updatePins(reordered, false);
 		}
 	};
 
-	const handleDragEnd = () => {
+	const handleDragEnd = (app: AppInfo, info: PanInfo) => {
 		setIsDragging(false);
 		setPressedApp(null);
-		invoke("save_pinned_apps", { apps: pinnedApps }).catch(console.error);
+		const moved = pinnedItems.map(itemKey).join() !== orderBefore.current;
+		if (moved && pinsRef.current) updatePins(pinsRef.current);
+		else if (!strayed.current && isTremble(info)) void handleAppClick(app);
+		reorderingPins.current = false;
+		const refresh = refreshAfterReorder.current;
+		refreshAfterReorder.current = null;
+		refresh?.();
 	};
 
 	useEffect(() => {
@@ -1494,9 +2361,19 @@ const Dock = memo(function Dock() {
 		return () => window.removeEventListener("blur", handleBlur);
 	}, []);
 
+	// React never hears the pointer leave something that is gone: a program closed
+	// from its preview would keep the Dock out, and its preview waiting.
+	useEffect(() => {
+		const timer = setTimeout(() => {
+			if (dockRef.current?.matches(":hover")) return;
+			setIsDockHovered(false);
+			setHoveredApp(null);
+		}, 200);
+		return () => clearTimeout(timer);
+	}, [dockItems]);
+
 	useEffect(() => {
 		if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
-		isPreviewHoveredRef.current = false;
 		hoveredAppRef.current = hoveredApp;
 
 		if (!hoveredApp) {
@@ -1504,10 +2381,19 @@ const Dock = memo(function Dock() {
 			return () => clearTimeout(timer);
 		}
 
+		let cancelled = false;
 		if (hoveredApp && !isDragging) {
 			const app = dockItems.find((a) => itemKey(a) === hoveredApp);
-			if (app && app.is_running && !app.is_background) {
+			if (app && app.is_running && !app.is_background && dockPreviewEnabled && !over) {
 				const hwndsToCapture = app.all_hwnds || (app.hwnd ? [[app.hwnd, app.name]] : []);
+				setPreviewData((prev) => {
+					if (prev?.id !== itemKey(app)) return null;
+					const previews = prev.previews.filter((preview) =>
+						hwndsToCapture.some(([hwnd]) => hwnd === preview.hwnd)
+					);
+					if (previews.length === prev.previews.length) return prev;
+					return previews.length ? { ...prev, previews } : null;
+				});
 
 				previewTimerRef.current = setTimeout(async () => {
 					try {
@@ -1524,27 +2410,23 @@ const Dock = memo(function Dock() {
 										return { hwnd, title, image, lastFocused };
 									}
 								} catch {}
-								return null;
+								// No thumbnail (e.g. minimized before one was cached): keep the
+								// window so it can still be picked, and render a placeholder.
+								return { hwnd, title, image: null, lastFocused: 0 };
 							})
 						);
 
+						// Stable sort: windows without a focus time keep the backend's order.
 						const captured = results
-							.filter(
-								(r): r is { hwnd: number; title: string; image: string; lastFocused: number } =>
-									r !== null
-							)
 							.sort((a, b) => b.lastFocused - a.lastFocused)
 							.map(({ hwnd, title, image }) => ({ hwnd, title, image }));
-
-						const currentHovered = hoveredAppRef.current;
-						if (captured.length > 0 && currentHovered === itemKey(app)) {
-							setPreviewData({ id: itemKey(app), previews: captured });
-						} else if (currentHovered === itemKey(app)) {
+						if (cancelled || hoveredAppRef.current !== itemKey(app)) return;
+						setPreviewData(captured.length ? { id: itemKey(app), previews: captured } : null);
+					} catch (e) {
+						if (!cancelled) {
+							console.error("Failed to capture thumbnails:", e);
 							setPreviewData(null);
 						}
-					} catch (e) {
-						console.error("Failed to capture thumbnails:", e);
-						setPreviewData(null);
 					}
 				}, 300);
 			} else {
@@ -1553,15 +2435,159 @@ const Dock = memo(function Dock() {
 		}
 
 		return () => {
+			cancelled = true;
 			if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
 		};
-	}, [hoveredApp, isDragging, dockItems]);
+	}, [hoveredApp, isDragging, dockItems, dockPreviewEnabled, over]);
 
 	const iconVariants = {
 		idle: { y: 0, scale: 1 },
-		hover: { y: -5, scale: 1.1 },
+		// With the lens on, icons only grow by the lens.
+		hover: lensOn ? { y: 0, scale: 1 } : { y: -5, scale: 1.1 },
+		launch: {
+			y: [0, -13, 0],
+			scale: 1,
+			transition: { y: { duration: 0.62, repeat: Infinity, ease: HOP } }
+		},
 		drag: { y: -10, scale: 1.1, opacity: 0.8 },
 		tap: { scale: 0.95 }
+	};
+
+	/** What every icon of the dock shares: how it moves and its press. */
+	const iconProps = (key: string) => ({
+		className: "dock-icon",
+		variants: iconVariants,
+		animate:
+			pressedApp === key
+				? "tap"
+				: isLaunching(key)
+					? "launch"
+					: !isDragging && (hoveredApp === key || over?.key === key)
+						? "hover"
+						: "idle",
+		onPointerDown: () => setPressedApp(key),
+		onPointerUp: () => setPressedApp(null),
+		onPointerCancel: () => setPressedApp(null)
+	});
+
+	/** The name of the icon under the pointer, unless its windows or a menu are showing. */
+	const renderTooltip = (key: string, name: string) =>
+		hoveredApp === key &&
+		!previewData &&
+		!over &&
+		!isDragging && (
+			<div ref={keepInside} className="tooltip">
+				{name}
+			</div>
+		);
+
+	/** A program's image, and whether the user gave it to it. */
+	const imageOf = (app: AppInfo) => {
+		const isHost = isBrowserHost(app.path);
+		const cacheKey = isHost
+			? `${app.path}:${app.name.toLowerCase()}`
+			: app.hwnd
+				? `${app.path}-${app.hwnd}`
+				: app.path;
+		// Running host items must not use the shared path fallback: the
+		// browser and its PWAs share one path, so it would leak one item's
+		// icon onto the others.
+		const allowPathFallback = !isHost || !app.is_running;
+		const customIcon = customIcons[cacheKey] || (allowPathFallback && customIcons[app.path]);
+		const icon =
+			customIcon ||
+			iconsRef.current[dockIconKey(app, isHost)] ||
+			iconsRef.current[cacheKey] ||
+			(allowPathFallback && iconsRef.current[app.path]) ||
+			app.icon ||
+			(app.path === "bloom-settings" ? "/bloom-settings-sliders.png" : undefined);
+		return { icon, custom: !!customIcon };
+	};
+
+	/** In the Bloom style every program is a flower, but Bloom itself and those
+	 * with an image of the user's. */
+	const isFlower = (app: AppInfo) =>
+		dockIconStyle === "bloom" &&
+		app.name.toLowerCase() !== "bloom" &&
+		app.path.toLowerCase() !== "com.sehaz.bloom" &&
+		!app.path.toLowerCase().includes("bloom.exe") &&
+		!imageOf(app).custom;
+
+	/** A program's icon in the chosen style: its image, its Bloom flower or its initial. */
+	const renderAppIcon = (app: AppInfo) => {
+		const { icon } = imageOf(app);
+		const isBloom =
+			app.name.toLowerCase() === "bloom" || app.path.toLowerCase().includes("bloom.exe");
+
+		if (isFlower(app)) {
+			return (
+				<BloomBadge
+					look={bloomLook(app.name, app.executable ?? app.path, flowers)}
+					icon={icon}
+					tone={dockIconTone}
+					label={app.name}
+					spin={isLaunching(itemKey(app))}
+				/>
+			);
+		}
+
+		return icon ? (
+			<img
+				src={icon}
+				alt={app.name}
+				className={
+					icon === "/bloom-settings-sliders.png"
+						? "bloom-settings-icon"
+						: isBloom
+							? "bloom-icon-img"
+							: ""
+				}
+				draggable={false}
+			/>
+		) : (
+			<div className="fallback-icon" role="img" aria-label={app.name}>
+				{app.name[0]}
+			</div>
+		);
+	};
+
+	/** The windows of the program under the pointer. */
+	const renderPreview = (app: AppInfo) => (
+		<AnimatePresence>
+			{previewData?.id === itemKey(app) && hoveredApp === itemKey(app) && (
+				<DockPreview
+					windows={previewData.previews}
+					name={app.name}
+					icon={renderAppIcon(app)}
+					onPick={(hwnd) => {
+						invoke("focus_window", { hwnd }).catch(showActionError);
+						setHoveredApp(null);
+					}}
+					onClose={handleClosePreview}
+				/>
+			)}
+		</AnimatePresence>
+	);
+
+	const renderBadge = (app: AppInfo) => {
+		const count = dockBadges ? badgeCounts[itemKey(app)] : 0;
+		return (
+			<AnimatePresence>
+				{count > 0 && (
+					<motion.span
+						className="dock-badge"
+						role="img"
+						aria-label={tCount("dock.badge.unread", count)}
+						initial={{ opacity: 0, scale: 0.4 }}
+						animate={{ opacity: 1, scale: 1 }}
+						exit={{ opacity: 0, scale: 0.4, transition: { duration: 0.11 } }}
+						transition={{ type: "spring", stiffness: 520, damping: 24 }}
+					>
+						{formatBadge(count)}
+					</motion.span>
+				)}
+			</AnimatePresence>
+		);
 	};
 
 	const renderExtra = (extra: DockExtra) => (
@@ -1573,7 +2599,7 @@ const Dock = memo(function Dock() {
 			exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 			className="dock-icon-wrapper"
 			data-extra-id={extra.id}
-			onContextMenu={(e) => handleExtraContextMenu(e, extra)}
+			onContextMenu={(e) => openMenu(e, extra.id, { kind: "extra", extra })}
 			onMouseEnter={() => setHoveredApp(extra.id)}
 			onMouseLeave={() => {
 				setHoveredApp(null);
@@ -1587,25 +2613,21 @@ const Dock = memo(function Dock() {
 				handleExtraClick(extra, e);
 			}}
 		>
-			{hoveredApp === extra.id && <div className="tooltip">{dockExtraDisplayName(extra)}</div>}
-			<motion.div
-				className="dock-icon"
-				variants={iconVariants}
-				animate={pressedApp === extra.id ? "tap" : hoveredApp === extra.id ? "hover" : "idle"}
-				onPointerDown={() => setPressedApp(extra.id)}
-				onPointerUp={() => setPressedApp(null)}
-				onPointerCancel={() => setPressedApp(null)}
-			>
+			{renderTooltip(extra.id, dockExtraDisplayName(extra))}
+			<motion.div {...iconProps(extra.id)}>
 				{dockIconStyle === "bloom" ? (
 					<BloomBadge
-						glyph={extraGlyph(extra.kind)}
+						look={bloomLookOf(extra.kind === "custom" ? "custom-folder" : extra.kind)}
+						tone={dockIconTone}
 						label={dockExtraDisplayName(extra)}
 						dot={extra.kind === "recycle-bin" && extra.full}
 					/>
 				) : extra.icon ? (
 					<img src={extra.icon} alt={dockExtraDisplayName(extra)} draggable={false} />
 				) : (
-					<div className="fallback-icon">{dockExtraDisplayName(extra)[0]}</div>
+					<div className="fallback-icon" role="img" aria-label={dockExtraDisplayName(extra)}>
+						{dockExtraDisplayName(extra)[0]}
+					</div>
 				)}
 			</motion.div>
 		</motion.div>
@@ -1621,7 +2643,7 @@ const Dock = memo(function Dock() {
 				animate={{ opacity: 1, scale: 1 }}
 				exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 				className="dock-icon-wrapper"
-				onContextMenu={(e) => handleGroupContextMenu(e, group)}
+				onContextMenu={(e) => openMenu(e, groupKey, { kind: "group", group })}
 				onMouseEnter={() => setHoveredApp(groupKey)}
 				onMouseLeave={() => {
 					setHoveredApp(null);
@@ -1632,22 +2654,25 @@ const Dock = memo(function Dock() {
 					openGroup(group);
 				}}
 			>
-				{hoveredApp === groupKey && <div className="tooltip">{group.name}</div>}
-				<motion.div
-					className="dock-icon"
-					variants={iconVariants}
-					animate={pressedApp === groupKey ? "tap" : hoveredApp === groupKey ? "hover" : "idle"}
-					onPointerDown={() => setPressedApp(groupKey)}
-					onPointerUp={() => setPressedApp(null)}
-					onPointerCancel={() => setPressedApp(null)}
-				>
-					<div className={`dock-group-mosaic${group.apps.length === 1 ? " single" : ""}`}>
+				{renderTooltip(groupKey, group.name)}
+				<motion.div {...iconProps(groupKey)}>
+					<div
+						className={`dock-group-mosaic${group.apps.length === 1 ? " single" : ""}`}
+						role="img"
+						aria-label={group.name}
+					>
 						{group.apps.slice(0, 4).map((path) => {
 							if (dockIconStyle === "bloom") {
-								const name =
-									findGroupApp(path)?.name ??
-									(path.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
-								return <BloomBadge key={path} glyph={glyphForApp(name, path)} />;
+								const app = findGroupApp(path);
+								const name = app?.name ?? (path.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
+								return (
+									<BloomBadge
+										key={path}
+										look={bloomLook(name, app?.executable ?? path, flowers)}
+										icon={groupAppIcon(path)}
+										tone={dockIconTone}
+									/>
+								);
 							}
 							const icon = groupAppIcon(path);
 							return icon ? (
@@ -1673,11 +2698,24 @@ const Dock = memo(function Dock() {
 					alignItems: "flex-end"
 				}}
 			>
+				{/* Layout projection transforms do not trigger ResizeObserver. */}
 				<motion.div
 					ref={dockRef}
 					layout
-					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""}`}
+					onUpdate={() => updateDockRectRef.current()}
+					onAnimationComplete={() => updateDockRectRef.current()}
+					onLayoutAnimationComplete={() => updateDockRectRef.current()}
+					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""}`}
 					onMouseEnter={() => setIsDockHovered(true)}
+					onMouseMove={
+						lensOn
+							? (e) => {
+									if (isDragging || runningDragRef.current || over) return;
+									// Over the windows' preview, the lens stays on their icon.
+									if (!(e.target as Element).closest(".dock-preview")) lens.move(e.clientX);
+								}
+							: undefined
+					}
 					onMouseLeave={() => {
 						setIsDockHovered(false);
 						setHoveredApp(null);
@@ -1702,8 +2740,7 @@ const Dock = memo(function Dock() {
 						borderTopRightRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 18 : 17,
 						borderBottomLeftRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 0 : 17,
 						borderBottomRightRadius: (isImpacted || isExpanded) && !isHidden && isVisible ? 0 : 17,
-						opacity: isVisible ? 1 : 0,
-						scale: scale
+						opacity: isVisible ? 1 : 0
 					}}
 					transition={{
 						y: { type: "spring", stiffness: 400, damping: 35, mass: 0.8 },
@@ -1714,17 +2751,15 @@ const Dock = memo(function Dock() {
 						borderTopRightRadius: { type: "spring", stiffness: 500, damping: 30 },
 						borderBottomLeftRadius: { type: "spring", stiffness: 500, damping: 30 },
 						borderBottomRightRadius: { type: "spring", stiffness: 500, damping: 30 },
-						opacity: { type: "tween", duration: 0.2 },
-						scale: { duration: 0 }
+						opacity: { type: "tween", duration: 0.2 }
 					}}
 					style={{ originX: 0.5, originY: 1, minWidth: 34 }}
-					onContextMenu={(e) => handleContextMenu(e, null)}
+					onContextMenu={(e) => openMenu(e, "dock", { kind: "dock" })}
 				>
 					<EdgeSurface
 						edge="bottom"
 						flares={isExpanded && !isHidden}
 						reflective={edgeShineEnabled}
-						resolutionScale={scale}
 					/>
 					<AnimatePresence>
 						{isExpanded && (
@@ -1735,6 +2770,7 @@ const Dock = memo(function Dock() {
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.15 }}
 								className="dock-reorder-container"
+								style={{ "--fit": fit } as React.CSSProperties}
 							>
 								{startItem && (
 									<motion.div
@@ -1745,35 +2781,21 @@ const Dock = memo(function Dock() {
 											scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
 										}}
 										className="dock-icon-wrapper"
-										onContextMenu={(e) => handleContextMenu(e, startItem)}
+										onContextMenu={(e) =>
+											openMenu(e, itemKey(startItem), { kind: "app", app: startItem })
+										}
+										onClick={(e) => {
+											e.stopPropagation();
+											handleAppClick(startItem);
+										}}
 										onMouseEnter={() => setHoveredApp(itemKey(startItem))}
 										onMouseLeave={() => {
 											setHoveredApp(null);
 											setPressedApp(null);
 										}}
 									>
-										{(!dockPreviewEnabled ||
-											(dockPreviewEnabled && hoveredApp === itemKey(startItem))) && (
-											<div className="tooltip">{t("dock.tooltip.start")}</div>
-										)}
-										<motion.div
-											className="dock-icon"
-											variants={iconVariants}
-											animate={
-												pressedApp === itemKey(startItem)
-													? "tap"
-													: hoveredApp === itemKey(startItem)
-														? "hover"
-														: "idle"
-											}
-											onPointerDown={() => setPressedApp(itemKey(startItem))}
-											onPointerUp={() => setPressedApp(null)}
-											onPointerCancel={() => setPressedApp(null)}
-											onClick={(e) => {
-												e.stopPropagation();
-												handleAppClick(startItem);
-											}}
-										>
+										{renderTooltip(itemKey(startItem), t("dock.tooltip.start"))}
+										<motion.div {...iconProps(itemKey(startItem))}>
 											<img
 												src={resolveStartIcon(startIcon)}
 												alt={t("dock.tooltip.start")}
@@ -1794,10 +2816,10 @@ const Dock = memo(function Dock() {
 										animate={{ opacity: 1, scale: 1 }}
 										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
 										className="dock-icon-wrapper"
-										onContextMenu={(e) => {
+										onContextMenu={(e) => openMenu(e, "task-view", { kind: "task-view" })}
+										onClick={(e) => {
 											e.stopPropagation();
-											e.preventDefault();
-											setContextMenu({ x: e.clientX, y: e.clientY, app: null, taskView: true });
+											openTaskView();
 										}}
 										onMouseEnter={() => setHoveredApp("task-view")}
 										onMouseLeave={() => {
@@ -1805,27 +2827,8 @@ const Dock = memo(function Dock() {
 											setPressedApp(null);
 										}}
 									>
-										{(!dockPreviewEnabled || hoveredApp === "task-view") && (
-											<div className="tooltip">{t("ui.dock.taskView")}</div>
-										)}
-										<motion.div
-											className="dock-icon"
-											variants={iconVariants}
-											animate={
-												pressedApp === "task-view"
-													? "tap"
-													: hoveredApp === "task-view"
-														? "hover"
-														: "idle"
-											}
-											onPointerDown={() => setPressedApp("task-view")}
-											onPointerUp={() => setPressedApp(null)}
-											onPointerCancel={() => setPressedApp(null)}
-											onClick={(e) => {
-												e.stopPropagation();
-												openTaskView();
-											}}
-										>
+										{renderTooltip("task-view", t("ui.dock.taskView"))}
+										<motion.div {...iconProps("task-view")}>
 											<TaskViewIcon />
 										</motion.div>
 									</motion.div>
@@ -1849,185 +2852,53 @@ const Dock = memo(function Dock() {
 									onReorder={handleReorder}
 									className="dock-reorder-group"
 								>
-									{pinnedItems.map((app) => (
+									{pinnedItems.map((app, pinIndex) => (
 										<Reorder.Item
 											as="div"
 											key={itemKey(app)}
 											value={itemKey(app)}
 											style={{ position: "relative" }}
 											onDragStart={() => {
+												strayed.current = false;
+												reorderingPins.current = true;
+												orderBefore.current = pinnedItems.map(itemKey).join();
 												setIsDragging(true);
 												setHoveredApp(null);
 												setPressedApp(null);
 											}}
-											onDragEnd={handleDragEnd}
-											onContextMenu={(e) => handleContextMenu(e, app)}
+											onDrag={(_, info) => {
+												if (!isTremble(info)) strayed.current = true;
+											}}
+											onDragEnd={(_, info) => handleDragEnd(app, info)}
+											onContextMenu={(e) => openMenu(e, itemKey(app), { kind: "app", app })}
 											onMouseDown={(e) => {
 												if (e.button === 1) e.preventDefault();
 											}}
 											onAuxClick={(e) => handleMiddleClick(e, app)}
 											onClick={(e) => {
 												e.stopPropagation();
-												if (!isDragging) handleAppClick(app);
+												if (!reorderingPins.current) handleAppClick(app);
 											}}
 										>
 											<motion.div
-												className="dock-icon-wrapper"
+												className={`dock-icon-wrapper${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}${pinInsertIndex === pinIndex ? " dock-insert-before" : ""}${pinInsertIndex === pinnedItems.length && pinIndex === pinnedItems.length - 1 ? " dock-insert-after" : ""}`}
+												data-dock-key={itemKey(app)}
+												data-dock-pinned=""
 												initial={ITEM_INITIAL}
 												animate={ITEM_ANIMATE}
 												exit={ITEM_EXIT}
 												transition={ITEM_ENTRY_TRANSITION}
 												onMouseEnter={() => setHoveredApp(itemKey(app))}
 												onMouseLeave={() => {
-													if (!isPreviewHoveredRef.current) {
-														setHoveredApp(null);
-														setPressedApp(null);
-													}
+													setHoveredApp(null);
+													setPressedApp(null);
 												}}
 											>
-												<AnimatePresence>
-													{dockPreviewEnabled &&
-														previewData &&
-														previewData.id === itemKey(app) &&
-														hoveredApp === itemKey(app) && (
-															<motion.div
-																className={`preview-tooltip ${previewData.previews.length > 1 ? "multi" : ""}`}
-																initial={{ opacity: 0, y: 10, scale: 0.95 }}
-																animate={{ opacity: 1, y: 0, scale: 1 }}
-																exit={{ opacity: 0, scale: 0.95 }}
-																transition={{ duration: 0.15 }}
-																onMouseEnter={() => {
-																	isPreviewHoveredRef.current = true;
-																}}
-																onMouseLeave={() => {
-																	isPreviewHoveredRef.current = false;
-																	setHoveredApp(null);
-																	setPressedApp(null);
-																}}
-															>
-																<div className="preview-items">
-																	{previewData.previews.map((prev, idx) => (
-																		<div
-																			key={prev.hwnd}
-																			className="preview-item"
-																			onClick={(e) => {
-																				e.stopPropagation();
-																				invoke("focus_window", { hwnd: prev.hwnd });
-																			}}
-																		>
-																			<img
-																				src={prev.image}
-																				alt={t("dock.preview.imageAlt", { index: idx })}
-																			/>
-																			<div className="preview-label">{prev.title || app.name}</div>
-																			<button
-																				className="preview-close-btn"
-																				onClick={(e) => handleClosePreview(e, prev.hwnd)}
-																				title={t("dock.tooltip.closeWindow")}
-																			>
-																				<svg
-																					width="10"
-																					height="10"
-																					viewBox="0 0 24 24"
-																					fill="none"
-																					stroke="currentColor"
-																					strokeWidth="3"
-																					strokeLinecap="round"
-																				>
-																					<line x1="18" y1="6" x2="6" y2="18"></line>
-																					<line x1="6" y1="6" x2="18" y2="18"></line>
-																				</svg>
-																			</button>
-																		</div>
-																	))}
-																</div>
-															</motion.div>
-														)}
-												</AnimatePresence>
-
-												{/* Fallback to text tooltip if previews are disabled, app isn't running, or preview failed to load */}
-												{(!dockPreviewEnabled ||
-													(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
-													<div className="tooltip">{app.name}</div>
-												)}
-												<motion.div
-													className="dock-icon"
-													variants={iconVariants}
-													animate={
-														pressedApp === itemKey(app)
-															? "tap"
-															: isDragging && !app.is_pinned
-																? "idle"
-																: hoveredApp === itemKey(app) && !isDragging
-																	? "hover"
-																	: "idle"
-													}
-													whileDrag="drag"
-													onPointerDown={() => setPressedApp(itemKey(app))}
-													onPointerUp={() => setPressedApp(null)}
-													onPointerCancel={() => setPressedApp(null)}
-												>
-													{(() => {
-														const isHost = isBrowserHost(app.path);
-														const cacheKey = isHost
-															? `${app.path}:${app.name.toLowerCase()}`
-															: app.hwnd
-																? `${app.path}-${app.hwnd}`
-																: app.path;
-														// Running host items must not use the shared path fallback: the
-														// browser and its PWAs share one path, so it would leak one item's
-														// icon onto the others.
-														const allowPathFallback = !isHost || !app.is_running;
-														const icon =
-															customIcons[cacheKey] ||
-															(allowPathFallback && customIcons[app.path]) ||
-															iconsRef.current[dockIconKey(app, isHost)] ||
-															iconsRef.current[cacheKey] ||
-															(allowPathFallback && iconsRef.current[app.path]) ||
-															app.icon ||
-															(app.path === "bloom-settings"
-																? "/bloom-settings-sliders.png"
-																: undefined);
-
-														const isBloomOrSettings =
-															app.name.toLowerCase() === "settings" ||
-															app.name.toLowerCase() === "bloom" ||
-															app.path.toLowerCase().includes("bloom.exe");
-
-															if (
-																dockIconStyle === "bloom" &&
-																app.name.toLowerCase() !== "bloom" &&
-																app.path.toLowerCase() !== "com.sehaz.bloom" &&
-																!app.path.toLowerCase().includes("bloom.exe") &&
-																app.path !== "bloom-settings" &&
-																!customIcons[cacheKey] &&
-																!(allowPathFallback && customIcons[app.path])
-															) {
-																return (
-																	<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} label={app.name} />
-																);
-															}
-
-														return icon ? (
-															<img
-																src={icon}
-																alt={app.name}
-																className={
-																	icon === "/bloom-settings-sliders.png"
-																		? "bloom-settings-icon"
-																		: isBloomOrSettings && app.path !== "bloom-settings"
-																			? "bloom-icon-img"
-																			: ""
-																}
-																draggable={false}
-															/>
-														) : (
-															<div className="fallback-icon">{app.name[0]}</div>
-														);
-													})()}
-													{dockBadges && badgeCounts[itemKey(app)] > 0 && (
-														<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
-													)}
+												{renderPreview(app)}
+												{renderTooltip(itemKey(app), app.name)}
+												<motion.div {...iconProps(itemKey(app))} whileDrag="drag">
+													{renderAppIcon(app)}
+													{renderBadge(app)}
 												</motion.div>
 												{app.is_running && (dockShowBackgroundApps || !app.is_background) && (
 													<WindowDots
@@ -2066,14 +2937,39 @@ const Dock = memo(function Dock() {
 											}
 										}}
 										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-										className="dock-icon-wrapper"
-										onContextMenu={(e) => handleContextMenu(e, app)}
+										className={`dock-icon-wrapper${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}`}
+										data-dock-key={itemKey(app)}
+										// Dragging a running app into the pinned icons pins it there,
+										// as on the taskbar (#463).
+										drag={app.path === "start" ? false : "x"}
+										dragSnapToOrigin
+										dragMomentum={false}
+										onDragStart={() => {
+											strayed.current = false;
+											runningDragRef.current = true;
+											lens.leave();
+											setHoveredApp(null);
+											setPressedApp(null);
+										}}
+										onDrag={(_, info) => {
+											if (!isTremble(info)) strayed.current = true;
+											setPinInsertIndex(runningDropIndex(info.point.x));
+										}}
+										onDragEnd={(_, info) => {
+											const index = runningDropIndex(info.point.x);
+											setPinInsertIndex(null);
+											// The click that ends a drag isn't a click on the app.
+											setTimeout(() => {
+												runningDragRef.current = false;
+											}, 0);
+											if (index !== null) void pinRunningApp(app, storedPinIndex(index));
+											else if (!strayed.current && isTremble(info)) void handleAppClick(app);
+										}}
+										onContextMenu={(e) => openMenu(e, itemKey(app), { kind: "app", app })}
 										onMouseEnter={() => setHoveredApp(itemKey(app))}
 										onMouseLeave={() => {
-											if (!isPreviewHoveredRef.current) {
-												setHoveredApp(null);
-												setPressedApp(null);
-											}
+											setHoveredApp(null);
+											setPressedApp(null);
 										}}
 										onMouseDown={(e) => {
 											if (e.button === 1) e.preventDefault();
@@ -2081,145 +2977,14 @@ const Dock = memo(function Dock() {
 										onAuxClick={(e) => handleMiddleClick(e, app)}
 										onClick={(e) => {
 											e.stopPropagation();
-											handleAppClick(app);
+											if (!runningDragRef.current) handleAppClick(app);
 										}}
 									>
-										<AnimatePresence>
-											{dockPreviewEnabled &&
-												previewData &&
-												previewData.id === itemKey(app) &&
-												hoveredApp === itemKey(app) && (
-													<motion.div
-														className={`preview-tooltip ${previewData.previews.length > 1 ? "multi" : ""}`}
-														initial={{ opacity: 0, y: 10, scale: 0.95 }}
-														animate={{ opacity: 1, y: 0, scale: 1 }}
-														exit={{ opacity: 0, scale: 0.95 }}
-														transition={{ duration: 0.15 }}
-														onMouseEnter={() => {
-															isPreviewHoveredRef.current = true;
-														}}
-														onMouseLeave={() => {
-															isPreviewHoveredRef.current = false;
-															setHoveredApp(null);
-															setPressedApp(null);
-														}}
-													>
-														<div className="preview-items">
-															{previewData.previews.map((prev, idx) => (
-																<div
-																	key={prev.hwnd}
-																	className="preview-item"
-																	onClick={(e) => {
-																		e.stopPropagation();
-																		invoke("focus_window", { hwnd: prev.hwnd });
-																	}}
-																>
-																	<img
-																		src={prev.image}
-																		alt={t("dock.preview.imageAlt", { index: idx })}
-																	/>
-																	<div className="preview-label">{prev.title || app.name}</div>
-																	<button
-																		className="preview-close-btn"
-																		onClick={(e) => handleClosePreview(e, prev.hwnd)}
-																		title={t("dock.tooltip.closeWindow")}
-																	>
-																		<svg
-																			width="10"
-																			height="10"
-																			viewBox="0 0 24 24"
-																			fill="none"
-																			stroke="currentColor"
-																			strokeWidth="3"
-																			strokeLinecap="round"
-																		>
-																			<line x1="18" y1="6" x2="6" y2="18"></line>
-																			<line x1="6" y1="6" x2="18" y2="18"></line>
-																		</svg>
-																	</button>
-																</div>
-															))}
-														</div>
-													</motion.div>
-												)}
-										</AnimatePresence>
-										{(!dockPreviewEnabled ||
-											(dockPreviewEnabled && hoveredApp === itemKey(app) && !previewData)) && (
-											<div className="tooltip">{app.name}</div>
-										)}
-										<motion.div
-											className="dock-icon"
-											variants={iconVariants}
-											animate={
-												pressedApp === itemKey(app)
-													? "tap"
-													: hoveredApp === itemKey(app) && !isDragging
-														? "hover"
-														: "idle"
-											}
-											onPointerDown={() => setPressedApp(itemKey(app))}
-											onPointerUp={() => setPressedApp(null)}
-											onPointerCancel={() => setPressedApp(null)}
-										>
-											{(() => {
-												const isHost = isBrowserHost(app.path);
-												const cacheKey = isHost
-													? `${app.path}:${app.name.toLowerCase()}`
-													: app.hwnd
-														? `${app.path}-${app.hwnd}`
-														: app.path;
-												// Running host items must not use the shared path fallback: the
-												// browser and its PWAs share one path, so it would leak one item's
-												// icon onto the others.
-												const allowPathFallback = !isHost || !app.is_running;
-												const icon =
-													customIcons[cacheKey] ||
-													(allowPathFallback && customIcons[app.path]) ||
-													iconsRef.current[dockIconKey(app, isHost)] ||
-													iconsRef.current[cacheKey] ||
-													(allowPathFallback && iconsRef.current[app.path]) ||
-													app.icon ||
-													(app.path === "bloom-settings"
-														? "/bloom-settings-sliders.png"
-														: undefined);
-												const isBloomOrSettings =
-													app.name.toLowerCase() === "settings" ||
-													app.name.toLowerCase() === "bloom" ||
-													app.path.toLowerCase().includes("bloom.exe");
-
-													if (
-														dockIconStyle === "bloom" &&
-														app.name.toLowerCase() !== "bloom" &&
-														app.path.toLowerCase() !== "com.sehaz.bloom" &&
-														!app.path.toLowerCase().includes("bloom.exe") &&
-														app.path !== "bloom-settings" &&
-														!customIcons[cacheKey] &&
-														!(allowPathFallback && customIcons[app.path])
-													) {
-														return (
-															<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} label={app.name} />
-														);
-													}
-												return icon ? (
-													<img
-														src={icon}
-														alt={app.name}
-														className={
-															icon === "/bloom-settings-sliders.png"
-																? "bloom-settings-icon"
-																: isBloomOrSettings && app.path !== "bloom-settings"
-																	? "bloom-icon-img"
-																	: ""
-														}
-														draggable={false}
-													/>
-												) : (
-													<div className="fallback-icon">{app.name[0]}</div>
-												);
-											})()}
-											{dockBadges && badgeCounts[itemKey(app)] > 0 && (
-												<span className="dock-badge">{formatBadge(badgeCounts[itemKey(app)])}</span>
-											)}
+										{renderPreview(app)}
+										{renderTooltip(itemKey(app), app.name)}
+										<motion.div {...iconProps(itemKey(app))}>
+											{renderAppIcon(app)}
+											{renderBadge(app)}
 										</motion.div>
 										{app.is_running && (
 											<WindowDots
@@ -2240,354 +3005,190 @@ const Dock = memo(function Dock() {
 										{dockExtras.map((extra) => renderExtra(extra))}
 									</>
 								)}
+								{dockShowHiddenIcons && (
+									<motion.button
+										ref={trayButtonRef}
+										className="dock-icon-wrapper dock-tray-toggle"
+										type="button"
+										aria-label={t("dock.tray.title")}
+										aria-expanded={showTrayPopup}
+										aria-haspopup="dialog"
+										aria-controls={showTrayPopup ? "dock-tray-popup" : undefined}
+										onMouseEnter={() => setHoveredApp("tray-overflow")}
+										onMouseLeave={() => setHoveredApp(null)}
+										onClick={(event) => {
+											event.stopPropagation();
+											if (showTrayPopup) closePopup();
+											else {
+												closeMenu();
+												setShowAddPopup(false);
+												setHoveredApp(null);
+												setPreviewData(null);
+												setShowTrayPopup(true);
+											}
+										}}
+									>
+										{!showTrayPopup && renderTooltip("tray-overflow", t("dock.tray.title"))}
+										<motion.span
+											className="dock-icon"
+											variants={iconVariants}
+											animate={hoveredApp === "tray-overflow" ? "hover" : "idle"}
+											whileTap="tap"
+										>
+											<ChevronUp />
+										</motion.span>
+									</motion.button>
+								)}
 							</motion.div>
 						)}
 					</AnimatePresence>
 				</motion.div>
 			</div>
 
-			{contextMenu && (
-				<div
-					ref={menuRef}
-					className="context-menu"
-					style={{
-						left: (menuPos?.left ?? contextMenu.x) / scale,
-						top: (menuPos?.top ?? contextMenu.y) / scale,
-						visibility: menuPos ? "visible" : "hidden",
-						zoom: scale
-					}}
-					onClick={(e) => e.stopPropagation()}
-				>
-					{!contextMenu.extra &&
-						!contextMenu.group &&
-						!contextMenu.taskView &&
-						(!contextMenu.app || contextMenu.app.path === "start") && (
-							<div
-								style={{
-									maxHeight: Math.max(64, window.innerHeight / scale - 200),
-									overflowY: "auto"
-								}}
-							>
-								{(contextMenu.app
-									? [
-											["installed-apps", t("dock.installedApps")],
-											["power-options", t("ui.dock.powerOptions")],
-											["device-manager", t("ui.dock.deviceManager")],
-											["network-connections", t("ui.dock.networkConnections")],
-											["disk-management", t("ui.dock.diskManagement")],
-											["computer-management", t("ui.dock.computerManagement")],
-											["task-manager", t("ui.dock.taskManager")],
-											["settings", t("settings.title")]
-										]
-									: [
-											["task-manager", t("ui.dock.taskManager")],
-											["taskbar-settings", t("ui.dock.taskbarSettings")]
-										]
-								).map(([action, label]) => (
-									<div
-										key={action}
-										className="menu-item"
-										onClick={() => {
-											closeMenu();
-											invoke("open_system_action", { action }).catch(showActionError);
-										}}
-									>
-										{label}
-									</div>
-								))}
-								<div className="menu-divider" />
-							</div>
-						)}
-					{contextMenu.group ? (
-						<>
-							<div className="menu-item" onClick={() => openGroup(contextMenu.group!)}>
-								{t("ui.dock.openGroup")}
-							</div>
-							<div className="menu-divider" />
-							<div className="menu-item quit" onClick={() => removeGroup(contextMenu.group!)}>
-								{t("ui.dock.removeGroup")}
-							</div>
-						</>
-					) : contextMenu.extra ? (
-						<>
-							<div
-								className="menu-item"
-								onClick={() => {
-									const extra = contextMenu.extra!;
-									closeMenu();
-									openExtraInExplorer(extra);
-								}}
-							>
-								{t("ui.dock.open")}
-							</div>
-							{contextMenu.extra.kind === "drive" && contextMenu.extra.removable && (
-								<div className="menu-item" onClick={() => ejectExtra(contextMenu.extra!)}>
-									{t("ui.dock.eject")}
-								</div>
-							)}
-							{contextMenu.extra.kind === "recycle-bin" && (
-								<div className="menu-item" onClick={emptyRecycleBin}>
-									{t("ui.dock.emptyRecycleBin")}
-								</div>
-							)}
-							{contextMenu.extra.kind === "drive" && (
-								<>
-									<div className="menu-divider" />
-									<div
-										className="menu-item quit"
-										onClick={() => hideDriveFromDock(contextMenu.extra!)}
-									>
-										{t("ui.dock.removeFromDock")}
-									</div>
-								</>
-							)}
-							{contextMenu.extra.kind === "custom" && (
-								<>
-									<div className="menu-divider" />
-									<div
-										className="menu-item quit"
-										onClick={() => removeExtraFromDock(contextMenu.extra!)}
-									>
-										{t("ui.dock.removeFromDock")}
-									</div>
-								</>
-							)}
-						</>
-					) : contextMenu.taskView ? (
-						<>
-							<div
-								className="menu-item"
-								onClick={() => {
-									closeMenu();
-									openTaskView();
-								}}
-							>
-								{t("ui.dock.openTaskView")}
-							</div>
-							<div className="menu-divider" />
-							<div className="menu-item" onClick={hideTaskView}>
-								{t("ui.dock.hideTaskView")}
-							</div>
-						</>
-					) : contextMenu.app ? (
-						<>
-							{contextMenu.app.path !== "start" && (
-								<div className="menu-item" onClick={() => togglePin(contextMenu.app!)}>
-									{contextMenu.app.is_pinned ? t("dock.menu.unpin") : t("dock.menu.pin")}
-								</div>
-							)}
-							{contextMenu.app.is_pinned && contextMenu.app.path !== "start" && (
-								<>
-									<div className="menu-divider" />
-									<div
-										className="menu-item"
-										onClick={() => {
-											const isHost = isBrowserHost(contextMenu.app!.path);
-											const ck = isHost
-												? `${contextMenu.app!.path}:${contextMenu.app!.name.toLowerCase()}`
-												: contextMenu.app!.path;
-											iconPickerTargetRef.current = ck;
-											closeMenu();
-											setTimeout(() => {
-												document.getElementById("icon-file-input")?.click();
-											}, 50);
-										}}
-									>
-										{t("dock.menu.changeIcon")}
-									</div>
-									{(() => {
-										const isHost = isBrowserHost(contextMenu.app!.path);
-										const ck = isHost
-											? `${contextMenu.app!.path}:${contextMenu.app!.name.toLowerCase()}`
-											: contextMenu.app!.path;
-										return customIcons[ck] ? (
-											<div
-												className="menu-item"
-												onClick={() => {
-													handleRemoveCustomIcon(contextMenu.app!);
-													closeMenu();
-												}}
-											>
-												{t("dock.menu.resetIcon")}
-											</div>
-										) : null;
-									})()}
-								</>
-							)}
-							<div className="menu-divider" />
-							<div
-								className="menu-item"
-								onClick={() => {
-									setShowAddPopup(true);
-									closeMenu();
-								}}
-							>
-								{t("dock.menu.addApp")}
-							</div>
-							<div
-								className="menu-item has-submenu"
-								onMouseEnter={() => setActiveSubmenu("bloom")}
-								onMouseLeave={() => setActiveSubmenu(null)}
-							>
-								{t("dock.menu.bloomOptions")}
-								<span className="submenu-arrow">▶</span>
-								<div className="submenu">
-									<div
-										className="menu-item"
-										onClick={() => {
-											invoke("open_settings_window");
-											closeMenu();
-										}}
-									>
-										{t("dock.options.openSettings")}
-									</div>
-									<div className="menu-item" onClick={() => invoke("restart_bloom")}>
-										{t("dock.options.restart")}
-									</div>
-									<div
-										className="menu-item"
-										onClick={() => {
-											handleClearIconCache();
-											closeMenu();
-										}}
-									>
-										{t("dock.options.clearIconCache")}
-									</div>
-									<div className="menu-divider" />
-									<div className="menu-item quit" onClick={() => invoke("quit_bloom")}>
-										{t("dock.options.quit")}
-									</div>
-								</div>
-							</div>
-							{(() => {
-								// App actions sit together just above Close, like the taskbar's
-								// jump list: the app's tray menus, then a new instance.
-								const app = contextMenu.app!;
-								const canOpenNew = app.is_running && app.path !== "start";
-								if (!app.tray_ids?.length && !canOpenNew) return null;
-								return (
-									<>
-										<div className="menu-divider" />
-										{app.tray_ids?.map((id, index, ids) => (
-											<div key={id} className="menu-item" onClick={() => void openTrayMenu(id)}>
-												{ids.length > 1
-													? t("ui.dock.trayMenuValue1", { value1: index + 1 })
-													: t("ui.dock.appTrayMenu")}
-											</div>
-										))}
-										{canOpenNew && (
-											<div
-												className="menu-item"
-												onClick={() => {
-													handleNewInstance(app);
-													closeMenu();
-												}}
-											>
-												{t("dock.menu.openNewInstance")}
-											</div>
-										)}
-									</>
-								);
-							})()}
-							{contextMenu.app.is_running && !contextMenu.app.is_background && (
-								<>
-									{contextMenu.app.path === "start" && !contextMenu.app.tray_ids?.length && (
-										<div className="menu-divider" />
-									)}
-									<div
-										className="menu-item quit"
-										onClick={async () => {
-											// Close every window of the item, like the taskbar's
-											// "Close all windows", not just the first one.
-											const app = contextMenu.app;
-											const hwnds =
-												app?.all_hwnds?.map(([hwnd]) => hwnd) ?? (app?.hwnd ? [app.hwnd] : []);
-											await Promise.all(hwnds.map((hwnd) => invoke("close_window", { hwnd })));
-											closeMenu();
-										}}
-									>
-										{t("ui.dock.close")}{" "}
-										{contextMenu.app.all_hwnds && contextMenu.app.all_hwnds.length > 1
-											? t("ui.dock.allWindows")
-											: t("ui.dock.window")}
-									</div>
-								</>
-							)}
-						</>
-					) : (
-						<>
-							<div
-								className="menu-item"
-								onClick={() => {
-									setShowAddPopup(true);
-									closeMenu();
-								}}
-							>
-								{t("dock.menu.addApp")}
-							</div>
-							<div
-								className="menu-item has-submenu"
-								onMouseEnter={() => setActiveSubmenu("bloom")}
-								onMouseLeave={() => setActiveSubmenu(null)}
-							>
-								{t("dock.menu.bloomOptions")}
-								<span className="submenu-arrow">▶</span>
-								<div className="submenu">
-									<div
-										className="menu-item"
-										onClick={() => {
-											invoke("open_settings_window");
-											closeMenu();
-										}}
-									>
-										{t("dock.options.openSettings")}
-									</div>
-									<div className="menu-item" onClick={() => invoke("restart_bloom")}>
-										{t("dock.options.restart")}
-									</div>
-									<div
-										className="menu-item"
-										onClick={() => {
-											handleClearIconCache();
-											closeMenu();
-										}}
-									>
-										{t("dock.options.clearIconCache")}
-									</div>
-									<div className="menu-divider" />
-									<div className="menu-item quit" onClick={() => invoke("quit_bloom")}>
-										{t("dock.options.quit")}
-									</div>
-								</div>
-							</div>
-						</>
-					)}
-				</div>
-			)}
+			<AnimatePresence onExitComplete={() => trimRegion((n) => n + 1)}>
+				{over?.kind === "menu" && (
+					<DockMenu
+						key={`menu:${over.key}`}
+						label={menuLabel(over.target)}
+						x={over.x}
+						bottom={over.bottom}
+						groups={menuGroups(over).filter((group) => group.length > 0)}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onLayout={setOverRect}
+					/>
+				)}
+				{over?.kind === "folder" && (
+					<FolderStack
+						key={`folder:${over.key}`}
+						folderPath={over.extra.path}
+						anchorX={over.x}
+						bottom={over.bottom}
+						mono={dockIconStyle === "mono"}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onError={showActionError}
+						onLayout={setOverRect}
+					/>
+				)}
+				{over?.kind === "flower" && (
+					<FlowerPicker
+						key={`flower:${over.key}`}
+						name={over.app.name}
+						path={over.app.executable ?? over.app.path}
+						icon={imageOf(over.app).icon}
+						tone={dockIconTone}
+						choice={flowers[programKey(over.app.name)] ?? {}}
+						onChange={(choice) => changeFlower(over.app, choice)}
+						x={over.x}
+						bottom={over.bottom}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onLayout={setOverRect}
+					/>
+				)}
+			</AnimatePresence>
 
 			<input
 				id="icon-file-input"
 				type="file"
-				accept=".png,.ico,.jpg,.jpeg,.svg,.bmp"
+				accept=".png,.ico,.jpg,.jpeg,.bmp"
 				style={{ display: "none" }}
 				onChange={handleIconFileSelect}
 			/>
 
-			{folderStack && (
-				<FolderStack
-					containerRef={folderStackRef}
-					folderPath={folderStack.extra.path}
-					anchorX={folderStack.anchorX}
-					bottom={folderStack.bottom}
-					scale={scale}
-					mono={dockIconStyle === "mono"}
-					onClose={() => setFolderStack(null)}
-					onError={showActionError}
-					onLayout={() => setFolderStackLayout((n) => n + 1)}
-				/>
+			{showTrayPopup && trayTooltip && trayIds.includes(trayTooltip.id) && (
+				<span
+					className="tooltip tray-icon-tooltip"
+					role="tooltip"
+					style={{ left: trayTooltip.left, top: trayTooltip.top }}
+				>
+					{trayTooltip.name}
+				</span>
 			)}
 
-			<AnimatePresence>
+			<AnimatePresence onExitComplete={() => trimRegion((n) => n + 1)}>
+				{showTrayPopup && (
+					<motion.div
+						{...POPUP_MOTION}
+						ref={trayPopupRef}
+						id="dock-tray-popup"
+						className="add-app-popup tray-popup"
+						role="dialog"
+						aria-label={t("dock.tray.title")}
+						tabIndex={-1}
+						style={{
+							left: Math.max(8, Math.min(popupAt.x - trayWidth / 2, viewportWidth - trayWidth - 8)),
+							bottom: popupAt.bottom,
+							width: trayWidth,
+							// Room for the name over its first row.
+							maxHeight: viewportHeight - popupAt.bottom - 46
+						}}
+						onClick={(event) => event.stopPropagation()}
+					>
+						<div
+							className="tray-popup-grid"
+							style={{ gridTemplateColumns: `repeat(${trayColumns}, minmax(0, 1fr))` }}
+						>
+							{hiddenTrayApps.flatMap((app) =>
+								app.tray_ids.map((trayId, index) => {
+									const name = trayIconLabel(app, index);
+									const fallbackIds = trayInteractionIds(app, trayId);
+									return (
+										<button
+											key={trayId}
+											type="button"
+											className="tray-popup-icon"
+											onMouseEnter={(event) => {
+												const rect = event.currentTarget.getBoundingClientRect();
+												setTrayTooltip({
+													id: trayId,
+													name,
+													left: rect.left + rect.width / 2,
+													top: rect.top - 36
+												});
+											}}
+											onMouseLeave={() => setTrayTooltip(null)}
+											onBlur={() => setTrayTooltip(null)}
+											aria-label={
+												app.tray_ids.length > 1
+													? t("dock.tray.iconLabel", { name, index: index + 1 })
+													: name
+											}
+											onClick={() => {
+												closePopup();
+												void activateTrayApp(fallbackIds).catch(showActionError);
+											}}
+											onContextMenu={(event) => {
+												event.preventDefault();
+												event.stopPropagation();
+												void openTrayMenu(fallbackIds);
+											}}
+										>
+											{iconsRef.current[dockIconKey(app, isBrowserHost(app.path))] ? (
+												<img
+													src={iconsRef.current[dockIconKey(app, isBrowserHost(app.path))]}
+													alt=""
+													draggable={false}
+												/>
+											) : (
+												<span className="popup-app-initial">{app.name[0]}</span>
+											)}
+										</button>
+									);
+								})
+							)}
+						</div>
+						{hiddenTrayApps.length === 0 && (
+							<p className="popup-empty" role="status">
+								{t("dock.tray.empty")}
+							</p>
+						)}
+					</motion.div>
+				)}
+			</AnimatePresence>
+
+			<AnimatePresence onExitComplete={() => trimRegion((n) => n + 1)}>
 				{showAddPopup && (
 					<AddAppPopup
 						containerRef={popupRef}
@@ -2596,10 +3197,18 @@ const Dock = memo(function Dock() {
 							togglePin(app);
 							closePopup();
 						}}
-						scale={scale}
 						runningApps={activeApps}
 						pinned={pinnedApps}
-						bottom={popupBottom}
+						bottom={popupAt.bottom}
+						flower={(app, icon) =>
+							isFlower(app) && (
+								<BloomBadge
+									look={bloomLook(app.name, app.executable ?? app.path, flowers)}
+									icon={icon}
+									tone={dockIconTone}
+								/>
+							)
+						}
 					/>
 				)}
 			</AnimatePresence>
@@ -2608,11 +3217,11 @@ const Dock = memo(function Dock() {
 				{toast && (
 					<motion.div
 						className="dock-toast"
+						role="status"
 						initial={{ opacity: 0, y: 10 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 10 }}
 						transition={{ duration: 0.2 }}
-						style={{ zoom: scale }}
 					>
 						{toast}
 					</motion.div>
@@ -2626,34 +3235,29 @@ function AddAppPopup({
 	onClose,
 	onAdd,
 	containerRef,
-	scale,
 	runningApps,
 	pinned,
-	bottom
+	bottom,
+	flower
 }: {
 	onClose: () => void;
 	onAdd: (app: AppInfo) => void;
 	containerRef: React.RefObject<HTMLDivElement | null>;
-	scale: number;
 	runningApps: AppInfo[];
 	pinned: AppInfo[];
 	bottom: number;
+	/** Its Bloom flower, if the Dock would show it as one. */
+	flower: (app: AppInfo, icon?: string) => React.ReactNode;
 }) {
 	const { locale } = useTranslation();
 	const [apps, setApps] = useState<AppInfo[]>([]);
 	const [search, setSearch] = useState("");
-	const [debouncedSearch, setDebouncedSearch] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [listIcons, setListIcons] = useState<Record<string, string>>({});
 	const [selectedIndex, setSelectedIndex] = useState(0);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const mountedRef = useRef(false);
-
-	useEffect(() => {
-		const timer = setTimeout(() => setDebouncedSearch(search), 150);
-		return () => clearTimeout(timer);
-	}, [search]);
 
 	useEffect(() => {
 		// The dock window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
@@ -2667,7 +3271,7 @@ function AddAppPopup({
 	// Reset selection when search changes
 	useEffect(() => {
 		setSelectedIndex(0);
-	}, [debouncedSearch]);
+	}, [search]);
 
 	// Running, unpinned apps — already in memory, so the default view is
 	// instant and relevant instead of the first 20 alphabetical installs.
@@ -2679,20 +3283,16 @@ function AddAppPopup({
 	);
 
 	const sections = useMemo(() => {
-		const s = debouncedSearch.trim().toLowerCase();
+		const s = plain(search).trim();
 		// No query: running apps first, then the full installed list.
 		// Already-pinned entries are excluded; backend filters helper junk
 		// (uninstallers, help/readme entries) out of the scan itself.
 		if (!s) {
 			const runningIds = new Set(runningSuggestions.map((a) => itemKey(a)));
-			const rest = apps
-				.filter(
-					(a) =>
-						a.path !== "start" &&
-						!pinned.some((p) => isSameApp(p, a)) &&
-						!runningIds.has(itemKey(a))
-				)
-				.slice(0, 60);
+			const rest = apps.filter(
+				(a) =>
+					a.path !== "start" && !pinned.some((p) => isSameApp(p, a)) && !runningIds.has(itemKey(a))
+			);
 			const out: { title: string | null; items: AppInfo[] }[] = [];
 			if (runningSuggestions.length > 0)
 				out.push({ title: t("dock.addApp.running"), items: runningSuggestions });
@@ -2705,15 +3305,15 @@ function AddAppPopup({
 			// Search covers everything, including pinned — unlike the browse
 			// view, which skips what's already on the dock.
 			if (a.path === "start") continue;
-			const n = a.name.toLowerCase();
+			const n = plain(a.name);
 			if (n.startsWith(s)) starts.push(a);
 			else if (n.includes(s)) contains.push(a);
 		}
 		const byName = (x: AppInfo, y: AppInfo) => x.name.localeCompare(y.name);
 		starts.sort(byName);
 		contains.sort(byName);
-		return [{ title: null, items: [...starts, ...contains].slice(0, 50) }];
-	}, [apps, debouncedSearch, pinned, runningSuggestions, locale]);
+		return [{ title: null, items: [...starts, ...contains] }];
+	}, [apps, search, pinned, runningSuggestions, locale]);
 
 	// Flat selectable list; section headers are not selectable.
 	const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
@@ -2731,11 +3331,7 @@ function AddAppPopup({
 			mountedRef.current = true;
 			return;
 		}
-		if (!listRef.current) return;
-		const row = listRef.current.querySelector(
-			`[data-idx="${selectedIndex}"]`
-		) as HTMLElement | null;
-		if (row) row.scrollIntoView({ block: "nearest" });
+		document.getElementById(`dock-app-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
 	}, [selectedIndex]);
 
 	useEffect(() => {
@@ -2799,105 +3395,147 @@ function AddAppPopup({
 		};
 	}, [onClose, containerRef, flat, selectedIndex, onAdd, pinned]);
 
-	// Fetch visible icons in parallel and commit as one batch. The old
-	// sequential 20ms-per-icon loop popped icons in one by one, which read as
-	// the list shifting after open. Row and icon boxes are fixed-size and
-	// images fade in via onLoad, so late icons never move layout.
+	const fetchedPathsRef = useRef<Set<string>>(new Set());
+	const activeRef = useRef(true);
+
 	useEffect(() => {
-		let active = true;
-		const targets = flat.slice(0, 25).filter((a) => !listIcons[a.path]);
-		if (targets.length === 0) return;
-		Promise.all(
-			targets.map(async (app) => {
-				try {
-					const icon = await invoke<string | null>("get_app_icon", { path: app.path });
-					return [app.path, icon] as const;
-				} catch (err) {
-					console.error(err);
-					return [app.path, null] as const;
-				}
-			})
-		).then((pairs) => {
-			if (!active) return;
-			const batch: Record<string, string> = {};
-			for (const [path, icon] of pairs) if (icon) batch[path] = icon;
-			if (Object.keys(batch).length > 0) setListIcons((prev) => ({ ...prev, ...batch }));
-		});
+		activeRef.current = true;
 		return () => {
-			active = false;
+			activeRef.current = false;
+			fetchedPathsRef.current.clear();
 		};
-	}, [flat, listIcons]);
+	}, []);
+
+	// Fetch visible icons in parallel batches and commit each batch at once.
+	// Row and icon boxes are fixed-size and images fade in via onLoad, so late
+	// icons never move layout.
+	const fetchIconsForPaths = useCallback((paths: string[]) => {
+		const toFetch = paths.filter((p) => {
+			if (fetchedPathsRef.current.has(p)) return false;
+			fetchedPathsRef.current.add(p);
+			return true;
+		});
+		if (toFetch.length === 0) return;
+
+		const BATCH_SIZE = 25;
+		void (async () => {
+			for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
+				if (!activeRef.current) return;
+				const chunk = toFetch.slice(i, i + BATCH_SIZE);
+				const pairs = await Promise.all(
+					chunk.map(async (path) => {
+						try {
+							const icon = await invoke<string | null>("get_app_icon", { path });
+							return [path, icon] as const;
+						} catch (err) {
+							console.error(err);
+							return [path, null] as const;
+						}
+					})
+				);
+				if (!activeRef.current) return;
+				const batch: Record<string, string> = {};
+				for (const [path, icon] of pairs) if (icon) batch[path] = icon;
+				if (Object.keys(batch).length > 0) {
+					setListIcons((prev) => ({ ...prev, ...batch }));
+				}
+			}
+		})();
+	}, []);
+
+	useEffect(() => {
+		if (loading || flat.length === 0) return;
+		// Eagerly fetch the first screenful so icons don't wait for the open animation.
+		fetchIconsForPaths(flat.slice(0, 25).map((a) => a.path));
+
+		const root = listRef.current;
+		if (!root) return;
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const visiblePaths: string[] = [];
+				for (const entry of entries) {
+					if (!entry.isIntersecting) continue;
+					const path = entry.target.getAttribute("data-app-path");
+					if (path) visiblePaths.push(path);
+					observer.unobserve(entry.target);
+				}
+				if (visiblePaths.length > 0) fetchIconsForPaths(visiblePaths);
+			},
+			{ root, rootMargin: "250px 0px" }
+		);
+
+		const rows = root.querySelectorAll<HTMLElement>("[data-app-path]");
+		for (const row of rows) {
+			const path = row.getAttribute("data-app-path");
+			if (path && !fetchedPathsRef.current.has(path)) {
+				observer.observe(row);
+			}
+		}
+
+		return () => observer.disconnect();
+	}, [flat, loading, fetchIconsForPaths]);
 
 	return (
-		<div className="add-popup-anchor" style={{ zoom: scale, bottom }}>
-			<motion.div
-				ref={containerRef}
-				className="add-app-popup"
-				style={{ transformOrigin: "bottom center" }}
-				initial={{ opacity: 0, scaleY: 0 }}
-				animate={{ opacity: 1, scaleY: 1 }}
-				exit={{ opacity: 0, scaleY: 0, transition: { duration: 0.16, ease: "easeIn" } }}
-				transition={{
-					opacity: { duration: 0.15 },
-					scaleY: { type: "spring", stiffness: 300, damping: 28, mass: 0.9 }
-				}}
-				onClick={(e) => e.stopPropagation()}
-			>
-				<div className="popup-search-row">
-					<svg
-						className="popup-search-icon"
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					>
-						<circle cx="11" cy="11" r="8" />
-						<line x1="21" y1="21" x2="16.65" y2="16.65" />
-					</svg>
-					<input
-						ref={inputRef}
-						type="text"
-						className="popup-search-input"
-						placeholder={t("dock.addApp.searchPlaceholder")}
-						value={search}
-						onChange={(e) => setSearch(e.target.value)}
-						onMouseDown={() => {
-							void getCurrentWebviewWindow().setFocus().catch(console.error);
-						}}
-					/>
-				</div>
-				<div className="popup-apps-scroll" ref={listRef}>
-					{loading ? (
-						<div aria-hidden>
-							{Array.from({ length: 8 }, (_, i) => (
-								<div className="popup-app-row popup-skeleton-row" key={i}>
-									<div className="popup-app-icon popup-skeleton-box" />
-									<div className="popup-skeleton-line" />
-								</div>
-							))}
-						</div>
-					) : flat.length > 0 ? (
-						sections.map((sec) => (
-							<div key={sec.title ?? "all"}>
-								{sec.title && <div className="popup-section-label">{sec.title}</div>}
-								{sec.items.map((app) => {
-									const gi = flatIndex.get(app) ?? 0;
-									const icon = listIcons[app.path];
-									const alreadyPinned = pinned.some((p) => isSameApp(p, app));
-									return (
-										<div
-											key={`${app.path}::${app.name}`}
-											data-idx={gi}
-											className={`popup-app-row${gi === selectedIndex ? " selected" : ""}${alreadyPinned ? " is-pinned" : ""}`}
-											onClick={() => (alreadyPinned ? onClose() : onAdd(app))}
-											onMouseEnter={() => setSelectedIndex(gi)}
-										>
-											<div className="popup-app-icon">
-												{icon ? (
+		<motion.div
+			{...POPUP_MOTION}
+			ref={containerRef}
+			className="add-app-popup"
+			role="dialog"
+			aria-label={t("dock.menu.addApp")}
+			style={{ bottom, maxHeight: window.innerHeight - bottom - 8 }}
+			onClick={(e) => e.stopPropagation()}
+		>
+			<div className="popup-search-row">
+				<Search size={14} strokeWidth={2} aria-hidden="true" />
+				<input
+					ref={inputRef}
+					type="text"
+					className="popup-search-input"
+					role="combobox"
+					aria-expanded="true"
+					aria-controls="dock-app-list"
+					aria-activedescendant={flat.length ? `dock-app-${selectedIndex}` : undefined}
+					placeholder={t("dock.addApp.searchPlaceholder")}
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+					onMouseDown={() => {
+						void getCurrentWebviewWindow().setFocus().catch(console.error);
+					}}
+				/>
+			</div>
+			<div id="dock-app-list" role="listbox" className="popup-apps-scroll" ref={listRef}>
+				{loading ? (
+					<div aria-hidden>
+						{Array.from({ length: 8 }, (_, i) => (
+							<div className="popup-app-row popup-skeleton-row" key={i}>
+								<div className="popup-app-icon popup-skeleton-box" />
+								<div className="popup-skeleton-line" />
+							</div>
+						))}
+					</div>
+				) : flat.length > 0 ? (
+					sections.map((sec) => (
+						<div key={sec.title ?? "all"} role="group" aria-label={sec.title ?? undefined}>
+							{sec.title && <div className="popup-section-label">{sec.title}</div>}
+							{sec.items.map((app) => {
+								const gi = flatIndex.get(app) ?? 0;
+								const icon = listIcons[app.path];
+								const alreadyPinned = pinned.some((p) => isSameApp(p, app));
+								return (
+									<div
+										key={`${app.path}::${app.name}`}
+										id={`dock-app-${gi}`}
+										role="option"
+										aria-selected={gi === selectedIndex}
+										data-app-path={app.path}
+										className={`popup-app-row${gi === selectedIndex ? " selected" : ""}${alreadyPinned ? " is-pinned" : ""}`}
+										onClick={() => (alreadyPinned ? onClose() : onAdd(app))}
+										onMouseEnter={() => setSelectedIndex(gi)}
+									>
+										<div className="popup-app-icon">
+											{flower(app, icon) ||
+												(icon ? (
 													<img
 														key={icon}
 														src={icon}
@@ -2910,23 +3548,26 @@ function AddAppPopup({
 													/>
 												) : (
 													<span className="popup-app-initial">{app.name[0]}</span>
-												)}
-											</div>
-											<span className="popup-app-name">{app.name}</span>
-											<span className="popup-app-pin">{alreadyPinned ? "✓" : "+"}</span>
+												))}
 										</div>
-									);
-								})}
-							</div>
-						))
-					) : (
-						<div className="popup-empty">
-							{debouncedSearch.trim() ? t("dock.addApp.noResults") : t("dock.addApp.emptyHint")}
+										<span className="popup-app-name">{app.name}</span>
+										{alreadyPinned ? (
+											<Check size={15} strokeWidth={2.25} className="popup-app-pin" />
+										) : (
+											<Plus size={15} strokeWidth={2} className="popup-app-pin" />
+										)}
+									</div>
+								);
+							})}
 						</div>
-					)}
-				</div>
-			</motion.div>
-		</div>
+					))
+				) : (
+					<div className="popup-empty">
+						{search.trim() ? t("dock.addApp.noResults") : t("dock.addApp.emptyHint")}
+					</div>
+				)}
+			</div>
+		</motion.div>
 	);
 }
 

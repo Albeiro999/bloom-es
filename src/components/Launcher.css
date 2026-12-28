@@ -1,0 +1,477 @@
+/* Bloom Search. It fills the whole notch, which is as tall as it asks for: the
+   heights here are repeated in Launcher.tsx. Fills are neutral; the accent is
+   kept for the button of the direct answer. */
+.launcher {
+	position: absolute;
+	/* Over the padding at the sides of .bloom */
+	inset: 0 -12px;
+	overflow: clip;
+	border-radius: 0 0 18px 18px;
+	color: var(--bloom-text, white);
+	font-size: 12.5px;
+	user-select: none;
+	--launcher-fill: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	--launcher-fill-on: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+.launcher button {
+	flex: none;
+	width: 26px;
+	height: 26px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--bloom-text-muted);
+	cursor: pointer;
+	transition: transform 90ms ease;
+}
+
+.launcher button:hover {
+	background: var(--launcher-fill-on);
+	color: var(--bloom-text, white);
+}
+
+.launcher button:active {
+	transform: scale(0.9);
+}
+
+/* What is typed, with the rest of the name it would become with Tab */
+.launcher-field {
+	display: flex;
+	align-items: center;
+	/* In line with the icons and the titles below */
+	gap: 17px;
+	height: 56px;
+	box-sizing: border-box;
+	padding: 0 16px 0 22px;
+}
+
+.launcher-field > svg {
+	flex: none;
+	color: var(--bloom-text-muted);
+}
+
+.launcher-input {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	font-size: 17px;
+	font-weight: 500;
+	letter-spacing: -0.005em;
+}
+
+.launcher-input input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	caret-color: var(--bloom-accent, #007aff);
+	user-select: text;
+}
+
+.launcher-input input::placeholder {
+	color: var(--bloom-text-muted);
+	font-weight: 400;
+}
+
+.launcher-rest {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	white-space: pre;
+	color: var(--bloom-text-muted);
+}
+
+.launcher-rest span {
+	visibility: hidden;
+}
+
+/* What is below has its final size from the start, and the notch uncovers it as
+   it grows. */
+.launcher > [role="listbox"] {
+	position: relative;
+	left: 50%;
+	width: 520px;
+	margin-left: -260px;
+	box-sizing: border-box;
+	padding: 0 8px;
+}
+
+.launcher > .launcher-list {
+	padding-bottom: 8px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+
+.launcher [role="option"] {
+	cursor: pointer;
+	/* The row just left fades; the new one is there at once. */
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.launcher [aria-selected="true"] {
+	background: var(--launcher-fill-on);
+	transition: transform 90ms ease;
+}
+
+.launcher-row,
+.launcher-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	box-sizing: border-box;
+	animation: launcher-fade 120ms ease-out;
+}
+
+.launcher-row {
+	height: 44px;
+	padding: 0 10px 0 9px;
+	border-radius: 10px;
+}
+
+.launcher-row:active,
+.launcher-card:active {
+	transform: scale(0.985);
+}
+
+.launcher-icon {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	display: grid;
+	place-items: center;
+}
+
+.launcher-icon > img,
+.launcher-icon > .bloom-badge {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+/* As on the Dock with black-and-white icons */
+.launcher-icon > img.is-mono {
+	filter: grayscale(1) contrast(1.1) brightness(1.05);
+	opacity: 0.9;
+}
+
+.launcher-glyph,
+.launcher-icon-wait {
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+	border-radius: 9px;
+	background: var(--launcher-fill-on);
+}
+
+.launcher-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.launcher-text > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.launcher-title {
+	font-weight: 600;
+	letter-spacing: -0.005em;
+}
+
+.launcher-title:has(mark) {
+	color: var(--bloom-text-muted);
+}
+
+.launcher-title mark {
+	background: none;
+	color: var(--bloom-text, white);
+}
+
+.launcher-sub {
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+}
+
+.launcher-sub.is-error {
+	color: #ff8a80;
+}
+
+.light-mode .launcher-sub.is-error {
+	color: #b3261e;
+}
+
+.launcher-hint {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--bloom-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.launcher-hint > svg {
+	margin-right: 4px;
+}
+
+/* The direct answer */
+.launcher-card {
+	height: 90px;
+	margin-bottom: 4px;
+	padding: 0 16px 0 14px;
+	border-radius: 10px;
+	background: var(--launcher-fill);
+}
+
+.launcher-art {
+	flex: none;
+	width: 42px;
+	height: 42px;
+	display: grid;
+	place-items: center;
+	border-radius: 12px;
+	background: var(--launcher-fill-on);
+	font-size: 22px;
+	font-weight: 500;
+}
+
+.launcher-art:has(.launcher-dial) {
+	background: none;
+}
+
+.launcher-dial circle {
+	fill: none;
+	stroke: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
+	stroke-width: 5;
+}
+
+.launcher-dial circle + circle {
+	stroke: var(--bloom-text, white);
+	stroke-linecap: round;
+	transform: rotate(-90deg);
+	transform-origin: center;
+}
+
+.launcher-day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 19px;
+	font-variant-numeric: tabular-nums;
+}
+
+.launcher-day small {
+	font-size: 9px;
+	line-height: 10px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.launcher-answer {
+	font-size: 28px;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	line-height: 34px;
+	font-variant-numeric: tabular-nums;
+}
+
+.launcher-answer.is-long {
+	font-size: 18px;
+	letter-spacing: -0.01em;
+	line-height: 26px;
+}
+
+.launcher-do {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 9px;
+	background: var(--launcher-fill-on);
+	font-weight: 600;
+}
+
+[aria-selected="true"] > .launcher-do {
+	/* A little darker than the accent, for text this small on it */
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 90%, black);
+	color: var(--bloom-on-accent, white);
+}
+
+/* Before typing: programs, and things to try */
+.launcher-empty > * {
+	animation: launcher-in 200ms 35ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.launcher-empty > .launcher-tries {
+	animation-delay: 70ms;
+}
+
+.launcher-recent {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+}
+
+.launcher-tile {
+	min-width: 0;
+	height: 100px;
+	box-sizing: border-box;
+	margin-bottom: 12px;
+	padding: 12px 6px 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	border-radius: 12px;
+}
+
+.launcher-tile .launcher-icon {
+	width: 42px;
+	height: 42px;
+}
+
+.launcher-tile .launcher-icon-wait {
+	border-radius: 13px;
+}
+
+/* The flower turns one place as it is chosen, and ends as it began. */
+@media (prefers-reduced-motion: no-preference) {
+	.launcher-tile[aria-selected="true"] .bloom-badge-petals {
+		transform: rotate(var(--petal));
+	}
+}
+
+.launcher-name {
+	max-width: 100%;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 13px;
+	text-align: center;
+	text-wrap: balance;
+	white-space: normal;
+}
+
+.launcher-tries {
+	display: flex;
+	justify-content: center;
+	gap: 8px;
+}
+
+.launcher-try {
+	height: 32px;
+	box-sizing: border-box;
+	padding: 0 14px;
+	display: flex;
+	align-items: center;
+	border-radius: 16px;
+	background: var(--launcher-fill);
+	color: var(--bloom-text-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+}
+
+.launcher-try[aria-selected="true"] {
+	color: var(--bloom-text, white);
+}
+
+.launcher-tile:active,
+.launcher-try:active {
+	transform: scale(0.97);
+}
+
+@keyframes launcher-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+@keyframes launcher-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+/* A list that scrolls fades where it goes on. One that fits has no scroll, so
+   none of this applies. */
+@property --launcher-above {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --launcher-below {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+	.launcher-list {
+		mask-image: linear-gradient(
+			transparent,
+			#000 var(--launcher-above),
+			#000 calc(100% - var(--launcher-below)),
+			transparent
+		);
+		animation: launcher-edges linear both;
+		animation-timeline: scroll(self);
+	}
+}
+
+@keyframes launcher-edges {
+	from {
+		--launcher-above: 0px;
+		--launcher-below: 26px;
+	}
+	10%,
+	90% {
+		--launcher-above: 26px;
+		--launcher-below: 26px;
+	}
+	to {
+		--launcher-above: 26px;
+		--launcher-below: 0px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.launcher-row,
+	.launcher-card,
+	.launcher-empty > * {
+		animation: none;
+	}
+
+	.launcher *,
+	.launcher [aria-selected="true"] {
+		transition: none;
+	}
+}

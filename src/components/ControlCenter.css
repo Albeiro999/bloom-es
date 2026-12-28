@@ -1,0 +1,375 @@
+/* The control center, below the notch's 36px strip. Its colours come from the
+   theme; the accent only marks what is switched on. */
+.cc {
+	position: absolute;
+	inset: 36px 0 0;
+	z-index: 2;
+	box-sizing: border-box;
+	padding: 4px 14px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	color: var(--bloom-text, white);
+	font-size: 11.5px;
+	font-weight: 500;
+	user-select: none;
+	--cc-fill: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	--cc-fill-hover: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+	/* The colour of what sits over a bar's fill: the opposite of the text. */
+	--cc-inverse: #17181c;
+}
+
+.light-mode .cc {
+	--cc-inverse: #fff;
+}
+
+.cc button {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.cc :focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 2px;
+}
+
+/* The blocks come in one after another. */
+.cc > * {
+	animation: cc-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cc > :nth-child(2) {
+	animation-delay: 35ms;
+}
+.cc > :nth-child(3) {
+	animation-delay: 70ms;
+}
+.cc > :nth-child(4) {
+	animation-delay: 105ms;
+}
+
+@keyframes cc-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+.cc-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+/* Volume and brightness */
+.cc-bar {
+	position: relative;
+	height: 42px;
+	border-radius: 14px;
+	background: var(--cc-fill);
+}
+
+.cc-bar-track {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: inherit;
+	cursor: pointer;
+	touch-action: none;
+}
+
+.cc-bar-face {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.cc-bar-face span {
+	margin-left: auto;
+}
+
+.cc-bar-face span + svg {
+	margin-right: -5px;
+}
+
+.cc-bar-face.is-filled {
+	background: color-mix(in srgb, var(--bloom-text, white) 92%, var(--cc-inverse));
+	color: var(--cc-inverse);
+	/* Short enough to stay under the finger, long enough to smooth the wheel's steps. */
+	transition: clip-path 70ms linear;
+}
+
+/* Over the bar's icon and its chevron */
+.cc-bar .cc-bar-mute,
+.cc-bar .cc-bar-more {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 40px;
+	height: 100%;
+	border-radius: 14px;
+}
+
+.cc-bar .cc-bar-more {
+	left: auto;
+	right: 0;
+	width: 32px;
+}
+
+/* Wi-Fi and Bluetooth */
+.cc-card {
+	display: flex;
+	height: 48px;
+	border-radius: 14px;
+	background: var(--cc-fill);
+	transition: background-color 140ms ease;
+}
+
+.cc-card:hover {
+	background: var(--cc-fill-hover);
+}
+
+.cc-card.is-on {
+	/* A little darker than the accent: its second line is small. */
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 88%, black);
+	color: var(--bloom-on-accent, white);
+}
+
+.cc-card.is-on:hover {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 95%, black);
+}
+
+.cc-card .cc-card-toggle {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding-left: 13px;
+	border-radius: 14px;
+	text-align: left;
+}
+
+.cc-card svg {
+	flex: none;
+}
+
+.cc-card-text {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.cc-card-name {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.cc-card-status {
+	overflow: hidden;
+	font-size: 10.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0.8;
+}
+
+.cc-card.is-on .cc-card-status {
+	opacity: 1;
+}
+
+.cc-card .cc-card-open {
+	width: 32px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 14px;
+	opacity: 0.75;
+}
+
+.cc-card .cc-card-open:hover {
+	opacity: 1;
+}
+
+/* How the Dock and the Island show: the chosen way is always in sight. */
+.cc-modes {
+	display: grid;
+	gap: 6px;
+	margin-top: 2px;
+}
+
+.cc-mode {
+	display: grid;
+	grid-template-columns: 66px 1fr;
+	align-items: center;
+}
+
+.cc-mode-label {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--bloom-text-muted);
+}
+
+.cc-segments {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	padding: 2px;
+	border-radius: 10px;
+	background: var(--cc-fill);
+}
+
+.cc-segment-thumb {
+	position: absolute;
+	inset: 2px auto 2px 2px;
+	width: calc((100% - 4px) / 3);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--bloom-text, white) 17%, transparent);
+	transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.light-mode .cc-segment-thumb {
+	background: #fff;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.cc-segments button {
+	position: relative;
+	height: 26px;
+	border-radius: 8px;
+	font-size: 11px;
+	color: var(--bloom-text-muted);
+	transition: color 140ms ease;
+}
+
+.cc-segments button:hover,
+.cc-segments button[aria-checked="true"] {
+	color: var(--bloom-text, white);
+}
+
+.cc-segments button[aria-checked="true"] {
+	font-weight: 600;
+}
+
+/* Round buttons */
+.cc-buttons {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 4px;
+}
+
+.cc-buttons:has(> :nth-child(1):nth-last-child(-n + 4)) {
+	justify-content: center;
+	gap: 14px;
+}
+
+.cc .cc-button {
+	width: 36px;
+	height: 36px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--cc-fill);
+	transition:
+		background-color 140ms ease,
+		transform 90ms ease;
+}
+
+.cc .cc-button:hover {
+	background: var(--cc-fill-hover);
+}
+
+.cc .cc-button.is-on {
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, white);
+}
+
+.cc .cc-button:active {
+	transform: scale(0.94);
+}
+
+.cc .cc-button:disabled {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+/* Where the sound plays */
+.cc-sheet {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.cc .cc-sheet-back {
+	align-self: flex-start;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 28px;
+	padding-right: 8px;
+	border-radius: 9px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.cc-sheet-list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.cc-sheet-list p {
+	margin: auto;
+	color: var(--bloom-text-muted);
+}
+
+.cc .cc-sheet-list button {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 40px;
+	padding: 0 14px;
+	border-radius: 12px;
+	background: var(--cc-fill);
+	text-align: left;
+}
+
+.cc .cc-sheet-list button:hover {
+	background: var(--cc-fill-hover);
+}
+
+.cc .cc-sheet-list button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cc .cc-sheet-list button[aria-pressed="true"] {
+	font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cc > *,
+	.cc-segment-thumb,
+	.cc-bar-face.is-filled {
+		animation: none;
+		transition: none;
+	}
+}

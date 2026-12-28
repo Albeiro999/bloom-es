@@ -224,6 +224,36 @@ fn parse_marker_secondaries(
         .collect()
 }
 
+/// Puts the user's own taskbar auto-hide setting back while Bloom has the
+/// taskbar hidden, without showing it. Windows is about to end the session
+/// (sign-out, restart, shutdown): it ends Bloom and its watchdog without
+/// letting either restore anything, and Explorer keeps the auto-hide Bloom
+/// set, so the next session would start with it (#218).
+pub fn restore_taskbar_auto_hide_setting() {
+    if !crate::state::NATIVE_TASKBAR_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let original = ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed);
+    if original == -1 {
+        return;
+    }
+    unsafe {
+        use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_SETSTATE, APPBARDATA};
+        use windows::Win32::UI::WindowsAndMessaging::FindWindowA;
+        let tray_class = windows::core::PCSTR(c"Shell_TrayWnd".as_ptr() as *const u8);
+        let Ok(tray_hwnd) = FindWindowA(tray_class, windows::core::PCSTR::null()) else {
+            return;
+        };
+        let mut abd = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            hWnd: tray_hwnd,
+            lParam: windows::Win32::Foundation::LPARAM(original as isize),
+            ..Default::default()
+        };
+        SHAppBarMessage(ABM_SETSTATE, &mut abd);
+    }
+}
+
 /// Restores the native taskbar after a previous session died with it hidden.
 /// The state saved in the marker becomes the original to restore; without it,
 /// the current state would be captured instead, and that is Bloom's own
@@ -502,7 +532,10 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
 
         // Startup retries and display/AppBar handlers can still try to hide the
         // taskbar after shutdown restored it, leaving the user without one.
-        if !visible && crate::state::SHUTTING_DOWN.load(std::sync::atomic::Ordering::Relaxed) {
+        if !visible
+            && (crate::state::SHUTTING_DOWN.load(std::sync::atomic::Ordering::Relaxed)
+                || crate::state::SESSION_ENDING.load(std::sync::atomic::Ordering::Relaxed))
+        {
             return false;
         }
 
@@ -1218,6 +1251,161 @@ pub fn get_window_relaunch_command(hwnd: HWND) -> Option<String> {
     get_window_string_property(hwnd, 2)
 }
 
+/// Reads the `System.AppUserModel.RelaunchIconResource` shell property of a
+/// window: the icon the taskbar shows for it, as `path,index`. Apps whose UI
+/// runs in a helper process set it to their own icon (Windhawk's window
+/// belongs to VSCodium.exe, whose class icon is VSCodium's).
+pub fn get_window_relaunch_icon(hwnd: HWND) -> Option<String> {
+    get_window_string_property(hwnd, 3)
+}
+
+/// Splits an icon location (`"C:\app\app.ico",0`, `%ProgramFiles%\a.exe,-101`)
+/// into its expanded file path and icon index. A location without an index
+/// uses the first icon.
+pub fn parse_icon_location(location: &str) -> Option<(String, i32)> {
+    let location = location.trim().trim_start_matches('@');
+    if location.is_empty() {
+        return None;
+    }
+    let (path, index) = match location.rsplit_once(',') {
+        Some((path, index)) if index.trim().parse::<i32>().is_ok() => {
+            (path, index.trim().parse::<i32>().ok()?)
+        }
+        _ => (location, 0),
+    };
+    let path = expand_env_vars(path.trim().trim_matches('"').trim());
+    if path.is_empty() {
+        return None;
+    }
+    Some((path, index))
+}
+
+/// The icon at an icon location, as a base64 PNG, at up to 256 px. Icon and
+/// image files are decoded directly; executables and libraries go through the
+/// shell's extractor, which handles both icon indexes and resource ids.
+pub fn icon_location_to_base64(location: &str) -> Option<String> {
+    let (path, index) = parse_icon_location(location)?;
+    if !std::path::Path::new(&path).is_file() {
+        return None;
+    }
+    let ext = std::path::Path::new(&path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if matches!(ext.as_str(), "ico" | "png") && index == 0 {
+        if let Some(icon) = image_file_to_base64(&path) {
+            return Some(icon);
+        }
+    }
+    unsafe {
+        use windows::Win32::UI::Shell::SHDefExtractIconW;
+        use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
+        let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut large = HICON::default();
+        // The size is packed as large | small << 16.
+        let size = 256u32 | (16u32 << 16);
+        if SHDefExtractIconW(
+            windows::core::PCWSTR(wide.as_ptr()),
+            index,
+            0,
+            Some(&mut large),
+            None,
+            size,
+        )
+        .is_err()
+        {
+            return None;
+        }
+        if large.is_invalid() {
+            return None;
+        }
+        let result = icon_to_base64(large);
+        let _ = DestroyIcon(large);
+        result
+    }
+}
+
+/// Folders too general to say which app a program belongs to.
+fn is_shared_folder(dir: &str) -> bool {
+    let dir = dir.trim_end_matches('\\').to_ascii_lowercase();
+    let windows = std::env::var("SystemRoot")
+        .unwrap_or_else(|_| "C:\\Windows".into())
+        .to_ascii_lowercase();
+    let mut shared: Vec<String> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
+        .iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .map(|v| v.trim_end_matches('\\').to_ascii_lowercase())
+        .collect();
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let local = local.trim_end_matches('\\').to_ascii_lowercase();
+        shared.push(format!("{local}\\programs"));
+        shared.push(local);
+    }
+    if let Ok(roaming) = std::env::var("APPDATA") {
+        shared.push(roaming.trim_end_matches('\\').to_ascii_lowercase());
+    }
+    // A drive root, or anything inside Windows itself.
+    dir.len() <= 2
+        || dir == windows
+        || dir.starts_with(&format!("{windows}\\"))
+        || shared.contains(&dir)
+}
+
+/// The installed app a helper program belongs to, found by folder: the one
+/// installed executable whose folder holds `exe`, nearest first. Riot Client's
+/// window belongs to `Riot Client\RiotClientElectron\Riot Client.exe` while
+/// Start launches `Riot Client\RiotClientServices.exe`, and the window says
+/// nothing else about it. Returns that executable's path. An `exe` that is
+/// itself installed, shared folders, and folders holding several installed
+/// executables give nothing, as do programs more than one folder below.
+pub fn install_folder_owner<'a>(
+    exe: &str,
+    installed: impl Iterator<Item = &'a str>,
+    is_shared: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let exe_lc = exe.to_ascii_lowercase().replace('/', "\\");
+    let mut candidates: Vec<(String, String)> = Vec::new();
+    for path in installed {
+        let path_lc = path.to_ascii_lowercase().replace('/', "\\");
+        if !path_lc.ends_with(".exe") {
+            continue;
+        }
+        if path_lc == exe_lc {
+            return None;
+        }
+        let Some((dir, _)) = path_lc.rsplit_once('\\') else {
+            continue;
+        };
+        // At most one folder down: a launcher's games live deeper below it
+        // (Steam\steamapps\common\<game>) and are apps of their own.
+        let below = exe_lc.strip_prefix(&format!("{dir}\\"));
+        if below.is_some_and(|rest| rest.matches('\\').count() <= 1) && !is_shared(dir) {
+            candidates.push((dir.to_string(), path.to_string()));
+        }
+    }
+    let deepest = candidates.iter().map(|(dir, _)| dir.len()).max()?;
+    let mut owners = candidates
+        .into_iter()
+        .filter(|(dir, _)| dir.len() == deepest);
+    let (_, owner) = owners.next()?;
+    // Several apps in one folder: the folder alone can't say which.
+    if owners.any(|(_, other)| !other.eq_ignore_ascii_case(&owner)) {
+        return None;
+    }
+    Some(owner)
+}
+
+/// [`install_folder_owner`] against the installed-apps scan.
+pub fn installed_owner_of(exe: &str) -> Option<String> {
+    let installed = crate::state::INSTALLED_APPS_CACHE.get()?.lock().ok()?;
+    install_folder_owner(
+        exe,
+        installed.iter().map(|app| app.path.as_str()),
+        is_shared_folder,
+    )
+}
+
 /// The executable named by a relaunch command, when the command is a bare,
 /// existing `.exe` path without arguments. Commands with arguments (browser
 /// profiles, launchers) are not an app identity and are ignored.
@@ -1314,6 +1502,36 @@ pub unsafe fn hbitmap_to_base64(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP)
         )
         .ok()?;
     wic_bitmap_to_base64(&factory, &bitmap)
+}
+
+/// Like `hbitmap_to_base64`, but keeps only the `width` x `height` area at
+/// (`x`, `y`).
+pub unsafe fn hbitmap_region_to_base64(
+    hbitmap: windows::Win32::Graphics::Gdi::HBITMAP,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Option<String> {
+    let factory: IWICImagingFactory =
+        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let bitmap = factory
+        .CreateBitmapFromHBITMAP(
+            hbitmap,
+            windows::Win32::Graphics::Gdi::HPALETTE::default(),
+            windows::Win32::Graphics::Imaging::WICBitmapUsePremultipliedAlpha,
+        )
+        .ok()?;
+    let clipper = factory.CreateBitmapClipper().ok()?;
+    let rect = windows::Win32::Graphics::Imaging::WICRect {
+        X: x,
+        Y: y,
+        Width: width,
+        Height: height,
+    };
+    clipper.Initialize(&bitmap, &rect).ok()?;
+    let source: windows::Win32::Graphics::Imaging::IWICBitmapSource = clipper.cast().ok()?;
+    wic_bitmap_to_base64(&factory, &source)
 }
 
 unsafe fn wic_bitmap_to_base64(
@@ -1492,7 +1710,8 @@ pub fn save_settings_batch_file(
     Ok(settings)
 }
 
-/// Load settings.json into the in-memory cache. Call once at startup.
+/// Load settings.json into the in-memory cache. Call once at startup, before
+/// any window opens.
 pub fn init_settings_cache(app: &tauri::AppHandle) {
     use crate::state::SETTINGS_CACHE;
     use tauri::Manager;
@@ -1506,8 +1725,15 @@ pub fn init_settings_cache(app: &tauri::AppHandle) {
     {
         match read_settings_file(&path) {
             Ok(settings) => {
-                if let Ok(mut cache) = cache.lock() {
-                    *cache = settings;
+                let hud_changed = match cache.lock() {
+                    Ok(mut cache) => {
+                        *cache = settings;
+                        crate::services::publish_hud_config(&cache)
+                    }
+                    Err(_) => false,
+                };
+                if hud_changed {
+                    crate::services::wake_cursor_worker();
                 }
             }
             // Set a corrupt file aside so Bloom starts with defaults and can
@@ -1526,21 +1752,43 @@ pub fn init_settings_cache(app: &tauri::AppHandle) {
 
 /// Replace the entire settings cache (used by save_setting and the file watcher).
 ///
-/// Uses `get_or_init` rather than `get().unwrap()`: a webview can invoke
-/// `save_setting` before the setup hook has initialized the cache, and a panic
-/// on the main thread inside a WebView2 callback cannot unwind, which aborts
-/// the process.
+/// Uses `get_or_init` rather than `get().unwrap()`: tests come here without
+/// `init_settings_cache`, and a panic on the main thread inside a WebView2
+/// callback cannot unwind, which aborts the process.
 pub fn replace_settings_cache(new_settings: std::collections::HashMap<String, serde_json::Value>) {
     let cache = crate::state::SETTINGS_CACHE
         .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Ok(mut cache) = cache.lock() {
-        *cache = new_settings;
+    let hud_changed = match cache.lock() {
+        Ok(mut cache) => {
+            *cache = new_settings;
+            crate::services::publish_hud_config(&cache)
+        }
+        Err(_) => false,
+    };
+    if hud_changed {
+        crate::services::wake_cursor_worker();
     }
 }
 
 pub fn get_bloom_scale(_app: &tauri::AppHandle) -> f64 {
-    get_setting_str(_app, "bloom-scale")
-        .and_then(|s| s.parse::<f64>().ok())
+    let cache = crate::state::SETTINGS_CACHE.get();
+    let guard = cache.and_then(|cache| cache.lock().ok());
+    let value = guard
+        .as_ref()
+        .and_then(|settings| settings.get("bloom-scale"));
+    bloom_scale_from(value)
+}
+
+/// The `bloom-scale` a settings value means: a string `str::parse::<f64>`
+/// reads, as is (no trimming, no range check), and 1.0 for anything else,
+/// including a missing key or a JSON number. The overlay reads the same
+/// value with `parseBloomScale` in hudSide.ts, so its HUD layout and the
+/// mouse hook's hit-testing agree; `bloom_scale_matches_the_overlay` pins
+/// both to one table.
+pub fn bloom_scale_from(value: Option<&serde_json::Value>) -> f64 {
+    value
+        .and_then(serde_json::Value::as_str)
+        .and_then(|text| text.parse::<f64>().ok())
         .unwrap_or(1.0)
 }
 
@@ -1602,6 +1850,39 @@ pub fn dock_previews_enabled() -> bool {
         })
 }
 
+/// Serializes read-modify-write updates of Bloom windows' `GWL_EXSTYLE`. The
+/// cursor worker, AppBar setup and commands rewrite it from several threads,
+/// and `refresh_layered_window_surface` briefly clears `WS_EX_LAYERED`.
+static EX_STYLE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Acquires `EX_STYLE_LOCK` without deadlocking `hwnd`'s owner thread.
+///
+/// A holder on another thread may be blocked in `SetWindowLongPtrW`, which
+/// sends `WM_STYLECHANGING` to the owner thread synchronously, so the owner
+/// thread handles sent messages while it waits instead of blocking.
+fn lock_ex_style(hwnd: HWND) -> std::sync::MutexGuard<'static, ()> {
+    use std::sync::TryLockError;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowThreadProcessId, PeekMessageW, MSG, PM_NOREMOVE, PM_QS_SENDMESSAGE,
+    };
+
+    if unsafe { GetWindowThreadProcessId(hwnd, None) != GetCurrentThreadId() } {
+        return EX_STYLE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    }
+    loop {
+        match EX_STYLE_LOCK.try_lock() {
+            Ok(guard) => return guard,
+            Err(TryLockError::Poisoned(poisoned)) => return poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => unsafe {
+                let mut msg = MSG::default();
+                let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+                std::thread::yield_now();
+            },
+        }
+    }
+}
+
 /// Makes a window click-through or not by its WS_EX_TRANSPARENT bit alone,
 /// keeping WS_EX_LAYERED set in both states.
 ///
@@ -1610,21 +1891,17 @@ pub fn dock_previews_enabled() -> bool {
 /// layered loses its transparency: its clear pixels inside the region paint
 /// opaque. Writes only when the style differs, so it can be called on every
 /// cursor update, which also restores the bits if tao rewrites the extended
-/// style (it does on its own flag changes, such as show and hide). Returns
-/// whether it changed anything.
+/// style (it does on its own flag changes, such as show and hide). The
+/// unlocked pre-check keeps those updates off `EX_STYLE_LOCK`; mid-refresh the
+/// cleared WS_EX_LAYERED fails it, so the write waits for the refresh.
+/// Returns whether it changed anything.
 pub fn set_click_through(hwnd: HWND, ignore: bool) -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE,
-    };
-    unsafe {
-        let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        let wanted = click_through_style(current, ignore);
-        if wanted == current {
-            return false;
-        }
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted as isize);
-        true
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWL_EXSTYLE};
+    let current = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    if click_through_style(current, ignore) == current {
+        return false;
     }
+    update_window_ex_style(hwnd, |style| click_through_style(style, ignore))
 }
 
 /// The extended style with WS_EX_LAYERED set and WS_EX_TRANSPARENT set only
@@ -1636,6 +1913,119 @@ fn click_through_style(style: u32, ignore: bool) -> u32 {
         layered | WS_EX_TRANSPARENT.0
     } else {
         layered & !WS_EX_TRANSPARENT.0
+    }
+}
+
+/// Applies `update` to a Bloom window's `GWL_EXSTYLE` under `EX_STYLE_LOCK`
+/// and writes the result when it differs. Returns whether it changed anything.
+pub fn update_window_ex_style(hwnd: HWND, update: impl FnOnce(u32) -> u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE,
+    };
+    let _guard = lock_ex_style(hwnd);
+    let current = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    let next = update(current);
+    if next == current {
+        return false;
+    }
+    unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize) };
+    true
+}
+
+/// The physical size a layered window's hit-test surface was last rebuilt at,
+/// so the rebuild runs only when a `Resized` event reports a new size.
+struct LayeredSurfaceTracker(std::cell::Cell<tauri::PhysicalSize<u32>>);
+
+impl LayeredSurfaceTracker {
+    /// Runs `refresh` for a new non-zero `size` (minimized windows report
+    /// zero) and records `size` only if `refresh` succeeds, so the next resize
+    /// retries a failed one.
+    fn refresh_if_needed(
+        &self,
+        size: tauri::PhysicalSize<u32>,
+        refresh: impl FnOnce() -> bool,
+    ) -> bool {
+        if size.width == 0 || size.height == 0 || self.0.get() == size {
+            return false;
+        }
+        let refreshed = refresh();
+        if refreshed {
+            self.0.set(size);
+        }
+        refreshed
+    }
+}
+
+/// Rebuilds `window`'s layered hit-test surface whenever a resize changes its
+/// size. Call it once the window is layered.
+///
+/// Tauri registers the listener through the event loop, so it misses resizes
+/// made during `setup`: size a window there before it becomes layered.
+pub fn watch_layered_surface(window: &tauri::WebviewWindow) {
+    let initial = window.inner_size().unwrap_or_default();
+    let tracker = LayeredSurfaceTracker(std::cell::Cell::new(initial));
+    let target = window.clone();
+    window.on_window_event(move |event| {
+        let tauri::WindowEvent::Resized(size) = event else {
+            return;
+        };
+        let Ok(hwnd) = target.hwnd() else {
+            return;
+        };
+        if tracker.refresh_if_needed(*size, || refresh_layered_window_surface(hwnd)) {
+            crate::diagnostics::record(
+                "layered_surface_refresh",
+                &format!(
+                    "window={} hwnd=0x{:x} size={}x{}",
+                    target.label(),
+                    hwnd.0 as usize,
+                    size.width,
+                    size.height
+                ),
+            );
+        }
+    });
+}
+
+/// Recreates a `WS_EX_LAYERED` window's Win32 hit-test surface after a resize.
+///
+/// Resizing a window that already has `WS_EX_LAYERED` set (without
+/// `SetLayeredWindowAttributes`) grows WebView2's visual output to the new size,
+/// while Windows can leave the layered hit-test surface clipped to the initial
+/// creation dimensions (e.g. `1920` logical px on ultrawide displays). Cycling
+/// `WS_EX_LAYERED` off and back on with `SWP_FRAMECHANGED` forces Windows to
+/// allocate a hit-test surface matching the current bounds.
+///
+/// Re-enabling `WS_EX_LAYERED` while `WS_VISIBLE` is set promotes the window
+/// into GDI `LWA_ALPHA` mode (`alpha = 255`), which paints an opaque backing
+/// inside the window region under transparent WebView2 areas. Temporarily
+/// clearing `WS_VISIBLE` via `GWL_STYLE` (instead of calling `ShowWindow(SW_HIDE)`)
+/// keeps Windows out of `LWA_ALPHA` mode without hiding or deactivating the
+/// window, so focused popups keep keyboard focus.
+fn refresh_layered_window_surface(hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_LAYERED,
+        WS_VISIBLE,
+    };
+    let _guard = lock_ex_style(hwnd);
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if (ex as u32 & WS_EX_LAYERED.0) == 0 {
+            return false;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let was_visible = (style as u32 & WS_VISIBLE.0) != 0;
+        if was_visible {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_VISIBLE.0 as isize));
+        }
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_LAYERED.0 as isize));
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        if was_visible {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+        }
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        SetWindowPos(hwnd, None, 0, 0, 0, 0, flags).is_ok()
     }
 }
 
@@ -1651,9 +2041,8 @@ fn click_through_style(style: u32, ignore: bool) -> u32 {
 pub fn re_assert_topmost(hwnd: HWND) {
     unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSENDCHANGING, SWP_NOSIZE, WS_EX_NOACTIVATE,
-            WS_EX_TOOLWINDOW,
+            SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSENDCHANGING, SWP_NOSIZE,
+            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         };
         // Set topmost without activating or notifying the window
         let _ = SetWindowPos(
@@ -1666,24 +2055,34 @@ pub fn re_assert_topmost(hwnd: HWND) {
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
         );
         // Re-stamp NOACTIVATE + TOOLWINDOW — HWND_TOPMOST can cause these to be reset
-        // by the shell on some Windows builds
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as usize;
-        let new_ex = ex | WS_EX_NOACTIVATE.0 as usize | WS_EX_TOOLWINDOW.0 as usize;
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex as isize);
+        // by the shell on some Windows builds. Keep the dock activatable while the
+        // Add App popup owns keyboard focus.
+        let dock_focused = crate::state::DOCK_KEYBOARD_FOCUS
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && crate::state::DOCK_HWND.load(std::sync::atomic::Ordering::Relaxed)
+                == hwnd.0 as isize;
+        update_window_ex_style(hwnd, |ex| {
+            let mut new_ex = ex | WS_EX_TOOLWINDOW.0;
+            if !dock_focused {
+                new_ex |= WS_EX_NOACTIVATE.0;
+            }
+            new_ex
+        });
     }
 }
 
 /// Captures an HWND to a base64-encoded PNG thumbnail, scaling it down if it exceeds max_width x max_height.
 pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Option<String> {
     unsafe {
-        use windows::Win32::Foundation::RECT;
+        use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
         use windows::Win32::Graphics::Gdi::{
             CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
             ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetWindowPlacement, IsWindow, WINDOWPLACEMENT,
+            GetWindowPlacement, IsWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG, WINDOWPLACEMENT,
+            WM_NULL,
         };
         #[link(name = "user32")]
         extern "system" {
@@ -1691,6 +2090,23 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
         }
 
         if !IsWindow(Some(hwnd)).as_bool() {
+            return None;
+        }
+
+        // PrintWindow waits for the window with no limit, so one that stopped
+        // answering would hold up every other thumbnail. It's asked first:
+        // IsHungAppWindow takes 5 s to notice.
+        if SendMessageTimeoutW(
+            hwnd,
+            WM_NULL,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG,
+            1000,
+            None,
+        )
+        .0 == 0
+        {
             return None;
         }
 
@@ -1816,11 +2232,54 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
 #[cfg(test)]
 mod tests {
     use super::{
-        click_through_style, expand_env_vars, is_placed_rect, marker_contents,
-        marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder, parse_marker_pid,
-        parse_marker_rect, parse_marker_secondaries, parse_marker_state, relaunch_executable,
-        saved_rect_still_on_screen, secondary_taskbar_target, url_shortcut_icon_line,
+        capture_hwnd_to_base64, click_through_style, expand_env_vars, is_placed_rect,
+        marker_contents, marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder,
+        parse_marker_pid, parse_marker_rect, parse_marker_secondaries, parse_marker_state,
+        relaunch_executable, saved_rect_still_on_screen, secondary_taskbar_target,
+        url_shortcut_icon_line,
     };
+    use super::{install_folder_owner, parse_icon_location};
+
+    #[test]
+    fn a_window_that_stopped_answering_does_not_hold_the_thumbnails() {
+        use std::sync::mpsc::channel;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+        };
+        let (window, created) = channel();
+        let (_end, ended) = channel::<()>();
+        std::thread::spawn(move || {
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    windows::core::w!("STATIC"),
+                    None,
+                    WS_POPUP | WS_VISIBLE,
+                    -4000,
+                    -4000,
+                    200,
+                    200,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            window.send(hwnd.unwrap().0 as isize).unwrap();
+            // Its thread never looks at its messages, as in a hung program.
+            let _ = ended.recv();
+        });
+        let hwnd = created.recv().unwrap();
+        let (capture, captured) = channel();
+        std::thread::spawn(move || {
+            capture.send(capture_hwnd_to_base64(HWND(hwnd as *mut _), 320, 200))
+        });
+        assert_eq!(
+            captured.recv_timeout(std::time::Duration::from_secs(5)),
+            Ok(None)
+        );
+    }
 
     #[test]
     fn picks_the_newest_squirrel_version_by_number() {
@@ -2298,5 +2757,511 @@ mod tests {
         assert!(!dock_setting_enabled(Some(&serde_json::json!("false"))));
         assert!(!dock_setting_enabled(Some(&serde_json::json!("invalid"))));
         assert!(!dock_setting_enabled(Some(&serde_json::json!(true))));
+    }
+
+    #[test]
+    fn layered_surface_tracker_records_only_successful_new_sizes() {
+        use super::LayeredSurfaceTracker;
+        use tauri::PhysicalSize;
+
+        let initial = PhysicalSize::new(2880, 900);
+        let grown = PhysicalSize::new(5120, 900);
+        let tracker = LayeredSurfaceTracker(std::cell::Cell::new(initial));
+        let unexpected = || -> bool { panic!("refresh must not run") };
+
+        assert!(!tracker.refresh_if_needed(initial, unexpected));
+        // A failed refresh keeps the old size recorded, so the next event retries.
+        assert!(!tracker.refresh_if_needed(grown, || false));
+        assert!(tracker.refresh_if_needed(grown, || true));
+        assert!(!tracker.refresh_if_needed(grown, unexpected));
+        // A minimized window reports a zero size, which neither refreshes nor
+        // replaces the recorded one.
+        assert!(!tracker.refresh_if_needed(PhysicalSize::new(0, 0), unexpected));
+        assert!(!tracker.refresh_if_needed(grown, unexpected));
+    }
+
+    #[test]
+    fn refresh_waits_for_cross_thread_style_writes_without_deadlocking() {
+        use super::{refresh_layered_window_surface, set_click_through, update_window_ex_style};
+        use std::sync::mpsc;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, GetWindowLongPtrW, GWL_EXSTYLE, WINDOW_EX_STYLE,
+            WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
+        };
+
+        // The window's owner thread runs off the test thread, so a deadlock
+        // fails the test instead of hanging it.
+        let (done, outcome) = mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            let hwnd = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                windows::core::w!("STATIC"),
+                windows::core::w!(""),
+                WS_POPUP,
+                -10000,
+                -10000,
+                1920,
+                600,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("create hidden test window");
+            let refreshed_unlayered = refresh_layered_window_surface(hwnd);
+            set_click_through(hwnd, true);
+
+            // The worker holds the lock while its `SetWindowLongPtrW` waits for
+            // this thread to handle the `WM_STYLECHANGING` it sends.
+            let raw = hwnd.0 as isize;
+            let (locked, worker_locked) = mpsc::channel();
+            let worker = std::thread::spawn(move || {
+                update_window_ex_style(HWND(raw as *mut _), |style| {
+                    let _ = locked.send(());
+                    style | WS_EX_TOOLWINDOW.0
+                })
+            });
+            worker_locked.recv().expect("worker takes the lock");
+            let refreshed = refresh_layered_window_surface(hwnd);
+            worker.join().expect("worker finishes");
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            let _ = DestroyWindow(hwnd);
+            let _ = done.send((refreshed_unlayered, refreshed, style));
+        });
+
+        let (refreshed_unlayered, refreshed, style) = outcome
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("owner thread finishes without deadlocking");
+        assert!(!refreshed_unlayered);
+        assert!(refreshed);
+        // The refresh restores the style it read after the worker's write.
+        assert_ne!(style & WS_EX_TOOLWINDOW.0, 0);
+        assert_ne!(style & WS_EX_LAYERED.0, 0);
+    }
+
+    #[test]
+    fn refresh_keeps_a_shown_window_shown_without_lwa_alpha() {
+        use super::refresh_layered_window_surface;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{
+            CreateRectRgn, DeleteObject, GetRgnBox, GetWindowRgn, SetWindowRgn,
+        };
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, GetLayeredWindowAttributes,
+            GetWindowLongPtrW, RegisterClassW, ShowWindow, GWL_EXSTYLE, GWL_STYLE,
+            LAYERED_WINDOW_ATTRIBUTES_FLAGS, SWP_HIDEWINDOW, SW_SHOW, WA_INACTIVE, WINDOWPOS,
+            WM_ACTIVATE, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_EX_LAYERED, WS_POPUP, WS_VISIBLE,
+        };
+
+        // Hiding or deactivating a window closes the dock's and notch's
+        // focused popups, so the refresh must never trigger either.
+        static HIDES: AtomicUsize = AtomicUsize::new(0);
+        static DEACTIVATES: AtomicUsize = AtomicUsize::new(0);
+        unsafe extern "system" fn count_events(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if msg == WM_WINDOWPOSCHANGED {
+                let pos = &*(lparam.0 as *const WINDOWPOS);
+                if pos.flags.contains(SWP_HIDEWINDOW) {
+                    HIDES.fetch_add(1, Ordering::Relaxed);
+                }
+            } else if msg == WM_ACTIVATE && (wparam.0 & 0xFFFF) as u32 == WA_INACTIVE {
+                DEACTIVATES.fetch_add(1, Ordering::Relaxed);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+
+        unsafe {
+            let instance = GetModuleHandleW(None).expect("module handle");
+            let class = windows::core::w!("BloomLayeredRefreshTest");
+            let window_class = WNDCLASSW {
+                lpfnWndProc: Some(count_events),
+                hInstance: instance.into(),
+                lpszClassName: class,
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&window_class), 0);
+            let hwnd = CreateWindowExW(
+                WS_EX_LAYERED,
+                class,
+                windows::core::w!(""),
+                WS_POPUP,
+                -10000,
+                -10000,
+                1920,
+                600,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .expect("create test window");
+            assert_ne!(
+                SetWindowRgn(hwnd, Some(CreateRectRgn(10, 20, 110, 70)), false),
+                0
+            );
+            let _ = ShowWindow(hwnd, SW_SHOW);
+            HIDES.store(0, Ordering::Relaxed);
+            DEACTIVATES.store(0, Ordering::Relaxed);
+
+            let refreshed = refresh_layered_window_surface(hwnd);
+            // DestroyWindow hides a visible window first, so read counters before it.
+            let hides = HIDES.load(Ordering::Relaxed);
+            let deactivates = DEACTIVATES.load(Ordering::Relaxed);
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            let mut alpha = 0u8;
+            let mut lwa_flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+            let has_lwa =
+                GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut lwa_flags))
+                    .is_ok();
+            let region = CreateRectRgn(0, 0, 0, 0);
+            let mut bounds = RECT::default();
+            let has_region = GetWindowRgn(hwnd, region).0 != 0;
+            let _ = GetRgnBox(region, &mut bounds);
+            let _ = DeleteObject(region.into());
+            let _ = DestroyWindow(hwnd);
+
+            assert!(refreshed);
+            assert_eq!(hides, 0);
+            assert_eq!(deactivates, 0);
+            assert_ne!(style & WS_VISIBLE.0, 0);
+            assert_ne!(ex_style & WS_EX_LAYERED.0, 0);
+            assert!(
+                !has_lwa,
+                "refresh must not promote window into LWA_ALPHA mode (alpha={alpha}, flags={:?})",
+                lwa_flags
+            );
+            assert!(has_region);
+            assert_eq!(
+                (bounds.left, bounds.top, bounds.right, bounds.bottom),
+                (10, 20, 110, 70)
+            );
+        }
+    }
+
+    /// `(settings value, bloom-scale)`. The same table is in
+    /// scripts/hudSide.test.ts (`BLOOM_SCALES`) for `parseBloomScale`.
+    const BLOOM_SCALES: [(&str, f64); 39] = [
+        ("1", 1.0),
+        ("1.0", 1.0),
+        ("1.25", 1.25),
+        ("0.8", 0.8),
+        ("1.3", 1.3),
+        ("+1.25", 1.25),
+        ("01.5", 1.5),
+        ("1.", 1.0),
+        (".5", 0.5),
+        ("1e0", 1.0),
+        ("1E0", 1.0),
+        ("12.5e-1", 1.25),
+        ("1.2000000000000002", 1.2000000000000002),
+        // Whitespace, empty and non-numeric: the default.
+        (" 1.25", 1.0),
+        ("1.25 ", 1.0),
+        ("\t1.25", 1.0),
+        ("", 1.0),
+        (" ", 1.0),
+        ("abc", 1.0),
+        ("1.25abc", 1.0),
+        ("0x10", 1.0),
+        ("1,25", 1.0),
+        ("1_0", 1.0),
+        (".", 1.0),
+        ("e5", 1.0),
+        ("1e", 1.0),
+        ("--1", 1.0),
+        // Zero and negatives are read as they are.
+        ("0", 0.0),
+        ("-0", -0.0),
+        ("-1", -1.0),
+        ("-1.25", -1.25),
+        // Infinity, in any case and by overflow.
+        ("inf", f64::INFINITY),
+        ("Infinity", f64::INFINITY),
+        ("INF", f64::INFINITY),
+        ("-inf", f64::NEG_INFINITY),
+        ("1e309", f64::INFINITY),
+        ("-1e400", f64::NEG_INFINITY),
+        ("1e-400", 0.0),
+        ("1e308", 1e308),
+    ];
+
+    #[test]
+    fn bloom_scale_matches_the_overlay() {
+        use super::bloom_scale_from;
+
+        for (text, expected) in BLOOM_SCALES {
+            let scale = bloom_scale_from(Some(&serde_json::json!(text)));
+            assert_eq!(scale.to_bits(), expected.to_bits(), "{text:?}");
+        }
+        for text in ["NaN", "nan", "-nan", "+NaN"] {
+            assert!(
+                bloom_scale_from(Some(&serde_json::json!(text))).is_nan(),
+                "{text:?}"
+            );
+        }
+        // Not a string, or missing: the default.
+        for value in [
+            serde_json::json!(1.25),
+            serde_json::json!(2),
+            serde_json::json!(true),
+            serde_json::json!(null),
+            serde_json::json!(["1.25"]),
+        ] {
+            assert_eq!(bloom_scale_from(Some(&value)), 1.0, "{value}");
+        }
+        assert_eq!(bloom_scale_from(None), 1.0);
+    }
+
+    #[test]
+    fn icon_location_splits_path_and_index() {
+        assert_eq!(
+            parse_icon_location(r"c:\Program Files\Windhawk\windhawk.ico,0"),
+            Some((r"c:\Program Files\Windhawk\windhawk.ico".into(), 0))
+        );
+        assert_eq!(
+            parse_icon_location(r#""C:\Apps\a.exe",-101"#),
+            Some((r"C:\Apps\a.exe".into(), -101))
+        );
+        assert_eq!(
+            parse_icon_location(r"C:\Apps\a.ico"),
+            Some((r"C:\Apps\a.ico".into(), 0))
+        );
+        assert_eq!(parse_icon_location("  "), None);
+    }
+
+    fn not_shared(dir: &str) -> bool {
+        dir.len() <= 2 || dir == r"c:\program files"
+    }
+
+    #[test]
+    fn helper_program_belongs_to_the_app_installed_above_it() {
+        let installed = [
+            r"C:\Riot Games\Riot Client\RiotClientServices.exe",
+            r"C:\Program Files\Other\other.exe",
+            "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+        ];
+        assert_eq!(
+            install_folder_owner(
+                r"C:\Riot Games\Riot Client\RiotClientElectron\Riot Client.exe",
+                installed.iter().copied(),
+                not_shared
+            ),
+            Some(r"C:\Riot Games\Riot Client\RiotClientServices.exe".into())
+        );
+    }
+
+    #[test]
+    fn installed_programs_and_shared_folders_keep_their_own_identity() {
+        let installed = [
+            r"C:\Program Files\Office\WINWORD.EXE",
+            r"C:\Program Files\Office\EXCEL.EXE",
+            r"C:\Program Files\Tool.exe",
+        ];
+        // Installed itself.
+        assert_eq!(
+            install_folder_owner(
+                r"C:\Program Files\Office\EXCEL.EXE",
+                installed.iter().copied(),
+                not_shared
+            ),
+            None
+        );
+        // Two apps share the nearest folder.
+        assert_eq!(
+            install_folder_owner(
+                r"C:\Program Files\Office\Helpers\helper.exe",
+                installed.iter().copied(),
+                not_shared
+            ),
+            None
+        );
+        // A game deep below its launcher is its own app.
+        let steam = [r"C:\Steam\steam.exe"];
+        assert_eq!(
+            install_folder_owner(
+                r"C:\Steam\steamapps\common\Game\game.exe",
+                steam.iter().copied(),
+                not_shared
+            ),
+            None
+        );
+        // Only a shared folder holds it.
+        assert_eq!(
+            install_folder_owner(
+                r"C:\Program Files\Unrelated\app.exe",
+                installed.iter().copied(),
+                not_shared
+            ),
+            None
+        );
+    }
+}
+
+/// The AppUserModelID in an app execution alias's reparse data
+/// (`IO_REPARSE_TAG_APPEXECLINK`): after the tag, sizes and a version come
+/// NUL-terminated UTF-16 strings, the package, the app id and the target.
+pub(crate) fn app_execution_alias_id(data: &[u8]) -> Option<String> {
+    const IO_REPARSE_TAG_APPEXECLINK: u32 = 0x8000_001B;
+    let tag = u32::from_le_bytes(data.get(0..4)?.try_into().ok()?);
+    if tag != IO_REPARSE_TAG_APPEXECLINK {
+        return None;
+    }
+    let units: Vec<u16> = data
+        .get(12..)?
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .collect();
+    let id = units.split(|&unit| unit == 0).nth(1)?;
+    Some(String::from_utf16_lossy(id)).filter(|id| id.contains('!'))
+}
+
+/// The Store app a Windows program hands off to, for pins of the program.
+/// On Windows 11, `notepad.exe`, `mspaint.exe` and `SnippingTool.exe` start
+/// the Store app named by the app execution alias of the same name in
+/// `%LOCALAPPDATA%\Microsoft\WindowsApps`, and `calc.exe` starts Calculator.
+/// Their windows belong to the Store app, so a pin of the program never
+/// matched them and the dock showed the app twice. Only programs named bare
+/// or in the Windows folder count, so a real program that shares an alias's
+/// name (python.exe) keeps its pin.
+pub(crate) fn packaged_app_for_program(path: &str) -> Option<String> {
+    let path = path.trim().trim_matches('"');
+    let file = std::path::Path::new(path).file_name()?.to_str()?;
+    if !file.to_ascii_lowercase().ends_with(".exe") {
+        return None;
+    }
+    if path.contains('\\') {
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        if !path
+            .to_ascii_lowercase()
+            .starts_with(&format!("{}\\", windows.to_ascii_lowercase()))
+        {
+            return None;
+        }
+    }
+    let alias = std::env::var("LOCALAPPDATA").ok().map(|local| {
+        std::path::Path::new(&local)
+            .join("Microsoft\\WindowsApps")
+            .join(file)
+    })?;
+    if let Some(id) = read_reparse_point(&alias)
+        .as_deref()
+        .and_then(app_execution_alias_id)
+    {
+        return Some(id);
+    }
+    // Calculator's stub has no alias.
+    const CALCULATOR: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+    if file.eq_ignore_ascii_case("calc.exe") && packaged_app_installed(CALCULATOR) {
+        return Some(CALCULATOR.into());
+    }
+    None
+}
+
+fn packaged_app_installed(app_id: &str) -> bool {
+    let Some(family) = app_id.split('!').next() else {
+        return false;
+    };
+    let Ok(local) = std::env::var("LOCALAPPDATA") else {
+        return false;
+    };
+    // Every installed package has its data folder here.
+    std::path::Path::new(&local)
+        .join("Packages")
+        .join(family)
+        .is_dir()
+}
+
+fn read_reparse_point(path: &std::path::Path) -> Option<Vec<u8>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+        OPEN_EXISTING,
+    };
+    use windows::Win32::System::IO::DeviceIoControl;
+    const FSCTL_GET_REPARSE_POINT: u32 = 0x0009_00A8;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        let handle = CreateFileW(
+            windows::core::PCWSTR(wide.as_ptr()),
+            0,
+            FILE_SHARE_READ,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
+            None,
+        )
+        .ok()?;
+        let mut buffer = vec![0u8; 16 * 1024];
+        let mut returned = 0u32;
+        let result = DeviceIoControl(
+            handle,
+            FSCTL_GET_REPARSE_POINT,
+            None,
+            0,
+            Some(buffer.as_mut_ptr() as _),
+            buffer.len() as u32,
+            Some(&mut returned),
+            None,
+        );
+        let _ = CloseHandle(handle);
+        result.ok()?;
+        buffer.truncate(returned as usize);
+        Some(buffer)
+    }
+}
+
+#[cfg(test)]
+mod app_execution_alias_tests {
+    use super::app_execution_alias_id;
+
+    fn alias(tag: u32, strings: &[&str]) -> Vec<u8> {
+        let mut data = tag.to_le_bytes().to_vec();
+        data.extend([0u8; 4]); // data length and reserved
+        data.extend(3u32.to_le_bytes()); // version
+        for text in strings {
+            for unit in text.encode_utf16().chain(Some(0)) {
+                data.extend(unit.to_le_bytes());
+            }
+        }
+        data
+    }
+
+    #[test]
+    fn reads_the_app_id_of_an_alias() {
+        let data = alias(
+            0x8000_001B,
+            &[
+                "Microsoft.WindowsNotepad_8wekyb3d8bbwe",
+                "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+                "C:\\Program Files\\WindowsApps\\Notepad\\Notepad.exe",
+                "0",
+            ],
+        );
+        assert_eq!(
+            app_execution_alias_id(&data).as_deref(),
+            Some("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")
+        );
+    }
+
+    #[test]
+    fn ignores_other_reparse_points_and_damaged_data() {
+        assert_eq!(
+            app_execution_alias_id(&alias(0xA000_000C, &["a", "b!c"])),
+            None
+        );
+        assert_eq!(
+            app_execution_alias_id(&alias(0x8000_001B, &["only one"])),
+            None
+        );
+        assert_eq!(app_execution_alias_id(&[0x1B, 0, 0]), None);
     }
 }

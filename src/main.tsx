@@ -1,12 +1,20 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { MotionConfig } from "framer-motion";
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { fillMirror } from "./hooks/settingsMirror";
 import { initI18n } from "./i18n";
 
-initI18n();
-
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-	<React.StrictMode>
-		<App />
-	</React.StrictMode>
-);
+void fillMirror().then(() => {
+	initI18n();
+	ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+		<React.StrictMode>
+			<MotionConfig reducedMotion="user">
+				<ErrorBoundary name="island">
+					<App />
+				</ErrorBoundary>
+			</MotionConfig>
+		</React.StrictMode>
+	);
+});

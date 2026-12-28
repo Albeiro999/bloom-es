@@ -3,7 +3,9 @@ import { listen, type Event } from "@tauri-apps/api/event";
 import { mirrorSetting } from "./settingsEvents";
 
 type SettingSetter = (value: any) => void;
-type SettingHandler = SettingSetter | { set: SettingSetter; defaultValue: unknown };
+// `raw` hands `set` the value as the backend sent it, unconverted, for a
+// setting the frontend must read exactly as Rust does.
+type SettingHandler = SettingSetter | { set: SettingSetter; defaultValue: unknown; raw?: boolean };
 
 function convertSettingValue(value: any): any {
 	if (value === "true") return true;
@@ -18,7 +20,7 @@ let removedKeyReloadTimer: number | undefined;
 /**
  * A removed key (value null) means "back to the default", but a plain handler
  * does not know its default. Reload the window once, after the burst of
- * events, so it starts again from the defaults (like reloadIfMirrorWasStale).
+ * events, so it starts again from the defaults.
  */
 function scheduleReloadForRemovedKey() {
 	window.clearTimeout(removedKeyReloadTimer);
@@ -56,7 +58,8 @@ export function useSettingsSync(
 				if (value != null) handler(convertSettingValue(value));
 				else scheduleReloadForRemovedKey();
 			} else if (handler) {
-				handler.set(convertSettingValue(value ?? handler.defaultValue));
+				const next = value ?? handler.defaultValue;
+				handler.set(handler.raw ? next : convertSettingValue(next));
 			}
 		};
 		const unlistenSC = listen("settings-changed", onSetting);

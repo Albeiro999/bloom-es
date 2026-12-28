@@ -44,6 +44,7 @@ pub fn with_window<R: Runtime, T>(
         .ok_or_else(|| "Missing settings window template".to_string())?;
     let window = WebviewWindowBuilder::from_config(app, config)
         .map_err(|e| e.to_string())?
+        .title(crate::i18n::native_text("/settings/title"))
         .icon(settings_icon()?)
         .map_err(|e| e.to_string())?
         .build()
@@ -71,7 +72,7 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
@@ -127,13 +128,101 @@ mod tests {
         with_window(app, |window, created| (window.clone(), created)).unwrap()
     }
 
-    // This uses real WebView2, but only hidden about:blank windows in a separate
-    // application profile. It never opens or clicks the user's Bloom windows.
+    /// The tests below use real WebView2, but only about:blank windows that
+    /// nobody sees, in an application profile of their own. They never open or
+    /// click the user's Bloom windows.
+    pub(crate) fn context(test: &str) -> tauri::Context {
+        let mut context = tauri::generate_context!();
+        context.config_mut().identifier = format!("com.sehaz.bloom.{test}");
+        context
+    }
+
+    #[test]
+    #[ignore = "real WebView2 window off the screen; run explicitly"]
+    fn a_window_left_hidden_gives_memory_back_until_it_is_shown() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL as NORMAL,
+        };
+        use windows::core::Interface;
+        use windows::Win32::Foundation::WPARAM;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SendMessageW, ShowWindow, SW_HIDE, SW_SHOWNA, WM_TIMER,
+        };
+
+        let mut context = context("hidden-memory-test");
+        context.config_mut().app.windows.clear();
+        let app = tauri::Builder::default()
+            .any_thread()
+            .setup(|app| {
+                let url = tauri::WebviewUrl::External("about:blank".parse().unwrap());
+                let window = tauri::WebviewWindowBuilder::new(app, "hidden", url)
+                    .visible(false)
+                    .focused(false)
+                    .skip_taskbar(true)
+                    .position(-32000.0, -32000.0)
+                    .build()?;
+                crate::services::save_memory_while_hidden(&window);
+                Ok(())
+            })
+            .build(context)
+            .unwrap();
+        let handle = app.handle().clone();
+        let worker = std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let window = loop {
+                    if let Some(window) = handle.get_webview_window("hidden") {
+                        break window;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                };
+                let hwnd = window.hwnd().unwrap();
+                let level = || {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    window
+                        .with_webview(move |webview| unsafe {
+                            let core = webview.controller().CoreWebView2().unwrap();
+                            let core: ICoreWebView2_19 = core.cast().unwrap();
+                            let mut level = NORMAL;
+                            core.MemoryUsageTargetLevel(&mut level).unwrap();
+                            tx.send(level).unwrap();
+                        })
+                        .unwrap();
+                    rx.recv_timeout(Duration::from_secs(10)).unwrap()
+                };
+                let becomes = |wanted| {
+                    let started = Instant::now();
+                    while level() != wanted {
+                        assert!(started.elapsed() < Duration::from_secs(5), "{wanted:?}");
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
+                };
+                let time_is_up = || unsafe {
+                    let id = WPARAM(crate::services::HIDDEN_WINDOW_ID);
+                    SendMessageW(hwnd, WM_TIMER, Some(id), None);
+                };
+                assert_eq!(level(), NORMAL);
+                for _ in 0..2 {
+                    // Hidden from the start, and then hidden again.
+                    time_is_up();
+                    becomes(LOW);
+                    let _ = unsafe { ShowWindow(hwnd, SW_SHOWNA) };
+                    becomes(NORMAL);
+                    let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
+                    assert_eq!(level(), NORMAL, "not at once");
+                }
+            }));
+            handle.exit(0);
+            result.is_ok()
+        });
+        assert_eq!(app.run_return(|_, _| {}), 0);
+        assert!(worker.join().unwrap());
+    }
+
     #[test]
     #[ignore = "real hidden WebView2 lifecycle; run explicitly"]
     fn settings_can_be_created_reused_destroyed_and_reopened() {
-        let mut context = tauri::generate_context!();
-        context.config_mut().identifier = "com.sehaz.bloom.settings-lifecycle-test".into();
+        let mut context = context("settings-lifecycle-test");
         context
             .config_mut()
             .app

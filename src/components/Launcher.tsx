@@ -1,0 +1,677 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { useIsPresent } from "framer-motion";
+import { CornerDownLeft, FolderOpen, Globe, Search, SquarePlus, X } from "lucide-react";
+import {
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	type KeyboardEvent,
+	type MouseEvent
+} from "react";
+import type { AppInfo, TrayApp } from "../dockApps";
+import { parseIconStyle, parseIconTone } from "../dockIconStyle";
+import { t, useTranslation } from "../i18n";
+import { AnswerCard } from "../search/AnswerCard";
+import { ACTION_ICONS, PAGE_ICONS } from "../search/icons";
+import { FLOWERS_KEY, parseFlowers } from "../bloomIcons/flowers";
+import { ProgramIcon, type IconLook } from "../search/ProgramIcon";
+import { joinPrograms, pinnedPrograms } from "../search/programs";
+import { remember, type Range, type SearchHistory } from "../search/rank";
+import {
+	buildRows,
+	recentPrograms,
+	suggestions,
+	type Action,
+	type FileHit,
+	type Row,
+	type SearchData
+} from "../search/results";
+import {
+	ACTION_IDS,
+	ACTION_WORDS,
+	CLOSES_ALL,
+	SETTINGS_PAGES,
+	type ActionId
+} from "../search/sources";
+import { ShelfTypeIcon } from "./ShelfTypeIcon";
+import "./Launcher.css";
+
+export interface LauncherProps {
+	/** Closes Bloom Search; `restore` gives the keyboard back to the previous window. */
+	onClose: (restore: boolean) => void;
+	/** Height its content needs, in CSS px, whenever it changes (56 to 400). */
+	onHeightChange: (height: number) => void;
+	onStartTimer: (seconds: number) => void;
+	onAddReminder: (text: string, at: number, every?: string) => void;
+}
+
+// Sizes shared with Launcher.css. The height comes from them, not from
+// measuring, so the notch starts to move in the same frame as the list.
+const FIELD = 56;
+const PAD = 8;
+const ROW = 44;
+/** The answer card with its gap below, over the height of a row. */
+const CARD_EXTRA = 50;
+/** What fades at the ends of a list that scrolls. */
+const EDGE = 26;
+const TRIES = 48;
+const TILES = 112;
+const MAX_HEIGHT = 400;
+
+const HISTORY_KEY = "bloom-search-history";
+const FILE_LIMIT = 12;
+/** A key every 40 ms is somebody still typing. */
+const FILE_DELAY_MS = 40;
+/** How long "Copied" and "Saved" stay before it closes. */
+const DONE_MS = 650;
+
+interface Programs {
+	all: AppInfo[];
+	pinned: AppInfo[];
+}
+
+interface QuickState {
+	mic_muted: boolean | null;
+	keep_awake: boolean;
+	dark_mode: boolean;
+}
+
+// What the last opening knew, so the next one is complete from its first frame.
+let installed: AppInfo[] = [];
+let known: Programs | null = null;
+
+const list = <T,>(command: string, args?: Record<string, unknown>) =>
+	invoke<T[]>(command, args).catch((e): T[] => {
+		console.error(`${command} failed:`, e);
+		return [];
+	});
+
+/** Shows the programs as they are known; resolves once the open windows are. */
+async function loadPrograms(show: (programs: Programs) => void): Promise<Programs> {
+	const scan = list<AppInfo>("get_installed_apps").then((apps) => {
+		if (apps.length) installed = apps;
+	});
+	const [windows, tray, pins] = await Promise.all([
+		list<AppInfo>("get_active_windows"),
+		list<TrayApp>("get_tray_apps"),
+		list<AppInfo>("load_pinned_apps")
+	]);
+	const join = () => {
+		const all = joinPrograms(installed.length ? installed : pins, windows, tray);
+		known = { all, pinned: pinnedPrograms(pins, all) };
+		show(known);
+		return known;
+	};
+	// The scan takes seconds right after Windows starts: the Dock's programs go first.
+	void scan.then(join);
+	return join();
+}
+
+function readHistory(): SearchHistory {
+	try {
+		const saved: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "{}");
+		return saved && typeof saved === "object" ? (saved as SearchHistory) : {};
+	} catch {
+		return {};
+	}
+}
+
+/** Same rules as a click on the Dock, except that it never minimizes. */
+async function openProgram(app: AppInfo) {
+	if (app.is_background && app.tray_ids) {
+		for (const trayId of app.tray_ids) {
+			try {
+				return await invoke("activate_tray_icon", { trayId });
+			} catch {
+				// Another of its icons, or opening it again, brings it up.
+			}
+		}
+	} else if (app.all_hwnds && app.all_hwnds.length > 1) {
+		const hwnds = app.all_hwnds.map(([hwnd]) => hwnd);
+		return invoke("focus_app_windows", { hwnds, toggle: false });
+	} else if (app.hwnd) {
+		return invoke("focus_window", { hwnd: app.hwnd, toggle: false });
+	}
+	return invoke("open_app", { appName: app.path });
+}
+
+/** The title with the letters that match lit up. */
+function Title({ text, ranges }: { text: string; ranges: Range[] }) {
+	const parts = ranges.map(([start, end], i) => (
+		<span key={start}>
+			{text.slice(i ? ranges[i - 1][1] : 0, start)}
+			<mark>{text.slice(start, end)}</mark>
+		</span>
+	));
+	return (
+		<>
+			{parts}
+			{text.slice(ranges.length ? ranges[ranges.length - 1][1] : 0)}
+		</>
+	);
+}
+
+function RowIcon({ row, look }: { row: Row; look: IconLook }) {
+	const { action } = row;
+	if (action.kind === "program" || action.kind === "window") {
+		return <ProgramIcon app={action.app} look={look} />;
+	}
+	const Icon =
+		action.kind === "command"
+			? ACTION_ICONS[action.id]
+			: action.kind === "page"
+				? PAGE_ICONS[action.id]
+				: Globe;
+	return (
+		<span className="launcher-glyph">
+			{action.kind === "file" ? (
+				<ShelfTypeIcon name={row.title} folder={action.folder} size={16} />
+			) : (
+				<Icon size={15} strokeWidth={2} />
+			)}
+		</span>
+	);
+}
+
+export function Launcher(props: LauncherProps) {
+	const { locale } = useTranslation();
+	const latest = useRef(props);
+	latest.current = props;
+	/** False while it fades out; opening it again then brings this same one back. */
+	const present = useIsPresent();
+	const [text, setText] = useState("");
+	const [programs, setPrograms] = useState(known);
+	const [found, setFound] = useState<{ query: string; files: FileHit[] }>({ query: "", files: [] });
+	const [quick, setQuick] = useState<QuickState | null>(null);
+	/** Null: the first row, whatever it is. */
+	const [chosen, setChosen] = useState<string | null>(null);
+	const [ctrl, setCtrl] = useState(false);
+	const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
+	const [history] = useState(readHistory);
+	const [settings] = useState(() => ({
+		files: localStorage.getItem("bloom-search-files") !== "false",
+		engine: localStorage.getItem("bloom-search-engine") ?? "google",
+		hour12: localStorage.getItem("bloom-time-format-24h") !== "true",
+		focusMode: localStorage.getItem("bloom-focus-mode") === "true"
+	}));
+	const [look, setLook] = useState<IconLook>(() => ({
+		style: parseIconStyle(localStorage.getItem("bloom-dock-icon-style")),
+		tone: parseIconTone(localStorage.getItem("bloom-dock-icon-tone")),
+		custom: {},
+		flowers: parseFlowers(localStorage.getItem(FLOWERS_KEY))
+	}));
+	const [reads, setReads] = useState(0);
+	const field = useRef<HTMLInputElement>(null);
+	const box = useRef<HTMLDivElement>(null);
+	const fresh = useRef<Promise<Programs> | null>(null);
+	const closed = useRef(false);
+	/** Something was opened or saved: a second Enter must not do it again. */
+	const done = useRef(false);
+	const closing = useRef(0);
+
+	const close = useRef((restore: boolean) => {
+		if (closed.current) return;
+		closed.current = true;
+		latest.current.onClose(restore);
+	}).current;
+
+	useEffect(() => {
+		if (!present) return;
+		closed.current = false;
+		done.current = false;
+		setText("");
+		setChosen(null);
+		setNotice(null);
+		const load = () => {
+			fresh.current = loadPrograms(setPrograms);
+		};
+		load();
+		invoke<QuickState>("get_quick_state").then(setQuick).catch(console.error);
+		invoke<Record<string, string>>("get_custom_icons")
+			.then((custom) => setLook((now) => ({ ...now, custom })))
+			.catch(console.error);
+		const scanned = listen("installed-apps-updated", load);
+		// The first search is answered before every folder has been read.
+		const read = listen("search-files-ready", () => setReads((count) => count + 1));
+		// The notch window is WS_EX_NOACTIVATE: DOM focus alone cannot receive
+		// typing, so the window is focused first.
+		void getCurrentWebviewWindow()
+			.setFocus()
+			.then(() => field.current?.focus())
+			.catch(console.error);
+		// Another window took over: the keyboard is already where the user wants it.
+		const lost = () => close(false);
+		window.addEventListener("blur", lost);
+		return () => {
+			window.removeEventListener("blur", lost);
+			void scanned.then((stop) => stop());
+			void read.then((stop) => stop());
+			window.clearTimeout(closing.current);
+		};
+	}, [present, close]);
+
+	const query = text.trim();
+	const wantsFiles = settings.files && query.length > 1;
+	const waitingFiles = wantsFiles && found.query !== query;
+	useEffect(() => {
+		if (!wantsFiles || !present) return;
+		let current = true;
+		const timer = window.setTimeout(async () => {
+			const files = await list<FileHit>("search_files", { query, limit: FILE_LIMIT });
+			if (current) setFound({ query, files });
+		}, FILE_DELAY_MS);
+		return () => {
+			current = false;
+			window.clearTimeout(timer);
+		};
+	}, [query, wantsFiles, present, reads]);
+
+	const things = useMemo(() => {
+		/** What each switch is set to now; one that is not known cannot be offered. */
+		const states: Partial<Record<ActionId, boolean | null>> = {
+			darkMode: quick?.dark_mode ?? null,
+			microphone: quick?.mic_muted ?? null,
+			keepAwake: quick?.keep_awake ?? null,
+			focusMode: settings.focusMode
+		};
+		return {
+			// Numbers and dates as in the user's country ("es" alone writes 0,5; Mexico, 0.5).
+			locale: navigator.languages.find((language) => language.startsWith(locale)) ?? locale,
+			actions: ACTION_IDS.filter((id) => states[id] !== null).map((id) => ({
+				id,
+				label: t(`notch.search.actions.${id}.${states[id] ? "off" : "label"}`),
+				detail: t(`notch.search.actions.${id}.detail`),
+				words: ACTION_WORDS[id]
+			})),
+			pages: SETTINGS_PAGES.map(({ id, page, words }) => ({
+				id,
+				uri: `ms-settings:${page}`,
+				label: t(`notch.search.pages.${id}`),
+				detail: t("notch.search.windowsSettings"),
+				words
+			}))
+		};
+	}, [locale, quick, settings]);
+
+	const rows = useMemo(() => {
+		const data: SearchData = {
+			...settings,
+			...things,
+			query,
+			now: Date.now(),
+			history,
+			programs: programs?.all ?? [],
+			pinned: programs?.pinned ?? [],
+			files: wantsFiles ? found.files : []
+		};
+		return query ? buildRows(data) : [...recentPrograms(data), ...suggestions()];
+	}, [query, things, programs, found, wantsFiles, history, settings]);
+
+	const selected = Math.max(
+		0,
+		rows.findIndex((row) => row.id === chosen)
+	);
+	const current = rows[selected];
+	const tiles = rows.length - 3;
+
+	// A program installed since the last scan is not found until the next one.
+	const unknown = present && query.length > 2 && !waitingFiles && !rows.some((row) => row.strong);
+	useEffect(() => {
+		if (unknown) invoke("refresh_installed_apps").catch(console.error);
+	}, [unknown]);
+
+	const extra = rows[0].verb ? CARD_EXTRA : 0;
+	const height = query
+		? Math.min(MAX_HEIGHT, FIELD + extra + rows.length * ROW + PAD)
+		: FIELD + TRIES + (tiles || !programs ? TILES : 0);
+	const shown = useRef(0);
+	useLayoutEffect(() => {
+		if (!present) return;
+		const report = () => {
+			shown.current = height;
+			latest.current.onHeightChange(height);
+		};
+		// Files come back a moment after each key: shrinking waits for them, so
+		// the notch does not go up and down.
+		if (height >= shown.current || !waitingFiles) return report();
+		const timer = window.setTimeout(report, 150);
+		return () => window.clearTimeout(timer);
+	}, [height, waitingFiles, present]);
+
+	const enterWaits = useRef(false);
+	const write = (value: string) => {
+		enterWaits.current = false;
+		setText(value);
+		setChosen(null);
+		setNotice(null);
+		box.current?.scrollTo(0, 0);
+	};
+
+	/** Moves with the keyboard, and keeps the row in sight. */
+	const go = (index: number) => {
+		setChosen(rows[index].id);
+		const el = box.current;
+		if (!el) return;
+		const top = index ? extra + index * ROW : 0;
+		const bottom = extra + (index + 1) * ROW - (height - FIELD);
+		el.scrollTop = Math.max(Math.min(el.scrollTop, top - EDGE), bottom + EDGE);
+	};
+
+	const command = (id: ActionId) => {
+		const call = (name: string, args?: Record<string, unknown>) =>
+			invoke(name, args).catch((e) => console.error(`${name} failed:`, e));
+		if (id === "bloomSettings") {
+			close(false);
+			void call("open_settings_window");
+			return;
+		}
+		if (id === "emptyBin") {
+			// Windows asks first, over the notch, which keeps the keyboard until then.
+			close(false);
+			void call("empty_recycle_bin").then(() =>
+				call("search_focus", { active: false, restore: true })
+			);
+			return;
+		}
+		close(true);
+		if (id === "lock") void call("lock_windows");
+		else if (id === "sleep" || CLOSES_ALL.includes(id)) void call("power_action", { action: id });
+		// Once it has folded, so the notch is not in the picture.
+		else if (id === "screenshot") window.setTimeout(() => void call("start_screenshot"), 400);
+		else if (id === "darkMode") void call("set_windows_dark_mode", { dark: !quick?.dark_mode });
+		else if (id === "microphone") void call("set_mic_muted", { muted: !quick?.mic_muted });
+		else if (id === "keepAwake") void call("set_keep_awake", { on: !quick?.keep_awake });
+		else {
+			const value = String(!settings.focusMode);
+			localStorage.setItem("bloom-focus-mode", value);
+			void call("save_setting", { key: "bloom-focus-mode", value });
+		}
+	};
+
+	const askedAt = useRef(0);
+	const run = (row: Row, other = false) => {
+		if (closed.current || done.current) return;
+		const action: Action = (other && row.secondary) || row.action;
+		// A held key or a double press is not a second answer.
+		if (action.kind === "command" && CLOSES_ALL.includes(action.id)) {
+			if (notice?.id !== row.id) {
+				askedAt.current = performance.now();
+				setNotice({ id: row.id, text: t("notch.search.confirm") });
+				return;
+			}
+			if (performance.now() - askedAt.current < 500) return;
+		}
+		if (/^(?:app|action|page|file):/.test(row.id)) {
+			localStorage.setItem(HISTORY_KEY, JSON.stringify(remember(readHistory(), row.id)));
+		}
+		const say = (word: string) => {
+			done.current = true;
+			setNotice({ id: row.id, text: word });
+			closing.current = window.setTimeout(() => close(true), DONE_MS);
+		};
+		// The new window takes the keyboard by itself. A wrong path fails at once,
+		// and says so here; a slow program does not hold the search open.
+		const leave = async (opening: Promise<unknown>) => {
+			done.current = true;
+			closing.current = window.setTimeout(() => close(false), 200);
+			try {
+				await opening;
+				close(false);
+			} catch (e) {
+				console.error(`Could not open ${row.title}:`, e);
+				window.clearTimeout(closing.current);
+				done.current = false;
+				setNotice({ id: row.id, text: t("notch.search.failed") });
+			}
+		};
+		switch (action.kind) {
+			case "fill":
+				write(action.text);
+				break;
+			case "copy":
+				writeText(action.text)
+					.then(() => say(t("notch.search.copied")))
+					.catch(console.error);
+				break;
+			case "reminder":
+				latest.current.onAddReminder(action.text, action.at, action.every);
+				say(t("notch.search.saved"));
+				break;
+			case "timer":
+				latest.current.onStartTimer(action.seconds);
+				close(true);
+				break;
+			case "command":
+				command(action.id);
+				break;
+			case "program": {
+				const { app } = action;
+				// The list may come from the last opening; its windows, from this one.
+				const live = fresh.current?.then(({ all }) => all.find(({ path }) => path === app.path));
+				void leave(Promise.resolve(live).then((now) => openProgram(now ?? app)));
+				break;
+			}
+			case "newWindow":
+				void leave(
+					invoke("launch_new_instance", { appPath: action.app.path, appName: action.app.name })
+				);
+				break;
+			case "window":
+				void leave(invoke("focus_window", { hwnd: action.hwnd, toggle: false }));
+				break;
+			case "reveal":
+				void leave(invoke("reveal_path", { path: action.path }));
+				break;
+			case "page":
+				void leave(invoke("open_app", { appName: action.uri }));
+				break;
+			case "web":
+				void leave(invoke("open_app", { appName: action.url }));
+				break;
+			case "file":
+				void leave(invoke("open_app", { appName: action.path }));
+		}
+	};
+
+	// Enter came before the files, with nothing better than the web to open yet.
+	useEffect(() => {
+		if (waitingFiles || !enterWaits.current) return;
+		enterWaits.current = false;
+		run(current);
+	}, [waitingFiles]);
+
+	const onKeyDown = (e: KeyboardEvent) => {
+		e.stopPropagation();
+		// AltGr also counts as Ctrl.
+		setCtrl(e.ctrlKey && !e.altKey);
+		if (e.nativeEvent.isComposing || closed.current) return;
+		const move = (to: number) => go((to + rows.length) % rows.length);
+		/** Between the programs and the things to try, straight up or down. */
+		const across = () =>
+			go(
+				selected < tiles
+					? tiles + Math.floor((selected * 3) / tiles)
+					: Math.min(tiles - 1, Math.floor(((selected - tiles + 0.5) * tiles) / 3))
+			);
+		if (e.key === "Escape") {
+			if (text) write("");
+			else close(true);
+		} else if (e.key === "Enter") {
+			if (e.repeat) return e.preventDefault();
+			if (waitingFiles && !current.strong && !chosen) enterWaits.current = true;
+			else run(current, e.ctrlKey);
+		} else if (e.key === "Tab") {
+			const { action } = current;
+			if (action.kind === "fill" || action.kind === "copy") write(action.text);
+			else if (!current.verb && action.kind !== "web") write(current.title);
+		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			if (!query && tiles > 0) across();
+			else move(selected + (e.key === "ArrowDown" ? 1 : -1));
+		} else if (!query && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+			move(selected + (e.key === "ArrowRight" ? 1 : -1));
+		} else return;
+		e.preventDefault();
+	};
+
+	// The mouse takes the selection when it moves, not when the list moves under it.
+	const pointer = useRef("");
+	const option = (row: Row, index: number, className: string) => ({
+		id: `launcher-option-${index}`,
+		role: "option",
+		"aria-selected": index === selected,
+		className,
+		onMouseMove: ({ clientX, clientY }: MouseEvent) => {
+			const last = pointer.current;
+			pointer.current = `${clientX},${clientY}`;
+			if (last && last !== pointer.current) setChosen(row.id);
+		},
+		onClick: (e: MouseEvent) => run(row, e.ctrlKey)
+	});
+
+	const [lit] = current.ranges;
+	const rest = query && lit?.[0] === 0 && lit[1] === text.length ? current.title.slice(lit[1]) : "";
+
+	return (
+		<div
+			className="launcher"
+			onClick={(e) => e.stopPropagation()}
+			onWheel={(e) => e.stopPropagation()}
+			onKeyDown={onKeyDown}
+			onKeyUp={(e) => setCtrl(e.ctrlKey && !e.altKey)}
+			onMouseDown={(e) => {
+				// The field never loses the caret to the rest.
+				if (e.target !== field.current) e.preventDefault();
+				void getCurrentWebviewWindow().setFocus().catch(console.error);
+			}}
+		>
+			<div className="launcher-field">
+				<Search size={18} strokeWidth={2.2} />
+				<div className="launcher-input">
+					{rest && (
+						<div className="launcher-rest" aria-hidden="true">
+							<span>{text}</span>
+							{rest}
+						</div>
+					)}
+					<input
+						ref={field}
+						value={text}
+						placeholder={t("notch.search.placeholder")}
+						aria-label={t("settings.plus.search.title")}
+						role="combobox"
+						aria-expanded="true"
+						aria-controls="launcher-list"
+						aria-activedescendant={`launcher-option-${selected}`}
+						aria-autocomplete="both"
+						autoComplete="off"
+						spellCheck={false}
+						maxLength={300}
+						onChange={(e) => write(e.target.value)}
+					/>
+				</div>
+				{text && (
+					<button
+						type="button"
+						tabIndex={-1}
+						aria-label={t("notch.search.clear")}
+						onClick={() => write("")}
+					>
+						<X size={14} strokeWidth={2.4} />
+					</button>
+				)}
+			</div>
+
+			<div
+				ref={box}
+				key={query ? "list" : "empty"}
+				id="launcher-list"
+				className={query ? "launcher-list" : "launcher-empty"}
+				style={{ height: height - FIELD }}
+				role="listbox"
+				aria-label={t("notch.search.results")}
+			>
+				{!query && (
+					<>
+						<div className="launcher-recent" role="group">
+							{rows.slice(0, tiles).map((row, index) => (
+								<div key={row.id} {...option(row, index, "launcher-tile")}>
+									<span className="launcher-icon">
+										<RowIcon row={row} look={look} />
+									</span>
+									<span className="launcher-name">{row.title}</span>
+								</div>
+							))}
+						</div>
+						<div className="launcher-tries" role="group">
+							{rows.slice(tiles).map((row, i) => (
+								<div key={row.id} {...option(row, tiles + i, "launcher-try")}>
+									{row.title}
+								</div>
+							))}
+						</div>
+					</>
+				)}
+				{query &&
+					rows.map((row, index) => {
+						const said = notice?.id === row.id ? notice.text : undefined;
+						if (row.verb) {
+							return (
+								<div key={row.id} {...option(row, index, "launcher-card")}>
+									<AnswerCard row={row} locale={locale} done={said} />
+								</div>
+							);
+						}
+						const { secondary } = row;
+						const reveal = secondary?.kind === "reveal";
+						const also = secondary && t(`notch.search.${reveal ? "reveal" : "newWindow"}`);
+						const Also = reveal ? FolderOpen : SquarePlus;
+						return (
+							<div
+								key={row.id}
+								{...option(row, index, "launcher-row")}
+								aria-description={also && `Ctrl + Enter: ${also}`}
+							>
+								<span className="launcher-icon">
+									<RowIcon row={row} look={look} />
+								</span>
+								<span className="launcher-text">
+									<span className="launcher-title">
+										<Title text={row.title} ranges={row.ranges} />
+									</span>
+									<span className={`launcher-sub${said ? " is-error" : ""}`}>
+										{said ?? row.subtitle}
+									</span>
+								</span>
+								{index === selected && (
+									<span className="launcher-hint" aria-hidden="true">
+										{also &&
+											(ctrl ? (
+												<span>{also}</span>
+											) : (
+												<button
+													type="button"
+													tabIndex={-1}
+													title={`${also} (Ctrl + Enter)`}
+													onClick={(e) => {
+														e.stopPropagation();
+														run(row, true);
+													}}
+												>
+													<Also size={15} strokeWidth={2.1} />
+												</button>
+											))}
+										<CornerDownLeft size={13} strokeWidth={2.4} />
+									</span>
+								)}
+							</div>
+						);
+					})}
+			</div>
+		</div>
+	);
+}

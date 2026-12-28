@@ -30,15 +30,10 @@
 			"about": "О программе"
 		},
 		"groups": {
-			"system": "Система",
-			"app": "Приложение",
 			"theme": "Тема",
 			"display": "Экран",
-			"dock": "Док",
 			"notch": "Вырез",
 			"weather": "Погода",
-			"widgets": "Виджеты",
-			"overlays": "Оверлеи",
 			"updates": "Обновления",
 			"data": "Данные"
 		},
@@ -53,7 +48,6 @@
 			"time24h": "24-часовой формат",
 			"time24hDesc": "Использовать 24-часовой формат времени",
 			"lowBattery": "Уведомление о низком заряде",
-			"lowBatteryDesc": "Срабатывает при {{percent}}%",
 			"reset": "Сбросить настройки",
 			"resetDesc": "Вернуть все настройки и перезапустить Bloom",
 			"restart": "Перезапустить Bloom",
@@ -61,33 +55,10 @@
 			"quit": "Выйти из Bloom",
 			"quitDesc": "Полностью закрыть приложение"
 		},
-		"appearance": {
-			"themeMode": "Режим темы",
-			"themeModeDesc": "Настройка внешнего вида",
-			"themeDark": "Тёмная (полупрозрачная)",
-			"themeLight": "Светлая (полупрозрачная)",
-			"themeCustom": "Свой цвет",
-			"themeAdaptive": "Адаптивный акцент",
-			"customColor": "Свой цвет темы",
-			"customColorDesc": "Выберите цвет фона интерфейса",
-			"opacity": "Непрозрачность фона",
-			"opacityDesc": "Настройка прозрачности темы ({{percent}}%)",
-			"saturation": "Насыщенность цвета",
-			"saturationDesc": "Настройка насыщенности цвета темы ({{percent}}%)",
-			"brightness": "Яркость фона",
-			"brightnessDesc": "Настройка светлоты фона ({{percent}}%)",
-			"corners": "Скругление углов",
-			"cornersDesc": "Скруглённые верхние углы",
-			"scale": "Масштаб интерфейса",
-			"scaleDesc": "Настройка размера интерфейса ({{percent}}%)",
-			"decreaseScale": "Уменьшить масштаб",
-			"increaseScale": "Увеличить масштаб"
-		},
 		"dock": {
 			"enabled": "Док Bloom",
 			"enabledDesc": "Заменить панель задач Windows",
 			"behavior": "Поведение",
-			"behaviorDesc": "Выберите, как отображается док",
 			"previews": "Показывать превью приложений",
 			"previewsDesc": "Показывать миниатюры окон при наведении",
 			"iconOnly": "Только иконки",
@@ -97,9 +68,7 @@
 			"adaptive": "Адаптивный режим",
 			"adaptiveDesc": "Растягивать на всю ширину при развёрнутом окне",
 			"startIcon": "Значок кнопки «Пуск»",
-			"startIconDesc": "Выберите значок кнопки «Пуск» в доке",
 			"startIconCustom": "Свой значок",
-			"startIconReset": "Сбросить по умолчанию",
 			"iconBloom": "Bloom",
 			"iconColorful": "Разноцветный",
 			"iconGolden": "Золотой",
@@ -108,9 +77,7 @@
 		},
 		"notch": {
 			"behavior": "Поведение выреза",
-			"behaviorDesc": "Выберите, как отображается вырез",
 			"peekDelay": "Задержка показа",
-			"peekInstant": "Показывать сразу при касании верхнего края",
 			"peekDelayed": "Удерживайте курсор у верхнего края {{ms}} мс",
 			"calendar": "Календарь и таймер",
 			"calendarDesc": "Включить продуктивный режим",
@@ -121,14 +88,9 @@
 			"compact": "Компактный режим",
 			"compactDesc": "Визуализатор и обложка в свёрнутом виде",
 			"mediaLayout": "Вид плеера",
-			"mediaLayoutDesc": "Выберите вид развёрнутого плеера",
-			"ambience": "Цветное свечение",
-			"ambienceDesc": "Свечение за обложкой альбома",
 			"compactGlow": "Свечение в компактном режиме",
 			"compactGlowDesc": "Свечение вокруг миниатюры",
 			"weather": "Погода в строке состояния",
-			"weatherAuto": "Определять местоположение автоматически",
-			"cityPlaceholder": "Поиск города...",
 			"cityClear": "Очистить город"
 		},
 		"widgets": {
@@ -143,16 +105,12 @@
 			"volume": "Индикатор громкости",
 			"volumeDesc": "Оверлей громкости Bloom",
 			"volumeEdge": "При наведении на край",
-			"volumeEdgeDesc": "Выезжать слева",
 			"brightness": "Индикатор яркости",
 			"brightnessDesc": "Оверлей яркости Bloom",
-			"brightnessEdge": "При наведении на край",
-			"brightnessEdgeDesc": "Выезжать справа"
+			"brightnessEdge": "При наведении на край"
 		},
 		"about": {
 			"version": "Версия {{version}}",
-			"madeWith": "Сделано с",
-			"by": "от",
 			"authorTitle": "sehaz на GitHub",
 			"export": "Экспорт настроек",
 			"exporting": "Экспорт...",
@@ -199,9 +157,6 @@
 			"start": "Пуск",
 			"closeWindow": "Закрыть окно"
 		},
-		"preview": {
-			"imageAlt": "Превью {{index}}"
-		},
 		"toast": {
 			"setIconFailed": "Не удалось установить значок"
 		}
@@ -245,11 +200,7 @@
 			"off": "Выкл",
 			"connected": "Подключено",
 			"notConnected": "Не подключено",
-			"dockMode": "Режим дока",
-			"cycleDockMode": "Переключить режим дока: {{fixed}} / {{smart}} / {{peek}}",
 			"bluetooth": "Bluetooth",
-			"notchMode": "Режим выреза",
-			"cycleNotchMode": "Переключить режим выреза: {{fixed}} / {{smart}} / {{peek}}",
 			"focusDnd": "Фокус / Не беспокоить: {{state}}",
 			"energySaver": "Энергосбережение: {{state}} — нажмите, чтобы открыть настройки",
 			"systemTray": "Системный трей",

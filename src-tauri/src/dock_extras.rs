@@ -6,9 +6,9 @@ use windows::core::{GUID, PCWSTR, PWSTR};
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Videos, SHGetFileInfoW, SHGetKnownFolderPath, SHGetStockIconInfo, KF_FLAG_DEFAULT,
-    SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGSI_ICON, SHGSI_LARGEICON, SHSTOCKICONINFO,
-    SIID_RECYCLER, SIID_RECYCLERFULL,
+    FOLDERID_Videos, SHGetFileInfoW, SHGetKnownFolderPath, SHGetStockIconInfo, KF_FLAG_DONT_VERIFY,
+    SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGSI_ICON, SHGSI_LARGEICON, SHSTOCKICONID,
+    SHSTOCKICONINFO, SIID_DRIVENET, SIID_FOLDER, SIID_RECYCLER, SIID_RECYCLERFULL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, SW_SHOWNORMAL};
 
@@ -76,26 +76,24 @@ unsafe fn file_icon(path: &str) -> Option<String> {
 }
 
 /// Shell icons for drives and folders are cached by path: the dock re-enumerates
-/// on every poll, and extracting an icon hits the disk.
+/// on every poll, and extracting an icon hits the disk. A network folder gets
+/// Windows' plain folder: asking for its own blocks while its server is off.
 fn icon_for_path(path: &str) -> Option<String> {
-    cached_icon(path, || unsafe { file_icon(path) })
+    cached_icon(path, || unsafe {
+        if is_remote_path(path) {
+            stock_icon(SIID_FOLDER)
+        } else {
+            file_icon(path)
+        }
+    })
 }
 
-unsafe fn stock_icon(full: bool) -> Option<String> {
+unsafe fn stock_icon(id: SHSTOCKICONID) -> Option<String> {
     let mut info = SHSTOCKICONINFO {
         cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
         ..Default::default()
     };
-    SHGetStockIconInfo(
-        if full {
-            SIID_RECYCLERFULL
-        } else {
-            SIID_RECYCLER
-        },
-        SHGSI_ICON | SHGSI_LARGEICON,
-        &mut info,
-    )
-    .ok()?;
+    SHGetStockIconInfo(id, SHGSI_ICON | SHGSI_LARGEICON, &mut info).ok()?;
     let icon = icon_to_base64(info.hIcon);
     let _ = DestroyIcon(info.hIcon);
     icon
@@ -116,12 +114,12 @@ fn cached_icon(key: &str, extract: impl FnOnce() -> Option<String>) -> Option<St
 }
 
 fn recycle_bin_icon(full: bool) -> Option<String> {
-    let key = if full {
-        "recycle-bin:full"
+    let (key, id) = if full {
+        ("recycle-bin:full", SIID_RECYCLERFULL)
     } else {
-        "recycle-bin:empty"
+        ("recycle-bin:empty", SIID_RECYCLER)
     };
-    cached_icon(key, || unsafe { stock_icon(full) })
+    cached_icon(key, || unsafe { stock_icon(id) })
 }
 
 /// Windows reports the share a drive letter maps to, without touching the
@@ -256,8 +254,8 @@ fn list_drives() -> Vec<DockExtra> {
 
         // Fixed and RAM disks always have media; removable and optical drives
         // must answer a volume query or they are an empty card reader /
-        // unloaded disc. Mapped drives are never queried: on an unreachable
-        // server the query blocks for tens of seconds.
+        // unloaded disc. Mapped drives are never queried, not even for their
+        // icon: on an unreachable server that blocks for tens of seconds.
         let volume = if remote {
             None
         } else if drive_type == DRIVE_FIXED || drive_type == DRIVE_RAMDISK {
@@ -276,7 +274,13 @@ fn list_drives() -> Vec<DockExtra> {
             kind: "drive".into(),
             name: drive_display_name(label, unc.as_deref(), drive_type, letter),
             path: root.clone(),
-            icon: cached_icon(&icon_key, || unsafe { file_icon(&root) }),
+            icon: cached_icon(&icon_key, || unsafe {
+                if remote {
+                    stock_icon(SIID_DRIVENET)
+                } else {
+                    file_icon(&root)
+                }
+            }),
             removable: drive_type == DRIVE_REMOVABLE || drive_type == DRIVE_CDROM,
             full: false,
         });
@@ -284,12 +288,20 @@ fn list_drives() -> Vec<DockExtra> {
     drives
 }
 
+/// The folder may not exist: checking it here would block when it was moved to
+/// a network share that is off.
 unsafe fn known_folder_path(folder: &GUID) -> Option<String> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    let path = SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None).ok()?;
+    let path = SHGetKnownFolderPath(folder, KF_FLAG_DONT_VERIFY, None).ok()?;
     let result = path.to_string().ok();
     CoTaskMemFree(Some(path.0 as *const core::ffi::c_void));
     result.filter(|p| !p.is_empty())
+}
+
+/// A dead network path would stall `is_dir` for seconds on every poll, so only
+/// local folders are existence-checked; network folders are trusted.
+fn folder_exists(path: &str) -> bool {
+    is_remote_path(path) || std::path::Path::new(path).is_dir()
 }
 
 fn list_known_folders(enabled: &[String]) -> Vec<DockExtra> {
@@ -297,7 +309,7 @@ fn list_known_folders(enabled: &[String]) -> Vec<DockExtra> {
         .iter()
         .filter(|(id, _, _)| enabled.iter().any(|e| e == id))
         .filter_map(|(id, name, folder)| {
-            let path = unsafe { known_folder_path(folder) }?;
+            let path = unsafe { known_folder_path(folder) }.filter(|path| folder_exists(path))?;
             Some(DockExtra {
                 id: format!("folder:{}", id),
                 kind: "folder".into(),
@@ -318,11 +330,7 @@ fn parse_custom_folders(raw: &str) -> Vec<CustomFolder> {
 fn list_custom_folders(raw: &str) -> Vec<DockExtra> {
     parse_custom_folders(raw)
         .into_iter()
-        // A dead network path would stall `is_dir` for seconds on every poll,
-        // so only local folders are existence-checked; network folders are trusted.
-        .filter(|folder| {
-            is_remote_path(&folder.path) || std::path::Path::new(&folder.path).is_dir()
-        })
+        .filter(|folder| folder_exists(&folder.path))
         .map(|folder| DockExtra {
             id: format!("custom:{}", folder.path.to_lowercase()),
             kind: "custom".into(),
@@ -793,6 +801,18 @@ mod tests {
         assert!(is_remote_path("\\\\server\\share\\x"));
         assert!(!is_remote_path("relative\\folder"));
         assert!(!is_remote_path(""));
+    }
+
+    #[test]
+    fn a_network_folder_whose_server_is_off_does_not_hold_the_dock() {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let started = std::time::Instant::now();
+        // 192.0.2.1 is reserved for examples: nothing ever answers there.
+        let extras = list_custom_folders(r#"[{"name":"Shared","path":"\\\\192.0.2.1\\shared"}]"#);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        assert_eq!(extras.len(), 1);
+        assert!(extras[0].icon.is_some());
     }
 
     #[test]

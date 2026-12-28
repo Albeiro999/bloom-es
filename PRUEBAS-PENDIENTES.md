@@ -1,5 +1,7 @@
 # Pruebas pendientes (para Albeiro)
 
+> **Histórico:** es la lista de la 3.10.2-plus. La 4.0 se probó de nuevo entera antes de publicarla.
+
 Cosas que Claude no pudo comprobar a mano porque hacen falta tus ojos, tus cuentas o tu hardware. Cada una dice cómo probarla con `bun run tauri dev` (o con el instalador del Release final).
 
 Marcá con `[x]` lo que funcione. Si algo falla, anotalo debajo y avisale a Claude.

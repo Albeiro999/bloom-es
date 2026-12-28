@@ -1,0 +1,29 @@
+/* The line being sung, under the artist. */
+.lyric {
+	position: relative;
+	/* Room to fade out on the left, outside the column. */
+	width: calc(100% + 8px);
+	margin-left: -8px;
+	height: 18px;
+	overflow: hidden;
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 8px calc(100% - 10px), transparent);
+	mask-image: linear-gradient(90deg, transparent, #000 8px calc(100% - 10px), transparent);
+}
+
+.lyric-line {
+	position: absolute;
+	inset: 0 0 0 8px;
+	color: var(--bloom-text, white);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 18px;
+	white-space: nowrap;
+}
+
+.lyric-line span {
+	display: inline-block;
+}
+
+.lyric-line.is-wordless {
+	color: var(--bloom-text-muted);
+}

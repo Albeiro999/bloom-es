@@ -5,7 +5,8 @@ import { motion } from "framer-motion";
 import { Folder, HardDrive, Trash2 } from "lucide-react";
 import { BloomBadge } from "../components/BloomBadge";
 import { EdgeSurface } from "../components/EdgeSurface";
-import { extraGlyph, glyphForApp } from "../bloomGlyphs";
+import { useFlowers } from "../bloomIcons/flowers";
+import { bloomLook, bloomLookOf } from "../bloomIcons/match";
 import type { AppInfo } from "../dockApps";
 import { parseCustomFolders, parseEnabledFolders } from "../dockExtras";
 import type { useSettings } from "./useSettings";
@@ -36,6 +37,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	useTranslation();
 	const [apps, setApps] = useState<(AppInfo & { hasCustomIcon?: boolean })[]>([]);
 	const [selected, setSelected] = useState<string | null>(null);
+	const flowers = useFlowers();
 
 	useEffect(() => {
 		let cancelled = false;
@@ -74,26 +76,47 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 		return <div className="settings-preview-empty">{t("ui.previewDock.dockIsOff")}</div>;
 
 	const bloomStyle = settings.dockIconStyle === "bloom";
-	const extras: { name: string; icon: React.ReactNode }[] = [];
+	const tone = settings.dockIconTone;
+	const extras: { id: string; name: string; icon: React.ReactNode }[] = [];
 	if (settings.dockExtrasDrives && !settings.dockExtrasHiddenDrives.split(",").includes("D"))
 		extras.push({
+			id: "drives",
 			name: t("ui.dockTab.drives"),
-			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("drive")} /> : <HardDrive size={22} />
+			icon: bloomStyle ? (
+				<BloomBadge look={bloomLookOf("drive")} tone={tone} />
+			) : (
+				<HardDrive size={22} />
+			)
 		});
 	if (parseEnabledFolders(settings.dockExtrasFolders).length > 0)
 		extras.push({
+			id: "folders",
 			name: t("ui.previewDock.folders"),
-			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("folder")} /> : <Folder size={22} />
+			icon: bloomStyle ? (
+				<BloomBadge look={bloomLookOf("folder")} tone={tone} />
+			) : (
+				<Folder size={22} />
+			)
 		});
 	if (parseCustomFolders(settings.dockExtrasCustomFolders).length > 0)
 		extras.push({
+			id: "custom-folder",
 			name: t("ui.previewDock.customFolder"),
-			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("custom")} /> : <Folder size={22} />
+			icon: bloomStyle ? (
+				<BloomBadge look={bloomLookOf("custom-folder")} tone={tone} />
+			) : (
+				<Folder size={22} />
+			)
 		});
 	if (settings.dockExtrasRecycleBin)
 		extras.push({
+			id: "recycle-bin",
 			name: t("ui.dockTab.recycleBin"),
-			icon: bloomStyle ? <BloomBadge glyph={extraGlyph("recycle-bin")} /> : <Trash2 size={22} />
+			icon: bloomStyle ? (
+				<BloomBadge look={bloomLookOf("recycle-bin")} tone={tone} />
+			) : (
+				<Trash2 size={22} />
+			)
 		});
 	const showExtras = settings.dockExtrasPosition !== "off" && extras.length > 0;
 	const item = (
@@ -123,7 +146,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	);
 	const extraItems = extras
 		.slice(0, 3)
-		.map((extra) => item(extra.name, extra.icon, false, extra.name));
+		.map((extra) => item(extra.name, extra.icon, false, extra.id));
 	const firstRunningPath = apps.find((app) => app.is_running)?.path;
 	const renderApp = (app: AppInfo & { hasCustomIcon?: boolean }) =>
 		item(
@@ -131,10 +154,13 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 			bloomStyle &&
 				app.name.toLowerCase() !== "bloom" &&
 				app.path.toLowerCase() !== "com.sehaz.bloom" &&
-				app.path !== "bloom-settings" &&
 				!app.path.toLowerCase().includes("bloom.exe") &&
 				!app.hasCustomIcon ? (
-				<BloomBadge glyph={glyphForApp(app.name, app.executable ?? app.path)} />
+				<BloomBadge
+					look={bloomLook(app.name, app.executable ?? app.path, flowers)}
+					icon={app.icon}
+					tone={tone}
+				/>
 			) : app.icon || app.path === "bloom-settings" ? (
 				<img src={app.icon || "/bloom-settings-sliders.png"} alt="" />
 			) : (
@@ -146,10 +172,14 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 		);
 	const pinnedApps = apps.filter((app) => app.is_pinned);
 	const runningApps = apps.filter((app) => !app.is_pinned);
+	const builtInNames: Record<string, string> = {
+		start: t("dock.tooltip.start"),
+		"task-view": t("ui.dock.taskView")
+	};
 	const selectedName =
 		apps.find((app) => app.path === selected)?.name ||
-		extras.find((extra) => extra.name === selected)?.name ||
-		selected;
+		extras.find((extra) => extra.id === selected)?.name ||
+		(selected && builtInNames[selected]);
 
 	return (
 		<div className="settings-preview-dock-anchor">
@@ -168,7 +198,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				className={
 					"dock dock-impacted dock-expanded settings-preview-dock" +
 					(settings.dockIconOnly ? " dock-icon-only" : "") +
-						(settings.dockIconStyle === "mono" ? " dock-icons-mono" : "") +
+					(settings.dockIconStyle === "mono" ? " dock-icons-mono" : "") +
 					(settings.dockAdaptive && settings.dockMode === "fixed" ? " dock-adaptive" : "")
 				}
 				initial={{ y: settings.dockMode === "fixed" ? 20 : 75, opacity: 0 }}
@@ -178,13 +208,13 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 				<EdgeSurface edge="bottom" flares />
 				<div className="dock-reorder-container">
 					{item(
-						t("dock.tooltip.start"),
+						builtInNames.start,
 						<img src={startIconSource(settings.startIcon)} alt="" className="bloom-icon-img" />,
 						false,
 						"start"
 					)}
 					{settings.dockTaskView &&
-						item(t("ui.dock.taskView"), <TaskViewIcon />, false, "task-view")}
+						item(builtInNames["task-view"], <TaskViewIcon />, false, "task-view")}
 					{showExtras && settings.dockExtrasPosition === "left" && (
 						<>
 							{extraItems}

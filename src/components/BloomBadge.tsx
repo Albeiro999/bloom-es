@@ -1,184 +1,170 @@
-import { useId } from "react";
-import {
-	Activity,
-	Archive,
-	Box,
-	Calculator,
-	CalendarCheck,
-	Camera,
-	Clock,
-	Code2,
-	Database,
-	Disc,
-	FileText,
-	Folder,
-	Gamepad2,
-	Globe,
-	HardDrive,
-	Image as ImageIcon,
-	Mail,
-	MessageCircle,
-	Mouse,
-	Music,
-	NotebookPen,
-	Play,
-	Presentation,
-	Settings,
-	Sheet,
-	ShoppingBag,
-	Sparkles,
-	Terminal,
-	Trash2,
-	Video,
-	Wallpaper,
-	type LucideIcon
-} from "lucide-react";
-import type { BloomGlyph, BloomIconName } from "../bloomGlyphs";
-
-const ICONS: Record<BloomIconName, LucideIcon> = {
-	Activity,
-	Archive,
-	Box,
-	Calculator,
-	CalendarCheck,
-	Camera,
-	Clock,
-	Code2,
-	Database,
-	Disc,
-	FileText,
-	Folder,
-	Gamepad2,
-	Globe,
-	HardDrive,
-	Image: ImageIcon,
-	Mail,
-	MessageCircle,
-	Mouse,
-	Music,
-	NotebookPen,
-	Play,
-	Presentation,
-	Settings,
-	Sheet,
-	ShoppingBag,
-	Sparkles,
-	Terminal,
-	Trash2,
-	Video,
-	Wallpaper
-};
-
-// Flower silhouette r(θ) = R·(1 + a·cos(nθ)) in a 100x100 box, sampled and
-// joined with a closed Catmull-Rom spline so the lobes come out soft.
-function flowerPath(): string {
-	const lobes = 10;
-	const depth = 0.075;
-	const samples = 80;
-	const radius = 47 / (1 + depth);
-	const pts = Array.from({ length: samples }, (_, i) => {
-		const theta = (2 * Math.PI * i) / samples;
-		const r = radius * (1 + depth * Math.cos(lobes * theta));
-		return [50 + r * Math.cos(theta), 50 + r * Math.sin(theta)];
-	});
-	const f = (n: number) => n.toFixed(2);
-	let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
-	for (let i = 0; i < samples; i++) {
-		const p0 = pts[(i - 1 + samples) % samples];
-		const p1 = pts[i];
-		const p2 = pts[(i + 1) % samples];
-		const p3 = pts[(i + 2) % samples];
-		const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-		const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-		d += `C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(p2[0])} ${f(p2[1])}`;
-	}
-	return `${d}Z`;
-}
-
-// Computed once at load, shared by every badge.
-const FLOWER_PATH = flowerPath();
-const INK = "#1b1d22";
+import { useEffect, useId, useRef } from "react";
+import { useIconColors } from "../bloomIcons/iconColors";
+import type { BloomLook } from "../bloomIcons/match";
+import { PETALS } from "../bloomIcons/petals";
+import type { BloomIconTone } from "../dockIconStyle";
+import "./BloomBadge.css";
 
 interface BloomBadgeProps {
-	glyph: BloomGlyph;
+	look: BloomLook;
+	/** Real icon of a program outside the catalog: gives the flower its colors
+	 * and sits in the middle of it. */
+	icon?: string | null;
+	tone?: BloomIconTone;
 	/** Accessible name; the badge is decorative when omitted. */
 	label?: string;
 	/** Small marker in the corner (e.g. a Recycle Bin with items). */
 	dot?: boolean;
+	/** The petals turn while the program opens. */
+	spin?: boolean;
 }
 
-/** Minimal Bloom-style app icon: light silver flower silhouette with a dark symbol. Sized by CSS. */
-export function BloomBadge({ glyph, label, dot }: BloomBadgeProps) {
-	const gradientId = useId();
-	const shineId = useId();
-	const Icon = glyph.kind === "icon" ? ICONS[glyph.icon] : null;
+/** One turn of the petals while a program opens, in ms. */
+const TURN_MS = 1200;
+
+/** Bloom-style app icon: every program is a flower of its own. Sized by CSS. */
+export function BloomBadge({ look, icon, tone = "color", label, dot, spin }: BloomBadgeProps) {
+	const id = useId();
+	const { app } = look;
+	const own = look.app === null ? look : null;
+	const found = useIconColors(own && icon);
+	const colors = app?.colors ?? own?.colors ?? found ?? ["#aab2c0", "#69727f"];
+	const petals = PETALS[app?.petals ?? own!.petals];
+	const [light, deep] = [colors[0], colors[colors.length - 1]];
+	// The soft ink is opaque, so it shows both on the petals and on the main ink.
+	const paint = {
+		color: {
+			stops: colors,
+			main: app?.ink ?? "#fff",
+			soft: `color-mix(in srgb, ${app?.ink ?? "#fff"} 58%, ${deep})`
+		},
+		porcelain: { stops: ["#fff", "#d3d7de"], main: deep, soft: light },
+		night: {
+			stops: ["#363942", "#15171b"],
+			// Lifted a little: the grey brands would sink into the dark petals.
+			main: `color-mix(in srgb, ${light} 78%, #fff)`,
+			soft: `color-mix(in srgb, ${light} 52%, #1d1f25)`
+		},
+		silver: { stops: ["#f5f6f8", "#c3c7cf"], main: "#1b1d22", soft: "#7f848e" }
+	}[tone];
+	const sectors = tone === "color" && app?.sectors;
+	const badge = useRef<HTMLSpanElement>(null);
+
+	// The petals turn at a steady pace while the program opens, then coast to the
+	// next place where the flower looks as it does at rest. They use `rotate`,
+	// which adds to the `transform` they turn with on hover.
+	useEffect(() => {
+		if (!spin || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const petalNodes = [...badge.current!.querySelectorAll(".bloom-badge-petals")];
+		const turns = petalNodes.map((node) =>
+			node.animate(
+				{ rotate: ["0deg", "360deg"] },
+				{ duration: TURN_MS, iterations: Number.POSITIVE_INFINITY }
+			)
+		);
+		return () => {
+			const turned = ((Number(turns[0].currentTime) % TURN_MS) / TURN_MS) * 360;
+			const place = sectors ? 360 : 360 / petals.count;
+			const left = place * Math.ceil((turned + 90) / place) - turned;
+			petalNodes.forEach((node, i) => {
+				turns[i].cancel();
+				// It brakes evenly from the speed it had, so it takes twice the time.
+				node.animate(
+					{ rotate: [`${-left}deg`, "0deg"] },
+					{ duration: (2 * left * TURN_MS) / 360, easing: "cubic-bezier(0.333, 0.667, 0.667, 1)" }
+				);
+			});
+		};
+	}, [spin]);
+
 	return (
 		<span
-			className="bloom-badge"
+			ref={badge}
+			className={`bloom-badge bloom-badge--${tone}`}
 			role={label ? "img" : undefined}
 			aria-label={label}
 			aria-hidden={label ? undefined : true}
+			style={
+				{
+					"--a": paint.main,
+					"--b": paint.soft,
+					"--petal": `${360 / petals.count}deg`
+				} as React.CSSProperties
+			}
 		>
-				<svg
-					className="bloom-badge-bg"
-					viewBox="0 0 100 100"
-					aria-hidden="true"
-					style={{ overflow: "visible", filter: "drop-shadow(0 1px 1.5px rgba(0,0,0,0.45))" }}
-				>
-					<defs>
-						<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-							<stop offset="0" stopColor="#f5f6f8" />
-							<stop offset="1" stopColor="#c3c7cf" />
-						</linearGradient>
-						<radialGradient id={shineId} cx="0.33" cy="0.27" r="0.5">
-							<stop offset="0" stopColor="#fff" stopOpacity="0.55" />
-							<stop offset="1" stopColor="#fff" stopOpacity="0" />
-						</radialGradient>
-					</defs>
-					<path d={FLOWER_PATH} fill={`url(#${gradientId})`} />
-					<path d={FLOWER_PATH} fill={`url(#${shineId})`} />
-					<path
-						d={FLOWER_PATH}
-						fill="none"
-						stroke="rgba(0,0,0,0.18)"
-						strokeWidth="0.75"
-						vectorEffect="non-scaling-stroke"
-					/>
-					{glyph.kind === "monogram" && (
-						<text
-							x="50"
-							y="51"
-							textAnchor="middle"
-							dominantBaseline="central"
-							fill={INK}
-							fontSize="52"
-							fontWeight="800"
-						>
-							{glyph.letter}
-						</text>
+			<svg viewBox="0 0 100 100" aria-hidden="true">
+				<defs>
+					<linearGradient id={`${id}p`} x1="0.15" y1="0" x2="0.85" y2="1">
+						{paint.stops.map((color, i) => (
+							<stop key={i} offset={i / (paint.stops.length - 1)} stopColor={color} />
+						))}
+					</linearGradient>
+					<radialGradient id={`${id}s`} cx="0.3" cy="0.18" r="0.75">
+						<stop stopColor="#fff" stopOpacity={tone === "night" ? 0.16 : 0.42} />
+						<stop offset="0.6" stopColor="#fff" stopOpacity="0" />
+					</radialGradient>
+					<linearGradient id={`${id}r`} x1="0" y1="0" x2="0" y2="1">
+						<stop stopColor="#fff" stopOpacity="0.65" />
+						<stop offset="0.5" stopColor="#fff" stopOpacity="0.06" />
+						<stop offset="1" stopOpacity="0.18" />
+					</linearGradient>
+					<clipPath id={`${id}c`}>
+						<path className="bloom-badge-petals" d={petals.path} />
+					</clipPath>
+				</defs>
+				{/* The light stays put while the petals turn under it. */}
+				<g clipPath={`url(#${id}c)`}>
+					{sectors ? (
+						<g className="bloom-badge-petals">
+							{colors.map((color, i) => {
+								const point = (turn: number) => {
+									const angle = (2 * Math.PI * (turn - 0.5)) / colors.length - Math.PI / 2;
+									return `${50 + 99 * Math.cos(angle)} ${50 + 99 * Math.sin(angle)}`;
+								};
+								return (
+									<path
+										key={color}
+										d={`M50 50L${point(i)}A99 99 0 0 1 ${point(i + 1.02)}Z`}
+										fill={color}
+									/>
+								);
+							})}
+						</g>
+					) : (
+						<rect width="100" height="100" fill={`url(#${id}p)`} />
 					)}
-					{dot && (
-						<circle
-							cx="80"
-							cy="20"
-							r="11"
-							fill="#ff3b30"
-							stroke="#fff"
-							strokeWidth="1"
-							vectorEffect="non-scaling-stroke"
-						/>
-					)}
-				</svg>
-				{Icon && (
-					<Icon
-						className="bloom-badge-glyph"
-						color={INK}
-						strokeWidth={2.4}
-					strokeLinecap="round"
-					strokeLinejoin="round"
-					aria-hidden="true"
+					<rect width="100" height="100" fill={`url(#${id}s)`} />
+				</g>
+				<path
+					className="bloom-badge-petals"
+					d={petals.path}
+					fill="none"
+					stroke={`url(#${id}r)`}
+					strokeWidth="2"
 				/>
+			</svg>
+			{app ? (
+				<svg className="bloom-badge-symbol" viewBox="0 0 24 24" aria-hidden="true">
+					{app.symbol}
+				</svg>
+			) : icon ? (
+				<img className="bloom-badge-real" src={icon} alt="" draggable={false} />
+			) : (
+				<svg className="bloom-badge-symbol" viewBox="0 0 24 24" aria-hidden="true">
+					<text
+						x="12"
+						y="12.5"
+						textAnchor="middle"
+						dominantBaseline="central"
+						fill="var(--a)"
+						fontSize="19"
+						fontWeight="800"
+					>
+						{own!.letter}
+					</text>
+				</svg>
 			)}
+			{dot && <span className="bloom-badge-dot" />}
 		</span>
 	);
 }

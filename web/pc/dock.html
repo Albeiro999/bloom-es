@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" data-window="dock">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="robots" content="noindex" />
+		<title>Dock de Bloom</title>
+		<style>
+			/* Without shape() the curves that join it to the edge would be black squares. */
+			@supports not (clip-path: shape(from 0 0, line to 1px 1px)) {
+				.edge-surface-flare {
+					display: none;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="./dock.ts"></script>
+	</body>
+</html>

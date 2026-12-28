@@ -15,6 +15,9 @@ pub struct TrayApp {
     pub name: String,
     pub path: String,
     pub tray_ids: Vec<String>,
+    /// Per-icon tooltip, aligned with `tray_ids`. Empty when Windows has no
+    /// recorded tooltip; callers fall back to `name`.
+    pub tray_names: Vec<String>,
     pub window_handles: Vec<isize>,
 }
 
@@ -106,8 +109,20 @@ pub(crate) unsafe fn resolve_path(path: &str) -> Option<String> {
 struct Icon {
     key: String,
     path: String,
+    name: Option<String>,
     identifier: NOTIFYICONIDENTIFIER,
     promoted: bool,
+}
+
+/// `Shell_NotifyIconGetRect` also succeeds for dead registry entries, returning
+/// a zero rect. Live icons always have area: a promoted icon reports its own
+/// button, and a hidden one reports the overflow chevron.
+fn has_icon_area(rect: RECT) -> bool {
+    rect.right > rect.left && rect.bottom > rect.top
+}
+
+unsafe fn icon_is_live(id: &NOTIFYICONIDENTIFIER) -> bool {
+    Shell_NotifyIconGetRect(id).is_ok_and(has_icon_area)
 }
 
 // Explorer owns system notification icons such as Bluetooth. They share
@@ -201,7 +216,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
             if !windows
                 .iter()
                 .any(|(_, exe)| exe.eq_ignore_ascii_case(&path))
-                || Shell_NotifyIconGetRect(&id).is_err()
+                || !icon_is_live(&id)
             {
                 continue;
             }
@@ -215,7 +230,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
                     return false;
                 }
                 id.hWnd = HWND(*hwnd as _);
-                Shell_NotifyIconGetRect(&id).is_ok()
+                icon_is_live(&id)
             });
             if owner.is_none() {
                 continue;
@@ -226,6 +241,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
         result.push(Icon {
             key: key_name,
             path,
+            name: string(key.0, "InitialTooltip").filter(|name| !name.trim().is_empty()),
             identifier: id,
             promoted: value(key.0, "IsPromoted", REG_DWORD)
                 .and_then(|v| <[u8; 4]>::try_from(v).ok())
@@ -257,8 +273,10 @@ pub fn enumerate() -> Vec<TrayApp> {
                         .collect(),
                     path: icon.path,
                     tray_ids: vec![],
+                    tray_names: vec![],
                 });
             app.tray_ids.push(icon.key);
+            app.tray_names.push(icon.name.unwrap_or_default());
         }
         let mut apps: Vec<_> = apps.into_values().collect();
         apps.sort_by(|a, b| a.path.cmp(&b.path));
@@ -550,11 +568,11 @@ fn matching_icon_indices<'a>(
 /// so a missing name match is not by itself an identity failure.
 unsafe fn find_overflow_icon(
     automation: &IUIAutomation,
-    icons: &[Icon],
+    icons: &[&Icon],
     target: &Icon,
 ) -> Result<IUIAutomationElement3, String> {
     let order = tray_order()?;
-    let mut hidden: Vec<_> = icons.iter().filter(|icon| !icon.promoted).collect();
+    let mut hidden = icons.to_vec();
     hidden.sort_by_key(|icon| order.get(&icon.key).copied().unwrap_or(usize::MAX));
     if hidden.iter().any(|icon| !order.contains_key(&icon.key)) {
         return Err("Windows tray order changed. Please try again.".into());
@@ -646,12 +664,12 @@ unsafe fn find_overflow_icon(
     buttons.remove(position).cast().map_err(|e| e.to_string())
 }
 
-unsafe fn find_promoted_icon(
+/// Match all live icons against one taskbar UI Automation snapshot, before
+/// opening a flyout can change the reported geometry for hidden icons.
+unsafe fn taskbar_icons<'a>(
     automation: &IUIAutomation,
-    target: &Icon,
-) -> Result<IUIAutomationElement3, String> {
-    let icon = Shell_NotifyIconGetRect(&target.identifier)
-        .map_err(|_| "This tray icon is no longer running.")?;
+    icons: &'a [Icon],
+) -> Result<HashMap<&'a str, IUIAutomationElement>, String> {
     let taskbar = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null())
         .map_err(|_| "Windows taskbar is unavailable.")?;
     let bridge = FindWindowExW(
@@ -671,12 +689,18 @@ unsafe fn find_promoted_icon(
         .FindAll(TreeScope_Descendants, &condition)
         .map_err(|e| e.to_string())?;
     let dpi = GetDpiForWindow(taskbar).max(96) as f64;
-    let center_x = (icon.left + icon.right) as f64 / 2.0;
-    let center_y = (icon.top + icon.bottom) as f64 / 2.0;
+    let mut candidates: Vec<_> = icons
+        .iter()
+        .filter_map(|icon| {
+            let rect = Shell_NotifyIconGetRect(&icon.identifier).ok()?;
+            let center_x = f64::from(rect.left + rect.right) / 2.0;
+            let center_y = f64::from(rect.top + rect.bottom) / 2.0;
+            Some((icon.key.as_str(), center_x, center_y, Vec::new()))
+        })
+        .collect();
     // UIA can list only an app button's child image instead of the button
     // itself, so a hit is walked up to the tray button that owns it.
     let walker = automation.RawViewWalker().map_err(|e| e.to_string())?;
-    let mut matches: Vec<IUIAutomationElement> = Vec::new();
     for index in 0..elements.Length().unwrap_or(0) {
         let Ok(element) = elements.GetElement(index) else {
             continue;
@@ -693,27 +717,33 @@ unsafe fn find_promoted_icon(
                 && y >= bounds.top as f64
                 && y < bounds.bottom as f64
         };
-        if !(hit(center_x, center_y) || hit(center_x * 96.0 / dpi, center_y * 96.0 / dpi)) {
+        let mut matching_icons = candidates
+            .iter_mut()
+            .filter(|(_, x, y, _)| hit(*x, *y) || hit(*x * 96.0 / dpi, *y * 96.0 / dpi))
+            .peekable();
+        if matching_icons.peek().is_none() {
             continue;
         }
         let Some(button) = owning_tray_button(&walker, element) else {
             continue;
         };
-        let duplicate = matches.iter().any(|known| {
-            automation
-                .CompareElements(known, &button)
-                .is_ok_and(|same| same.as_bool())
-        });
-        if !duplicate {
-            matches.push(button);
+        for (_, _, _, matches) in matching_icons {
+            let duplicate = matches.iter().any(|known| {
+                automation
+                    .CompareElements(known, &button)
+                    .is_ok_and(|same| same.as_bool())
+            });
+            if !duplicate {
+                matches.push(button.clone());
+            }
         }
     }
-    // The icon's position already identifies exactly one button, so it's
-    // used even when its app set no tooltip for it.
-    if matches.len() != 1 {
-        return Err("Windows could not identify this app's tray icon.".into());
-    }
-    matches.remove(0).cast().map_err(|e| e.to_string())
+    Ok(candidates
+        .into_iter()
+        .filter_map(|(key, _, _, mut matches)| {
+            (matches.len() == 1).then(|| (key, matches.remove(0)))
+        })
+        .collect())
 }
 
 /// The notification-area button an element belongs to: the element itself or
@@ -724,11 +754,12 @@ unsafe fn owning_tray_button(
 ) -> Option<IUIAutomationElement> {
     let mut current = element;
     for _ in 0..3 {
-        if current
-            .CurrentAutomationId()
-            .is_ok_and(|id| is_tray_button_id(&id.to_string()))
-        {
-            return Some(current);
+        if let Ok(id) = current.CurrentAutomationId() {
+            let id = id.to_string();
+            if is_tray_button_id(&id) {
+                let class = current.CurrentClassName().ok()?.to_string();
+                return (!is_overflow_chevron(&id, &class)).then_some(current);
+            }
         }
         current = walker.GetParentElement(&current).ok()?;
     }
@@ -786,7 +817,8 @@ fn is_same_app_family(process_path: &str, app_path: &str) -> bool {
 fn dock_bar_top() -> Option<i32> {
     use tauri::Manager;
     let app = crate::state::DISPLAY_MONITOR_HANDLE.get()?;
-    let scale = app.get_webview_window("dock")?.scale_factor().ok()?;
+    let dock = app.get_webview_window("dock")?;
+    let scale = crate::state::webview_scale("dock", dock.scale_factor().ok()?);
     let (position, _) = (*crate::state::DOCK_WINDOW_RECT.lock().ok()?)?;
     let bar = (*crate::state::DOCK_RECT.lock().ok()?)?;
     Some(position.y + (bar.y as f64 * scale) as i32)
@@ -882,6 +914,38 @@ unsafe fn wait_for_menu_close(menu: HWND, bottom: i32) {
     }
 }
 
+/// Explorer can surface an icon on the taskbar without changing IsPromoted
+/// (for example a pending Windows Update). Resolve those real taskbar buttons
+/// while the flyout is closed: most hidden icons still report the chevron's
+/// rectangle, and the taskbar lookup explicitly excludes the chevron.
+unsafe fn resolve_tray_icon(
+    automation: &IUIAutomation,
+    exposure: &mut TrayExposure,
+    icons: &[Icon],
+    target: &Icon,
+) -> Result<(IUIAutomationElement3, bool), String> {
+    let on_taskbar = match taskbar_icons(automation, icons) {
+        Ok(buttons) => buttons,
+        Err(error) if target.promoted => return Err(error),
+        Err(_) => HashMap::new(),
+    };
+    if let Some(button) = on_taskbar.get(target.key.as_str()) {
+        return button
+            .cast()
+            .map(|button| (button, true))
+            .map_err(|error| error.to_string());
+    }
+    if target.promoted {
+        return Err("Windows could not identify this app's tray icon.".into());
+    }
+    let hidden: Vec<_> = icons
+        .iter()
+        .filter(|icon| !icon.promoted && !on_taskbar.contains_key(icon.key.as_str()))
+        .collect();
+    exposure.expose_overflow(automation)?;
+    find_overflow_icon(automation, &hidden, target).map(|button| (button, false))
+}
+
 pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
     unsafe {
         let _com = ComApartment::new()?;
@@ -899,12 +963,7 @@ pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
             let _ = options.SetTransactionTimeout(2000);
         }
         let mut exposure = TrayExposure::new()?;
-        let element = if icon.promoted {
-            find_promoted_icon(&automation, icon)?
-        } else {
-            exposure.expose_overflow(&automation)?;
-            find_overflow_icon(&automation, &icons, icon)?
-        };
+        let (element, _) = resolve_tray_icon(&automation, &mut exposure, &icons, icon)?;
         Shell_NotifyIconGetRect(&icon.identifier)
             .map_err(|_| "This tray icon is no longer running.")?;
         if context_menu {
@@ -1079,5 +1138,94 @@ mod tests {
             "C:\\Windows\\System32\\SecurityHealthSystray.exe"
         ));
         assert!(!is_explorer_hosted_icon("C:\\Apps\\Discord.exe"));
+    }
+
+    #[test]
+    #[ignore = "interactive, read-only check against the current Windows tray"]
+    fn live_tray_icons_resolve_and_support_click() {
+        unsafe {
+            let _com = ComApartment::new().unwrap();
+            let windows = process_windows();
+            let icons = live_icons(&windows, false);
+            let app_icons: Vec<_> = icons
+                .iter()
+                .filter(|icon| !is_explorer_hosted_icon(&icon.path))
+                .collect();
+            assert!(!app_icons.is_empty(), "no live app tray icons found");
+
+            let automation: IUIAutomation =
+                CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER).unwrap();
+
+            let mut promoted = 0;
+            let mut overflow = 0;
+            let mut guid_icons = 0;
+            let mut numeric_icons = 0;
+            for icon in &app_icons {
+                let label = icon.name.as_deref().unwrap_or("<no tooltip>");
+                let mut exposure = TrayExposure::new().unwrap();
+                let (element, on_taskbar) =
+                    resolve_tray_icon(&automation, &mut exposure, &icons, icon)
+                        .unwrap_or_else(|error| panic!("{label} ({}): {error}", icon.path));
+                let element: IUIAutomationElement = element.cast().unwrap();
+                assert!(
+                    element
+                        .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                        .is_ok(),
+                    "{label} ({}) does not expose the click pattern",
+                    icon.path
+                );
+                let is_guid = icon.identifier.guidItem != GUID::from_u128(0);
+                let placement = if on_taskbar {
+                    promoted += 1;
+                    "promoted"
+                } else {
+                    overflow += 1;
+                    "overflow"
+                };
+                let identity = if is_guid {
+                    guid_icons += 1;
+                    "guid"
+                } else {
+                    numeric_icons += 1;
+                    "numeric"
+                };
+                let package = if icon.path.to_lowercase().contains("\\windowsapps\\") {
+                    "packaged"
+                } else {
+                    "classic"
+                };
+                println!(
+                    "OK {placement} {identity} {package} | {label} | {}",
+                    icon.path
+                );
+            }
+            println!(
+                "{promoted} promoted, {overflow} overflow; {guid_icons} GUID identities, {numeric_icons} numeric identities; all {} app icons resolved",
+                app_icons.len()
+            );
+        }
+    }
+
+    #[test]
+    fn dead_notification_entries_have_no_icon_area() {
+        assert!(!has_icon_area(RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0
+        }));
+        assert!(!has_icon_area(RECT {
+            left: 10,
+            top: 10,
+            right: 10,
+            bottom: 40
+        }));
+        // Hidden icons report the overflow chevron; promoted ones their button.
+        assert!(has_icon_area(RECT {
+            left: 1565,
+            top: 1078,
+            right: 1605,
+            bottom: 1138
+        }));
     }
 }

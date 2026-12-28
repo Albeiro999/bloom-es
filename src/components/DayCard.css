@@ -1,0 +1,139 @@
+/* Good morning, filling the collapsed pill (360 x 88, or 108 with reminders). */
+.day {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0 20px 0 16px;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	border: 0;
+	background: none;
+	color: var(--bloom-text, white);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	user-select: none;
+}
+
+.day:focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: -6px;
+	border-radius: 18px;
+}
+
+/* The flower opens, and then its symbol comes out. */
+.day-flower {
+	flex: none;
+	animation: day-open 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.day-flower .bloom-badge {
+	width: 58px;
+	height: 58px;
+}
+
+.day-flower .bloom-badge-symbol {
+	animation: day-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+}
+
+.day-words {
+	flex: 1;
+	min-width: 0;
+}
+
+.day-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.day strong {
+	display: block;
+	font-size: 17px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	line-height: 1.2;
+}
+
+.day-date,
+.day-range {
+	color: var(--bloom-text-muted);
+}
+
+.day-date {
+	display: block;
+	margin-top: 2px;
+}
+
+.day-date::first-letter {
+	text-transform: uppercase;
+}
+
+.day-next {
+	margin-top: 8px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-variant-numeric: tabular-nums;
+}
+
+.day-next svg {
+	flex: none;
+	color: var(--bloom-text-muted);
+}
+
+.day-next span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.day-next b {
+	font-weight: 600;
+	color: var(--bloom-text-muted);
+}
+
+.day-weather {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+	font-variant-numeric: tabular-nums;
+	animation: day-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.day-now {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+@keyframes day-open {
+	from {
+		opacity: 0;
+		transform: scale(0.25) rotate(-110deg);
+	}
+}
+
+@keyframes day-rise {
+	from {
+		opacity: 0;
+		transform: translateY(5px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.day-flower,
+	.day-flower .bloom-badge-symbol,
+	.day-weather {
+		animation: none;
+	}
+}

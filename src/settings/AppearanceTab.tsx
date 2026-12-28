@@ -1,17 +1,19 @@
-import { t, useTranslation } from "../i18n";
 import {
-	Palette,
-	Droplet,
-	Contrast,
 	Blend,
+	Contrast,
+	Droplet,
 	Droplets,
-	Sun,
-	Square,
 	Maximize2,
+	Palette,
 	Sparkles,
+	Square,
+	Sun,
 	Waves
 } from "lucide-react";
+import { t, useTranslation } from "../i18n";
+import { Range, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
+import { ThemeGallery } from "./ThemeGallery";
 
 interface AppearanceTabProps {
 	themeMode: string;
@@ -36,6 +38,10 @@ interface AppearanceTabProps {
 	handleScaleChange: (val: number) => void;
 }
 
+const percent = (share: number) => `${Math.round(share * 100)} %`;
+const SMALLEST = 0.8;
+const BIGGEST = 1.3;
+
 export function AppearanceTab({
 	themeMode,
 	handleThemeModeChange,
@@ -59,204 +65,194 @@ export function AppearanceTab({
 	handleScaleChange
 }: AppearanceTabProps) {
 	useTranslation();
-	const showCustomColor = themeMode === "custom";
-	const showAdvancedSliders = themeMode === "custom" || themeMode === "adaptive";
+	const resize = (step: number) => handleScaleChange(Number((scale + step).toFixed(1)));
 
 	return (
 		<>
-			<div className="setting-group-label">{t("settings.groups.theme")}</div>
+			<div className="setting-group-label">{t("settings.themes.title")}</div>
+			<ThemeGallery
+				look={{
+					mode: themeMode,
+					color: themeColor,
+					saturation: themeSaturation,
+					brightness: themeBrightness,
+					opacity: themeOpacity,
+					blur: themeBlur,
+					animated: themeAnimated
+				}}
+			/>
+
+			<div className="setting-group-label">{t("settings.plus.look.colorGroup")}</div>
 			<div className="setting-group">
 				<SettingRow
 					previewId="theme-mode"
 					icon={Palette}
-					label={t("settings.appearance.themeMode")}
-					desc={t("settings.appearance.themeModeDesc")}
+					label={t("settings.plus.look.mode")}
+					desc={t("settings.plus.look.modeDesc")}
+					on={themeMode === "custom" || themeMode === "adaptive"}
+					more={
+						<>
+							{themeMode === "custom" && (
+								<SettingRow
+									previewId="custom-theme-color"
+									icon={Droplet}
+									label={t("settings.plus.look.color")}
+									desc={t("settings.plus.look.colorDesc")}
+								>
+									<span className="color-picker-row">
+										<span className="color-picker-label">{themeColor.toUpperCase()}</span>
+										<input
+											type="color"
+											className="color-picker-input"
+											aria-label={t("settings.plus.look.pick")}
+											value={themeColor}
+											onChange={(e) => handleThemeColorChange(e.target.value)}
+										/>
+									</span>
+								</SettingRow>
+							)}
+							<SettingRow
+								previewId="color-saturation"
+								icon={Droplets}
+								label={t("settings.plus.look.saturation")}
+								desc={t("settings.plus.look.saturationDesc")}
+							>
+								<Range
+									min={0}
+									max={1}
+									step={0.01}
+									value={themeSaturation}
+									text={percent(themeSaturation)}
+									onChange={handleSaturationChange}
+								/>
+							</SettingRow>
+							<SettingRow
+								previewId="background-brightness"
+								icon={Sun}
+								label={t("settings.plus.look.brightness")}
+								desc={t("settings.plus.look.brightnessDesc")}
+							>
+								<Range
+									min={0}
+									max={1}
+									step={0.01}
+									value={themeBrightness}
+									text={percent(themeBrightness)}
+									onChange={handleBrightnessChange}
+								/>
+							</SettingRow>
+						</>
+					}
 				>
 					<select
 						className="settings-select"
 						value={themeMode}
 						onChange={(e) => handleThemeModeChange(e.target.value)}
 					>
-						<option value="dark">{t("settings.appearance.themeDark")}</option>
-						<option value="light">{t("settings.appearance.themeLight")}</option>
-						<option value="custom">{t("settings.appearance.themeCustom")}</option>
-						<option value="adaptive">{t("settings.appearance.themeAdaptive")}</option>
+						{["dark", "light", "custom", "adaptive"].map((mode) => (
+							<option key={mode} value={mode}>
+								{t(`settings.plus.look.modes.${mode}`)}
+							</option>
+						))}
 					</select>
 				</SettingRow>
-
-				{showCustomColor && (
-					<SettingRow
-						previewId="custom-theme-color"
-						icon={Droplet}
-						label={t("settings.appearance.customColor")}
-						desc={t("settings.appearance.customColorDesc")}
-					>
-						<div className="color-picker-row">
-							<input
-								type="color"
-								value={themeColor}
-								onChange={(e) => handleThemeColorChange(e.target.value)}
-								className="color-picker-input"
-							/>
-							<span className="color-picker-label">{themeColor.toUpperCase()}</span>
-						</div>
-					</SettingRow>
-				)}
-
 				<SettingRow
 					previewId="background-opacity"
 					icon={Contrast}
-					label={t("settings.appearance.opacity")}
-					desc={t("settings.appearance.opacityDesc", { percent: Math.round(themeOpacity * 100) })}
-					divider={showAdvancedSliders}
+					label={t("settings.plus.look.opacity")}
+					desc={t("settings.plus.look.opacityDesc")}
 				>
-					<input
-						type="range"
-						min="0.1"
-						max="1.0"
-						step="0.05"
+					<Range
+						min={0.1}
+						max={1}
+						step={0.05}
 						value={themeOpacity}
-						onChange={(e) => handleOpacityChange(parseFloat(e.target.value))}
-						className="settings-slider"
+						text={percent(themeOpacity)}
+						onChange={handleOpacityChange}
 					/>
 				</SettingRow>
-
 				<SettingRow
 					previewId="background-blur"
 					icon={Blend}
-					label={t("settings.appearance.blur")}
-					desc={t("settings.appearance.blurDesc")}
+					label={t("settings.plus.look.blur")}
+					desc={t("settings.plus.look.blurDesc")}
 				>
-					<input
-						type="range"
-						min="0"
-						max="40"
-						step="1"
+					<Range
+						min={0}
+						max={40}
+						step={1}
 						value={themeBlur}
-						onChange={(e) => handleBlurChange(parseInt(e.target.value, 10))}
-						className="settings-slider"
+						text={`${themeBlur} px`}
+						onChange={handleBlurChange}
 					/>
-					<span className="scale-display-value">{themeBlur} px</span>
 				</SettingRow>
-
 				<SettingRow
 					previewId="background-animated"
 					icon={Waves}
-					label={t("settings.appearance.animated")}
-					desc={t("settings.appearance.animatedDesc")}
-					divider={showAdvancedSliders}
+					label={t("settings.plus.look.animated")}
+					desc={t("settings.plus.look.animatedDesc")}
 				>
-					<select
-						className="settings-select"
+					<Segments
 						value={themeAnimated}
-						onChange={(e) => handleAnimatedChange(e.target.value)}
-					>
-						<option value="off">{t("settings.appearance.animatedOff")}</option>
-						<option value="aurora">{t("settings.appearance.animatedAurora")}</option>
-						<option value="pulse">{t("settings.appearance.animatedPulse")}</option>
-					</select>
+						options={[
+							{ value: "off", label: t("settings.plus.look.still") },
+							{ value: "aurora", label: t("settings.appearance.animatedAurora") },
+							{ value: "pulse", label: t("settings.appearance.animatedPulse") }
+						]}
+						onChange={handleAnimatedChange}
+					/>
 				</SettingRow>
-
-				{showAdvancedSliders && (
-					<>
-						<SettingRow
-							previewId="color-saturation"
-							icon={Droplets}
-							label={t("settings.appearance.saturation")}
-							desc={t("settings.appearance.saturationDesc", {
-								percent: Math.round(themeSaturation * 100)
-							})}
-						>
-							<input
-								type="range"
-								min="0.0"
-								max="1.0"
-								step="0.02"
-								value={themeSaturation}
-								onChange={(e) => handleSaturationChange(parseFloat(e.target.value))}
-								className="settings-slider"
-							/>
-						</SettingRow>
-
-						<SettingRow
-							previewId="background-brightness"
-							icon={Sun}
-							label={t("settings.appearance.brightness")}
-							desc={t("settings.appearance.brightnessDesc", {
-								percent: Math.round(themeBrightness * 100)
-							})}
-							divider={false}
-						>
-							<input
-								type="range"
-								min="0.0"
-								max="1.0"
-								step="0.02"
-								value={themeBrightness}
-								onChange={(e) => handleBrightnessChange(parseFloat(e.target.value))}
-								className="settings-slider"
-							/>
-						</SettingRow>
-					</>
-				)}
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.display")}</div>
 			<div className="setting-group">
 				<SettingRow
-					previewId="edge-shine"
-					icon={Sparkles}
-					label={t("ui.appearanceTab.edgeShine")}
-					desc={t("ui.appearanceTab.softReflectionsAroundTheDockAndNotchTurnOffIf")}
-				>
-					<label className="toggle-switch">
-						<input
-							type="checkbox"
-							aria-label={t("ui.appearanceTab.edgeShine")}
-							checked={edgeShineEnabled}
-							onChange={toggleEdgeShine}
-						/>
-						<span className="slider"></span>
-					</label>
-				</SettingRow>
-				<SettingRow
-					previewId="screen-corners"
-					icon={Square}
-					label={t("settings.appearance.corners")}
-					desc={t("settings.appearance.cornersDesc")}
-				>
-					<label className="toggle-switch">
-						<input type="checkbox" checked={cornersEnabled} onChange={toggleCorners} />
-						<span className="slider"></span>
-					</label>
-				</SettingRow>
-
-				<SettingRow
 					previewId="ui-font-scale"
 					icon={Maximize2}
-					label={t("settings.appearance.scale")}
-					desc={t("settings.appearance.scaleDesc", { percent: Math.round(scale * 100) })}
-					divider={false}
+					label={t("settings.plus.look.size")}
+					desc={t("settings.plus.look.sizeDesc")}
 				>
 					<div className="scale-button-container">
 						<button
-							onClick={() => handleScaleChange(Math.max(0.8, parseFloat((scale - 0.1).toFixed(1))))}
-							disabled={scale <= 0.8}
+							type="button"
 							className="scale-adjust-btn"
-							title={t("settings.appearance.decreaseScale")}
+							aria-label={t("settings.plus.look.smaller")}
+							title={t("settings.plus.look.smaller")}
+							disabled={scale <= SMALLEST}
+							onClick={() => resize(-0.1)}
 						>
-							—
+							−
 						</button>
-						<span className="scale-display-value">{Math.round(scale * 100)}%</span>
+						<span className="scale-display-value" aria-live="polite">
+							{percent(scale)}
+						</span>
 						<button
-							onClick={() => handleScaleChange(Math.min(1.3, parseFloat((scale + 0.1).toFixed(1))))}
-							disabled={scale >= 1.3}
+							type="button"
 							className="scale-adjust-btn"
-							title={t("settings.appearance.increaseScale")}
+							aria-label={t("settings.plus.look.bigger")}
+							title={t("settings.plus.look.bigger")}
+							disabled={scale >= BIGGEST}
+							onClick={() => resize(0.1)}
 						>
 							+
 						</button>
 					</div>
+				</SettingRow>
+				<SettingRow
+					previewId="edge-shine"
+					icon={Sparkles}
+					label={t("settings.plus.look.shine")}
+					desc={t("settings.plus.look.shineDesc")}
+				>
+					<Switch checked={edgeShineEnabled} onChange={toggleEdgeShine} />
+				</SettingRow>
+				<SettingRow
+					previewId="screen-corners"
+					icon={Square}
+					label={t("settings.plus.look.corners")}
+					desc={t("settings.plus.look.cornersDesc")}
+				>
+					<Switch checked={cornersEnabled} onChange={toggleCorners} />
 				</SettingRow>
 			</div>
 		</>

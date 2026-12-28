@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
 	Bluetooth,
+	BluetoothOff,
 	ChevronLeft,
 	Gamepad2,
 	Headphones,
@@ -14,8 +15,10 @@ import {
 	Mouse,
 	Plus,
 	Smartphone,
+	Speaker,
 	Watch
 } from "lucide-react";
+import { Skeleton } from "./Skeleton";
 import { deviceArtFor } from "../devices/deviceArtFor";
 import { DEVICE_LOOKS, deviceLookFor, setDeviceLook } from "../devices/deviceLooks";
 import "./QuickPanel.css";
@@ -70,10 +73,10 @@ const errorText = (e: unknown) => {
 	return t("ui.bluetoothPanel.couldnTPairWithThisDevice");
 };
 
-function KindIcon({ kind }: { kind: string }) {
+function KindIcon({ kind, form }: { kind: string; form?: string | null }) {
 	switch (kind) {
 		case "audio":
-			return <Headphones />;
+			return form === "speaker" ? <Speaker /> : <Headphones />;
 		case "phone":
 			return <Smartphone />;
 		case "computer":
@@ -90,6 +93,11 @@ function KindIcon({ kind }: { kind: string }) {
 			return <Bluetooth />;
 	}
 }
+
+const LOW_BATTERY = 20;
+
+/** What a row opens can fall below the visible part of the list. */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 interface BluetoothPanelProps {
 	enabled: boolean;
@@ -222,10 +230,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 	const statusText = (d: BtDevice) => {
 		if (busy === d.id)
 			return d.connected ? t("ui.bluetoothPanel.disconnecting") : t("ui.bluetoothPanel.connecting");
-		if (!d.connected) return t("notch.commandCenter.notConnected");
-		return d.battery !== null
-			? t("ui.bluetoothPanel.connectedValue1", { value1: d.battery })
-			: t("notch.commandCenter.connected");
+		return d.connected ? t("notch.commandCenter.connected") : t("notch.commandCenter.notConnected");
 	};
 
 	const renderPrompt = () => {
@@ -297,10 +302,12 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 	const renderNearby = () => {
 		if (nearby.length === 0) {
 			return (
-				<div className="qp-empty">
-					<LoaderCircle className="qp-spin" />
-					<span>{t("ui.bluetoothPanel.lookingForDevicesMakeSureYoursIsInPairingMode")}</span>
-				</div>
+				<>
+					<p className="qp-note qp-looking">
+						{t("ui.bluetoothPanel.lookingForDevicesMakeSureYoursIsInPairingMode")}
+					</p>
+					<Skeleton rows={3} />
+				</>
 			);
 		}
 		return (
@@ -328,7 +335,9 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 								{isPairing && <LoaderCircle className="qp-row-badge qp-spin" />}
 							</button>
 							{isPairing && prompt?.id === d.id && (
-								<div className="qp-row-actions">{renderPrompt()}</div>
+								<div ref={reveal} className="qp-row-actions">
+									{renderPrompt()}
+								</div>
 							)}
 							{error?.id === d.id && <div className="qp-error">{error.text}</div>}
 						</li>
@@ -368,13 +377,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 	};
 
 	const renderDevices = () => {
-		if (devices === null) {
-			return (
-				<div className="qp-empty">
-					<LoaderCircle className="qp-spin" />
-				</div>
-			);
-		}
+		if (devices === null) return <Skeleton rows={3} />;
 		if (devices.length === 0) {
 			return (
 				<div className="qp-empty">
@@ -401,15 +404,23 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 								aria-expanded={expanded}
 							>
 								<span className="qp-row-icon">
-									<KindIcon kind={d.kind} />
+									<KindIcon kind={d.kind} form={d.form} />
 								</span>
 								<span className="qp-row-text">
 									<span className="qp-row-name">{d.name}</span>
 									<span className="qp-row-sub">{statusText(d)}</span>
 								</span>
+								{d.connected && d.battery !== null && (
+									<span className={`bh-meter${d.battery <= LOW_BATTERY ? " low" : ""}`}>
+										<span className="bh-meter-value">{d.battery}%</span>
+										<span className="bh-meter-bar">
+											<span style={{ width: `${Math.max(4, d.battery)}%` }} />
+										</span>
+									</span>
+								)}
 							</button>
 							{expanded && (
-								<div className="qp-row-actions">
+								<div ref={reveal} className="qp-row-actions">
 									{d.kind === "audio" && renderLooks(d)}
 									{!d.can_connect && (
 										<span className="qp-note">
@@ -450,7 +461,7 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 		<div className="qp" onClick={(e) => e.stopPropagation()}>
 			<div className="qp-header">
 				<button
-					className="qp-icon-btn"
+					className="qp-icon-btn qp-back"
 					onClick={adding ? () => setAdding(false) : onBack}
 					aria-label={
 						adding ? t("ui.bluetoothPanel.backToDevices") : t("ui.bluetoothPanel.backToControls")
@@ -484,7 +495,10 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 			</div>
 			<div className="qp-body">
 				{!enabled ? (
-					<div className="qp-empty">{t("ui.bluetoothPanel.bluetoothIsOff")}</div>
+					<div className="qp-empty">
+						<BluetoothOff />
+						{t("ui.bluetoothPanel.bluetoothIsOff")}
+					</div>
 				) : adding ? (
 					renderNearby()
 				) : (

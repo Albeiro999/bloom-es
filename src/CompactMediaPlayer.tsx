@@ -45,6 +45,8 @@ interface CompactMediaPlayerProps {
 	onAnimatePrev: () => void;
 	onAnimateNext: () => void;
 	onLayoutChange: (layout: "classic" | "compact") => void;
+	/** The line being sung, under the artist. */
+	lyrics: React.ReactNode;
 }
 
 const MARQUEE_SPEED = 30;
@@ -128,7 +130,8 @@ export function CompactMediaPlayer({
 	nextBack,
 	onAnimatePrev,
 	onAnimateNext,
-	onLayoutChange
+	onLayoutChange,
+	lyrics
 }: CompactMediaPlayerProps) {
 	useTranslation();
 	const seekRef = useRef<HTMLInputElement>(null);
@@ -241,6 +244,7 @@ export function CompactMediaPlayer({
 				<div className="cmp-track">
 					<TitleMarquee title={mediaInfo.title} />
 					<span className="cmp-artist">{mediaInfo.artist}</span>
+					{lyrics}
 				</div>
 				{visualizerEnabled && (
 					<div className="cmp-visualizer">

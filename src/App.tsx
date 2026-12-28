@@ -1,5 +1,7 @@
 import { motion, AnimatePresence, useAnimation } from "framer-motion";
 import {
+	lazy,
+	Suspense,
 	useEffect,
 	useLayoutEffect,
 	useState,
@@ -13,7 +15,6 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
-import type { UpdateCheckResult } from "./updater";
 import { batteryTooltip, type BatteryDetails } from "./batteryTooltip";
 import { createRegionSender, measureElements, notchPillBox, type RegionRect } from "./windowRegion";
 import "./App.css";
@@ -49,7 +50,6 @@ import { effectiveDockMode, peekAllowed } from "./focusMode";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
 import { TransferProgress } from "./components/TransferProgress";
 import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
-import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
@@ -59,13 +59,25 @@ import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import { WifiPanel } from "./components/WifiPanel";
 import { NotesPanel } from "./components/NotesPanel";
 import { ClipboardPanel } from "./components/ClipboardPanel";
-import { parseHistory, pushEntry } from "./clipboardHistory";
+import { parseHistory, pushEntry, type ClipEntry } from "./clipboardHistory";
 import { BluetoothPanel } from "./components/BluetoothPanel";
 import { DeviceArt, DeviceArtDefs } from "./devices/DeviceArt";
 import { deviceArtFor } from "./devices/deviceArtFor";
 import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
 import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
+import { SystemPanel } from "./components/SystemPanel";
+import { ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { levelBefore, NO_LEVEL_BEFORE, type LevelBefore } from "./hudSide";
+import { CaptureCard, type Capture } from "./components/CaptureCard";
+import { DayCard } from "./components/DayCard";
+import { LyricLine } from "./components/LyricLine";
+import { ReminderAlert, RemindersList } from "./components/Reminders";
+import { useFlag } from "./hooks/useFlag";
+import { useNewRelease } from "./hooks/useNewRelease";
+import { useReminders } from "./hooks/useReminders";
+import { GREETED_KEY, greetingDay } from "./dayGreeting";
 import { Calendar, calendarRows } from "./components/Calendar";
 import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
@@ -87,14 +99,24 @@ import {
 	Inbox,
 	Music,
 	Zap,
-	VolumeX,
-	Volume,
-	Volume1,
-	Volume2,
-	SunDim,
-	SunMedium,
-	Sun
+	Search
 } from "lucide-react";
+
+// The heavy panels (every Bloom icon, the weather art) load only when they are
+// on. Once loaded they show at once: with a plain lazy(), React keeps even an
+// empty fallback for 300 ms the first time.
+function loadedAhead<P>(load: () => Promise<React.ComponentType<P>>) {
+	let ready: { default: React.ComponentType<P> } | undefined;
+	const start = async () => (ready = { default: await load() });
+	const now = { then: (use: (module: typeof ready) => void) => use(ready) };
+	return [lazy(() => (ready ? (now as ReturnType<typeof start>) : start())), start] as const;
+}
+const [Launcher, loadLauncher] = loadedAhead(
+	async () => (await import("./components/Launcher")).Launcher
+);
+const [WeatherPanel, loadWeatherPanel] = loadedAhead(
+	async () => (await import("./components/WeatherPanel")).WeatherPanel
+);
 
 /**
  * The notch has two kinds of content:
@@ -106,10 +128,19 @@ import {
  *   Dragging files onto the notch also opens the shelf. Wheel/swipe switches
  *   between tool panels, including when a live activity occupies the pill.
  */
-type NotchPanel = "calendar" | "command-center" | "devices" | "notes" | "clipboard";
+type NotchPanel =
+	| "calendar"
+	| "command-center"
+	| "weather"
+	| "devices"
+	| "system"
+	| "notes"
+	| "clipboard";
 const NOTCH_PANELS: readonly NotchPanel[] = [
 	"calendar",
 	"command-center",
+	"weather",
+	"system",
 	"devices",
 	"notes",
 	"clipboard"
@@ -120,17 +151,57 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 // The Connected devices panel grows with its list between these heights;
 // the maximum is the size the panel had before it grew to fit.
 const COMMAND_CENTER_WIDTH = 375;
+const COMMAND_CENTER_HEIGHT = 274;
+const WEATHER_WIDTH = 380;
+const WEATHER_HEIGHT = 260;
+const SEARCH_WIDTH = 520;
+const SEARCH_MIN_HEIGHT = 56;
+const REMINDER_CARD = { width: 360, height: 92 };
+const CAPTURE_CARD = { width: 380, height: 116 };
+const DAY_CARD = { width: 372, height: 88 };
+const DAY_REMINDERS_CARD = { width: 372, height: 108 };
+// How long a new screenshot stays in the pill, unless the pointer is on it.
+const CAPTURE_CARD_MS = 6000;
+const DAY_CARD_MS = 9000;
+const SYSTEM_PANEL_WIDTH = 360;
+const SYSTEM_PANEL_HEIGHT = 236;
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
 const NOTES_WIDTH = 360;
 const NOTES_HEIGHT = 190;
 const CLIPBOARD_WIDTH = 360;
 const CLIPBOARD_HEIGHT = 220;
+// The expanded agent live activity grows by its fixed rows, not a panel size.
+const AGENT_SESSIONS_MIN_WIDTH = 400;
+const AGENT_SESSION_ROW_HEIGHT = 42;
+const AGENT_SESSIONS_MAX_ROWS = 4;
+const AGENT_SESSIONS_CHROME = 11;
 
 // Pomodoro timer limit.
 const MAX_TIMER_SECONDS = 180 * 60;
 
 // Accept both mm:ss and compact digits ("130" -> 1:30).
+interface PrivacyUse {
+	mic: string[];
+	camera: string[];
+}
+const NO_PRIVACY_USE: PrivacyUse = { mic: [], camera: [] };
+
+/** The volume or the brightness, 0 to 100, and what its icon brings back from 0. */
+interface Level {
+	now: number;
+	before: LevelBefore;
+}
+const noteLevel = (level: Level, to: number) => {
+	level.before = levelBefore(level.before, level.now, to, performance.now());
+	level.now = to;
+};
+
+const saveSetting = (key: string, value: string) => {
+	localStorage.setItem(key, value);
+	invoke("save_setting", { key, value }).catch(console.error);
+};
+
 const timerDigitsToSeconds = (value: string): number | null => {
 	if (!/^\d{1,5}$/.test(value) && !/^\d{1,3}:\d{1,2}$/.test(value)) return null;
 	const [minutes, seconds] = value.includes(":")
@@ -209,47 +280,6 @@ const playTimerChime = () => {
 };
 
 // Simple SVG icons
-function WifiIcon({ enabled, connected }: { enabled: boolean; connected: boolean }) {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			opacity={!enabled ? 0.4 : connected ? 1 : 0.7}
-		>
-			<path d="M5 12.55a11 11 0 0 1 14.08 0" />
-			<path d="M1.42 9a16 16 0 0 1 21.16 0" />
-			<path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-			<line x1="12" y1="20" x2="12.01" y2="20" />
-		</svg>
-	);
-}
-
-function TrayIcon() {
-	return (
-		<svg
-			width="14"
-			height="14"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<rect x="3" y="3" width="6" height="6" rx="1" />
-			<rect x="15" y="3" width="6" height="6" rx="1" />
-			<rect x="15" y="15" width="6" height="6" rx="1" />
-			<rect x="3" y="15" width="6" height="6" rx="1" />
-		</svg>
-	);
-}
-
 function BatteryIcon({
 	charging,
 	level,
@@ -322,6 +352,24 @@ function BatteryIcon({
 	);
 }
 
+function TomatoIcon() {
+	return (
+		<svg
+			width="17"
+			height="17"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d="M12 8.2C10.3 6.9 4 7 4 14c0 4.2 3.4 7 8 7s8-2.8 8-7c0-7-6.3-7.1-8-5.8Z" />
+			<path d="M8 5.2c1.9-.5 3.2.7 4 3 .8-2.3 2.1-3.5 4-3M12 8.2V3" />
+		</svg>
+	);
+}
+
 function GreenDownArrowIcon() {
 	return (
 		<div
@@ -357,6 +405,8 @@ function GreenDownArrowIcon() {
 	);
 }
 
+// Bars that follow the music. The levels go straight to the elements: at 30 a
+// second, React has no part in it.
 export const Visualizer = memo(function Visualizer({
 	isPlaying,
 	bars = 5,
@@ -366,48 +416,33 @@ export const Visualizer = memo(function Visualizer({
 	bars?: number;
 	height?: number;
 }) {
-	const [audioData, setAudioData] = useState<number[]>(new Array(bars).fill(0.18));
+	const root = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		if (!isPlaying) {
-			setAudioData(new Array(bars).fill(0.18));
-			return;
-		}
-
-		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) => {
-			// If we receive fewer frequencies than bars, repeat or interpolate
-			// If more, slice
-			let data = event.payload.frequencies;
-			if (data.length > bars) data = data.slice(0, bars);
-			while (data.length < bars) data.push(0.18);
-			setAudioData(data);
-		});
-
+		if (!isPlaying) return;
+		const elements = Array.from(root.current?.children ?? []) as HTMLElement[];
+		const draw = (levels: number[]) =>
+			elements.forEach((bar, i) => {
+				bar.style.transform = `scaleY(${Math.max(0.2, levels[i] ?? 0.18)})`;
+			});
+		draw([]);
+		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) =>
+			draw(event.payload.frequencies)
+		);
 		return () => {
 			unlisten.then((fn) => fn());
+			for (const bar of elements) bar.style.transform = "";
 		};
 	}, [isPlaying, bars]);
 
 	return (
 		<div
-			className="visualizer-horizontal"
+			ref={root}
+			className={`visualizer-horizontal${isPlaying ? " is-playing" : ""}`}
 			style={{ height: `${height}px`, width: `${bars * 6}px` }}
 		>
-			{audioData.map((value, i) => (
-				<motion.div
-					key={i}
-					className="bar-horizontal"
-					animate={{
-						scaleY: isPlaying ? Math.max(0.2, value) : 0.1,
-						opacity: isPlaying ? 0.95 : 0.5
-					}}
-					transition={{
-						type: "spring",
-						stiffness: 600,
-						damping: 30,
-						mass: 0.5
-					}}
-				/>
+			{Array.from({ length: bars }, (_, i) => (
+				<div key={i} className="bar-horizontal" />
 			))}
 		</div>
 	);
@@ -487,8 +522,11 @@ type BloomMode =
 	| "wifi"
 	| "bluetooth"
 	| "devices"
+	| "system"
 	| "notes"
 	| "clipboard"
+	| "weather"
+	| "search"
 	| "device";
 
 // A device that just connected or disconnected, shown briefly in the pill.
@@ -698,7 +736,6 @@ function App() {
 
 	const [eventPeek, setEventPeek] = useState(false);
 	const eventPeekTimeoutRef = useRef<any>(null);
-	const updatePulseTimerRef = useRef<any>(null);
 	// Focus mode: Bloom's own notices stay quiet (see src/focusMode.ts).
 	const [focusMode, setFocusMode] = useState(
 		() => localStorage.getItem("bloom-focus-mode") === "true"
@@ -779,14 +816,13 @@ function App() {
 	// default on startup.
 	const [wifiStatus, setWifiStatus] = useState<WifiStatus | null>(null);
 	const wifiEnabled = wifiStatus?.enabled ?? false;
-	const wifiConnected = wifiStatus?.connected ?? false;
 	const [bluetoothEnabled, setBluetoothEnabled] = useState(true);
 	// Names of connected Bluetooth devices, for the controls tile.
 	const [btConnectedNames, setBtConnectedNames] = useState<string[]>([]);
 	const [batterySaverEnabled, setBatterySaverEnabled] = useState(false);
 	const [currentBrightness, setCurrentBrightness] = useState(50);
-	const previousVolume = useRef(0.5);
-	const previousBrightness = useRef(50);
+	const volumeLevel = useRef<Level>({ now: 0, before: NO_LEVEL_BEFORE });
+	const brightnessLevel = useRef<Level>({ now: 0, before: NO_LEVEL_BEFORE });
 	const [calendarMonth, setCalendarMonth] = useState(() => {
 		const now = new Date();
 		return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -808,55 +844,24 @@ function App() {
 		setWindowLabel(getCurrentWebviewWindow().label);
 	}, []);
 
-	// Update state
-	const [updateAvailable, setUpdateAvailable] = useState(false);
+	// A newer Bloom Plus on GitHub: the pill says so once, then a green dot stays.
 	const [showUpdateIndicator, setShowUpdateIndicator] = useState(
 		() => localStorage.getItem("bloom-show-update-indicator") !== "false"
 	);
+	const newRelease = useNewRelease(windowLabel === "main" && showUpdateIndicator);
 	const [showUpdatePulse, setShowUpdatePulse] = useState(false);
 	const notchModeForUpdateRef = useRef(notchMode);
 	notchModeForUpdateRef.current = notchMode;
-
 	useEffect(() => {
-		if (windowLabel !== "main") return;
-
-		let unlisten: (() => void) | undefined;
-		let disposed = false;
-
-		listen<UpdateCheckResult>("update-available", (event) => {
-			setUpdateAvailable(event.payload.available);
-			if (!event.payload.available) {
-				setShowUpdatePulse(false);
-				if (updatePulseTimerRef.current) clearTimeout(updatePulseTimerRef.current);
-				return;
-			}
-			setShowUpdatePulse(true);
-			if (notchModeForUpdateRef.current === "peek") triggerEventPeek(6000);
-			if (updatePulseTimerRef.current) clearTimeout(updatePulseTimerRef.current);
-			updatePulseTimerRef.current = setTimeout(() => {
-				setShowUpdatePulse(false);
-			}, 6000);
-		}).then((fn) => {
-			if (disposed) fn();
-			else unlisten = fn;
-		});
-
-		invoke<UpdateCheckResult>("get_update_state")
-			.then((state) => {
-				// Only restore a badge; clearing is left to check results so a
-				// late mount read cannot race an "update-available" event.
-				if (state.available) setUpdateAvailable(true);
-			})
-			.catch((e) => console.error("Failed to read update state:", e));
-
+		if (!newRelease) return;
+		setShowUpdatePulse(true);
+		if (notchModeForUpdateRef.current === "peek") triggerEventPeek(6000);
+		const timer = setTimeout(() => setShowUpdatePulse(false), 6000);
 		return () => {
-			disposed = true;
-			unlisten?.();
-			if (updatePulseTimerRef.current) clearTimeout(updatePulseTimerRef.current);
-			// A cancelled pulse timer must not leave the pulse stuck on.
+			clearTimeout(timer);
 			setShowUpdatePulse(false);
 		};
-	}, [windowLabel, triggerEventPeek]);
+	}, [newRelease, triggerEventPeek]);
 
 	// Remote announcement shown as a persistent notch card until dismissed.
 	const {
@@ -894,11 +899,17 @@ function App() {
 	const announcementOpenRef = useRef(false);
 	announcementOpenRef.current = announcementOpen;
 
-	const [isVisible, setIsVisible] = useState(true);
+	const [isScreenFree, setIsScreenFree] = useState(true);
 	const [isImpacted, setIsImpacted] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
 	const [startupAnimating, setStartupAnimating] = useState(false);
 	const [bloomMode, setBloomMode] = useState<BloomMode>("status");
+	// Out of the way of a full-screen program, unless the search was called over it.
+	const isVisible = isScreenFree || bloomMode === "search";
+	// A due reminder or a new screenshot holds the collapsed pill as a card (see
+	// `dueReminder`). True until its exit animation has finished.
+	const [cardOnScreen, setCardOnScreen] = useState(false);
+	const [agentSessionsExpanded, setAgentSessionsExpanded] = useState(false);
 	const agentAlerts = useAgentAlerts(
 		windowLabel === "main",
 		!isReady ||
@@ -907,10 +918,20 @@ function App() {
 			isOpen ||
 			announcementOpen ||
 			deviceAlertOnScreen ||
+			cardOnScreen ||
 			bloomMode === "shelf",
-		focusMode
+		focusMode,
+		agentSessionsExpanded
 	);
 	const agentAlert = agentAlerts.active;
+	const agentSessionCount = agentAlerts.sessions.length;
+	const agentSessionRows = Math.min(agentSessionCount, AGENT_SESSIONS_MAX_ROWS);
+	const agentSessionsHeight =
+		36 + AGENT_SESSIONS_CHROME + agentSessionRows * AGENT_SESSION_ROW_HEIGHT;
+	const visibleUnread = agentAlerts.unread.filter(
+		(entry) =>
+			!agentAlert || entry.agent !== agentAlert.agent || entry.session !== agentAlert.session
+	);
 	const [agentActivityFitWidth, setAgentActivityFitWidth] = useState(264);
 	const [agentAlertOnScreen, setAgentAlertOnScreen] = useState(false);
 	const agentAlertRef = useRef(agentAlert);
@@ -918,6 +939,11 @@ function App() {
 	useLayoutEffect(() => {
 		if (agentAlert) setAgentAlertOnScreen(true);
 	}, [agentAlert]);
+	useEffect(() => {
+		// The expanded activity belongs to the live pill; leaving it for a panel,
+		// or losing the active session, collapses it.
+		if (!agentAlert || isOpen) setAgentSessionsExpanded(false);
+	}, [agentAlert, isOpen]);
 
 	const [dockMode, setDockMode] = useState(() => {
 		const raw = localStorage.getItem("bloom-dock-mode") || "smart";
@@ -947,7 +973,7 @@ function App() {
 	const sendNotchRegion = useMemo(
 		() =>
 			createRegionSender((rects) => {
-				invoke("set_window_region", { rects }).catch(() => {});
+				invoke("set_window_region", { rects, scale: window.devicePixelRatio }).catch(() => {});
 			}),
 		[]
 	);
@@ -986,6 +1012,8 @@ function App() {
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
+		!cardOnScreen &&
+		bloomMode !== "search" &&
 		transferNotice === null &&
 		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(notchMode === "peek" && interactionState === "none" && !eventPeek));
@@ -1037,7 +1065,8 @@ function App() {
 						y: Math.round(top),
 						width: Math.round(right - left),
 						height: Math.round(bottom - top)
-					}
+					},
+					scale: window.devicePixelRatio
 				}).catch(() => {});
 				// Bubbles finishing their entrance land here too.
 				updateNotchRegion();
@@ -1189,6 +1218,21 @@ function App() {
 	const [clipboardPersist, setClipboardPersist] = useState(
 		() => localStorage.getItem("bloom-clipboard-persist") === "true"
 	);
+	const [settingsSystemPanelEnabled, setSettingsSystemPanelEnabled] = useState(
+		() => localStorage.getItem("bloom-notch-system-enabled") === "true"
+	);
+	const weatherPanelEnabled = useFlag("bloom-notch-weather-enabled");
+	const searchEnabled = useFlag("bloom-search-enabled");
+	const [searchHotkey, setSearchHotkey] = useState(() =>
+		localStorage.getItem("bloom-search-hotkey")
+	);
+	useEffect(() => {
+		if (searchEnabled) void loadLauncher();
+		if (weatherPanelEnabled) void loadWeatherPanel();
+	}, [searchEnabled, weatherPanelEnabled]);
+	const remindersEnabled = useFlag("bloom-reminders-enabled");
+	const greetingEnabled = useFlag("bloom-day-greeting");
+	const privacyEnabled = useFlag("bloom-privacy-indicator");
 	const connectedDevices = useConnectedDevices(
 		windowLabel === "main" && settingsDevicesPanelEnabled
 	);
@@ -1302,6 +1346,7 @@ function App() {
 		() => (localStorage.getItem("bloom-media-layout") as "classic" | "compact") || "classic"
 	);
 	const [compactVolumeExpanded, setCompactVolumeExpanded] = useState(false);
+	const [lyricsShown, setLyricsShown] = useState(false);
 
 	// Weather hook
 	const {
@@ -1318,7 +1363,6 @@ function App() {
 
 		invoke("load_settings")
 			.then(async (settings: any) => {
-				if (await reloadIfMirrorWasStale(settings)) return;
 				if (cancelled) return;
 				const getVal = (key: string, fallback: string | null = null) => {
 					const val = settings[key];
@@ -1342,6 +1386,7 @@ function App() {
 					getVal("bloom-notch-clipboard-enabled", "false") === "true"
 				);
 				setClipboardPersist(getVal("bloom-clipboard-persist", "false") === "true");
+				setSettingsSystemPanelEnabled(getVal("bloom-notch-system-enabled", "false") === "true");
 				setSettingsTimerSoundEnabled(getVal("bloom-timer-sound-enabled", "true") !== "false");
 				setSettingsMusicModeEnabled(getVal("bloom-music-mode-enabled", "true") !== "false");
 				setRememberPanelEnabled(
@@ -1430,7 +1475,7 @@ function App() {
 		document.addEventListener("contextmenu", preventContext);
 
 		const unlistenVisibility = listen<boolean>("visibility-change", (event) => {
-			setIsVisible(event.payload);
+			setIsScreenFree(event.payload);
 		});
 
 		const unlistenNotchOverlap = listen<boolean>("notch-overlap", (event) => {
@@ -1461,11 +1506,16 @@ function App() {
 	useSettingsSync(
 		{
 			"bloom-weather-enabled": { set: setSettingsWeatherEnabled, defaultValue: true },
+			"bloom-search-hotkey": { set: setSearchHotkey, defaultValue: null },
 			"bloom-calendar-enabled": { set: setSettingsCalendarEnabled, defaultValue: true },
 			"bloom-notch-timer-enabled": { set: setSettingsTimerEnabled, defaultValue: false },
 			"bloom-calendar-monday-first": { set: setCalendarMondayFirst, defaultValue: false },
-			"bloom-notch-command-center-enabled": { set: setSettingsControlsPanelEnabled, defaultValue: true },
+			"bloom-notch-command-center-enabled": {
+				set: setSettingsControlsPanelEnabled,
+				defaultValue: true
+			},
 			"bloom-notch-devices-enabled": { set: setSettingsDevicesPanelEnabled, defaultValue: false },
+			"bloom-notch-system-enabled": { set: setSettingsSystemPanelEnabled, defaultValue: false },
 			"bloom-notch-notes-enabled": { set: setSettingsNotesPanelEnabled, defaultValue: false },
 			"bloom-notch-clipboard-enabled": setSettingsClipboardPanelEnabled,
 			"bloom-clipboard-persist": setClipboardPersist,
@@ -1489,7 +1539,10 @@ function App() {
 			},
 			"bloom-notch-glow-reactive": { set: setGlowReactive, defaultValue: false },
 			"bloom-notch-glow-always": { set: setGlowAlways, defaultValue: false },
-			"bloom-media-compact-glow-enabled": { set: setSettingsCompactGlowEnabled, defaultValue: true },
+			"bloom-media-compact-glow-enabled": {
+				set: setSettingsCompactGlowEnabled,
+				defaultValue: true
+			},
 			"bloom-media-layout": { set: setMediaLayout, defaultValue: "classic" },
 			"bloom-corners-enabled": { set: setSettingsCornersEnabled, defaultValue: false },
 			"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
@@ -1667,7 +1720,7 @@ function App() {
 	// Clipboard history. The backend reports every copy, so the list fills up even
 	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
 	// is on. Nothing is collected while the panel is off.
-	const [clipboardItems, setClipboardItems] = useState<string[]>(() =>
+	const [clipboardItems, setClipboardItems] = useState<ClipEntry[]>(() =>
 		localStorage.getItem("bloom-clipboard-persist") === "true"
 			? parseHistory(localStorage.getItem("bloom-clipboard-history"))
 			: []
@@ -1918,32 +1971,30 @@ function App() {
 	// reports the pointer left the (now click-through) notch window. Closes an
 	// open notch, remembering its panel, and returns to the resting mode.
 	const releaseNotchHover = () => {
+		// The search closes by itself: Esc, its shortcut, another window.
+		if (bloomModeRef.current === "search") {
+			setIsNotchHovered(false);
+			return;
+		}
 		// A view being typed into (a Wi-Fi password) keeps the notch open; the
 		// release happens once it lets go, if the pointer is still away.
 		if (notchPinnedRef.current) {
 			releaseDeferredRef.current = true;
 			return;
 		}
+		setAgentSessionsExpanded(false);
 		setIsHovered(false);
 		setIsNotchHovered(false);
 		if (isOpenRef.current) {
 			const panel = asNotchPanel(bloomModeRef.current);
 			if (panel && rememberPanelEnabledRef.current) rememberPanelRef.current(panel);
 			setIsOpen(false);
+			// A field typed in had the keyboard, which would stay here, unseen.
+			if (document.hasFocus())
+				invoke("search_focus", { active: false, restore: true }).catch(console.error);
 		}
 		setBloomMode((prev) =>
-			prev === "music" ||
-			prev === "command-center" ||
-			prev === "calendar" ||
-			prev === "status" ||
-			prev === "shelf" ||
-			prev === "wifi" ||
-			prev === "bluetooth" ||
-			prev === "devices" ||
-			prev === "notes" ||
-			prev === "clipboard"
-				? restingModeRef.current
-				: prev
+			prev === "announcement" || prev === "device" ? prev : restingModeRef.current
 		);
 	};
 
@@ -2185,6 +2236,8 @@ function App() {
 	const handleWheel = (e: React.WheelEvent) => {
 		const target = e.target as HTMLElement;
 		if (
+			bloomMode === "search" ||
+			cardOnScreen ||
 			target.closest(".calendar-container") ||
 			target.closest(".timer-column") ||
 			target.closest(".shelf-content") ||
@@ -2206,8 +2259,10 @@ function App() {
 	function panelEnabled(panel: NotchPanel) {
 		if (panel === "calendar") return settingsCalendarEnabled;
 		if (panel === "command-center") return settingsControlsPanelEnabled;
+		if (panel === "system") return settingsSystemPanelEnabled;
 		if (panel === "notes") return settingsNotesPanelEnabled;
 		if (panel === "clipboard") return settingsClipboardPanelEnabled;
+		if (panel === "weather") return weatherPanelEnabled;
 		return settingsDevicesPanelEnabled;
 	}
 
@@ -2229,6 +2284,10 @@ function App() {
 				? openingPanel()
 				: panels[(currentIndex + direction + panels.length) % panels.length];
 		setDeviceAlert(null);
+		// A wheel may be the first interaction with a live activity whose hover
+		// handler intentionally stays quiet. Opening a panel still needs the
+		// hovered status strip, the same as a click-opened panel.
+		setIsHovered(true);
 		setIsOpen(true);
 		setBloomMode(nextMode);
 		return true;
@@ -2452,13 +2511,7 @@ function App() {
 			if (notchMode === "peek") triggerEventPeek(6000, true);
 		}
 		prevTimerFinishedRef.current = finished;
-	}, [
-		isTimerFinished,
-		timerOn,
-		settingsTimerSoundEnabled,
-		notchMode,
-		triggerEventPeek
-	]);
+	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
 
 	const lastTrackRef = useRef<string | null>(null);
 	const lastPlayingRef = useRef<boolean>(false);
@@ -2535,7 +2588,132 @@ function App() {
 		!showPowerPulse &&
 		!showLowBatteryPulse &&
 		!showUpdatePulse &&
+		!cardOnScreen &&
 		(bloomMode === "status" || bloomMode === "music");
+
+	// A reminder that is due, a screenshot just taken or the greeting of the day
+	// hold the collapsed pill as a card, in that order. A notch in use is left
+	// alone: they wait.
+	const reminders = useReminders(windowLabel === "main" && remindersEnabled);
+	const [capture, setCapture] = useState<Capture | null>(null);
+	const [greeting, setGreeting] = useState(false);
+	const cardFits =
+		!isOpen &&
+		!announcementOpen &&
+		!deviceAlertOnScreen &&
+		(bloomMode === "status" || bloomMode === "music");
+	const dueReminder = cardFits ? (reminders.due[0] ?? null) : null;
+	const shownCapture = cardFits && !dueReminder ? capture : null;
+	const shownGreeting = cardFits && !dueReminder && !shownCapture && greeting;
+	const card = dueReminder
+		? REMINDER_CARD
+		: shownCapture
+			? CAPTURE_CARD
+			: shownGreeting
+				? remindersEnabled
+					? DAY_REMINDERS_CARD
+					: DAY_CARD
+				: null;
+	const cardOpen = card !== null;
+	// The pill keeps the size of the card that is leaving.
+	const cardSize = useRef(REMINDER_CARD);
+	if (card) cardSize.current = card;
+	const cardOpenRef = useRef(cardOpen);
+	cardOpenRef.current = cardOpen;
+	useLayoutEffect(() => {
+		if (cardOpen) setCardOnScreen(true);
+	}, [cardOpen]);
+	const dueAt = reminders.due[0]?.at ?? 0;
+	const rungAt = useRef(0);
+	useEffect(() => {
+		// The one that was behind another has already rung.
+		if (dueAt > rungAt.current && settingsTimerSoundEnabled) playTimerChime();
+		rungAt.current = Math.max(rungAt.current, dueAt);
+		// The sound setting only matters when a reminder comes due.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [dueAt]);
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		// The old ones go, but not from the shelf.
+		const clean = () => {
+			const shelf = shelfItemsRef.current.flatMap((item) => item.path ?? []);
+			invoke("clean_captures", { shelf }).catch(console.error);
+		};
+		clean();
+		const unlisten = listen<Capture>("capture-added", ({ payload }) => {
+			if (!isOpenRef.current) setCapture(payload);
+			clean();
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [windowLabel]);
+	// A screenshot leaves by itself, but not from under the pointer.
+	useEffect(() => {
+		if (!capture || isNotchHovered) return;
+		const timer = setTimeout(() => setCapture(null), CAPTURE_CARD_MS);
+		return () => clearTimeout(timer);
+	}, [capture, isNotchHovered]);
+	// Once a day, as soon as somebody is at the computer and nothing covers the notch.
+	const greets =
+		windowLabel === "main" &&
+		greetingEnabled &&
+		isReady &&
+		!startupAnimating &&
+		isScreenFree &&
+		!focusMode &&
+		cardFits;
+	useEffect(() => {
+		const today = greetingDay(new Date());
+		if (!greets || localStorage.getItem(GREETED_KEY) === today) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let active = true;
+		const look = async () => {
+			const here = await invoke<boolean>("user_is_here").catch(() => false);
+			if (!active) return;
+			if (!here) {
+				timer = setTimeout(look, 10_000);
+				return;
+			}
+			localStorage.setItem(GREETED_KEY, today);
+			setGreeting(true);
+		};
+		void look();
+		return () => {
+			active = false;
+			clearTimeout(timer);
+		};
+		// The clock moving on is what notices a new day, also after a night asleep.
+	}, [greets, time]);
+	useEffect(() => {
+		if (!shownGreeting || isNotchHovered) return;
+		const timer = setTimeout(() => setGreeting(false), DAY_CARD_MS);
+		return () => clearTimeout(timer);
+	}, [shownGreeting, isNotchHovered]);
+	// Opening the notch answers it: it does not come back afterwards.
+	useEffect(() => {
+		if (isOpen) setGreeting(false);
+	}, [isOpen]);
+
+	// Programs using the microphone or the camera right now.
+	const [privacyUse, setPrivacyUse] = useState<PrivacyUse>(NO_PRIVACY_USE);
+	useEffect(() => {
+		if (windowLabel !== "main" || !privacyEnabled) return;
+		let active = true;
+		const unlisten = listen<PrivacyUse>("privacy-change", ({ payload }) => setPrivacyUse(payload));
+		// Asked once it is listening, so a change in between is not lost.
+		unlisten
+			.then(() => invoke<PrivacyUse>("get_privacy_use"))
+			.then((use) => active && setPrivacyUse(use))
+			.catch(console.error);
+		return () => {
+			active = false;
+			unlisten.then((f) => f());
+			setPrivacyUse(NO_PRIVACY_USE);
+		};
+	}, [windowLabel, privacyEnabled]);
+	const privacyKind =
+		privacyUse.camera.length > 0 ? "camera" : privacyUse.mic.length > 0 ? "mic" : null;
 
 	// A click opens the last-used panel when memory is enabled, otherwise the
 	// selected default. If that panel is turned off, the first one that's on.
@@ -2559,8 +2737,7 @@ function App() {
 	const rememberPanel = (panel: NotchPanel) => {
 		if (panel === lastPanel) return;
 		setLastPanel(panel);
-		localStorage.setItem("bloom-notch-last-panel", panel);
-		invoke("save_setting", { key: "bloom-notch-last-panel", value: panel }).catch(console.error);
+		saveSetting("bloom-notch-last-panel", panel);
 	};
 	rememberPanelRef.current = rememberPanel;
 
@@ -2574,6 +2751,59 @@ function App() {
 		// releaseNotchHover only touches refs and state setters.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	// Bloom Search. Its shortcut also closes it; the keyboard then goes back to
+	// the window that had it, unless the user has already moved to another one.
+	const [searchHeight, setSearchHeight] = useState(SEARCH_MIN_HEIGHT);
+	const openSearch = () => {
+		// A panel being typed in lets go of the notch as it leaves, and that
+		// must not close the one that replaces it.
+		releaseDeferredRef.current = false;
+		clearShelfCollapse();
+		setDeviceAlert(null);
+		setIsHovered(true);
+		setIsOpen(true);
+		setBloomMode("search");
+	};
+	const closeSearch = (restore: boolean) => {
+		invoke("search_focus", { active: false, restore }).catch(console.error);
+		setNotchPinned(false);
+		setIsHovered(false);
+		setIsOpen(false);
+		setBloomMode(restingModeRef.current);
+	};
+	const toggleSearchRef = useRef(() => {});
+	toggleSearchRef.current = () => {
+		if (bloomModeRef.current === "search") closeSearch(true);
+		else openSearch();
+	};
+	// The shortcut is taken from Windows once the Island can hear it, and again
+	// when it changes anywhere: Settings, a profile, settings.json. That another
+	// program has it is told in Settings.
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		const unlisten = listen("search-open", () => toggleSearchRef.current());
+		unlisten.then(() => invoke("apply_search_hotkey")).catch(() => {});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [windowLabel, searchEnabled, searchHotkey]);
+	// Asking the search for a timer or a reminder turns that feature on.
+	const startTimerFromSearch = (seconds: number) => {
+		if (!settingsTimerEnabled) saveSetting("bloom-notch-timer-enabled", "true");
+		if (!settingsCalendarEnabled) saveSetting("bloom-calendar-enabled", "true");
+		setSettingsTimerEnabled(true);
+		setSettingsCalendarEnabled(true);
+		startTimer(seconds);
+	};
+	const addReminder = (text: string, at: number, every?: string) => {
+		// Unlocks the sound here (user gesture) for when it is due.
+		getTimerChimeCtx();
+		if (!remindersEnabled) saveSetting("bloom-reminders-enabled", "true");
+		if (!settingsCalendarEnabled) saveSetting("bloom-calendar-enabled", "true");
+		setSettingsCalendarEnabled(true);
+		reminders.add(text, at, every);
+	};
 
 	// The timer's duration field pins the notch while focused. Unmounting a
 	// focused input fires no blur, so the ref callback also lets go.
@@ -2611,8 +2841,10 @@ function App() {
 		settingsCalendarEnabled,
 		settingsControlsPanelEnabled,
 		settingsDevicesPanelEnabled,
+		settingsSystemPanelEnabled,
 		settingsNotesPanelEnabled,
 		settingsClipboardPanelEnabled,
+		weatherPanelEnabled,
 		bloomMode,
 		isOpen
 	]);
@@ -2864,6 +3096,7 @@ function App() {
 	// Listen for Volume Changes
 	useEffect(() => {
 		const unlisten = listen<{ volume: number; is_muted: boolean }>("volume-change", (event) => {
+			noteLevel(volumeLevel.current, event.payload.volume * 100);
 			setVolume(event.payload.volume);
 			setIsMuted(event.payload.is_muted);
 		});
@@ -2952,21 +3185,23 @@ function App() {
 			.catch(() => {});
 		invoke<{ volume: number; is_muted: boolean }>("get_volume_state")
 			.then((state) => {
+				noteLevel(volumeLevel.current, state.volume * 100);
 				setVolume(state.volume);
 				setIsMuted(state.is_muted);
 			})
 			.catch(() => {});
 		invoke<number>("get_brightness")
-			.then(setCurrentBrightness)
+			.then((brightness) => {
+				noteLevel(brightnessLevel.current, brightness);
+				setCurrentBrightness(brightness);
+			})
 			.catch(() => {});
+	}, []);
 
-		// Poll battery saver state every 5s (since we can't listen for changes)
-		const interval = setInterval(() => {
-			invoke<boolean>("get_battery_saver_state")
-				.then(setBatterySaverEnabled)
-				.catch(() => {});
-		}, 5000);
-		return () => clearInterval(interval);
+	const refreshBatterySaver = useCallback(() => {
+		invoke<boolean>("get_battery_saver_state")
+			.then(setBatterySaverEnabled)
+			.catch(() => {});
 	}, []);
 
 	const refreshBluetoothState = useCallback(() => {
@@ -2975,18 +3210,19 @@ function App() {
 			.catch(() => {});
 	}, []);
 
-	// Refresh Wi-Fi and Bluetooth state while the command center is open so
+	// Refresh Wi-Fi, Bluetooth and battery saver while the command center is open so
 	// changes made outside Bloom (keyboard toggle, Windows quick settings) show up.
 	useEffect(() => {
 		if (bloomMode !== "command-center") return;
-		void refreshWifiStatus();
-		refreshBluetoothState();
-		const interval = setInterval(() => {
+		const refresh = () => {
 			void refreshWifiStatus();
 			refreshBluetoothState();
-		}, 5000);
+			refreshBatterySaver();
+		};
+		refresh();
+		const interval = setInterval(refresh, 5000);
 		return () => clearInterval(interval);
-	}, [bloomMode, refreshWifiStatus, refreshBluetoothState]);
+	}, [bloomMode, refreshWifiStatus, refreshBluetoothState, refreshBatterySaver]);
 
 	// Poll system metrics for status widgets. Only the metrics a widget shows
 	// are read; with none of them placed (the default), nothing is polled.
@@ -3026,6 +3262,7 @@ function App() {
 	// Listen for brightness changes
 	useEffect(() => {
 		const unlisten = listen<{ brightness: number }>("brightness-change", (event) => {
+			noteLevel(brightnessLevel.current, event.payload.brightness);
 			setCurrentBrightness(event.payload.brightness);
 		});
 		return () => {
@@ -3137,28 +3374,19 @@ function App() {
 
 	const handleVolumeChange = useCallback(
 		(newVol: number) => {
-			if (volume > 0 && !isMuted) previousVolume.current = volume;
+			noteLevel(volumeLevel.current, newVol * 100);
 			setVolume(newVol);
 			// set_volume unmutes for any non-zero level.
 			setIsMuted(newVol === 0);
 			sendVolume(newVol);
 		},
-		[sendVolume, volume, isMuted]
+		[sendVolume]
 	);
-	const CommandVolumeIcon =
-		displayVolume === 0
-			? VolumeX
-			: displayVolume < 0.33
-				? Volume
-				: displayVolume < 0.67
-					? Volume1
-					: Volume2;
-	const CommandBrightnessIcon =
-		currentBrightness < 34 ? SunDim : currentBrightness < 67 ? SunMedium : Sun;
 	const toggleVolumeLevel = () => {
-		handleVolumeChange(
-			displayVolume > 0 ? 0 : isMuted && volume > 0 ? volume : previousVolume.current
-		);
+		// At 0 there is nothing to unmute: the level it had comes back.
+		if (volume === 0) return handleVolumeChange(volumeLevel.current.before.percent / 100);
+		setIsMuted(!isMuted);
+		invoke("set_volume_muted", { muted: !isMuted }).catch(() => {});
 	};
 
 	// WiFi toggle
@@ -3241,9 +3469,9 @@ function App() {
 	// widths vary (network speed especially), so they are measured rather than
 	// counted. The width only grows during a hover, so a live label getting
 	// shorter doesn't make the notch jitter. Layout widths are unaffected by
-	// the notch scale.
+	// the notch scale. An open panel keeps the strip, with arrows by the clock.
 	useLayoutEffect(() => {
-		if (!isHovered || bloomMode !== "status") {
+		if (bloomMode === "status" ? !isHovered : !isOpen) {
 			if (statusFitWidth !== 0) setStatusFitWidth(0);
 			return;
 		}
@@ -3254,8 +3482,10 @@ function App() {
 			rightWidgetsRef.current?.offsetWidth ?? 0
 		);
 		const clock = timeCenterRef.current?.offsetWidth ?? 0;
-		// The pill's 12px padding on each side, and a 10px gap to the clock.
-		const needed = Math.ceil(clock + 2 * (side + 10) + 24);
+		// The pill's 12px padding on each side, and a 10px gap to the clock; or
+		// the arrows (4px away, 18px wide), and 6px to them.
+		const gap = showPanelArrows ? 28 : 10;
+		const needed = Math.ceil(clock + 2 * (side + gap) + 24);
 		if (side > 0 && needed > statusFitWidth) setStatusFitWidth(needed);
 	});
 
@@ -3263,16 +3493,8 @@ function App() {
 		invoke<BatteryDetails>("get_battery_details")
 			.then(setBatteryDetails)
 			.catch((err) => console.error("Failed to read battery details:", err));
-	}, []);
-
-	// Battery Saver - opens settings (no public API to toggle without admin)
-	const openBatterySaverSettings = useCallback(async () => {
-		try {
-			await invoke("open_battery_saver_settings");
-		} catch (e) {
-			console.error("Failed to open Battery Saver settings:", e);
-		}
-	}, []);
+		refreshBatterySaver();
+	}, [refreshBatterySaver]);
 
 	// Brightness change with throttling
 	const sendBrightness = useTrailingThrottle((newVal: number) => {
@@ -3281,91 +3503,28 @@ function App() {
 
 	const handleBrightnessChange = useCallback(
 		(newVal: number) => {
-			if (currentBrightness > 0) previousBrightness.current = currentBrightness;
+			noteLevel(brightnessLevel.current, newVal);
 			setCurrentBrightness(newVal);
 			sendBrightness(newVal);
 		},
-		[sendBrightness, currentBrightness]
+		[sendBrightness]
 	);
 	const toggleBrightnessLevel = () => {
-		handleBrightnessChange(currentBrightness > 0 ? 0 : previousBrightness.current);
+		handleBrightnessChange(currentBrightness > 0 ? 0 : brightnessLevel.current.before.percent);
 	};
 
-	// Open system tray (unhide taskbar and invoke Win+B)
-	const openSystemTray = useCallback(async (e: React.MouseEvent) => {
-		e.stopPropagation();
-		try {
-			await invoke("open_system_tray");
-		} catch (e) {
-			console.error("Failed to open system tray:", e);
-		}
-	}, []);
-
-	const openSettingsWindow = useCallback(async () => {
-		try {
-			await invoke("open_settings_window");
-		} catch (e) {
-			console.error("Failed to open settings window:", e);
-		}
-	}, []);
-
-	// Right-click opens the tile's own view, the same as its › button.
-	const handleWifiRightClick = useCallback((e: React.MouseEvent) => {
-		e.preventDefault();
-		e.stopPropagation();
-		setBloomMode("wifi");
-	}, []);
-
-	const toggleDockModeSetting = useCallback(
-		async (e: React.MouseEvent) => {
-			e.stopPropagation();
-			const nextMode = dockMode === "fixed" ? "smart" : dockMode === "smart" ? "peek" : "fixed";
-			setDockMode(nextMode);
-			localStorage.setItem("bloom-dock-mode", nextMode);
-			invoke("save_setting", { key: "bloom-dock-mode", value: nextMode }).catch(console.error);
-			try {
-				await invoke("change_dock_mode", { mode: effectiveDockMode(nextMode, focusMode) });
-			} catch (err) {
-				console.error("Failed to change dock mode:", err);
-			}
-		},
-		[dockMode, focusMode]
-	);
-
-	const toggleFocusMode = useCallback(
-		(e: React.MouseEvent) => {
-			e.stopPropagation();
-			const next = !focusMode;
-			setFocusMode(next);
-			localStorage.setItem("bloom-focus-mode", String(next));
-			invoke("save_setting", { key: "bloom-focus-mode", value: String(next) }).catch(
-				console.error
-			);
-		},
-		[focusMode]
-	);
-
-	const toggleNotchModeSetting = useCallback(
-		async (e: React.MouseEvent) => {
-			e.stopPropagation();
-			const nextMode = notchMode === "fixed" ? "smart" : notchMode === "smart" ? "peek" : "fixed";
-			setNotchMode(nextMode);
-			localStorage.setItem("bloom-notch-mode", nextMode);
-			invoke("save_setting", { key: "bloom-notch-mode", value: nextMode }).catch(console.error);
-			try {
-				await invoke("change_notch_mode", { mode: nextMode });
-			} catch (err) {
-				console.error("Failed to change notch mode:", err);
-			}
-		},
-		[notchMode]
-	);
-
-	const handleBluetoothRightClick = useCallback((e: React.MouseEvent) => {
-		e.preventDefault();
-		e.stopPropagation();
-		setBloomMode("bluetooth");
-	}, []);
+	const changeDockMode = (mode: DisplayMode) => {
+		setDockMode(mode);
+		saveSetting("bloom-dock-mode", mode);
+	};
+	const changeNotchMode = (mode: DisplayMode) => {
+		setNotchMode(mode);
+		saveSetting("bloom-notch-mode", mode);
+	};
+	const toggleFocusMode = () => {
+		setFocusMode(!focusMode);
+		saveSetting("bloom-focus-mode", String(!focusMode));
+	};
 
 	const toggleCalendarMode = (e: React.MouseEvent) => {
 		e.stopPropagation();
@@ -3407,11 +3566,19 @@ function App() {
 		id: string,
 		tooltip: string,
 		content: React.ReactNode,
-		onEnter?: () => void
+		onEnter?: () => void,
+		onActivate?: () => void
 	) => (
 		<div
-			className="passive-feature"
+			className={`passive-feature ${onActivate ? "is-clickable" : ""}`}
 			key={id}
+			role={onActivate && "button"}
+			aria-label={onActivate && tooltip}
+			onClick={(event) => {
+				if (!onActivate) return;
+				event.stopPropagation();
+				onActivate();
+			}}
 			onMouseEnter={(e) => {
 				onEnter?.();
 				showStatusTooltip(id, e.currentTarget);
@@ -3440,6 +3607,64 @@ function App() {
 		</div>
 	);
 
+	// Small tools at the ends of the status strip: the search, what is using the
+	// microphone or the camera, and a new version.
+	const searchWidget =
+		searchEnabled &&
+		statusWidget(
+			"search",
+			t("notch.search.open"),
+			<Search size={12} strokeWidth={2.4} />,
+			undefined,
+			() => {
+				hideStatusTooltip();
+				invoke("search_focus", { active: true, restore: false }).catch(console.error);
+				openSearch();
+			}
+		);
+	const privacyWidget =
+		privacyKind &&
+		statusWidget(
+			"privacy",
+			[
+				privacyUse.camera.length > 0 &&
+					t("notch.privacy.camera", { apps: privacyUse.camera.join(", ") }),
+				privacyUse.mic.length > 0 && t("notch.privacy.mic", { apps: privacyUse.mic.join(", ") })
+			]
+				.filter(Boolean)
+				.join("\n"),
+			<span className={`privacy-dot is-${privacyKind}`} />,
+			undefined,
+			() => {
+				hideStatusTooltip();
+				invoke("open_app", {
+					appName: `ms-settings:privacy-${privacyKind === "camera" ? "webcam" : "microphone"}`
+				}).catch(console.error);
+			}
+		);
+	const updateWidget =
+		newRelease &&
+		statusWidget(
+			"update",
+			t("notch.status.updateTo", { version: newRelease.version }),
+			<GreenDownArrowIcon />,
+			undefined,
+			() => {
+				hideStatusTooltip();
+				openUrl(newRelease.url).catch(console.error);
+			}
+		);
+
+	// Open the System panel from any of its status widgets. It is off by
+	// default, so the widgets only become shortcuts when the panel is enabled.
+	const openSystemPanel = settingsSystemPanelEnabled
+		? () => {
+				hideStatusTooltip();
+				setIsHovered(true);
+				openNotch("system");
+			}
+		: undefined;
+
 	// Render a status widget by ID
 	const renderStatusWidget = (id: string) => {
 		switch (id) {
@@ -3453,7 +3678,14 @@ function App() {
 						<span className="label">
 							{temperature}°{tempUnit === "fahrenheit" ? t("ui.app.f") : t("ui.app.c")}
 						</span>
-					</>
+					</>,
+					undefined,
+					weatherPanelEnabled
+						? () => {
+								hideStatusTooltip();
+								openNotch("weather");
+							}
+						: undefined
 				);
 			case "battery":
 				return statusWidget(
@@ -3480,7 +3712,9 @@ function App() {
 					<>
 						<Cpu size={12} strokeWidth={2} />
 						<span className="label">{cpuUsage}%</span>
-					</>
+					</>,
+					undefined,
+					openSystemPanel
 				);
 			case "ram":
 				return statusWidget(
@@ -3489,7 +3723,9 @@ function App() {
 					<>
 						<MemoryStick size={12} strokeWidth={2} />
 						<span className="label">{Math.round(ramUsage)}%</span>
-					</>
+					</>,
+					undefined,
+					openSystemPanel
 				);
 			case "disk":
 				return statusWidget(
@@ -3498,7 +3734,9 @@ function App() {
 					<>
 						<HardDrive size={12} strokeWidth={2} />
 						<span className="label">{diskSpace}GB</span>
-					</>
+					</>,
+					undefined,
+					openSystemPanel
 				);
 			case "net":
 				return statusWidget(
@@ -3509,7 +3747,9 @@ function App() {
 						<span className="label">
 							↑{formatBytes(netUpSpeed)} ↓{formatBytes(netDownSpeed)}
 						</span>
-					</>
+					</>,
+					undefined,
+					openSystemPanel
 				);
 			default:
 				return null;
@@ -3540,18 +3780,27 @@ function App() {
 
 	// Calculate width dynamically based on enabled features
 	const getDynamicWidth = () => {
-		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen))
-			return agentActivityFitWidth + 24;
+		const panel = (width: number) => Math.max(width, statusFitWidth);
+		if (bloomMode === "search") return SEARCH_WIDTH;
+		if (cardOnScreen) return cardSize.current.width;
+		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
+			const width = agentActivityFitWidth + 24;
+			return agentSessionsExpanded && agentSessionCount > 0
+				? Math.max(width, AGENT_SESSIONS_MIN_WIDTH)
+				: width;
+		}
 		if (showTransfer) return 280;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
-		if (isCalendarMode) return calendarPanelWidth(settingsTimerEnabled);
+		if (isCalendarMode) return panel(calendarPanelWidth(settingsTimerEnabled || remindersEnabled));
 		if (bloomMode === "shelf") return 380;
-		if (bloomMode === "command-center" && isOpen) return COMMAND_CENTER_WIDTH;
-		if (bloomMode === "wifi" || bloomMode === "bluetooth") return COMMAND_CENTER_WIDTH;
-		if (bloomMode === "devices") return 350;
-		if (bloomMode === "notes") return NOTES_WIDTH;
-		if (bloomMode === "clipboard") return CLIPBOARD_WIDTH;
+		if (bloomMode === "command-center" && isOpen) return panel(COMMAND_CENTER_WIDTH);
+		if (bloomMode === "wifi" || bloomMode === "bluetooth") return panel(COMMAND_CENTER_WIDTH);
+		if (bloomMode === "system") return panel(SYSTEM_PANEL_WIDTH);
+		if (bloomMode === "weather") return panel(WEATHER_WIDTH);
+		if (bloomMode === "devices") return panel(350);
+		if (bloomMode === "notes") return panel(NOTES_WIDTH);
+		if (bloomMode === "clipboard") return panel(CLIPBOARD_WIDTH);
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -3575,16 +3824,21 @@ function App() {
 		if (!isExpanded || !isVisible || isHidden) {
 			return isImpacted ? 28.9 : 44.2;
 		}
-		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) return 36;
+		if (bloomMode === "search") return searchHeight;
+		if (cardOnScreen) return cardSize.current.height;
+		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
+			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
+		}
 		// Announcement card: body is line-clamped, so a fixed size fits both cases.
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) {
 			return announcement.url ? 168 : 148;
 		}
 		// Device alert: the drawing, with room for its motion.
 		if (bloomMode === "device" && deviceAlert) return 76;
-		// Sized to the calendar's week-row count; the timer column fits in the same height.
+		// Sized to the calendar's week-row count. A February of four weeks keeps
+		// the height of five: the timer column needs it.
 		if (bloomMode === "calendar")
-			return 112 + calendarRows(calendarMonth, calendarMondayFirst) * 30;
+			return 112 + Math.max(5, calendarRows(calendarMonth, calendarMondayFirst)) * 30;
 		// Shelf expands on mode alone (no hover needed: there is no cursor
 		// hover during an OS drag) and is sized to exactly one row of tiles,
 		// plus room for the scrollbar once the tiles overflow it.
@@ -3592,7 +3846,9 @@ function App() {
 			if (shelfItems.length === 0) return 130;
 			return shelfOverflowing ? 190 : 176;
 		}
-		if (bloomMode === "command-center") return isOpen ? 230 : 36;
+		if (bloomMode === "command-center") return isOpen ? COMMAND_CENTER_HEIGHT : 36;
+		if (bloomMode === "system") return SYSTEM_PANEL_HEIGHT;
+		if (bloomMode === "weather") return WEATHER_HEIGHT;
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
@@ -3606,22 +3862,48 @@ function App() {
 			if (mediaLayout === "compact") {
 				if (compactVolumeExpanded) h += 36;
 			}
-			return h;
+			return lyricsShown ? h + (mediaLayout === "compact" ? 4 : 14) : h;
 		}
 		return 36;
 	};
 
+	// The line being sung, in both layouts of the player.
+	const lyrics = (
+		<LyricLine
+			title={mediaInfo.title}
+			artist={mediaInfo.artist}
+			durationMs={mediaInfo.duration_ms ?? null}
+			getPositionMs={() =>
+				(mediaInfo.position_ms ?? 0) +
+				(isPlaying && mediaInfo.position_updated_at
+					? Date.now() - mediaInfo.position_updated_at
+					: 0)
+			}
+			isPlaying={isPlaying}
+			onActiveChange={setLyricsShown}
+		/>
+	);
+
 	const isCalendarMode = bloomMode === "calendar";
+	// The timer and the reminders share the column beside the calendar.
+	const [sideTool, setSideTool] = useState<"reminders" | "timer">("reminders");
+	const [pickedDay, setPickedDay] = useState<number | null>(null);
+	const [draftDay, setDraftDay] = useState<number | null>(null);
+	const sideView = !remindersEnabled ? "timer" : !settingsTimerEnabled ? "reminders" : sideTool;
 	// Bloom can stay up across a month change: entering the calendar starts
 	// from the current month. Layout effect so the old month never paints.
 	useLayoutEffect(() => {
 		if (!isCalendarMode) return;
+		setSideTool(timerActive ? "timer" : "reminders");
+		setPickedDay(null);
 		const now = new Date();
 		setCalendarMonth((prev) =>
 			prev.getFullYear() === now.getFullYear() && prev.getMonth() === now.getMonth()
 				? prev
 				: new Date(now.getFullYear(), now.getMonth(), 1)
 		);
+		// Only on the way in: a timer started there must not move the view.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [isCalendarMode]);
 	// Island glow: the album art, or a flat color (fixed, Windows accent or
 	// wallpaper). It follows the music unless "always" is on.
@@ -3635,6 +3917,8 @@ function App() {
 			: glowCss !== null && (glowAlways || (isMusicMode && !isCalendarMode)));
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
+	// "11:46 a. m.": the figures lead, what follows them is smaller.
+	const clockPeriod = /^(\d[\d:.]*)\s+(\D+)$/.exec(time);
 	const showPanelArrows =
 		isOpen && asNotchPanel(bloomMode) !== null && NOTCH_PANELS.filter(panelAvailable).length > 1;
 
@@ -3674,8 +3958,37 @@ function App() {
 		if (windowLabel === "main") updateNotchRegion();
 	});
 
+	// Every panel comes and goes the same way, and a failure inside one leaves the
+	// rest of the notch working.
+	const panel = (mode: BloomMode, content: React.ReactNode) => (
+		<AnimatePresence>
+			{bloomMode === mode && (
+				<motion.div
+					key={mode}
+					className="panel-frame"
+					initial={{ opacity: 0, y: 6 }}
+					animate={{ opacity: 1, y: 0 }}
+					exit={{ opacity: 0, transition: { duration: 0.11 } }}
+					transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+				>
+					<ErrorBoundary
+						name={mode}
+						fallback={<p className="panel-failed">{t("ui.errorBoundary.panel")}</p>}
+					>
+						<Suspense fallback={null}>{content}</Suspense>
+					</ErrorBoundary>
+				</motion.div>
+			)}
+		</AnimatePresence>
+	);
+
 	return (
-		<div className="screen" style={{ overflow: "hidden" }}>
+		<div
+			className="screen"
+			// Nothing inside keeps moving while the notch is out of sight.
+			data-paused={!isVisible || isHidden || undefined}
+			style={{ overflow: "hidden" }}
+		>
 			{/* Screen Corners (Top) */}
 			<AnimatePresence>
 				{isVisible && settingsCornersEnabled && (
@@ -3848,6 +4161,7 @@ function App() {
 													nextBack={nextBack}
 													onAnimatePrev={animatePrev}
 													onAnimateNext={animateNext}
+													lyrics={lyrics}
 													onLayoutChange={(layout) => {
 														setMediaLayout(layout);
 														localStorage.setItem("bloom-media-layout", layout);
@@ -3918,6 +4232,7 @@ function App() {
 															<div className="track-info-middle">
 																<TitleMarquee title={mediaInfo.title} />
 																<span className="premium-artist">{mediaInfo.artist}</span>
+																{lyrics}
 															</div>
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
@@ -4101,6 +4416,8 @@ function App() {
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
 													bloomMode === "device" ||
 													deviceAlertOnScreen ||
+													cardOnScreen ||
+													bloomMode === "search" ||
 													showTransfer
 														? { visibility: "hidden" }
 														: undefined
@@ -4132,7 +4449,7 @@ function App() {
 																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
 																className="power-pulse-content"
 															>
-																{updateAvailable && <GreenDownArrowIcon />}
+																{newRelease && <GreenDownArrowIcon />}
 																<BatteryIcon
 																	charging={isCharging}
 																	level={batteryLevel}
@@ -4176,7 +4493,7 @@ function App() {
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
 																  isHovered &&
-																  statusWidgets.left.length > 0 ? (
+																  (searchWidget || statusWidgets.left.length > 0) ? (
 																	<motion.div
 																		key="left-widgets"
 																		ref={leftWidgetsRef}
@@ -4186,6 +4503,7 @@ function App() {
 																		exit={{ opacity: 0 }}
 																		transition={{ duration: 0.2 }}
 																	>
+																		{searchWidget}
 																		{statusWidgets.left.map(renderStatusWidget)}
 																	</motion.div>
 																) : null}
@@ -4242,7 +4560,8 @@ function App() {
 																				exit={{ rotateX: 90, opacity: 0 }}
 																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
 																			>
-																				{time}
+																				{clockPeriod ? clockPeriod[1] : time}
+																				{clockPeriod && <small>{clockPeriod[2]}</small>}
 																			</motion.span>
 																		)}
 																	</AnimatePresence>
@@ -4267,8 +4586,9 @@ function App() {
 																		</motion.button>
 																	)}
 																</AnimatePresence>
-																{updateAvailable && showUpdateIndicator && (
-																	<div className="update-dot" />
+																{newRelease && !isHovered && <div className="update-dot" />}
+																{privacyKind && !isHovered && (
+																	<span className={`privacy-dot is-${privacyKind}`} />
 																)}
 															</div>
 
@@ -4345,7 +4665,9 @@ function App() {
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
 																  isHovered &&
-																  statusWidgets.right.length > 0 ? (
+																  (privacyWidget ||
+																		updateWidget ||
+																		statusWidgets.right.length > 0) ? (
 																	<motion.div
 																		key="right-widgets"
 																		ref={rightWidgetsRef}
@@ -4356,6 +4678,8 @@ function App() {
 																		transition={{ duration: 0.2 }}
 																	>
 																		{statusWidgets.right.map(renderStatusWidget)}
+																		{updateWidget}
+																		{privacyWidget}
 																	</motion.div>
 																) : null}
 															</div>
@@ -4367,418 +4691,134 @@ function App() {
 									)}
 								</AnimatePresence>
 
-								{/* Wi-Fi networks, opened from the controls panel's Wi-Fi tile */}
-								<AnimatePresence>
-									{bloomMode === "wifi" && (
-										<motion.div
-											key="wifi-view"
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
-										>
-											<WifiPanel
-												enabled={wifiEnabled}
-												onToggle={toggleWifi}
-												onBack={() => setBloomMode("command-center")}
-												onPinChange={setNotchPinned}
-											/>
-										</motion.div>
-									)}
-								</AnimatePresence>
+								{panel(
+									"command-center",
+									<ControlCenter
+										wifi={wifiStatus}
+										bluetooth={{ enabled: bluetoothEnabled, connectedNames: btConnectedNames }}
+										dockMode={dockMode}
+										notchMode={notchMode}
+										focusMode={focusMode}
+										batterySaver={batterySaverEnabled}
+										volume={displayVolume}
+										muted={isMuted && volume > 0}
+										brightness={currentBrightness}
+										onVolume={handleVolumeChange}
+										onToggleMute={toggleVolumeLevel}
+										onBrightness={handleBrightnessChange}
+										onToggleBrightness={toggleBrightnessLevel}
+										onToggleWifi={toggleWifi}
+										onOpenWifi={() => setBloomMode("wifi")}
+										onToggleBluetooth={toggleBluetooth}
+										onOpenBluetooth={() => setBloomMode("bluetooth")}
+										onDockMode={changeDockMode}
+										onNotchMode={changeNotchMode}
+										onToggleFocus={toggleFocusMode}
+										onClose={releaseNotchHover}
+									/>
+								)}
+								{/* Opened from the controls panel's Wi-Fi and Bluetooth cards. */}
+								{panel(
+									"wifi",
+									<WifiPanel
+										enabled={wifiEnabled}
+										onToggle={toggleWifi}
+										onBack={() => setBloomMode("command-center")}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{panel(
+									"bluetooth",
+									<BluetoothPanel
+										enabled={bluetoothEnabled}
+										onToggle={toggleBluetooth}
+										onBack={() => setBloomMode("command-center")}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{panel(
+									"devices",
+									<ConnectedDevicesPanel
+										data={connectedDevices}
+										height={devicesPanelHeight}
+										buds={budsById}
+										lowThreshold={lowBatteryThreshold}
+										onContentHeight={setDevicesContentHeight}
+									/>
+								)}
+								{panel("notes", <NotesPanel onPinChange={setNotchPinned} />)}
+								{panel(
+									"clipboard",
+									<ClipboardPanel
+										items={clipboardItems}
+										onChange={setClipboardItems}
+										onPaste={pasteClipboardEntry}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{panel("system", <SystemPanel />)}
+								{panel(
+									"weather",
+									<WeatherPanel
+										onOpenSettings={() => {
+											invoke("open_settings_window").catch(console.error);
+										}}
+									/>
+								)}
+								{panel(
+									"search",
+									<Launcher
+										onClose={closeSearch}
+										onHeightChange={setSearchHeight}
+										onStartTimer={startTimerFromSearch}
+										onAddReminder={addReminder}
+									/>
+								)}
 
-								{/* Bluetooth devices, opened from the controls panel's Bluetooth tile */}
-								<AnimatePresence>
-									{bloomMode === "bluetooth" && (
+								{/* A due reminder, a new screenshot or the greeting, in the collapsed pill. */}
+								<AnimatePresence onExitComplete={() => setCardOnScreen(cardOpenRef.current)}>
+									{cardOpen && (
 										<motion.div
-											key="bluetooth-view"
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
-										>
-											<BluetoothPanel
-												enabled={bluetoothEnabled}
-												onToggle={toggleBluetooth}
-												onBack={() => setBloomMode("command-center")}
-												onPinChange={setNotchPinned}
-											/>
-										</motion.div>
-									)}
-								</AnimatePresence>
-
-								{/* Connected devices: everything connected, with its battery, by priority */}
-								<AnimatePresence>
-									{bloomMode === "devices" && (
-										<motion.div
-											key="devices-view"
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
-										>
-											<ConnectedDevicesPanel
-												data={connectedDevices}
-												height={devicesPanelHeight}
-												buds={budsById}
-												lowThreshold={lowBatteryThreshold}
-												onContentHeight={setDevicesContentHeight}
-											/>
-										</motion.div>
-									)}
-								</AnimatePresence>
-
-								{/* Quick notes */}
-								<AnimatePresence>
-									{bloomMode === "notes" && (
-										<motion.div
-											key="notes-view"
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
-										>
-											<NotesPanel onPinChange={setNotchPinned} />
-										</motion.div>
-									)}
-								</AnimatePresence>
-
-								{/* Clipboard history */}
-								<AnimatePresence>
-									{bloomMode === "clipboard" && (
-										<motion.div
-											key="clipboard-view"
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
-										>
-											<ClipboardPanel
-												items={clipboardItems}
-												onPaste={pasteClipboardEntry}
-												onClear={() => setClipboardItems([])}
-											/>
-										</motion.div>
-									)}
-								</AnimatePresence>
-
-								{/* Command Center Panel */}
-								<AnimatePresence>
-									{bloomMode === "command-center" && (
-										<motion.div
-											className="command-center-content-minimal"
+											key={dueReminder ? dueReminder.id : shownCapture ? "capture" : "day"}
+											className="panel-frame"
 											onClick={(e) => e.stopPropagation()}
-											initial={{ opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
-											transition={{ type: "spring", stiffness: 400, damping: 30 }}
+											initial={{ opacity: 0, y: 6 }}
+											animate={{ opacity: 1, y: 0 }}
+											exit={{ opacity: 0, transition: { duration: 0.11 } }}
+											transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
 										>
-											{/* Pills Grid */}
-											<div className="cc-pills-grid">
-												{/* Wi-Fi Pill */}
-												<div
-													className={`cc-pill-tile ${wifiEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														toggleWifi();
-													}}
-													onContextMenu={handleWifiRightClick}
-													title={t("ui.app.leftClickToToggleRightClickForNetworks")}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<WifiIcon enabled={wifiEnabled} connected={wifiConnected} />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">Wi-Fi</span>
-														<span className="cc-pill-status">
-															{wifiStatus === null
-																? "…"
-																: !wifiEnabled
-																	? t("notch.commandCenter.off")
-																	: wifiConnected
-																		? (wifiStatus?.ssid ?? t("notch.commandCenter.connected"))
-																		: t("notch.commandCenter.notConnected")}
-														</span>
-													</div>
-													<button
-														className="cc-pill-more"
-														aria-label={t("ui.app.wiFiNetworks")}
-														title={t("ui.app.wiFiNetworks")}
-														onClick={(e) => {
-															e.stopPropagation();
-															setBloomMode("wifi");
+											<ErrorBoundary name="card" fallback={null}>
+												{dueReminder ? (
+													<ReminderAlert
+														reminder={dueReminder}
+														onDone={() => reminders.done(dueReminder)}
+														onSnooze={(minutes) => reminders.snooze(dueReminder, minutes)}
+													/>
+												) : shownCapture ? (
+													<CaptureCard
+														key={shownCapture.path}
+														capture={shownCapture}
+														onKeep={() => {
+															addShelfItems([shownCapture.path]);
+															// Full, the shelf says so and the card waits.
+															if (shelfItemsRef.current.length >= SHELF_MAX_ITEMS)
+																openNotch("shelf");
+															else setCapture(null);
 														}}
-													>
-														<ChevronRight />
-													</button>
-												</div>
-
-												{/* Dock Mode Pill */}
-												<div
-													className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
-													onClick={toggleDockModeSetting}
-													title={t("notch.commandCenter.cycleDockMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<DockIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.dockMode")}
-														</span>
-														<span className="cc-pill-status">
-															{dockMode === "fixed"
-																? t("common.behavior.fixed")
-																: dockMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
-
-												{/* Bluetooth Pill */}
-												<div
-													className={`cc-pill-tile ${bluetoothEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														toggleBluetooth();
-													}}
-													onContextMenu={handleBluetoothRightClick}
-													title={t("ui.app.leftClickToToggleRightClickForDevices")}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<BluetoothIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">Bluetooth</span>
-														<span className="cc-pill-status">
-															{!bluetoothEnabled
-																? t("notch.commandCenter.off")
-																: btConnectedNames.length === 1
-																	? btConnectedNames[0]
-																	: btConnectedNames.length > 1
-																		? t("ui.app.value1Connected", {
-																				value1: btConnectedNames.length
-																			})
-																		: t("notch.commandCenter.on")}
-														</span>
-													</div>
-													<button
-														className="cc-pill-more"
-														aria-label={t("ui.app.bluetoothDevices")}
-														title={t("ui.app.bluetoothDevices")}
-														onClick={(e) => {
-															e.stopPropagation();
-															setBloomMode("bluetooth");
+														onClose={() => setCapture(null)}
+														onDragChange={(dragging) => {
+															shelfSelfDragRef.current = dragging;
 														}}
-													>
-														<ChevronRight />
-													</button>
-												</div>
-
-												{/* Notch Mode Pill */}
-												<div
-													className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
-													onClick={toggleNotchModeSetting}
-													title={t("notch.commandCenter.cycleNotchMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<NotchIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.notchMode")}
-														</span>
-														<span className="cc-pill-status">
-															{notchMode === "fixed"
-																? t("common.behavior.fixed")
-																: notchMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
-											</div>
-
-											{/* Circular Actions Row */}
-											<div className="cc-circular-actions-row">
-												<button
-													className={`cc-circular-btn ${focusMode ? "active" : ""}`}
-													onClick={toggleFocusMode}
-													onContextMenu={(e) => {
-														e.preventDefault();
-														e.stopPropagation();
-														invoke("open_app", { appName: "ms-settings:notifications" }).catch(
-															console.error
-														);
-													}}
-													aria-pressed={focusMode}
-													title={t("notch.commandCenter.focusHint", {
-														state: t("notch.commandCenter.focusDnd", {
-															state: focusMode
-																? t("notch.commandCenter.on")
-																: t("notch.commandCenter.off")
-														})
-													})}
-												>
-													<MoonIcon />
-												</button>
-												<button
-													className={`cc-circular-btn ${batterySaverEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														openBatterySaverSettings();
-													}}
-													title={t("notch.commandCenter.energySaver", {
-														state: batterySaverEnabled
-															? t("notch.commandCenter.on")
-															: t("notch.commandCenter.off")
-													})}
-												>
-													<BatterySaverIcon />
-												</button>
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														openSystemTray(e);
-													}}
-													title={t("notch.commandCenter.systemTray")}
-												>
-													<TrayIcon />
-												</button>
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														invoke("open_notification_center");
-													}}
-													title={t("notch.commandCenter.notificationCenter")}
-												>
-													<BellIcon />
-												</button>
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														openSettingsWindow();
-													}}
-													title={t("notch.commandCenter.bloomSettings")}
-												>
-													<SettingsIcon />
-												</button>
-												<button
-													className="cc-circular-btn"
-													onClick={(e) => {
-														e.stopPropagation();
-														invoke("restart_bloom");
-													}}
-													title={t("notch.commandCenter.restartBloom")}
-												>
-													<ReloadIcon />
-												</button>
-											</div>
-
-											{/* Classic Sliders Area */}
-											<div className="cc-classic-sliders-area">
-												{/* Volume Slider */}
-												<div className="cc-classic-slider-row">
-													<div className="cc-classic-slider-label">
-														<button
-															type="button"
-															className="cc-level-toggle"
-															onClick={toggleVolumeLevel}
-															aria-label={
-																displayVolume > 0
-																	? t("ui.app.muteVolume")
-																	: t("ui.app.restoreVolume")
-															}
-															aria-pressed={displayVolume === 0}
-															title={
-																displayVolume > 0
-																	? t("ui.app.muteVolume")
-																	: t("ui.app.restoreVolume")
-															}
-														>
-															<CommandVolumeIcon />
-														</button>
-														<span>{t("notch.music.volume")}</span>
-													</div>
-													<div className="cc-classic-slider-track">
-														<input
-															type="range"
-															min="0"
-															max="1"
-															step="0.01"
-															aria-label={t("notch.music.volume")}
-															value={displayVolume}
-															onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-															onPointerDown={(e) => e.stopPropagation()}
-															onClick={(e) => e.stopPropagation()}
-															className="cc-classic-input"
-														/>
-														<div
-															className="cc-classic-fill"
-															style={{ width: `${displayVolume * 100}%` }}
-														/>
-													</div>
-													<span className="cc-classic-percentage">
-														{Math.round(displayVolume * 100)}%
-													</span>
-												</div>
-
-												{/* Brightness Slider */}
-												<div className="cc-classic-slider-row">
-													<div className="cc-classic-slider-label">
-														<button
-															type="button"
-															className="cc-level-toggle"
-															onClick={toggleBrightnessLevel}
-															aria-label={
-																currentBrightness > 0
-																	? t("ui.app.minimizeBrightness")
-																	: t("ui.app.restoreBrightness")
-															}
-															aria-pressed={currentBrightness === 0}
-															title={
-																currentBrightness > 0
-																	? t("ui.app.minimizeBrightness")
-																	: t("ui.app.restoreBrightness")
-															}
-														>
-															<CommandBrightnessIcon />
-														</button>
-														<span>{t("notch.commandCenter.brightness")}</span>
-													</div>
-													<div className="cc-classic-slider-track">
-														<input
-															type="range"
-															min="0"
-															max="100"
-															step="1"
-															aria-label={t("notch.commandCenter.brightness")}
-															value={currentBrightness}
-															onChange={(e) => handleBrightnessChange(parseInt(e.target.value))}
-															onPointerDown={(e) => e.stopPropagation()}
-															onClick={(e) => e.stopPropagation()}
-															className="cc-classic-input"
-														/>
-														<div
-															className="cc-classic-fill"
-															style={{ width: `${currentBrightness}%` }}
-														/>
-													</div>
-													<span className="cc-classic-percentage">{currentBrightness}%</span>
-												</div>
-											</div>
+													/>
+												) : (
+													<DayCard
+														weather={settingsWeatherEnabled || weatherPanelEnabled}
+														clock24h={timeFormat24h}
+														reminders={remindersEnabled ? reminders.list : null}
+														onClose={() => setGreeting(false)}
+													/>
+												)}
+											</ErrorBoundary>
 										</motion.div>
 									)}
 								</AnimatePresence>
@@ -4788,8 +4828,12 @@ function App() {
 								>
 									{agentAlert && (
 										<AgentAlert
-											key={`${agentAlert.agent}:${agentAlert.session}`}
+											key="agent-live-activity"
 											alert={agentAlert}
+											sessions={agentAlerts.sessions}
+											expanded={agentSessionsExpanded}
+											onToggle={() => setAgentSessionsExpanded((expanded) => !expanded)}
+											onFocus={agentAlerts.focus}
 											onWidthChange={setAgentActivityFitWidth}
 										/>
 									)}
@@ -4913,7 +4957,7 @@ function App() {
 											} /* Block mode switches when clicking inside */
 											initial={{ opacity: 0 }}
 											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											exit={{ opacity: 0, transition: { duration: 0.11 } }}
 											transition={{ type: "spring", stiffness: 400, damping: 30 }}
 										>
 											<div className="calendar-column">
@@ -4922,133 +4966,177 @@ function App() {
 													month={calendarMonth}
 													onMonthChange={setCalendarMonth}
 													onPinChange={setNotchPinned}
+													reminders={remindersEnabled ? reminders.list : undefined}
+													picked={sideView === "reminders" ? pickedDay : null}
+													draft={sideView === "reminders" ? draftDay : null}
+													onPick={
+														remindersEnabled
+															? (day) => {
+																	setSideTool("reminders");
+																	setPickedDay(day);
+																}
+															: undefined
+													}
 												/>
 											</div>
 
-											{settingsTimerEnabled && (
+											{(settingsTimerEnabled || remindersEnabled) && (
 												<div className="timer-column">
-													<div className={`timer-section-new state-${timerState}`}>
-														<div className="timer-main">
-															<div className="timer-status">
-																{isEditingTimer
-																	? t("ui.app.typeToSetDuration")
-																	: pomodoro
-																		? `${t(
-																				pomodoro.phase === "work"
-																					? "notch.pomodoro.work"
-																					: pomodoro.phase === "short-break"
-																						? "notch.pomodoro.shortBreak"
-																						: "notch.pomodoro.longBreak"
-																			)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
-																		: isTimerFinished
-																		? t("notch.calendar.timesUp")
-																		: timerEndTime
-																			? t(
-																					timerState === "paused"
-																						? "notch.calendar.pausedEndsAt"
-																						: "notch.calendar.endsAt",
-																					{ time: timerEndTime }
-																				)
-																			: t("notch.calendar.clickToEdit")}
-															</div>
-	
-															<div className={`timer-clock-row ${isEditingTimer ? "editing" : ""}`}>
-																<div
-																	className={`timer-clock ${isEditingTimer && !timerEditValid ? "invalid" : ""}`}
-																	onClick={beginTimerEdit}
-																	title={
-																		isTimerRunning
-																			? undefined
-																			: t("notch.calendar.clickToSetDuration")
-																	}
-																>
-																	{minuteDigitItems.map(({ digit, key }) => (
-																		<RollDigit key={key} value={digit} compact={clockCompact} />
-																	))}
-																	<span className="timer-colon">:</span>
-																	{secondDigitItems.map(({ digit, key }) => (
-																		<RollDigit key={key} value={digit} compact={clockCompact} />
-																	))}
-																</div>
-																<span className="timer-edit-underline" aria-hidden="true" />
-																{isEditingTimer && (
-																	<input
-																		ref={timerInputCallbackRef}
-																		className="timer-edit-input"
-																		type="text"
-																		inputMode="numeric"
-																		aria-label={t(
-																			"ui.app.setTimerDurationAsMinutesAndSecondsForExample1230"
-																		)}
-																		maxLength={5}
-																		aria-invalid={!timerEditValid}
-																		value={timerEditDigits}
-																		onChange={(e) =>
-																			setTimerEditDigits(
-																				e.target.value.replace(/\D/g, "").slice(0, 5)
-																			)
-																		}
-																		onKeyDown={(e) => {
-																			if (e.key === "Enter") commitTimerEdit(true);
-																			if (e.key === "Escape") {
-																				timerEditActiveRef.current = false;
-																				setIsEditingTimer(false);
-																			}
-																		}}
-																		onFocus={() => setNotchPinned(true)}
-																		onBlur={() => {
-																			commitTimerEdit(false);
-																			setNotchPinned(false);
-																		}}
-																		onWheel={(e) => e.stopPropagation()}
-																	/>
-																)}
-															</div>
-														</div>
-	
-														<div className="timer-controls-row">
-															<span className="timer-controls-spacer" aria-hidden="true" />
-															<button
-																onClick={handlePrimaryTimerAction}
-																onMouseDown={(e) => e.preventDefault()}
-																className="timer-btn-play"
-																title={primaryTimerLabel}
-															>
-																{isTimerRunning ? (
-																	<Pause size={14} strokeWidth={2} fill="currentColor" />
-																) : (
-																	<Play size={14} strokeWidth={2} fill="currentColor" />
-																)}
-																<span>{primaryTimerLabel}</span>
-															</button>
-															<button
-																onClick={resetTimer}
-																className="timer-btn-reset"
-																disabled={timerSeconds === 0 && !isTimerFinished}
-																title={t("notch.calendar.reset")}
-															>
-																<RotateCcw size={14} strokeWidth={2.5} />
-															</button>
-														</div>
-	
-														<div className="timer-preset-group">
-															{[5, 15, 25, 50].map((mins) => (
+													{settingsTimerEnabled && remindersEnabled && (
+														<div className="side-switch" role="group">
+															{(["reminders", "timer"] as const).map((tool) => (
 																<button
-																	key={mins}
-																	onClick={() => startTimer(mins * 60)}
-																	className={`timer-preset-segment ${lastDurationSeconds === mins * 60 && !isTimerFinished ? "active" : ""}`}
+																	key={tool}
+																	type="button"
+																	aria-pressed={sideView === tool}
+																	onClick={() => setSideTool(tool)}
 																>
-																	{t("notch.calendar.presetMinutes", { count: mins })}
+																	{t(`notch.calendar.${tool}`)}
 																</button>
 															))}
-															<button
-																onClick={startPomodoro}
-																className={`timer-preset-segment timer-pomodoro-btn ${pomodoro ? "active" : ""}`}
-															>
-																{t("notch.pomodoro.start")}
-															</button>
 														</div>
-													</div>
+													)}
+													{sideView === "reminders" ? (
+														<RemindersList
+															reminders={reminders.list}
+															day={pickedDay}
+															onDayChange={setPickedDay}
+															onDraftDay={setDraftDay}
+															onAdd={addReminder}
+															onDone={reminders.done}
+															onRemove={reminders.remove}
+															onPinChange={setNotchPinned}
+														/>
+													) : (
+														<div className={`timer-section-new state-${timerState}`}>
+															<div className="timer-main">
+																<div className="timer-status">
+																	{isEditingTimer
+																		? t("ui.app.typeToSetDuration")
+																		: pomodoro
+																			? `${t(
+																					pomodoro.phase === "work"
+																						? "notch.pomodoro.work"
+																						: pomodoro.phase === "short-break"
+																							? "notch.pomodoro.shortBreak"
+																							: "notch.pomodoro.longBreak"
+																				)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
+																			: isTimerFinished
+																				? t("notch.calendar.timesUp")
+																				: timerEndTime
+																					? t(
+																							timerState === "paused"
+																								? "notch.calendar.pausedEndsAt"
+																								: "notch.calendar.endsAt",
+																							{ time: timerEndTime }
+																						)
+																					: t("notch.calendar.clickToEdit")}
+																</div>
+
+																<div
+																	className={`timer-clock-row ${isEditingTimer ? "editing" : ""}`}
+																>
+																	<div
+																		className={`timer-clock ${isEditingTimer && !timerEditValid ? "invalid" : ""}`}
+																		onClick={beginTimerEdit}
+																		title={
+																			isTimerRunning
+																				? undefined
+																				: t("notch.calendar.clickToSetDuration")
+																		}
+																	>
+																		{minuteDigitItems.map(({ digit, key }) => (
+																			<RollDigit key={key} value={digit} compact={clockCompact} />
+																		))}
+																		<span className="timer-colon">:</span>
+																		{secondDigitItems.map(({ digit, key }) => (
+																			<RollDigit key={key} value={digit} compact={clockCompact} />
+																		))}
+																	</div>
+																	<span className="timer-edit-underline" aria-hidden="true" />
+																	{isEditingTimer && (
+																		<input
+																			ref={timerInputCallbackRef}
+																			className="timer-edit-input"
+																			type="text"
+																			inputMode="numeric"
+																			aria-label={t(
+																				"ui.app.setTimerDurationAsMinutesAndSecondsForExample1230"
+																			)}
+																			maxLength={5}
+																			aria-invalid={!timerEditValid}
+																			value={timerEditDigits}
+																			onChange={(e) =>
+																				setTimerEditDigits(
+																					e.target.value.replace(/\D/g, "").slice(0, 5)
+																				)
+																			}
+																			onKeyDown={(e) => {
+																				if (e.key === "Enter") commitTimerEdit(true);
+																				if (e.key === "Escape") {
+																					timerEditActiveRef.current = false;
+																					setIsEditingTimer(false);
+																				}
+																			}}
+																			onFocus={() => setNotchPinned(true)}
+																			onBlur={() => {
+																				commitTimerEdit(false);
+																				setNotchPinned(false);
+																			}}
+																			onWheel={(e) => e.stopPropagation()}
+																		/>
+																	)}
+																</div>
+															</div>
+
+															<div className="timer-controls-row">
+																<button
+																	type="button"
+																	onClick={startPomodoro}
+																	onMouseDown={(e) => e.preventDefault()}
+																	className="timer-btn-pomodoro"
+																	aria-pressed={pomodoro !== null}
+																	aria-label={t("notch.pomodoro.start")}
+																	title={t("notch.pomodoro.hint")}
+																>
+																	<TomatoIcon />
+																</button>
+																<button
+																	onClick={handlePrimaryTimerAction}
+																	onMouseDown={(e) => e.preventDefault()}
+																	className="timer-btn-play"
+																	title={primaryTimerLabel}
+																>
+																	{isTimerRunning ? (
+																		<Pause size={14} strokeWidth={2} fill="currentColor" />
+																	) : (
+																		<Play size={14} strokeWidth={2} fill="currentColor" />
+																	)}
+																	<span>{primaryTimerLabel}</span>
+																</button>
+																<button
+																	onClick={resetTimer}
+																	className="timer-btn-reset"
+																	disabled={timerSeconds === 0 && !isTimerFinished}
+																	title={t("notch.calendar.reset")}
+																>
+																	<RotateCcw size={14} strokeWidth={2.5} />
+																</button>
+															</div>
+
+															<div className="timer-preset-group">
+																{[5, 15, 25, 50].map((mins) => (
+																	<button
+																		key={mins}
+																		onClick={() => startTimer(mins * 60)}
+																		className={`timer-preset-segment ${lastDurationSeconds === mins * 60 && !isTimerFinished ? "active" : ""}`}
+																	>
+																		{t("notch.calendar.presetMinutes", { count: mins })}
+																	</button>
+																))}
+															</div>
+														</div>
+													)}
 												</div>
 											)}
 										</motion.div>
@@ -5064,7 +5152,7 @@ function App() {
 											onWheel={handleShelfWheel}
 											initial={{ opacity: 0 }}
 											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.1 } }}
+											exit={{ opacity: 0, transition: { duration: 0.11 } }}
 											transition={{ type: "spring", stiffness: 400, damping: 30 }}
 										>
 											{shelfNotice && <div className="shelf-notice">{shelfNotice}</div>}
@@ -5179,15 +5267,15 @@ function App() {
 					</AnimatePresence>
 				</motion.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
-					{agentAlerts.attention.length > 0 &&
-						agentAlert?.kind !== "attention" &&
+					{visibleUnread.length > 0 &&
+						!agentSessionsExpanded &&
 						!isOpen &&
 						isVisible &&
 						!isHidden && (
 							<motion.button
 								ref={agentBubbleRef}
 								type="button"
-								className="activity-bubble agent-bubble"
+								className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
 								style={{
 									right: "50%",
 									marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
@@ -5196,14 +5284,15 @@ function App() {
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
 								onAnimationComplete={() => reportNotchRect.current()}
-								aria-label={tCount("agentActivity.attentionBadge", agentAlerts.attention.length)}
+								aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
+								title={tCount("agentActivity.unreadBadge", visibleUnread.length)}
 								onClick={(event) => {
 									event.stopPropagation();
-									agentAlerts.replay();
+									agentAlerts.focus(visibleUnread[0]);
 								}}
 							>
-								<AgentLogo agent={agentAlerts.attention[0].agent} />
-								<span>{agentAlerts.attention.length}</span>
+								<AgentLogo agent={visibleUnread[0].agent} />
+								<span>{visibleUnread.length}</span>
 							</motion.button>
 						)}
 				</AnimatePresence>
@@ -5215,10 +5304,7 @@ function App() {
 							ref={shelfBubbleRef}
 							type="button"
 							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
-							aria-label={t("ui.app.openShelfValue1ItemValue2", {
-								value1: shelfItems.length,
-								value2: shelfItems.length === 1 ? "" : "s"
-							})}
+							aria-label={tCount("ui.app.openShelfCount", shelfItems.length)}
 							// Anchored at the pill's centre, offset past its left edge.
 							style={{ right: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
@@ -5283,152 +5369,6 @@ function App() {
 				</AnimatePresence>
 			</div>
 		</div>
-	);
-}
-
-function BluetoothIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11" />
-		</svg>
-	);
-}
-
-function SettingsIcon() {
-	return (
-		<svg
-			width="14"
-			height="14"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			style={{ opacity: 0.9 }}
-		>
-			<circle cx="12" cy="12" r="3" />
-			<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-		</svg>
-	);
-}
-
-function MoonIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-		</svg>
-	);
-}
-
-function DockIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<rect x="2" y="14" width="20" height="8" rx="2" />
-			<line x1="6" y1="18" x2="6.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="10" y1="18" x2="10.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="14" y1="18" x2="14.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="18" y1="18" x2="18.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-		</svg>
-	);
-}
-
-function NotchIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M4 3h16a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
-			<path d="M9 9v4a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V9" />
-		</svg>
-	);
-}
-
-function BellIcon() {
-	return (
-		<svg
-			width="14"
-			height="14"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9z" />
-			<path d="M13.73 21a2 2 0 0 1-3.46 0" />
-		</svg>
-	);
-}
-
-function ReloadIcon() {
-	return (
-		<svg
-			width="14"
-			height="14"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-		</svg>
-	);
-}
-
-function BatterySaverIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<rect x="2" y="7" width="16" height="10" rx="2" />
-			<path d="M22 11v2" />
-			<path d="M6 12h4l2-3v6l-2-3H6" />
-		</svg>
 	);
 }
 

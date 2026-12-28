@@ -5,6 +5,10 @@ on:
     branches: [espanol, main, plus]
   workflow_dispatch:
 
+# Dos subidas seguidas van de a una: la segunda ya encuentra la versión publicada.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 permissions:
   contents: write
 
@@ -15,6 +19,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Bloom Plus se publica una vez por versión. Para publicar otra: bun run bump X.Y.Z
+      - name: Leer la versión
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "numero=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "publicar=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::La v$version ya está publicada: esta corrida compila y revisa, sin publicar."
+          else
+            echo "publicar=si" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
@@ -22,7 +40,9 @@ jobs:
       - name: Instalar dependencias
         run: bun install --frozen-lockfile
 
+      # Con bash, el paso falla si falla cualquiera de sus comandos y no solo el último.
       - name: Revisar traducciones
+        shell: bash
         run: |
           bun run i18n:check
           bun run i18n:reference --check
@@ -46,6 +66,7 @@ jobs:
 
       - name: Revisar Rust (check, formato, clippy, tests)
         working-directory: src-tauri
+        shell: bash
         run: |
           cargo check --locked
           cargo fmt --check
@@ -58,7 +79,14 @@ jobs:
           bun run tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
           mkdir -p instaladores
           if [ "$GITHUB_REF" = "refs/heads/plus" ]; then
-            cp src-tauri/target/release/bundle/nsis/*.exe instaladores/Bloom-Plus_3.10.2_x64-setup.exe
+            instalador="Bloom-Plus_${{ steps.version.outputs.numero }}_x64-setup.exe"
+            cp src-tauri/target/release/bundle/nsis/*.exe "instaladores/$instalador"
+            {
+              cat NOVEDADES.md
+              printf '\n---\n\n'
+              printf 'Basado en [little-systems/bloom](https://github.com/little-systems/bloom) (GPL-3.0). Compilado por GitHub desde el commit %s.\n\n' "$GITHUB_SHA"
+              printf 'Huella SHA-256 de `%s`:\n`%s`\n' "$instalador" "$(sha256sum "instaladores/$instalador" | cut -d' ' -f1)"
+            } > notas.md
           else
             cp src-tauri/target/release/bundle/nsis/*.exe instaladores/
           fi
@@ -75,7 +103,7 @@ jobs:
         with:
           tag_name: v3.10.2-es.${{ github.run_number }}
           name: Bloom 3.10.2 en español (compilación ${{ github.run_number }})
-          make_latest: true
+          make_latest: false
           files: instaladores/*.exe
           body: |
             Instalador de Bloom traducido al español, con correcciones de errores y optimizaciones.
@@ -85,41 +113,56 @@ jobs:
 
             Basado en [little-systems/bloom](https://github.com/little-systems/bloom) (GPL-3.0). Compilado automáticamente desde el commit ${{ github.sha }}.
 
+      # Este archivo va igual en main y en plus: el de main es el que evita que una
+      # versión clásica quede marcada como "latest" por encima de esta. Si cambia, se
+      # sube primero a main: GitHub no deja crear el tag desde un commit que trae un
+      # workflow distinto del de la rama principal.
       - name: Publicar Bloom Plus en Releases
-        if: github.ref == 'refs/heads/plus'
+        if: github.ref == 'refs/heads/plus' && steps.version.outputs.publicar == 'si'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.10.2-plus.${{ github.run_number }}
-          name: Bloom Plus 3.10.2 en español (compilación ${{ github.run_number }})
-          make_latest: false
+          tag_name: v${{ steps.version.outputs.numero }}
+          target_commitish: ${{ github.sha }}
+          name: Bloom Plus ${{ steps.version.outputs.numero }}
+          make_latest: true
           files: instaladores/*.exe
-          body: |
-            **Bloom Plus** es la versión mejorada de Bloom en español: todo lo de la versión clásica, más funciones nuevas.
-            Todo lo nuevo viene **apagado** y se activa en **Ajustes**, así Bloom sigue igual de simple si no lo necesitás.
+          body_path: notas.md
 
-            **Cómo instalar:** descargá `Bloom-Plus_3.10.2_x64-setup.exe` (abajo, en *Assets*), abrilo y seguí los pasos.
-            Si Windows muestra "Windows protegió tu PC", tocá **Más información → Ejecutar de todas formas** (el instalador no tiene firma digital).
-            Instalá **una sola** de las dos versiones: Plus reemplaza a la clásica (y al revés) y comparten tus ajustes.
+  # La web, https://albeiro999.github.io/bloom-es/, sale de la rama gh-pages. Va
+  # después del instalador porque es lo que ofrece para descargar.
+  web:
+    if: github.ref == 'refs/heads/plus'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
 
-            ### Qué trae Plus además de la clásica
-            **Dock**
-            - Vaciar la papelera desde el Dock (con la confirmación de Windows).
-            - Íconos **estilo Bloom** (flor plateada con símbolo) o **en blanco y negro**, o los del sistema.
-            - Carpetas en abanico: click en Descargas y ves tus archivos más nuevos sin abrir el Explorador.
-            - **Grupos de apps:** abrí varias apps con un click (ej. "Estudio": Word, navegador y Calculadora).
-            - **Insignias de no leídos** en WhatsApp, Discord y el correo.
-            - **Modo concentración:** esconde el Dock y silencia los avisos de Bloom.
-            - **Perfiles automáticos:** el Dock y los ajustes cambian solos según la hora o la app que estés usando.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
 
-            **Island**
-            - Queda **solo con el calendario**; el temporizador con **Pomodoro** se activa si lo querés.
-            - **Notas rápidas** y **historial del portapapeles** (pegar con un click; ignora contraseñas).
-            - **Progreso de descargas y copias** de archivos.
-            - **Brillo con colores**: rojo, naranja, rosa, violeta, azul, verde, blanco, el acento de Windows, el color de tu **fondo de pantalla** (también con Wallpaper Engine) o la carátula de la música, y que **lata con la música**.
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
 
-            **Apariencia**
-            - Desenfoque del vidrio ajustable y **fondo animado** (Aurora o Pulso).
+      - name: Compilar la web
+        run: bun run web:build
 
-            ¿Preferís la versión simple? La **clásica** sigue disponible en [Releases](https://github.com/Albeiro999/bloom-es/releases) (las que dicen "Bloom 3.10.2 en español").
-
-            Basado en [little-systems/bloom](https://github.com/little-systems/bloom) (GPL-3.0). Compilado automáticamente desde el commit ${{ github.sha }}.
+      # Un solo commit, siempre el último. GitHub no reconstruye la página cuando
+      # empuja una automatización, así que se lo pedimos.
+      - name: Publicar la web
+        working-directory: dist-web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          touch .nojekyll
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Web de Bloom Plus, desde $GITHUB_SHA"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" ||
+            echo "::warning::La web se subió a gh-pages, pero GitHub Pages no la reconstruyó: revisá Settings, Pages."

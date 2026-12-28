@@ -64,19 +64,18 @@ fn time_in_range(from: &str, to: &str, now_minutes: u16) -> bool {
 }
 
 /// The profile that fits now, and whether an app rule picked it. App rules
-/// beat time rules; between equals the first in the list wins.
+/// beat time rules; between equals the first in the list wins. `foreground`
+/// holds every name of the program in front (see `program_names`).
 fn pick_detail<'a>(
     profiles: &'a [Profile],
     now_minutes: u16,
-    foreground_exe: Option<&str>,
+    foreground: &[String],
 ) -> Option<(&'a str, bool)> {
-    let by_app = foreground_exe.and_then(|exe| {
-        profiles.iter().find(|p| {
-            p.rules.iter().any(
-                |r| matches!(r, Rule::App { exe: e } if e.trim().eq_ignore_ascii_case(exe.trim())),
-            )
-        })
-    });
+    let is_in_front = |rule: &Rule| {
+        matches!(rule, Rule::App { exe }
+            if foreground.iter().any(|name| name.eq_ignore_ascii_case(exe.trim())))
+    };
+    let by_app = profiles.iter().find(|p| p.rules.iter().any(is_in_front));
     if let Some(profile) = by_app {
         return Some((profile.id.as_str(), true));
     }
@@ -96,9 +95,10 @@ fn pick_detail<'a>(
 pub fn pick_profile<'a>(
     profiles: &'a [Profile],
     now_minutes: u16,
-    foreground_exe: Option<&str>,
+    foreground: &[&str],
 ) -> Option<&'a str> {
-    pick_detail(profiles, now_minutes, foreground_exe).map(|(id, _)| id)
+    let foreground: Vec<String> = foreground.iter().map(|name| name.to_string()).collect();
+    pick_detail(profiles, now_minutes, &foreground).map(|(id, _)| id)
 }
 
 /// The profile that should be active. An app profile holds on for
@@ -130,8 +130,10 @@ fn next_active(
 fn is_profile_key(key: &str) -> bool {
     const EXCLUDED: &[&str] = &[
         "bloom-notes-text",
+        "bloom-reminders",
         "bloom-first-run",
         "bloom-app-version",
+        "bloom-whats-new-seen",
         "bloom-language",
         "bloom-auto-update",
         "bloom-focus-mode",
@@ -308,8 +310,14 @@ fn applies_pins(profiles: &[Profile], target: &Profile) -> bool {
     target.id != NORMAL_ID || profiles.iter().any(|p| p.id != NORMAL_ID)
 }
 
-/// Switches to `target`, writing only what differs from the current settings.
-fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), String> {
+/// Switches to `target`, writing only what differs from the current settings,
+/// and `list` with it when the list of profiles changes too.
+fn apply(
+    app: &AppHandle,
+    profiles: &[Profile],
+    target: &Profile,
+    list: Option<&serde_json::Value>,
+) -> Result<(), String> {
     let mut changes: Vec<(String, Option<serde_json::Value>)> =
         plan_changes(profiles, target, setting_string)
             .into_iter()
@@ -319,6 +327,7 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
         ACTIVE_KEY.into(),
         Some(serde_json::Value::String(target.id.clone())),
     ));
+    changes.extend(list.map(|list| (PROFILES_KEY.into(), Some(list.clone()))));
     commit(app, changes)?;
     if !applies_pins(profiles, target) {
         return Ok(());
@@ -348,16 +357,51 @@ fn apply(app: &AppHandle, profiles: &[Profile], target: &Profile) -> Result<(), 
     Ok(())
 }
 
-/// Profiles were turned off with one in effect: go back to "Normal" (or just
-/// forget the active id when there is no "Normal" to return to).
-fn release_to_normal(app: &AppHandle) -> Result<(), String> {
+/// "Normal", when the profile in effect is in the `old` list but not in `new`.
+fn normal_after_delete<'a>(
+    old: &'a [Profile],
+    active: &str,
+    new: &[Profile],
+) -> Option<&'a Profile> {
+    let has_active = |profiles: &[Profile]| profiles.iter().any(|p| p.id == active);
+    if active == NORMAL_ID || !has_active(old) || has_active(new) {
+        return None;
+    }
+    old.iter().find(|p| p.id == NORMAL_ID)
+}
+
+/// Saves a list that no longer has the profile in effect, going back to
+/// "Normal" in the same write: once the profile is gone, nothing tells which
+/// settings and pins were its own. `false` when `list` is not one of those;
+/// it's then up to the caller to save it.
+pub(crate) fn save_without_active(
+    app: &AppHandle,
+    list: &serde_json::Value,
+) -> Result<bool, String> {
+    let old = read_profiles();
+    let active = setting_string(ACTIVE_KEY).unwrap_or_default();
+    let new: Vec<Profile> = list
+        .as_str()
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_default();
+    let Some(normal) = normal_after_delete(&old, &active, &new) else {
+        return Ok(false);
+    };
+    apply(app, &old, normal, Some(list))?;
+    Ok(true)
+}
+
+/// Profiles were turned off (or are about to be erased) with one in effect: go
+/// back to "Normal" (or just forget the active id when there is no "Normal" to
+/// return to).
+pub(crate) fn release_to_normal(app: &AppHandle) -> Result<(), String> {
     match setting_string(ACTIVE_KEY) {
         Some(active) if !active.is_empty() && active != NORMAL_ID => {}
         _ => return Ok(()),
     }
     let profiles = read_profiles();
     match profiles.iter().find(|p| p.id == NORMAL_ID) {
-        Some(normal) => apply(app, &profiles, normal),
+        Some(normal) => apply(app, &profiles, normal, None),
         None => commit(app, vec![(ACTIVE_KEY.into(), None)]),
     }
 }
@@ -389,39 +433,36 @@ fn window_exists(window: isize) -> bool {
     unsafe { IsWindow(Some(HWND(window as *mut _))).as_bool() }
 }
 
-/// File name of the executable of process `pid`.
-fn exe_name(pid: u32) -> Option<String> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    unsafe {
+/// What a rule may call the program of a window: its file, the file of the
+/// program it belongs to (Steam's window is steamwebhelper.exe's) and its id,
+/// the only thing that tells one Store or web app from another.
+fn program_names(window: isize, pid: u32) -> Vec<String> {
+    use crate::utils;
+    use windows::Win32::Foundation::{CloseHandle, HWND};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let hwnd = HWND(window as *mut _);
+    let file = unsafe { crate::commands::process_image_path(pid) };
+    let owner = utils::get_window_relaunch_command(hwnd)
+        .and_then(|command| utils::relaunch_executable(&command))
+        .or_else(|| utils::installed_owner_of(file.as_deref()?));
+    let id = utils::get_window_app_user_model_id(hwnd).or_else(|| unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buffer = [0u16; 512];
-        let mut length = buffer.len() as u32;
-        let queried = QueryFullProcessImageNameW(
-            process,
-            PROCESS_NAME_WIN32,
-            windows::core::PWSTR(buffer.as_mut_ptr()),
-            &mut length,
-        )
-        .is_ok();
+        let id = utils::process_app_user_model_id(process);
         let _ = CloseHandle(process);
-        if !queried {
-            return None;
-        }
-        let path = String::from_utf16_lossy(&buffer[..length as usize]);
-        std::path::Path::new(&path)
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-    }
+        id
+    });
+    let name = |path: String| {
+        let name = std::path::Path::new(&path).file_name()?;
+        Some(name.to_string_lossy().into_owned())
+    };
+    let files = [file, owner].into_iter().flatten().filter_map(name);
+    files.chain(id).collect()
 }
 
 /// One check: picks the profile that fits and switches if it differs.
 fn evaluate(
     app: &AppHandle,
-    foreground: Option<&str>,
+    foreground: &[String],
     unmatched_since: &mut Option<Instant>,
 ) -> Result<(), String> {
     let mut profiles = read_profiles();
@@ -454,7 +495,7 @@ fn evaluate(
         )?;
     }
     match profiles.iter().find(|p| p.id == next) {
-        Some(target) => apply(app, &profiles, target),
+        Some(target) => apply(app, &profiles, target, None),
         // A deleted profile was active and there is no "Normal" to go back to.
         None => commit(app, vec![(ACTIVE_KEY.into(), None)]),
     }
@@ -466,8 +507,13 @@ pub fn start(app: AppHandle) {
         return;
     }
     std::thread::spawn(move || {
+        // Reading a window's shell properties needs COM.
+        let _ = unsafe {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+            CoInitializeEx(None, COINIT_MULTITHREADED)
+        };
         let mut last_window = 0isize;
-        let mut last_exe: Option<String> = None;
+        let mut last_names: Vec<String> = Vec::new();
         let mut last_check: Option<Instant> = None;
         let mut unmatched_since: Option<Instant> = None;
         let mut released = false;
@@ -488,25 +534,26 @@ pub fn start(app: AppHandle) {
                 continue;
             }
             released = false;
+            let due = last_check.is_none_or(|at| at.elapsed() >= CHECK_EVERY);
             let mut changed = false;
             if let Some((window, pid)) = foreground_window() {
-                if window != last_window {
+                // Again now and then: a window may get its id after it shows.
+                if window != last_window || due {
                     last_window = window;
-                    last_exe = exe_name(pid);
+                    last_names = program_names(window, pid);
                     changed = true;
                 }
             } else if last_window != 0 && !window_exists(last_window) {
                 // The app closed and focus went to a Bloom window: forget it.
                 last_window = 0;
-                last_exe = None;
+                last_names.clear();
                 changed = true;
             }
-            let due = last_check.is_none_or(|at| at.elapsed() >= CHECK_EVERY);
             if !(changed || due || unmatched_since.is_some()) {
                 continue;
             }
             last_check = Some(Instant::now());
-            if let Err(error) = evaluate(&app, last_exe.as_deref(), &mut unmatched_since) {
+            if let Err(error) = evaluate(&app, &last_names, &mut unmatched_since) {
                 crate::diagnostics::record("profiles_apply_failed", &error);
             }
         }
@@ -545,19 +592,19 @@ mod tests {
     #[test]
     fn pick_profile_time_inside_and_outside_the_range() {
         let profiles = [profile("work", vec![time("09:00", "17:00")])];
-        assert_eq!(pick_profile(&profiles, at(12, 0), None), Some("work"));
-        assert_eq!(pick_profile(&profiles, at(9, 0), None), Some("work"));
-        assert_eq!(pick_profile(&profiles, at(17, 0), None), None);
-        assert_eq!(pick_profile(&profiles, at(8, 59), None), None);
+        assert_eq!(pick_profile(&profiles, at(12, 0), &[]), Some("work"));
+        assert_eq!(pick_profile(&profiles, at(9, 0), &[]), Some("work"));
+        assert_eq!(pick_profile(&profiles, at(17, 0), &[]), None);
+        assert_eq!(pick_profile(&profiles, at(8, 59), &[]), None);
     }
 
     #[test]
     fn pick_profile_range_crossing_midnight() {
         let profiles = [profile("night", vec![time("22:00", "06:00")])];
-        assert_eq!(pick_profile(&profiles, at(23, 30), None), Some("night"));
-        assert_eq!(pick_profile(&profiles, at(5, 0), None), Some("night"));
-        assert_eq!(pick_profile(&profiles, at(6, 0), None), None);
-        assert_eq!(pick_profile(&profiles, at(12, 0), None), None);
+        assert_eq!(pick_profile(&profiles, at(23, 30), &[]), Some("night"));
+        assert_eq!(pick_profile(&profiles, at(5, 0), &[]), Some("night"));
+        assert_eq!(pick_profile(&profiles, at(6, 0), &[]), None);
+        assert_eq!(pick_profile(&profiles, at(12, 0), &[]), None);
     }
 
     #[test]
@@ -567,11 +614,11 @@ mod tests {
             profile("games", vec![app("steam.exe")]),
         ];
         assert_eq!(
-            pick_profile(&profiles, at(12, 0), Some("steam.exe")),
+            pick_profile(&profiles, at(12, 0), &["steam.exe"]),
             Some("games")
         );
         assert_eq!(
-            pick_profile(&profiles, at(12, 0), Some("notepad.exe")),
+            pick_profile(&profiles, at(12, 0), &["notepad.exe"]),
             Some("work")
         );
     }
@@ -582,12 +629,12 @@ mod tests {
             profile("a", vec![time("08:00", "20:00")]),
             profile("b", vec![time("10:00", "12:00")]),
         ];
-        assert_eq!(pick_profile(&profiles, at(11, 0), None), Some("a"));
+        assert_eq!(pick_profile(&profiles, at(11, 0), &[]), Some("a"));
         let by_app = [
             profile("a", vec![app("x.exe")]),
             profile("b", vec![app("x.exe")]),
         ];
-        assert_eq!(pick_profile(&by_app, at(11, 0), Some("x.exe")), Some("a"));
+        assert_eq!(pick_profile(&by_app, at(11, 0), &["x.exe"]), Some("a"));
     }
 
     #[test]
@@ -597,20 +644,39 @@ mod tests {
             profile("games", vec![app("steam.exe")]),
             profile("empty", vec![]),
         ];
-        assert_eq!(
-            pick_profile(&profiles, at(20, 0), Some("notepad.exe")),
-            None
-        );
-        assert_eq!(pick_profile(&[], at(12, 0), Some("a.exe")), None);
+        assert_eq!(pick_profile(&profiles, at(20, 0), &["notepad.exe"]), None);
+        assert_eq!(pick_profile(&[], at(12, 0), &["a.exe"]), None);
     }
 
     #[test]
     fn pick_profile_exe_ignores_case() {
         let profiles = [profile("games", vec![app("Steam.EXE")])];
         assert_eq!(
-            pick_profile(&profiles, at(1, 0), Some("steam.exe")),
+            pick_profile(&profiles, at(1, 0), &["steam.exe"]),
             Some("games")
         );
+    }
+
+    #[test]
+    fn pick_profile_knows_a_program_by_any_of_its_names() {
+        let calculator = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+        let profiles = [
+            profile("games", vec![app("steam.exe")]),
+            profile("sums", vec![app(&calculator.to_lowercase())]),
+        ];
+        let in_front =
+            |names: &[&str]| pick_profile(&profiles, at(1, 0), names).map(str::to_string);
+        // Its window is of a helper's file.
+        assert_eq!(
+            in_front(&["steamwebhelper.exe", "Steam.exe"]).as_deref(),
+            Some("games")
+        );
+        // The file of a Store app's window is the same for all of them.
+        assert_eq!(
+            in_front(&["ApplicationFrameHost.exe", calculator]).as_deref(),
+            Some("sums")
+        );
+        assert_eq!(in_front(&["ApplicationFrameHost.exe", "Other!App"]), None);
     }
 
     #[test]
@@ -619,7 +685,7 @@ mod tests {
             profile("bad", vec![time("25:00", "26:00")]),
             profile("same", vec![time("10:00", "10:00")]),
         ];
-        assert_eq!(pick_profile(&profiles, at(10, 0), None), None);
+        assert_eq!(pick_profile(&profiles, at(10, 0), &[]), None);
     }
 
     #[test]
@@ -659,9 +725,12 @@ mod tests {
             "bloom-profiles-enabled",
             "bloom-profile-active",
             "bloom-notes-text",
+            "bloom-reminders",
             "bloom-first-run",
             "bloom-app-version",
+            "bloom-whats-new-seen",
             "bloom-clipboard-history",
+            "bloom-search-history",
             "bloom-language",
             "bloom-weather-cached-temp",
             "bloom-shelf-items",
@@ -748,6 +817,36 @@ mod tests {
             planned,
             vec![("bloom-dock-mode".to_string(), Some("fixed".to_string()))]
         );
+    }
+
+    #[test]
+    fn deleting_the_profile_in_effect_puts_normal_back() {
+        let normal = with_settings(NORMAL_ID, &[("bloom-dock-mode", "smart")]);
+        let work = with_settings(
+            "work",
+            &[("bloom-dock-mode", "fixed"), ("bloom-scale", "2")],
+        );
+        let only_normal = std::slice::from_ref(&normal);
+        let old = [normal.clone(), work.clone()];
+
+        let target = normal_after_delete(&old, "work", only_normal).unwrap();
+        let mut planned = plan_changes(&old, target, |key| work.settings.get(key).cloned());
+        planned.sort();
+        assert_eq!(
+            planned,
+            vec![
+                ("bloom-dock-mode".to_string(), Some("smart".to_string())),
+                ("bloom-scale".to_string(), None),
+            ]
+        );
+        assert!(applies_pins(&old, target));
+
+        // Any other save of the list leaves the settings alone.
+        assert!(normal_after_delete(&old, "work", &old).is_none());
+        assert!(normal_after_delete(&old, NORMAL_ID, only_normal).is_none());
+        assert!(normal_after_delete(&old, "", only_normal).is_none());
+        // Without a "Normal" there is nothing to go back to.
+        assert!(normal_after_delete(std::slice::from_ref(&work), "work", &[]).is_none());
     }
 
     #[test]

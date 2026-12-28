@@ -1,0 +1,327 @@
+/* The volume and brightness cards at the sides of the screen. A card is 42x196
+   before `bloom-scale`: the mouse hook tests the pointer against that size
+   (`hud::CARD_WIDTH` and `hud::CARD_HEIGHT` in services.rs). */
+.hud-card {
+	position: fixed;
+	top: calc(50% - 98px);
+	left: 0;
+	isolation: isolate;
+	border-radius: 0 18px 18px 0;
+	color: var(--bloom-text, white);
+	font:
+		600 10.5px / 1 "Inter Variable",
+		"Segoe UI",
+		sans-serif;
+	font-variant-numeric: tabular-nums;
+	user-select: none;
+	/* Painted by its EdgeSurface (see EdgeSurface.css). */
+	--surface-bg: var(--bloom-bg, rgba(0, 0, 0, 0.8));
+	/* The colour of what sits over a bar's fill: the opposite of the text. */
+	--hud-inverse: #17181c;
+}
+
+.hud-card * {
+	box-sizing: border-box;
+}
+
+.light-mode .hud-card {
+	--hud-inverse: #fff;
+}
+
+.hud-card--right {
+	left: auto;
+	right: 0;
+	border-radius: 18px 0 0 18px;
+}
+
+/* In the preview of Settings the card hangs in its frame, not on the screen. */
+.settings-preview-overlay-frame > .hud-card {
+	position: relative;
+	inset: auto;
+}
+
+.hud-shell {
+	position: relative;
+	width: 42px;
+	height: 196px;
+	overflow: hidden;
+	border-radius: inherit;
+}
+
+.hud-card :focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 2px;
+}
+
+/* ─── A level: the bar and what goes under it ───────────────────────────── */
+
+.hud-level {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-height: 0;
+	padding: 8px 8px 5px;
+	touch-action: none;
+}
+
+.hud-shell > .hud-level {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 42px;
+}
+
+/* The bar stays at the screen's edge and the mixer opens towards the middle. */
+.hud-card--right .hud-shell > .hud-level {
+	left: auto;
+	right: 0;
+}
+
+.hud-bar {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--bloom-text, white) 13%, transparent);
+	cursor: pointer;
+}
+
+.hud-track {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.hud-track:focus-visible {
+	outline-offset: -2px;
+}
+
+.hud-face {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding-bottom: 6px;
+	pointer-events: none;
+}
+
+.hud-face.is-filled {
+	background: color-mix(in srgb, var(--bloom-text, white) 94%, var(--hud-inverse));
+	color: var(--hud-inverse);
+	/* Smooths the steps of the wheel and the keys. A drag moves it directly. */
+	transition: clip-path 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.hud-bar[data-held] .hud-face.is-filled {
+	transition: none;
+}
+
+.hud-card button {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.hud-card .hud-toggle {
+	position: absolute;
+	inset: auto 0 0;
+	height: 30px;
+	border-radius: 10px;
+}
+
+.hud-number,
+.hud-mixer-button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	height: 22px;
+}
+
+/* ─── Icons ─────────────────────────────────────────────────────────────── */
+
+.hud-glyph {
+	display: block;
+	width: 17px;
+	height: 17px;
+	overflow: visible;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.hud-glyph * {
+	transition:
+		transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+		opacity 140ms ease;
+}
+
+.hud-glyph-wave,
+.hud-glyph-cross {
+	opacity: 0;
+	transform: scale(0.7);
+	transform-origin: 11px 12px;
+}
+
+.hud-glyph-cross {
+	transform-origin: 19px 12px;
+}
+
+.hud-glyph[data-waves="1"] .hud-glyph-wave:nth-child(2),
+.hud-glyph[data-waves="2"] .hud-glyph-wave,
+.hud-glyph[data-waves="mute"] .hud-glyph-cross {
+	opacity: 1;
+	transform: none;
+}
+
+/* The speaker stays centred with the waves it has. */
+.hud-glyph[data-waves="0"] .hud-glyph-speaker {
+	transform: translateX(5.5px);
+}
+
+.hud-glyph[data-waves="1"] .hud-glyph-speaker {
+	transform: translateX(2px);
+}
+
+.hud-glyph-rays {
+	transform-origin: 12px 12px;
+}
+
+/* ─── Mixer ─────────────────────────────────────────────────────────────── */
+
+/* The number under the volume turns into the mixer's button with the pointer
+   over the card, except while the level is changing. */
+.hud-mixer-button {
+	position: relative;
+	margin: 0 -3px;
+	border-radius: 8px;
+	transition: background-color 140ms ease;
+}
+
+.hud-mixer-button > * {
+	grid-area: 1 / 1;
+	transition:
+		opacity 140ms ease,
+		transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud-mixer-button > svg {
+	opacity: 0;
+	transform: scale(0.7);
+}
+
+:is(.hud-card:hover, .hud-card:focus-within) .hud-mixer-button:not(.shows-number) > svg,
+.hud-mixer-button[aria-expanded="true"]:not(.shows-number) > svg {
+	opacity: 1;
+	transform: none;
+}
+
+:is(.hud-card:hover, .hud-card:focus-within) .hud-mixer-button:not(.shows-number) > .hud-number,
+.hud-mixer-button[aria-expanded="true"]:not(.shows-number) > .hud-number {
+	opacity: 0;
+	transform: scale(0.8);
+}
+
+.hud-mixer-button:hover,
+.hud-mixer-button[aria-expanded="true"] {
+	background: color-mix(in srgb, var(--bloom-text, white) 13%, transparent);
+}
+
+.hud-mixer-button:active {
+	transform: scale(0.94);
+}
+
+.hud-mixer {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 42px;
+	display: grid;
+	/* The rows share the height down to 90px, then the list scrolls. */
+	grid-auto-rows: minmax(90px, 1fr);
+	overflow: hidden auto;
+	scrollbar-width: none;
+}
+
+.hud-card--right .hud-mixer {
+	left: auto;
+	right: 42px;
+	padding-left: 6px;
+}
+
+.hud-mixer > .hud-level {
+	padding-inline: 8px;
+	animation: hud-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hud-mixer > :nth-child(2) {
+	animation-delay: 35ms;
+}
+.hud-mixer > :nth-child(3) {
+	animation-delay: 70ms;
+}
+.hud-mixer > :nth-child(n + 4) {
+	animation-delay: 105ms;
+}
+
+@keyframes hud-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+.hud-mixer .hud-number {
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
+}
+
+.hud-app {
+	display: grid;
+	place-items: center;
+	height: 18px;
+	margin-bottom: -1px;
+	transition: opacity 140ms ease;
+}
+
+.hud-app.is-muted {
+	opacity: 0.4;
+}
+
+.hud-app > img {
+	width: 18px;
+	height: 18px;
+	object-fit: contain;
+}
+
+/* A flower needs a little more room for its symbol to read. */
+.hud-level .hud-app > .bloom-badge {
+	width: 23px;
+	height: 23px;
+}
+
+.hud-note {
+	grid-column: 1 / -1;
+	align-self: center;
+	margin: 0;
+	padding: 0 6px;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.35;
+	text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hud-card *,
+	.hud-card *::before {
+		animation: none !important;
+		transition: none !important;
+	}
+}

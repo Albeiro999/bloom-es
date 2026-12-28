@@ -1,602 +1,464 @@
-import { t, useTranslation } from "../i18n";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { motion, useAnimation, useReducedMotion } from "framer-motion";
+import {
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type ComponentType,
+	type CSSProperties
+} from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
-import { measureElements, type RegionRect } from "../windowRegion";
-import { hexToHsl } from "../theme";
 import {
-	onboardingChoices,
-	saveOnboardingChoice,
-	type OnboardingChoices,
-	type SurfaceMode
+	AppWindow,
+	ArrowLeft,
+	GripHorizontal,
+	Mouse,
+	MousePointerClick,
+	MoveVertical,
+	Search,
+	SlidersHorizontal,
+	SquareMenu,
+	Undo2,
+	VolumeX
+} from "lucide-react";
+import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
+import { t, useTranslation } from "../i18n";
+import { MixerIcon } from "../icons";
+import {
+	ONBOARDING_DEFAULTS,
+	onboardingValues,
+	styleChanges,
+	styleOf,
+	type OnboardingStyle
 } from "../onboardingState";
+import { claimSearchHotkey } from "../searchHotkey";
+import { ModeSegments } from "../settings/controls";
+import { hexToHsl } from "../theme";
+import { padRect, type RegionRect } from "../windowRegion";
+import { BloomFlower } from "./BloomFlower";
+import { StyleCards } from "./StyleCards";
 import "./Onboarding.css";
 
-function getMODES(): { value: SurfaceMode; label: string }[] {
-	return [
-		{ value: "fixed", label: t("common.behavior.fixed") },
-		{ value: "smart", label: t("common.behavior.smart") },
-		{ value: "peek", label: t("common.behavior.peek") }
-	];
-}
-function getEXPLANATIONS() {
-	return {
-		island: {
-			fixed: t("ui.onboarding.staysVisibleWithYourClockAndQuickInformationInReach"),
-			smart: t("ui.onboarding.movesAsideWhenAWindowOverlapsItReturnToThe"),
-			peek: t("ui.onboarding.waitsAtTheTopEdgeMoveThereToRevealIt")
-		},
-		dock: {
-			fixed: t("ui.onboarding.staysVisibleAndReservesSpaceBeneathYourWindows"),
-			smart: t("ui.onboarding.movesAsideWhenAWindowOverlapsItReturnToThe2"),
-			peek: t("ui.onboarding.waitsAtTheBottomEdgeMoveThereToRevealIt")
-		}
-	};
-}
+const STEPS = ["welcome", "island", "dock", "controls", "style", "preferences", "finish"] as const;
+type Step = (typeof STEPS)[number];
 
-function ModeChoice({
-	surface,
-	value,
-	disabled,
-	onChange
-}: {
-	surface: "island" | "dock";
-	value: SurfaceMode;
-	disabled: boolean;
-	onChange: (mode: SurfaceMode) => void;
-}) {
-	useTranslation();
-	const defaultMode = surface === "island" ? "fixed" : "smart";
+/** What each step brings out for real, to be seen and tried. */
+const SURFACES: Partial<Record<Step, OnboardingSurface>> = {
+	island: "island",
+	dock: "dock",
+	style: "both",
+	finish: "both"
+};
+
+type Tip = [icon: ComponentType<{ size?: number }>, id: string];
+
+const TIPS: Partial<Record<Step, Tip[]>> = {
+	island: [
+		[MousePointerClick, "open"],
+		[Mouse, "switch"],
+		[SlidersHorizontal, "control"]
+	],
+	dock: [
+		[AppWindow, "windows"],
+		[GripHorizontal, "order"],
+		[SquareMenu, "menu"]
+	],
+	controls: [
+		[MoveVertical, "drag"],
+		[VolumeX, "mute"],
+		[MixerIcon, "mixer"]
+	]
+};
+
+const LOOK_KEYS = [
+	"bloom-theme-color",
+	"bloom-theme-saturation",
+	"bloom-theme-brightness",
+	// Last: the theme is painted when the mode arrives.
+	"bloom-theme-mode"
+];
+
+const WIDTH = 560;
+const HEIGHT = 424;
+/** Left free beside the card for what the Island and the Dock open. */
+const ROOM = 320;
+/** What the Island or the Dock take at their edge, at the most. */
+const EDGE = 72;
+const ARROW_HEIGHT = 88;
+const SHADOW = 40;
+const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+
+const focusHeading = (heading: HTMLElement | null) => heading?.focus({ preventScroll: true });
+
+/** Draws itself towards the real Island or Dock. Twice: its outline shows on any wallpaper. */
+function Arrow({ down }: { down: boolean }) {
 	return (
-		<fieldset className="onboarding-mode-group">
-			<legend>
-				{surface === "island" ? t("ui.onboarding.theIsland") : t("ui.onboarding.theDock")}
-				<span>
-					{t("ui.onboarding.default")}
-					{defaultMode === "fixed" ? t("common.behavior.fixed") : t("common.behavior.smart")}
-				</span>
-			</legend>
-			<div className="onboarding-segments">
-				{getMODES().map((option) => (
-					<label key={option.value} className={value === option.value ? "selected" : ""}>
-						<input
-							type="radio"
-							disabled={disabled}
-							name={`onboarding-${surface}`}
-							value={option.value}
-							checked={value === option.value}
-							onChange={() => onChange(option.value)}
-						/>
-						{option.label}
-						{value === option.value && <Check size={12} aria-hidden="true" />}
-					</label>
-				))}
-			</div>
-			<p aria-live="polite">{getEXPLANATIONS()[surface][value]}</p>
-		</fieldset>
+		<svg
+			className={`onboarding-arrow${down ? " is-down" : ""}`}
+			viewBox="0 0 64 88"
+			aria-hidden="true"
+		>
+			{["is-outline", "is-ink"].map((layer) => (
+				<g key={layer} className={layer}>
+					<path
+						pathLength="1"
+						d="M27 82C14 67 10 53 20 45C31 37 43 44 38 53C32 63 17 54 21 38C24 26 32 22 32 7"
+					/>
+					<path pathLength="1" d="M21 17L32 6L43 17" />
+				</g>
+			))}
+		</svg>
 	);
 }
 
-type TourAnchor = "center" | "island" | "dock";
-function getSTEPS(): {
-	title: string;
-	description: string;
-	anchor: TourAnchor;
-	kind: "welcome" | "intro" | "island-mode" | "dock-mode" | "controls" | "preferences" | "finish";
-	hints?: string[];
-}[] {
-	return [
-		{
-			title: t("ui.onboarding.welcomeToBloom"),
-			description: t("ui.onboarding.bloomMakesYourWindowsDesktopFeelAlive"),
-			anchor: "center",
-			kind: "welcome"
-		},
-		{
-			title: t("ui.onboarding.meetTheIsland"),
-			description: t("ui.onboarding.musicWidgetsAndQuickControlsTogetherAtTheTopOf"),
-			anchor: "island",
-			kind: "intro",
-			hints: [
-				t("ui.onboarding.hoverToRevealWidgets"),
-				t("ui.onboarding.whileHoveringClickSwipeOrScrollToOpenAndSwitch"),
-				t("ui.onboarding.findQuickControlsAndSettingsInCommandCenter")
-			]
-		},
-		{
-			title: t("ui.onboarding.keepItInReach"),
-			description: t("ui.onboarding.chooseWhenYourIslandStaysOnScreen"),
-			anchor: "island",
-			kind: "island-mode"
-		},
-		{
-			title: t("ui.onboarding.meetTheDock"),
-			description: t("ui.onboarding.yourAppsLiveDownHereNowInPlaceOfThe"),
-			anchor: "dock",
-			kind: "intro",
-			hints: [
-				t("ui.onboarding.hoverForWindowPreviews"),
-				t("ui.onboarding.dragYourAppsToReorderThem")
-			]
-		},
-		{
-			title: t("ui.onboarding.giveYourAppsSomeSpace"),
-			description: t("ui.onboarding.chooseWhenYourDockStaysOnScreen"),
-			anchor: "dock",
-			kind: "dock-mode"
-		},
-		{
-			title: t("ui.onboarding.aLittleLessInterruption"),
-			description: t("ui.onboarding.bloomBringsVolumeAndBrightnessControlsToTheSidesOf"),
-			anchor: "center",
-			kind: "controls",
-			hints: [
-				t("ui.onboarding.useYourKeyboardControlsAsUsual"),
-				t("ui.onboarding.enableEdgeHoverInSettings")
-			]
-		},
-		{
-			title: t("ui.onboarding.makeYourselfAtHome"),
-			description: t("ui.onboarding.aFewSmallChoicesYourWay"),
-			anchor: "center",
-			kind: "preferences"
-		},
-		{
-			title: t("ui.onboarding.alreadyBlooming"),
-			description: t("ui.onboarding.bloomIsAlreadyWorkingGoOnTryItOut"),
-			anchor: "center",
-			kind: "finish",
-			hints: [
-				t("ui.onboarding.openSettingsFromCommandCenter"),
-				t("ui.onboarding.orRightClickTheDockForBloomOptions"),
-				t("ui.onboarding.quitBloomToRestoreTheWindowsTaskbar")
-			]
-		}
-	];
-}
-const CARD_WIDTH = 500;
-const CARD_HEIGHT = 400;
-
-export function Onboarding({
-	scale,
-	onClose,
-	onRegionChange
-}: {
+interface OnboardingProps {
 	scale: number;
+	/** The very first time: the flower opens in the middle of the screen, and the card around it. */
+	intro: boolean;
 	onClose: () => Promise<void>;
-	onRegionChange: (rects: RegionRect[]) => void;
-}) {
+	/** Where the window draws and takes clicks. */
+	onRegion: (rects: RegionRect[]) => void;
+	/** Brings the real volume and brightness bars out. */
+	onTryHuds: (trying: boolean) => void;
+}
+
+/** The welcome of a new installation, and the guide that Settings repeats. */
+export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
 	useTranslation();
-	const [step, setStep] = useState(0);
-	const [choices, setChoices] = useState<OnboardingChoices | null>(null);
-	const [themeMode, setThemeMode] = useState("dark");
-	const [busy, setBusy] = useState(false);
+	const reduceMotion = useReducedMotion();
+	const [index, setIndex] = useState(0);
+	const step = STEPS[index];
+	const [opening, setOpening] = useState(intro);
+	const [closing, setClosing] = useState(false);
+	const [values, setValues] = useState(ONBOARDING_DEFAULTS);
+	const [style, setStyle] = useState<OnboardingStyle | null>(null);
+	const [autostart, setAutostart] = useState(false);
+	const [windowsColor, setWindowsColor] = useState("#0078d4");
+	const [hotkeyTaken, setHotkeyTaken] = useState(false);
 	const [error, setError] = useState("");
 	const [viewport, setViewport] = useState(() => ({ width: innerWidth, height: innerHeight }));
-	const panel = useRef<HTMLElement>(null);
-	const heading = useRef<HTMLHeadingElement>(null);
-	const saving = useRef(false);
-	const navigation = useRef(0);
-	const alive = useRef(true);
-	const initialized = useRef(false);
-	const reducedMotion = useReducedMotion();
-	const shell = useAnimation();
-	const content = useAnimation();
-	const page = getSTEPS()[step];
-	const fitScale = Math.max(
-		0.4,
-		Math.min(scale, (viewport.width - 40) / CARD_WIDTH, (viewport.height - 160) / CARD_HEIGHT)
-	);
-	const width = CARD_WIDTH * fitScale;
-	const height = CARD_HEIGHT * fitScale;
-	const x = (viewport.width - width) / 2;
-	const edgeGap = Math.min(96 * fitScale, (viewport.height - height) / 2);
-	const y =
-		page.anchor === "island"
-			? edgeGap
-			: page.anchor === "dock"
-				? viewport.height - height - edgeGap
-				: (viewport.height - height) / 2;
-	const reportBounds = () =>
-		onRegionChange(
-			measureElements([
-				[".onboarding-window", 20],
-				[".onboarding-arrow", 4]
-			])
-		);
 
-	useEffect(() => {
-		alive.current = true;
-		let disposed = false;
-		Promise.all([invoke<Record<string, unknown>>("load_settings"), isEnabled()])
-			.then(([settings, autostart]) => {
-				if (!disposed) {
-					setChoices(onboardingChoices(settings, autostart));
-					const theme = settings["bloom-theme-mode"];
-					setThemeMode(
-						typeof theme === "string" && ["dark", "light", "custom", "adaptive"].includes(theme)
-							? theme
-							: "dark"
-					);
-				}
-			})
-			.catch((reason) => {
-				if (!disposed)
-					setError(t("ui.onboarding.couldnTLoadSetupValue1", { value1: String(reason) }));
-			});
-		const resize = () => setViewport({ width: innerWidth, height: innerHeight });
-		window.addEventListener("resize", resize);
-		return () => {
-			alive.current = false;
-			disposed = true;
-			navigation.current++;
-			window.removeEventListener("resize", resize);
-			void emit("onboarding-surface", "none").catch(console.error);
-		};
-	}, []);
-
-	useLayoutEffect(() => {
-		const generation = navigation.current;
-		// Admit the whole travel path before moving, so the native region cannot
-		// clip the card while IPC catches up. Tighten it again once settled.
-		const current = measureElements([[".onboarding-window", 20]])[0];
-		const left = Math.min(current?.x ?? x - 20, x - 20);
-		const arrowRoom = page.anchor === "center" ? 0 : 60 * fitScale;
-		const top = Math.min(current?.y ?? y - 20, y - 20) - arrowRoom;
-		onRegionChange([
-			{
-				x: left,
-				y: top,
-				width:
-					Math.max(current ? current.x + current.width : x + width + 20, x + width + 20) - left,
-				height:
-					Math.max(current ? current.y + current.height : y + height + 20, y + height + 20) +
-					arrowRoom -
-					top
-			}
-		]);
-		// A fixed-size card moves with a transform; text never scales or reflows.
-		if (!initialized.current || reducedMotion) {
-			shell.set({ x, y, opacity: 1 });
-			initialized.current = true;
-		} else {
-			void shell.start({
-				x,
-				y,
-				opacity: 1,
-				transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
-			});
-		}
-		void content
-			.start({
-				opacity: 1,
-				transition: { duration: reducedMotion ? 0 : 0.16, delay: reducedMotion ? 0 : 0.12 }
-			})
-			.then(() => {
-				if (alive.current && generation === navigation.current)
-					heading.current?.focus({ preventScroll: true });
-			});
-		if (reducedMotion) reportBounds();
-	}, [step, x, y, reducedMotion, shell, content]);
-
-	useEffect(() => {
-		// Reveal the actual surface during its introduction, without changing its mode.
-		void emit("onboarding-surface", page.kind === "intro" ? page.anchor : "none").catch(
-			console.error
-		);
-	}, [page.anchor, page.kind]);
-
-	const navigate = async (next: number) => {
-		if (saving.current || next < 0 || next >= getSTEPS().length) return;
-		const generation = ++navigation.current;
-		await content.start({ opacity: 0, transition: { duration: reducedMotion ? 0 : 0.1 } });
-		if (alive.current && generation === navigation.current) {
-			setError("");
-			setStep(next);
-		}
+	const load = async () => {
+		const now = onboardingValues(await invoke<Record<string, unknown>>("load_settings"));
+		setValues(now);
+		setStyle(styleOf(now));
 	};
 
-	const dismiss = async () => {
-		if (saving.current) return;
-		saving.current = true;
-		setBusy(true);
+	useEffect(() => {
+		Promise.all([load(), isEnabled().then(setAutostart)]).catch((reason) =>
+			setError(t("onboarding.loadError", { reason: String(reason) }))
+		);
+		invoke<string>("get_system_accent_color").then(setWindowsColor, () => {});
+		const resize = () => setViewport({ width: innerWidth, height: innerHeight });
+		window.addEventListener("resize", resize);
+		return () => window.removeEventListener("resize", resize);
+	}, []);
+
+	useEffect(() => {
+		onTryHuds(step === "controls");
+		const show = (surface: OnboardingSurface) =>
+			void emit("onboarding-surface", surface).catch(console.error);
+		show(SURFACES[step] ?? "none");
+		return () => {
+			onTryHuds(false);
+			show("none");
+		};
+	}, [step]);
+
+	// ── Saving ──
+	// Each choice shows at once and is saved behind, in order.
+	const saving = useRef(Promise.resolve());
+	const enqueue = (job: () => Promise<void>, restore: () => unknown) => {
+		setError("");
+		saving.current = saving.current.then(job).catch((reason) => {
+			setError(t("onboarding.saveError", { reason: String(reason) }));
+			restore();
+		});
+	};
+
+	const save = (changes: Record<string, string>) => {
+		setValues((now) => ({ ...now, ...changes }));
+		enqueue(
+			async () => {
+				for (const [key, value] of Object.entries(changes)) {
+					await invoke("save_setting", { key, value });
+					localStorage.setItem(key, value);
+				}
+				if ("bloom-search-enabled" in changes) {
+					const hotkey = await claimSearchHotkey(values["bloom-search-hotkey"]).catch(() => null);
+					setHotkeyTaken(!hotkey);
+					if (hotkey) setValues((now) => ({ ...now, "bloom-search-hotkey": hotkey }));
+				}
+			},
+			() => load().catch(console.error)
+		);
+	};
+
+	// What the chosen style replaced, for another one to put it back.
+	const undo = useRef<Record<string, string>>({});
+	const pickStyle = (picked: OnboardingStyle) => {
+		const next = styleChanges(picked, values, undo.current);
+		undo.current = next.undo;
+		setStyle(picked);
+		save(next.changes);
+	};
+
+	/** A choice of its own stays, whatever style is picked later. */
+	const choose = (changes: Record<string, string>) => {
+		for (const key of Object.keys(changes)) delete undo.current[key];
+		save(changes);
+	};
+
+	const toggleAutostart = () => {
+		const wanted = !autostart;
+		setAutostart(wanted);
+		enqueue(
+			async () => {
+				if ((await isEnabled()) !== wanted) await (wanted ? enable() : disable());
+				await emit("autostart-changed", wanted);
+			},
+			() => setAutostart(!wanted)
+		);
+	};
+
+	// ── Looks ──
+	// A color of one's own is still on offer after trying another look.
+	const ownLook = useRef<Record<string, string> | null>(null);
+	const lookMode = values["bloom-theme-mode"];
+	if (lookMode === "custom") {
+		ownLook.current = Object.fromEntries(LOOK_KEYS.map((key) => [key, values[key]]));
+	}
+	const windowsHsl = hexToHsl(windowsColor);
+	const looks: Record<string, Record<string, string>> = {
+		dark: { "bloom-theme-mode": "dark" },
+		light: { "bloom-theme-mode": "light" },
+		adaptive: {
+			"bloom-theme-saturation": String(windowsHsl.s / 100),
+			"bloom-theme-brightness": String(windowsHsl.l / 100),
+			"bloom-theme-mode": "adaptive"
+		},
+		...(ownLook.current && { custom: ownLook.current })
+	};
+
+	// ── Moving around ──
+	const movedAt = useRef(0);
+	/** False for the second press of a double click: it was not for the new step. */
+	const pressed = () => {
+		const again = performance.now() - movedAt.current < 300;
+		movedAt.current = performance.now();
+		return !again && !closing;
+	};
+	const close = async () => {
+		if (!pressed()) return;
+		setClosing(true);
+		await Promise.all([saving.current, new Promise((done) => setTimeout(done, 170))]);
 		try {
 			await onClose();
 		} catch (reason) {
-			setError(
-				t("ui.onboarding.couldnTFinishSetupPleaseTryAgainValue1", { value1: String(reason) })
-			);
-		} finally {
-			saving.current = false;
-			setBusy(false);
+			setError(t("onboarding.saveError", { reason: String(reason) }));
+			setClosing(false);
 		}
 	};
+	const go = (by: number) => {
+		if (!pressed()) return;
+		setOpening(false);
+		setIndex(index + by);
+	};
+	const next = () => (step === "finish" ? void close() : go(1));
 
-	const changeAppearance = async (value: string) => {
-		if (saving.current) return;
-		saving.current = true;
-		setBusy(true);
-		setError("");
-		try {
-			if (value === "adaptive") {
-				const accent = await invoke<string>("get_system_accent_color");
-				const hsl = hexToHsl(accent);
-				for (const [key, setting] of [
-					["bloom-theme-saturation", String(hsl.s / 100)],
-					["bloom-theme-brightness", String(hsl.l / 100)]
-				]) {
-					await invoke("save_setting", { key, value: setting });
-					localStorage.setItem(key, setting);
-				}
-			}
-			await invoke("save_setting", { key: "bloom-theme-mode", value });
-			setThemeMode(value);
-			localStorage.setItem("bloom-theme-mode", value);
-		} catch (reason) {
-			setError(
-				t("ui.onboarding.couldnTChangeAppearancePleaseTryAgainValue1", { value1: String(reason) })
-			);
-		} finally {
-			saving.current = false;
-			setBusy(false);
-		}
-	};
+	// ── Place ──
+	const fit = Math.max(
+		0.5,
+		Math.min(scale, (viewport.width - 40) / WIDTH, (viewport.height - 232) / HEIGHT)
+	);
+	const width = WIDTH * fit;
+	const height = HEIGHT * fit;
+	const x = Math.round((viewport.width - width) / 2);
+	const free = viewport.height - height;
+	const room = Math.min(ROOM * fit, free - EDGE);
+	const y = Math.round(
+		step === "island"
+			? Math.max(free / 2, room)
+			: step === "dock"
+				? Math.min(free / 2, free - room)
+				: free / 2
+	);
+	const points = step === "island" || step === "dock";
+	useLayoutEffect(() => {
+		const arrow = {
+			x: x + width / 2 - 60 * fit,
+			y: step === "island" ? y - ARROW_HEIGHT * fit : y + height,
+			width: 120 * fit,
+			height: ARROW_HEIGHT * fit
+		};
+		onRegion([padRect({ x, y, width, height }, SHADOW), ...(points ? [arrow] : [])]);
+	}, [x, y, width, height, step]);
 
-	const changeChoice = async <K extends keyof OnboardingChoices>(
-		key: K,
-		value: OnboardingChoices[K]
-	) => {
-		if (!choices || saving.current) return;
-		saving.current = true;
-		setBusy(true);
-		setError("");
-		try {
-			await saveOnboardingChoice(key, value, {
-				saveSetting: async (key, value) => {
-					await invoke("save_setting", { key, value });
-					localStorage.setItem(key, value);
-				},
-				setAutostart: async (wanted) => {
-					if ((await isEnabled()) !== wanted) await (wanted ? enable() : disable());
-					await emit("autostart-changed", wanted);
-				}
-			});
-			setChoices((current) => (current ? { ...current, [key]: value } : current));
-		} catch (reason) {
-			setError(
-				t("ui.onboarding.couldnTFinishSavingPleaseTryAgainValue1", { value1: String(reason) })
-			);
-		} finally {
-			saving.current = false;
-			setBusy(false);
-		}
-	};
+	const searchKeys = values["bloom-search-hotkey"].replace(/\+(\w)/g, (_, key) =>
+		key.toUpperCase()
+	);
+	const finishTips: Tip[] = [
+		...(values["bloom-search-enabled"] === "true"
+			? [[Search, hotkeyTaken ? "searchTaken" : "search"] as Tip]
+			: []),
+		[SlidersHorizontal, "settings"],
+		[SquareMenu, "menu"],
+		[Undo2, "quit"]
+	];
+	const tips = step === "finish" ? finishTips.slice(0, 3) : TIPS[step];
 
 	return (
-		<div className="onboarding-root">
-			<motion.section
-				ref={panel}
-				className="onboarding-window"
-				style={{ width, height }}
-				role="dialog"
-				aria-labelledby="onboarding-title"
-				aria-describedby="onboarding-description"
-				initial={{ x, y, opacity: 0 }}
-				animate={shell}
-				onAnimationComplete={reportBounds}
-				onKeyDown={(event) => {
-					if (event.key === "Escape") {
-						event.preventDefault();
-						void dismiss();
-					}
-					if (event.key !== "Tab") return;
-					const controls = Array.from(
-						panel.current?.querySelectorAll<HTMLElement>(
-							"button:not(:disabled), input:not(:disabled), select:not(:disabled), [href]"
-						) ?? []
-					).filter((el) => el.getClientRects().length > 0);
-					const first = controls[0];
-					const last = controls[controls.length - 1];
-					if (
-						event.shiftKey &&
-						(document.activeElement === first || document.activeElement === heading.current)
-					) {
-						event.preventDefault();
-						last?.focus();
-					} else if (!event.shiftKey && document.activeElement === last) {
-						event.preventDefault();
-						first?.focus();
-					}
-				}}
-			>
-				<div className="onboarding-card" style={{ zoom: fitScale }}>
-					<div className="onboarding-watermark-clip" aria-hidden="true">
-						<img className="onboarding-watermark" src="/bloom.png" alt="" />
-					</div>
-					<header className="onboarding-header">
-						<span>{"bloom"}</span>
-						<button
-							type="button"
-							aria-label={t("ui.onboarding.closeSetup")}
-							disabled={busy}
-							onClick={() => void dismiss()}
-						>
-							<X size={17} />
-						</button>
-					</header>
+		<motion.section
+			className="onboarding"
+			role="dialog"
+			aria-labelledby="onboarding-title"
+			aria-describedby="onboarding-text"
+			style={{ width, height }}
+			initial={false}
+			animate={{ x, y, opacity: closing ? 0 : 1, scale: closing && !reduceMotion ? 0.97 : 1 }}
+			transition={{ duration: reduceMotion ? 0 : closing ? 0.16 : 0.42, ease: EASE_OUT }}
+			onKeyDown={(e) => {
+				if (e.key === "Escape") void close();
+				else if (e.key === "Enter" && (e.target as Element).tagName !== "BUTTON") next();
+				else return;
+				e.preventDefault();
+			}}
+		>
+			<div className={`onboarding-card${opening ? " is-opening" : ""}`} style={{ zoom: fit }}>
+				{points && <Arrow key={step} down={step === "dock"} />}
+				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
-						className={`onboarding-page ${page.kind === "welcome" || page.kind === "finish" ? "is-welcome" : ""}`}
-						initial={{ opacity: 0 }}
-						animate={content}
+						key={step}
+						className={`onboarding-page is-${step}`}
+						exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.11 } }}
 					>
-						{page.anchor !== "center" && (
-							<svg
-								key={step}
-								className={`onboarding-arrow ${edgeGap / fitScale >= 88 ? "is-outside" : "is-inside"} ${page.anchor === "dock" ? "points-down" : "points-up"}`}
-								viewBox="0 0 112 56"
-								fill="none"
-								aria-hidden="true"
-								focusable="false"
-							>
-								<motion.path
-									d="M104 48 C107 28 80 23 59 24 S23 23 9 7"
-									initial={reducedMotion ? false : { pathLength: 0 }}
-									animate={{ pathLength: 1 }}
-									transition={{
-										duration: reducedMotion ? 0 : 0.22,
-										delay: reducedMotion ? 0 : 0.08,
-										ease: "easeInOut"
-									}}
-								/>
-								<motion.path
-									d="M10 20 L9 7 L22 8"
-									initial={reducedMotion ? false : { pathLength: 0 }}
-									animate={{ pathLength: 1 }}
-									transition={{
-										duration: reducedMotion ? 0 : 0.08,
-										delay: reducedMotion ? 0 : 0.3,
-										ease: "easeOut"
-									}}
-								/>
-							</svg>
+						{(step === "welcome" || step === "finish") && (
+							<div className="onboarding-hero">
+								<BloomFlower />
+							</div>
 						)}
-						<div className="onboarding-content">
-							<h1 id="onboarding-title" ref={heading} tabIndex={-1}>
-								{page.title}
-							</h1>
-							<p id="onboarding-description" className="onboarding-description">
-								{page.description}
-							</p>
-							{page.hints && (
-								<div className="onboarding-hint">
-									{page.hints.map((hint) => (
-										<p key={hint}>{hint}</p>
+						<h1 id="onboarding-title" ref={focusHeading} tabIndex={-1}>
+							{t(`onboarding.${step}.title`)}
+						</h1>
+						<p id="onboarding-text">{t(`onboarding.${step}.text`)}</p>
+						{tips && (
+							<ul className="onboarding-tips">
+								{tips.map(([Icon, id]) => (
+									<li key={id}>
+										<span aria-hidden="true">
+											<Icon size={16} />
+										</span>
+										{t(`onboarding.${step}.${id}`, {
+											keys: t(`settings.plus.search.keys.${searchKeys}`)
+										})}
+									</li>
+								))}
+							</ul>
+						)}
+						{step === "style" && <StyleCards picked={style} onPick={pickStyle} />}
+						{step === "preferences" && (
+							<div className="onboarding-rows">
+								{(["island", "dock"] as const).map((surface) => {
+									const key = surface === "island" ? "bloom-notch-mode" : "bloom-dock-mode";
+									const name = t(
+										surface === "island" ? "settings.tabs.notch" : "settings.tabs.dock"
+									);
+									return (
+										<div key={surface} role="group" aria-label={name}>
+											<span>
+												<b>{name}</b>
+												<small>{t(`onboarding.preferences.modes.${values[key]}`)}</small>
+											</span>
+											<ModeSegments
+												value={values[key]}
+												onChange={(mode) => choose({ [key]: mode })}
+											/>
+										</div>
+									);
+								})}
+								<div role="radiogroup" aria-label={t("settings.tabs.appearance")}>
+									<span>
+										<b>{t("settings.tabs.appearance")}</b>
+										<small>{t(`settings.plus.look.modes.${lookMode}`)}</small>
+									</span>
+									{Object.entries(looks).map(([mode, changes]) => (
+										<input
+											key={mode}
+											type="radio"
+											name="bloom-look"
+											className={`onboarding-look is-${mode}`}
+											style={
+												{
+													"--look": mode === "custom" ? changes["bloom-theme-color"] : windowsColor
+												} as CSSProperties
+											}
+											aria-label={t(`settings.plus.look.modes.${mode}`)}
+											title={t(`settings.plus.look.modes.${mode}`)}
+											checked={mode === lookMode}
+											onChange={() => choose(changes)}
+										/>
 									))}
 								</div>
-							)}
-							{choices && (page.kind === "island-mode" || page.kind === "dock-mode") && (
-								<div className="onboarding-mode-choices">
-									<ModeChoice
-										surface={page.kind === "island-mode" ? "island" : "dock"}
-										value={page.kind === "island-mode" ? choices.island : choices.dock}
-										disabled={busy}
-										onChange={(value) =>
-											void changeChoice(page.kind === "island-mode" ? "island" : "dock", value)
-										}
+								<label>
+									<span>
+										<b>{t("settings.general.launchAtLogin")}</b>
+										<small>{t("settings.general.launchAtLoginDesc")}</small>
+									</span>
+									<input
+										type="checkbox"
+										role="switch"
+										className="onboarding-switch"
+										checked={autostart}
+										onChange={toggleAutostart}
 									/>
-								</div>
-							)}
-							{page.kind === "preferences" && choices && (
-								<div className="onboarding-preferences">
-									<label htmlFor="onboarding-appearance">
-										<span>{t("settings.tabs.appearance")}</span>
-										<select
-											id="onboarding-appearance"
-											value={themeMode}
-											disabled={busy}
-											onChange={(event) => void changeAppearance(event.target.value)}
-										>
-											<option value="dark">{t("ui.onboarding.dark")}</option>
-											<option value="light">{t("ui.onboarding.light")}</option>
-											{themeMode === "custom" && (
-												<option value="custom">{t("ui.onboarding.customCurrent")}</option>
-											)}
-											<option value="adaptive">{t("ui.onboarding.adaptiveColor")}</option>
-										</select>
-									</label>
-									<label>
-										<span>{t("ui.onboarding.startWithWindows")}</span>
-										<input
-											type="checkbox"
-											role="switch"
-											disabled={busy}
-											checked={choices.autostart}
-											onChange={(event) => void changeChoice("autostart", event.target.checked)}
-										/>
-										<span className="onboarding-toggle" aria-hidden="true" />
-									</label>
-									<label>
-										<span>{t("ui.onboarding.automaticUpdates")}</span>
-										<input
-											type="checkbox"
-											role="switch"
-											disabled={busy}
-											checked={choices.autoUpdate}
-											onChange={(event) => void changeChoice("autoUpdate", event.target.checked)}
-										/>
-										<span className="onboarding-toggle" aria-hidden="true" />
-									</label>
-								</div>
-							)}
-							{!choices && !error && (
-								<p className="onboarding-status" role="status">
-									{t("ui.onboarding.gettingThingsReady")}
-								</p>
-							)}
-							{error && (
-								<p className="onboarding-error" role="alert">
-									{error}
-								</p>
-							)}
-						</div>
-						<footer className="onboarding-footer">
-							<span
-								className="onboarding-progress"
-								aria-label={t("ui.onboarding.stepValue1OfValue2", {
-									value1: step + 1,
-									value2: getSTEPS().length
-								})}
-							>
-								{step + 1} / {getSTEPS().length}
-							</span>
-							<div className="onboarding-actions">
-								{step > 0 && (
-									<button
-										type="button"
-										className="onboarding-back"
-										aria-label={t("ui.onboarding.previousStep")}
-										disabled={busy}
-										onClick={() => void navigate(step - 1)}
-									>
-										<ArrowLeft size={16} />
-									</button>
-								)}
-								{page.kind !== "finish" && (
-									<button
-										type="button"
-										className="onboarding-link"
-										disabled={busy}
-										onClick={() => void dismiss()}
-									>
-										{t("ui.onboarding.skip")}
-									</button>
-								)}
-								<button
-									type="button"
-									className="onboarding-primary"
-									disabled={busy || !choices}
-									onClick={() => {
-										if (page.kind === "finish") void dismiss();
-										else void navigate(step + 1);
-									}}
-								>
-									{busy
-										? t("ui.onboarding.saving")
-										: page.kind === "welcome"
-											? t("ui.onboarding.showMeAround")
-											: page.kind === "finish"
-												? t("ui.onboarding.letSBloom")
-												: t("ui.onboarding.continue")}
-									{page.kind !== "finish" && <ArrowRight size={15} />}
-								</button>
+								</label>
 							</div>
-						</footer>
+						)}
 					</motion.div>
-				</div>
-			</motion.section>
-		</div>
+				</AnimatePresence>
+				{error && (
+					<p className="onboarding-error" role="alert">
+						{error}
+					</p>
+				)}
+				<footer className="onboarding-footer">
+					<span
+						className="onboarding-dots"
+						role="img"
+						aria-label={t("onboarding.progress", { step: index + 1, total: STEPS.length })}
+					>
+						{STEPS.map((id, i) => (
+							<i key={id} className={i === index ? "is-current" : undefined} />
+						))}
+					</span>
+					{index > 0 && (
+						<button
+							type="button"
+							className="onboarding-back"
+							aria-label={t("onboarding.back")}
+							onClick={() => go(-1)}
+						>
+							<ArrowLeft size={16} />
+						</button>
+					)}
+					{step !== "finish" && (
+						<button type="button" className="onboarding-skip" onClick={() => void close()}>
+							{t("onboarding.skip")}
+						</button>
+					)}
+					<button type="button" className="onboarding-primary" onClick={next}>
+						{t(
+							step === "welcome"
+								? "onboarding.welcome.start"
+								: step === "finish"
+									? "onboarding.finish.done"
+									: "onboarding.next"
+						)}
+					</button>
+				</footer>
+			</div>
+		</motion.section>
 	);
 }

@@ -1,0 +1,173 @@
+/* The windows of the program under the pointer: one card each, with its title
+   above and the picture, or the program's icon when there is none. */
+.dock-preview {
+	--gap: 18px;
+	position: absolute;
+	bottom: calc(100% + var(--gap));
+	z-index: 100;
+	width: max-content;
+	/* Four cards in a row, or five of the smaller ones. */
+	max-width: min(858px, calc(100vw - 16px));
+	transform: translateX(-50%);
+	cursor: default;
+}
+
+/* Keeps the pointer inside on the way up from the icon. */
+.dock-preview::after {
+	content: "";
+	position: absolute;
+	inset: 100% 0 calc(var(--gap) * -1);
+}
+
+/* Clear of the icon the lens grows, and of its badge. */
+.dock-lens .dock-preview {
+	--gap: 24px;
+}
+
+.dock-preview-panel {
+	box-sizing: border-box;
+	max-height: calc(100vh - 96px);
+	overflow-y: auto;
+	scrollbar-width: none;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
+	padding: 6px;
+	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+	border-radius: 18px;
+	background: var(--bloom-bg-expanded, rgba(20, 20, 22, 0.95));
+	backdrop-filter: blur(var(--bloom-blur, 20px));
+	box-shadow: var(--pop-shadow);
+	color: var(--bloom-text, white);
+	--card: 208px;
+	--view: 116px;
+}
+
+/* From five windows on, smaller cards: they stay in one row for longer. */
+.dock-preview-panel:has(> :nth-child(5)) {
+	--card: 165px;
+	--view: 88px;
+}
+
+.dock-preview-card {
+	width: var(--card);
+	box-sizing: border-box;
+	padding: 6px 8px 8px;
+	border-radius: 12px;
+	cursor: pointer;
+	animation: dock-preview-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	animation-delay: calc(var(--i) * 35ms);
+	transition:
+		background-color 140ms ease,
+		scale 90ms ease;
+}
+
+@keyframes dock-preview-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+.dock-preview-card:hover {
+	background: var(--pop-active);
+}
+
+.dock-preview-card:active {
+	scale: 0.97;
+}
+
+.dock-preview-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	height: 24px;
+	margin-bottom: 5px;
+}
+
+.dock-preview-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 11.5px;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dock-preview-head button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	margin-right: -3px;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	background: none;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.dock-preview-card:hover button,
+.dock-preview-head button:focus-visible {
+	opacity: 1;
+}
+
+.dock-preview-head button:hover {
+	background: #e5383b;
+	color: #fff;
+}
+
+.dock-preview-view {
+	display: grid;
+	place-items: center;
+	height: var(--view);
+	overflow: hidden;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+}
+
+.dock-preview-view > img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+/* The program's icon, at the size its place asks for. */
+.dock-preview-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	font-size: 11px;
+}
+
+.dock-preview .dock-preview-icon > * {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.dock-preview-view .dock-preview-icon {
+	width: 44px;
+	height: 44px;
+	font-size: 26px;
+	filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
+}
+
+/* The card already shows the icon large. */
+.dock-preview-card.is-blind .dock-preview-head > .dock-preview-icon {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-preview-card {
+		animation: none;
+	}
+}

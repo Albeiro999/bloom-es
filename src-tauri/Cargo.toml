@@ -1,6 +1,6 @@
 [package]
 name = "bloom"
-version = "3.10.2"
+version = "4.0.0"
 description = ""
 authors = ["sehaz"]
 edition = "2021"
@@ -26,6 +26,7 @@ serde_json = "1"
 windows-core = "0.62"
 windows-collections = "0.3"
 windows = { version = "0.62", features = [
+	"Wdk_System_SystemInformation",
 	"Win32_UI_Input_KeyboardAndMouse",
 	"Win32_UI_Shell",
 	"Win32_UI_Shell_Common",
@@ -35,12 +36,18 @@ windows = { version = "0.62", features = [
 	"Win32_UI_HiDpi",
 	"Win32_Foundation",
 	"Win32_System_Com",
+	"Win32_System_DataExchange",
 	"Win32_UI_Accessibility",
 	"Win32_System_Variant",
 	"Media_Control",
 	"Win32_Media_Audio",
 	"Win32_Media_Audio_Endpoints",
 	"Win32_System_Threading",
+	"Win32_System_Shutdown",
+	"Media_Ocr",
+	"Globalization",
+	"Win32_Globalization",
+	"Win32_System_Performance",
 	"Win32_System_Diagnostics_ToolHelp",
 	"Win32_NetworkManagement_IpHelper",
 	"Win32_System_Memory",
@@ -50,7 +57,6 @@ windows = { version = "0.62", features = [
 	"Win32_System_Wmi",
 	"Win32_Storage_FileSystem",
 	"Win32_System_Ole",
-	"Win32_System_DataExchange",
 	"Data_Pdf",
 	"Storage",
 	"Storage_Streams",
@@ -97,3 +103,9 @@ tauri-plugin-drag = "2.1.1"
 tauri-plugin-dialog = "2"
 rustfft = "6"
 
+# A smaller, faster program. Only release builds pay for it. Panics still unwind:
+# one in a background thread must not close Bloom.
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

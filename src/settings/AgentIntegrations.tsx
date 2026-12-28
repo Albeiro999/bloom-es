@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BellRing } from "lucide-react";
+import { Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
 import { AgentAlert, AgentLogo } from "../components/AgentAlert";
 import { AGENT_NAMES, type Agent, type AgentAlertKind } from "../agentAlerts";
@@ -19,7 +20,13 @@ interface BridgeStatus {
 	integrations: Integration[];
 }
 
-export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+export function AgentIntegrations({
+	enabled,
+	onToggle
+}: {
+	enabled: boolean;
+	onToggle: () => void;
+}) {
 	useTranslation();
 	const [status, setStatus] = useState<BridgeStatus | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -76,8 +83,11 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 		}
 	};
 	const setupIntegration = status?.integrations.find(
-		(integration) => integration.installed && !integration.needs_update &&
-			setupAgent === integration.agent && integration.verified_at == null
+		(integration) =>
+			integration.installed &&
+			!integration.needs_update &&
+			setupAgent === integration.agent &&
+			integration.verified_at == null
 	);
 	const openCodexSettings = async () => {
 		try {
@@ -102,26 +112,17 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 	};
 	return (
 		<>
-			<div className="setting-group-label">{t("agentIntegrations.group")}</div>
 			<div className="setting-group">
 				<SettingRow
+					previewId="agent-alerts"
 					icon={BellRing}
-					label={t("agentIntegrations.title")}
+					label={t("agentIntegrations.group")}
 					desc={t("agentIntegrations.description")}
-					divider={false}
 				>
-					<label className="toggle-switch">
-						<input
-							aria-label={t("agentIntegrations.toggleLabel")}
-							type="checkbox"
-							checked={enabled}
-							onChange={onToggle}
-						/>
-						<span className="slider" />
-					</label>
+					<Switch checked={enabled} onChange={onToggle} />
 				</SettingRow>
 			</div>
-			<div className="agent-preview" aria-label={t("agentIntegrations.previewLabel")}>
+			<div className="agent-preview" role="group" aria-label={t("agentIntegrations.previewLabel")}>
 				<div className="agent-preview-pill" style={{ width: `min(${previewWidth}px, 100%)` }}>
 					<AgentAlert
 						key={previewAgent}
@@ -130,7 +131,12 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 							session: "preview",
 							project: t("agentIntegrations.previewProject"),
 							kind: previewKind,
-							activity: previewActivity as "thinking" | "reading" | "editing" | "running" | "working",
+							activity: previewActivity as
+								| "thinking"
+								| "reading"
+								| "editing"
+								| "running"
+								| "working",
 							started: previewStarted,
 							received: Date.now()
 						}}
@@ -139,6 +145,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 				</div>
 				<div className="agent-preview-controls">
 					<select
+						className="settings-select"
 						aria-label={t("agentIntegrations.previewAgent")}
 						value={previewAgent}
 						onChange={(e) => setPreviewAgent(e.target.value as Agent)}
@@ -150,6 +157,7 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 						))}
 					</select>
 					<select
+						className="settings-select"
 						aria-label={t("agentIntegrations.previewEvent")}
 						value={previewKind === "working" ? previewActivity : previewKind}
 						onChange={(e) => {
@@ -170,106 +178,137 @@ export function AgentIntegrations({ enabled, onToggle }: { enabled: boolean; onT
 						<option value="attention">{t("agentActivity.attention")}</option>
 						<option value="error">{t("agentActivity.error")}</option>
 					</select>
-					<button type="button" disabled={!enabled} onClick={() => void test()}>
+					<button
+						type="button"
+						className="settings-button"
+						disabled={!enabled}
+						onClick={() => void test()}
+					>
 						{t("agentIntegrations.test")}
 					</button>
 				</div>
 			</div>
-			<div className="setting-group-label">{t("agentIntegrations.connectGroup")}</div>
+			<h2 className="setting-group-label">{t("agentIntegrations.connectGroup")}</h2>
 			<div className="setting-group agent-integrations">
-				{status?.integrations.map((integration) => (
-					<div className="agent-integration" key={integration.agent}>
-						<AgentLogo agent={integration.agent} />
-						<div>
-							<strong>{AGENT_NAMES[integration.agent]}</strong>
-							<span title={integration.path}>
-								{integration.needs_update
-									? integration.agent === "opencode" ? t("agentIntegrations.updateOpenCode") : t("agentIntegrations.updateActivity")
-									: integration.installed
-										? integration.verified_at != null
-											? t("agentIntegrations.connected")
-											: t("agentIntegrations.awaiting")
-										: integration.agent === "opencode"
-											? t("agentIntegrations.plugin")
-											: integration.agent === "codex"
-												? t("agentIntegrations.codexApproval")
-												: t("agentIntegrations.hooks")}
-							</span>
-						</div>
-						{integration.installed && !integration.needs_update && integration.verified_at == null && (
-							<button
-								type="button"
-								aria-expanded={setupIntegration?.agent === integration.agent}
-								onClick={() => setSetupAgent(setupIntegration?.agent === integration.agent ? null : integration.agent)}
-							>
-								{t("agentIntegrations.help")}
-							</button>
-						)}
-						<button
-							type="button"
-							disabled={busy || !!status.error}
-							onClick={() => void configure(integration)}
-						>
-							{integration.needs_update
-								? t("agentIntegrations.update")
-								: integration.installed
-									? t("agentIntegrations.disconnect")
-									: integration.agent === "codex"
-										? t("agentIntegrations.setup")
-										: t("agentIntegrations.connect")}
-						</button>
-					</div>
-				))}
-				{!status && !error && <p className="agent-integration-note">{t("agentIntegrations.loading")}</p>}
-			</div>
-			{setupIntegration && (
-				<section className="agent-setup" aria-label={t("agentIntegrations.setupLabel", { agent: AGENT_NAMES[setupIntegration.agent] })}>
-					<div className="agent-setup-heading">
-						<strong>{t("agentIntegrations.verify", { agent: AGENT_NAMES[setupIntegration.agent] })}</strong>
-						<span>{t("agentIntegrations.verifyDescription")}</span>
-					</div>
-					<ol className="agent-setup-steps">
-						<li className="current">
-							<span className="agent-setup-number">1</span>
-							<div>
-								<strong>{setupIntegration.agent === "codex" ? t("agentIntegrations.allowHooks") : t("agentIntegrations.restart", { agent: AGENT_NAMES[setupIntegration.agent] })}</strong>
-								<span>{setupIntegration.agent === "codex"
-									? t("agentIntegrations.reviewHooks")
-									: setupIntegration.agent === "opencode"
-										? t("agentIntegrations.restartOpenCode")
-										: t("agentIntegrations.restartDescription")}</span>
+				{status?.integrations.map((integration) => {
+					const {
+						agent,
+						installed,
+						needs_update: needsUpdate,
+						verified_at: verifiedAt
+					} = integration;
+					const isSetup = setupIntegration?.agent === agent;
+					return (
+						<Fragment key={agent}>
+							<div className="setting-item" data-preview-id={`agent-${agent}`}>
+								<AgentLogo agent={agent} />
+								<div className="setting-info">
+									<span className="setting-label">{AGENT_NAMES[agent]}</span>
+									<span className="setting-desc" title={integration.path}>
+										{needsUpdate
+											? agent === "opencode"
+												? t("agentIntegrations.updateOpenCode")
+												: t("agentIntegrations.updateActivity")
+											: installed
+												? verifiedAt != null
+													? t("agentIntegrations.connected")
+													: t("agentIntegrations.awaiting")
+												: agent === "opencode"
+													? t("agentIntegrations.plugin")
+													: agent === "codex"
+														? t("agentIntegrations.codexApproval")
+														: t("agentIntegrations.hooks")}
+									</span>
+								</div>
+								{installed && !needsUpdate && verifiedAt == null && (
+									<button
+										type="button"
+										className="settings-button"
+										aria-expanded={isSetup}
+										onClick={() => setSetupAgent(isSetup ? null : agent)}
+									>
+										{t("agentIntegrations.help")}
+									</button>
+								)}
+								<button
+									type="button"
+									className="settings-button"
+									disabled={busy || !!status.error}
+									onClick={() => void configure(integration)}
+								>
+									{needsUpdate
+										? t("agentIntegrations.update")
+										: installed
+											? t("agentIntegrations.disconnect")
+											: agent === "codex"
+												? t("agentIntegrations.setup")
+												: t("agentIntegrations.connect")}
+								</button>
 							</div>
-							{setupIntegration.agent === "codex" && (
-								<button type="button" onClick={() => void openCodexSettings()}>{t("agentIntegrations.openCodex")}</button>
+							{isSetup && (
+								<section
+									className="setting-more"
+									aria-label={t("agentIntegrations.setupLabel", { agent: AGENT_NAMES[agent] })}
+								>
+									<ol className="agent-setup-steps">
+										<li>
+											<span className="agent-setup-number">1</span>
+											<div className="setting-info">
+												<span className="setting-label">
+													{agent === "codex"
+														? t("agentIntegrations.allowHooks")
+														: t("agentIntegrations.restart", { agent: AGENT_NAMES[agent] })}
+												</span>
+												<span className="setting-desc">
+													{agent === "codex"
+														? t("agentIntegrations.reviewHooks")
+														: agent === "opencode"
+															? t("agentIntegrations.restartOpenCode")
+															: t("agentIntegrations.restartDescription")}
+												</span>
+											</div>
+											{agent === "codex" && (
+												<button
+													type="button"
+													className="settings-button"
+													onClick={() => void openCodexSettings()}
+												>
+													{t("agentIntegrations.openCodex")}
+												</button>
+											)}
+										</li>
+										<li>
+											<span className="agent-setup-number">2</span>
+											<div className="setting-info">
+												<span className="setting-label">{t("agentIntegrations.sendPrompt")}</span>
+												<span className="setting-desc">
+													{t("agentIntegrations.verifyDescription")}
+												</span>
+											</div>
+										</li>
+									</ol>
+								</section>
 							)}
-						</li>
-						<li>
-							<span className="agent-setup-number">2</span>
-							<div>
-								<strong>{t("agentIntegrations.sendPrompt")}</strong>
-								<span>{t("agentIntegrations.watch")}</span>
-							</div>
-							<button type="button" onClick={() => setSetupAgent(null)}>{t("agentIntegrations.close")}</button>
-						</li>
-					</ol>
-				</section>
-			)}
-			<p className="agent-integration-note">
-				{t("agentIntegrations.configurationNote")}
-			</p>
-			<p className="agent-integration-note">
-				{t("agentIntegrations.activityNote")}
-			</p>
+						</Fragment>
+					);
+				})}
+				{!status && !error && <p className="agent-note">{t("agentIntegrations.loading")}</p>}
+			</div>
 			{message && (
-				<p className="agent-integration-message" role="status">
-					{message === "preview" ? t("agentIntegrations.previewSent") : t("agentIntegrations.disconnected", { agent: AGENT_NAMES[message] })}
+				<p className="agent-note" role="status">
+					{message === "preview"
+						? t("agentIntegrations.previewSent")
+						: t("agentIntegrations.disconnected", { agent: AGENT_NAMES[message] })}
 				</p>
 			)}
 			{(error || status?.error) && (
-				<p className="agent-integration-error" role="alert">
+				<p className="agent-note is-error" role="alert">
 					{error || status?.error}
 				</p>
 			)}
+			<p className="agent-note">
+				{t("agentIntegrations.configurationNote")} {t("agentIntegrations.activityNote")}
+			</p>
 		</>
 	);
 }

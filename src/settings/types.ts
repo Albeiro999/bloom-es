@@ -1,20 +1,86 @@
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 
 export interface WidgetConfig {
 	left: string[];
 	right: string[];
 }
 
-export type SettingsTab = "general" | "appearance" | "notch" | "dock" | "overlays" | "integrations" | "about";
+export type SettingsTab =
+	| "whatsnew"
+	| "general"
+	| "appearance"
+	| "notch"
+	| "dock"
+	| "overlays"
+	| "integrations"
+	| "about";
+
+/** Shortcuts the Buscador can use (`bloom-search-hotkey`). */
+export const SEARCH_HOTKEYS = [
+	"alt+space",
+	"ctrl+space",
+	"ctrl+alt+space",
+	"win+alt+space",
+	"ctrl+shift+space"
+] as const;
+
+/** The name of each one, as "Alt + Espacio". */
+export const HOTKEY_LABEL_KEYS: Record<string, string> = {
+	"alt+space": "settings.plus.search.keys.altSpace",
+	"ctrl+space": "settings.plus.search.keys.ctrlSpace",
+	"ctrl+alt+space": "settings.plus.search.keys.ctrlAltSpace",
+	"win+alt+space": "settings.plus.search.keys.winAltSpace",
+	"ctrl+shift+space": "settings.plus.search.keys.ctrlShiftSpace"
+};
+
+/** Web engines for «Buscar en la web» (`bloom-search-engine`). */
+export const SEARCH_ENGINES = ["google", "bing", "duckduckgo", "brave"] as const;
+
+/** Buttons the Centro de control can show (`bloom-control-buttons`, up to 8). */
+export const CONTROL_BUTTON_IDS = [
+	"focus",
+	"battery",
+	"tray",
+	"bell",
+	"settings",
+	"restart",
+	"mic",
+	"awake",
+	"dark",
+	"capture",
+	"lock"
+] as const;
+
+export const MAX_CONTROL_BUTTONS = 8;
+export const DEFAULT_CONTROL_BUTTONS = "focus,battery,tray,bell,settings,restart";
+
+/** Known button ids, no repeats, at most the maximum, in the saved order. */
+export function cleanControlButtons(val: string | null): string {
+	const ids = (val ?? "").split(",").map((id) => id.trim());
+	const kept = ids.filter(
+		(id, index) =>
+			(CONTROL_BUTTON_IDS as readonly string[]).includes(id) && ids.indexOf(id) === index
+	);
+	return kept.slice(0, MAX_CONTROL_BUTTONS).join(",");
+}
 
 export interface SettingRowProps {
+	/** Unique in its tab: where the settings search and Novedades land. */
 	previewId?: string;
-	icon: ComponentType<SVGProps<SVGSVGElement> & { size?: number; strokeWidth?: number }>;
+	/** Rows inside another row's options have none. */
+	icon?: ComponentType<SVGProps<SVGSVGElement> & { size?: number; strokeWidth?: number }>;
 	label: string;
+	/** What it is about, when another row in sight has the same label. Heard, not seen. */
+	of?: string;
 	desc?: string;
+	/** The whole row is a button. */
 	action?: boolean;
 	danger?: boolean;
-	divider?: boolean;
 	onClick?: () => void;
-	children?: React.ReactNode;
+	/** The row's control. */
+	children?: ReactNode;
+	/** What can be adjusted about it, behind a chevron. */
+	more?: ReactNode;
+	/** Whether it is on: its options show only then. */
+	on?: boolean;
 }

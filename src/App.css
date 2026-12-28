@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap");
+@import "@fontsource-variable/inter/wght.css";
 
 html,
 body {
@@ -60,7 +60,7 @@ img {
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
 	font-family:
-		"Inter",
+		"Inter Variable",
 		-apple-system,
 		BlinkMacSystemFont,
 		"Segoe UI",
@@ -275,6 +275,13 @@ img {
 	color: var(--bloom-text, white);
 }
 
+/* Easier to hit than its drawing is wide */
+.panel-arrow::before {
+	content: "";
+	position: absolute;
+	inset: -7px -5px;
+}
+
 .panel-arrow.prev {
 	right: calc(100% + 4px);
 }
@@ -297,23 +304,26 @@ img {
 	transition: transform 0.1s ease;
 }
 
-.time-flip-container:hover .time {
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.8));
-}
-
 .time-flip-container:active {
 	transform: scale(0.95);
 }
 
 .time {
-	font-size: 13px;
-	font-weight: 500;
-	letter-spacing: 0.3px;
+	font-size: 13.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 	line-height: 1;
+	white-space: nowrap;
 	color: var(--bloom-text, white);
 	backface-visibility: hidden;
 	position: absolute;
-	transition: color 0.2s ease;
+}
+
+.time small {
+	margin-left: 3px;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--bloom-text-muted);
 }
 
 .compact-timer {
@@ -426,6 +436,27 @@ img {
 	color: var(--bloom-text, rgba(255, 255, 255, 0.9));
 }
 
+/* CPU, memory, storage and network widgets open the System panel when it is
+   enabled in Settings. */
+.passive-feature.is-clickable {
+	cursor: pointer;
+}
+
+.passive-feature.is-clickable > :not(.status-tooltip) {
+	transition:
+		opacity 0.12s ease,
+		transform 0.12s ease;
+}
+
+.passive-feature.is-clickable:hover .label {
+	opacity: 1;
+}
+
+.passive-feature.is-clickable:active > :not(.status-tooltip) {
+	opacity: 0.55;
+	transform: scale(0.95);
+}
+
 /* Drawn by the notch because native tooltips never show for it (see
    showStatusTooltip in App.tsx). Hangs outside the pill, display-only;
    App.tsx places it below or beside the pill. */
@@ -448,6 +479,8 @@ img {
 .passive-feature .label {
 	font-size: 11px;
 	font-weight: 500;
+	/* The numbers change all the time; their neighbours must not move. */
+	font-variant-numeric: tabular-nums;
 	opacity: 0.85;
 	line-height: 1;
 	margin-bottom: -0.5px;
@@ -465,6 +498,92 @@ img {
 	border-radius: 50%;
 	background: #32d74b;
 	pointer-events: none;
+}
+
+/* Something is using the microphone (orange) or the camera (green). Beside the
+   clock while the pill rests; hovering moves it to the status strip, where it
+   says which program and opens Windows' privacy settings. */
+.privacy-dot {
+	display: block;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #ff9f0a;
+}
+
+.privacy-dot.is-camera {
+	background: #32d74b;
+}
+
+.time-center > .privacy-dot {
+	position: absolute;
+	top: 50%;
+	left: calc(100% + 5px);
+	margin-top: -3.5px;
+}
+
+/* A panel's place in the notch. Its content starts below the clock row, which
+   must stay clickable. */
+.panel-frame {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	/* While the notch grows or shrinks, nothing shows below its edge. */
+	clip-path: inset(-40px -60px 0);
+	pointer-events: none;
+}
+
+.panel-frame > * {
+	pointer-events: auto;
+}
+
+.panel-failed {
+	position: absolute;
+	inset: 36px 0 0;
+	margin: 0;
+	display: grid;
+	place-items: center;
+	color: var(--bloom-text-muted);
+	font-size: 12px;
+}
+
+.screen[data-paused] * {
+	animation-play-state: paused !important;
+}
+
+/* Reminders or timer, beside the calendar */
+.side-switch {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	margin-bottom: 8px;
+	padding: 2px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+}
+
+.side-switch button {
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	background: none;
+	color: var(--bloom-text-muted);
+	font: inherit;
+	font-size: 10.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: color 140ms ease;
+}
+
+.side-switch button[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--bloom-text, white) 17%, transparent);
+	color: var(--bloom-text, white);
+	font-weight: 600;
+}
+
+.light-mode .side-switch button[aria-pressed="true"] {
+	background: #fff;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 /* Music visualizer - horizontal bars (like iPhone Dynamic Island) */
@@ -492,7 +611,16 @@ img {
 	box-shadow: 0 0 8px var(--bloom-border, rgba(255, 255, 255, 0.3));
 	border-radius: 2px;
 	transform-origin: center;
+	transform: scaleY(0.1);
+	opacity: 0.5;
 	will-change: transform;
+	transition:
+		transform 90ms linear,
+		opacity 0.3s ease;
+}
+
+.visualizer-horizontal.is-playing .bar-horizontal {
+	opacity: 0.95;
 }
 
 /* Album art (compact mode) */
@@ -738,6 +866,10 @@ img {
 	padding-left: 16px;
 }
 
+.timer-column:has(.side-switch) {
+	justify-content: flex-start;
+}
+
 .calendar-container {
 	width: 100%;
 }
@@ -750,8 +882,7 @@ img {
 	margin-bottom: 8px;
 }
 
-.calendar-header button,
-.cc-level-toggle {
+.calendar-header button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -764,9 +895,9 @@ img {
 	min-width: 20px;
 	height: 24px;
 }
-
 .calendar-header .calendar-heading {
-	justify-content: flex-start;
+	display: block;
+	text-align: left;
 	padding-left: 0;
 	font: inherit;
 	font-size: 12px;
@@ -775,6 +906,11 @@ img {
 	margin-right: auto;
 	flex: 1;
 	min-width: 0;
+}
+
+/* "Diciembre 2026": months are written small in Spanish, but this is a title. */
+.calendar-heading::first-letter {
+	text-transform: uppercase;
 }
 
 .calendar-navigation {
@@ -849,30 +985,13 @@ img {
 .calendar-month-picker input::-webkit-inner-spin-button {
 	display: none;
 }
-.calendar-header button:hover,
-.cc-level-toggle:hover,
-.cc-level-toggle[aria-pressed="true"] {
+.calendar-header button:hover {
 	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
 }
 .calendar-container:focus-visible,
-.calendar-container :focus-visible,
-.cc-level-toggle:focus-visible {
+.calendar-container :focus-visible {
 	outline: 1px solid currentColor;
 	outline-offset: 2px;
-}
-
-.cc-classic-slider-label .cc-level-toggle {
-	min-width: 22px;
-	width: 22px;
-	height: 22px;
-	flex-shrink: 0;
-}
-
-.month-year {
-	font-size: 13px;
-	font-weight: 600;
-	opacity: 0.9;
-	line-height: 1.3;
 }
 
 .calendar-grid {
@@ -884,7 +1003,7 @@ img {
 .day-name {
 	font-size: 9px;
 	font-weight: 600;
-	opacity: 0.4;
+	color: var(--bloom-text-muted);
 	text-align: center;
 	padding-bottom: 2px;
 }
@@ -894,9 +1013,9 @@ img {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 10px;
-	border-radius: 4px;
-	transition: background 0.2s ease;
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	border-radius: 9px;
 }
 
 .calendar-day.today {
@@ -1022,16 +1141,15 @@ img {
 	align-items: center;
 	justify-content: center;
 	height: 14px;
-	font-size: 10px;
+	font-size: 10.5px;
 	font-weight: 500;
-	letter-spacing: 0.2px;
-	opacity: 0.4;
+	color: var(--bloom-text-muted);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
 .timer-section-new.state-finished .timer-status {
-	opacity: 0.9;
+	color: inherit;
 }
 
 .timer-edit-underline {
@@ -1091,10 +1209,28 @@ img {
 	width: 100%;
 }
 
-.timer-controls-spacer {
+/* Pomodoro, at the other side of the start button from reset */
+.timer-btn-pomodoro {
 	width: 32px;
 	height: 32px;
 	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--bloom-text-muted);
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.timer-btn-pomodoro:hover,
+.timer-btn-pomodoro[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+	color: var(--bloom-text, white);
 }
 
 .timer-section-new.state-paused {
@@ -1148,44 +1284,51 @@ img {
 	opacity: 0.9;
 }
 
+/* Under the reminders switch there is less height. */
+.side-switch + .timer-section-new {
+	flex: 1;
+	justify-content: space-between;
+	gap: 0;
+	height: auto;
+	min-height: 156px;
+}
+
+.side-switch + .timer-section-new .timer-btn-play {
+	height: 36px;
+}
+
 .timer-btn-play:active {
 	transform: scale(0.97);
 }
 
 .timer-preset-group {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr) auto;
+	grid-template-columns: repeat(4, 1fr);
 	gap: 4px;
 	width: 100%;
 }
 
-.timer-preset-segment.timer-pomodoro-btn {
-	padding: 6px 6px;
-	white-space: nowrap;
-}
-
 .timer-preset-segment {
-	padding: 6px 0;
+	height: 26px;
+	padding: 0;
 	border: none;
-	border-radius: 7px;
-	background: transparent;
-	color: var(--bloom-text, white);
-	font-size: 10px;
-	font-weight: 600;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	color: var(--bloom-text-muted);
+	font: inherit;
+	font-size: 10.5px;
+	font-weight: 500;
+	white-space: nowrap;
 	cursor: pointer;
-	opacity: 0.5;
 	transition:
-		background 0.2s ease,
-		opacity 0.2s ease;
+		background-color 140ms ease,
+		color 140ms ease;
 }
 
-.timer-preset-segment:hover {
-	opacity: 1;
-}
-
+.timer-preset-segment:hover,
 .timer-preset-segment.active {
-	background: var(--bloom-border, rgba(255, 255, 255, 0.12));
-	opacity: 1;
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+	color: var(--bloom-text, white);
 }
 
 .bloom.calendar-mode {
@@ -1498,20 +1641,42 @@ img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: blur(52px) saturate(3.5) contrast(1.1) brightness(1.4);
-	transform: scale(1.8);
-	opacity: 0.85;
-	transition:
-		opacity 0.6s ease,
-		filter 0.8s ease;
+	filter: blur(30px) saturate(1.5);
 }
 
-/* Flat color glow (fixed, Windows accent or wallpaper): a radial gradient instead of the artwork. */
+/* The artwork's colour comes from the cover, on the left, and leaves the text
+   on the notch's own colour. */
+.notch-ambient-glow:has(img)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		100deg,
+		color-mix(in srgb, var(--notch-bg) 30%, transparent) 0%,
+		color-mix(in srgb, var(--notch-bg) 58%, transparent) 45%,
+		var(--notch-bg) 95%
+	);
+}
+
+.light-mode .notch-ambient-glow:has(img)::after {
+	background: linear-gradient(
+		100deg,
+		color-mix(in srgb, var(--notch-bg) 55%, transparent) 0%,
+		color-mix(in srgb, var(--notch-bg) 75%, transparent) 45%,
+		var(--notch-bg) 95%
+	);
+}
+
+/* Flat color glow (fixed, Windows accent or wallpaper): light that falls from the screen's edge. */
 .notch-glow-color {
 	width: 100%;
 	height: 100%;
-	background: radial-gradient(ellipse at 50% 35%, var(--notch-glow-color) 0%, transparent 80%);
-	opacity: 0.75;
+	background: radial-gradient(
+		ellipse 75% 115% at 50% 0%,
+		color-mix(in srgb, var(--notch-glow-color) 62%, transparent) 0%,
+		color-mix(in srgb, var(--notch-glow-color) 24%, transparent) 55%,
+		transparent 100%
+	);
 }
 
 /* Pulse with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
@@ -1519,23 +1684,6 @@ img {
 	filter: opacity(var(--notch-glow-level, 1));
 }
 
-/* Gradient overlay to smoothly fade the image to the notch's background color without using buggy WebView2 mask-image */
-.notch-ambient-glow::after {
-	content: "";
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	background: radial-gradient(
-		ellipse at center,
-		transparent 20%,
-		rgba(0, 0, 0, 0.25) 50%,
-		var(--notch-bg) 85%
-	);
-	pointer-events: none;
-	z-index: 1;
-}
 
 .main-row,
 .expanded-music-container {
@@ -1551,25 +1699,6 @@ img {
 	height: calc(100% - 36px);
 	box-sizing: border-box;
 	z-index: 2;
-}
-
-/* Command Center Panel - Minimal */
-.command-center-content-minimal {
-	position: absolute;
-	top: 36px;
-	left: 0;
-	width: 100%;
-	height: calc(100% - 36px);
-	box-sizing: border-box;
-	z-index: 2;
-	padding: 12px 14px 12px 14px;
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	align-items: center;
-	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
-	overflow: hidden;
 }
 
 /* Shelf panel */
@@ -1994,269 +2123,6 @@ img {
 	opacity: 0.85;
 }
 
-/* Pills Grid */
-.cc-pills-grid {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 10px;
-	width: 100%;
-	height: 78px;
-}
-
-.cc-pill-tile {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 5px 8px;
-	border-radius: 999px;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.04));
-	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.02));
-	cursor: pointer;
-	transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-	user-select: none;
-	height: 34px;
-	box-sizing: border-box;
-}
-
-.cc-pill-tile:hover {
-	background: var(--bloom-border, rgba(255, 255, 255, 0.08));
-	transform: translateY(-0.5px);
-}
-
-.cc-pill-tile:active {
-	transform: scale(0.98);
-}
-
-.cc-pill-icon-wrapper {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.08));
-	color: var(--bloom-text, rgba(255, 255, 255, 0.9));
-	transition: all 0.15s ease;
-}
-
-.cc-pill-icon-wrapper svg {
-	width: 12px;
-	height: 12px;
-}
-
-.cc-pill-info {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	line-height: 1.15;
-}
-
-.cc-pill-title {
-	font-size: 9px;
-	font-weight: 600;
-	color: var(--bloom-text, rgba(255, 255, 255, 0.9));
-}
-
-.cc-pill-status {
-	font-size: 7.5px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.4));
-	font-weight: 500;
-	/* The connected network's name can be long. */
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-/* Active Monochrome pill states */
-.cc-pill-tile.active {
-	background: var(--bloom-text, rgba(255, 255, 255, 0.95));
-	border-color: var(--bloom-text, rgba(255, 255, 255, 0.95));
-}
-
-.cc-pill-tile.active .cc-pill-title {
-	color: var(--bloom-bg-expanded, rgba(0, 0, 0, 0.9));
-}
-
-.cc-pill-tile.active .cc-pill-status {
-	color: var(--bloom-bg-expanded, rgba(0, 0, 0, 0.5));
-}
-
-.cc-pill-tile.active .cc-pill-icon-wrapper {
-	background: var(--bloom-group-bg, rgba(0, 0, 0, 0.08));
-	color: var(--bloom-bg-expanded, #000);
-}
-
-/* Opens a tile's detail view from the controls panel. */
-.cc-pill-more {
-	margin-left: auto;
-	width: 18px;
-	height: 18px;
-	padding: 0;
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border: none;
-	border-radius: 6px;
-	background: transparent;
-	color: inherit;
-	opacity: 0.55;
-	cursor: pointer;
-	transition:
-		opacity 0.15s ease,
-		background 0.15s ease;
-}
-
-.cc-pill-more:hover {
-	opacity: 1;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.12));
-}
-
-.cc-pill-more svg {
-	width: 12px;
-	height: 12px;
-}
-
-.cc-pill-tile.active .cc-pill-more {
-	color: var(--bloom-bg-expanded, black);
-}
-
-/* Circular Actions Row */
-.cc-circular-actions-row {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	width: 100%;
-	padding: 0 4px;
-}
-
-.cc-circular-btn {
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.04));
-	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.02));
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.7));
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.cc-circular-btn:hover {
-	background: var(--bloom-border, rgba(255, 255, 255, 0.1));
-	color: var(--bloom-text, #fff);
-	transform: translateY(-1px);
-}
-
-.cc-circular-btn:active {
-	transform: scale(0.95) translateY(0);
-}
-
-.cc-circular-btn.active {
-	background: var(--bloom-text, #ffffff);
-	border-color: var(--bloom-text, #ffffff);
-	color: var(--bloom-bg-expanded, #000000);
-	box-shadow: 0 2px 8px var(--bloom-border, rgba(255, 255, 255, 0.1));
-}
-
-.cc-circular-btn.active:hover {
-	background: rgba(255, 255, 255, 0.9);
-}
-
-/* Classic Sliders Area */
-.cc-classic-sliders-area {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	width: 100%;
-}
-
-.cc-classic-slider-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	height: 18px;
-	position: relative;
-}
-
-.cc-classic-slider-label {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	width: 86px;
-	flex-shrink: 0;
-	font-size: 9px;
-	font-weight: 600;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
-}
-
-.cc-classic-slider-label svg {
-	opacity: 0.7;
-	width: 12px;
-	height: 12px;
-}
-
-.cc-classic-slider-track {
-	flex: 1;
-	height: 6px;
-	border-radius: 3px;
-	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.08));
-	position: relative;
-	display: flex;
-	align-items: center;
-	transition: background 0.15s ease;
-}
-
-.cc-classic-slider-row:hover .cc-classic-slider-track {
-	background: var(--bloom-border, rgba(255, 255, 255, 0.12));
-}
-
-.cc-classic-fill {
-	background: var(--bloom-text, rgba(255, 255, 255, 0.9));
-	border-radius: 3px;
-	height: 100%;
-	position: absolute;
-	left: 0;
-	top: 0;
-	pointer-events: none;
-	transition:
-		width 0.05s linear,
-		background 0.15s ease;
-}
-
-.cc-classic-slider-row:hover .cc-classic-fill {
-	background: var(--bloom-text, #ffffff);
-	box-shadow: 0 0 4px var(--bloom-border, rgba(255, 255, 255, 0.15));
-}
-
-.cc-classic-percentage {
-	width: 28px;
-	text-align: right;
-	font-size: 9px;
-	font-weight: 600;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.55));
-	font-variant-numeric: tabular-nums;
-}
-
-.cc-classic-slider-row:hover .cc-classic-percentage {
-	color: var(--bloom-text, rgba(255, 255, 255, 0.85));
-}
-
-.cc-classic-input {
-	position: absolute;
-	top: -6px;
-	left: 0;
-	width: 100%;
-	height: 18px;
-	opacity: 0;
-	cursor: pointer;
-	z-index: 4;
-	margin: 0;
-}
-
 /* Light Mode overrides for Notch App components */
 .light-mode .power-pulse-content .label {
 	color: var(--bloom-text);
@@ -2279,7 +2145,6 @@ img {
 
 .light-mode .volume-slider-bar,
 .light-mode .brightness-slider-bar,
-.light-mode .cc-classic-slider,
 .light-mode .slider-track-premium {
 	background: rgba(0, 0, 0, 0.12);
 }
@@ -2288,9 +2153,6 @@ img {
 	background: rgba(0, 0, 0, 0.18);
 }
 
-.light-mode .cc-classic-slider-row svg {
-	color: var(--bloom-text);
-}
 
 /* ===== Immersive Media Player (iPhone Dynamic Island style) ===== */
 
@@ -2633,4 +2495,17 @@ img {
 .cmp-output-check {
 	font-size: 11px;
 	opacity: 0.6;
+}
+
+/* The faded edge still tells that a title goes on. */
+@media (prefers-reduced-motion: reduce) {
+	.premium-title.marquee,
+	.cmp-marquee,
+	.timer-finished,
+	.timer-bell,
+	.timer-section-new.state-finished .timer-clock,
+	.shelf-notice,
+	.shelf-tile-preview img {
+		animation: none;
+	}
 }

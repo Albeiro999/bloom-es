@@ -1,14 +1,27 @@
-import { Download, FileDown, Upload } from "lucide-react";
+import { useState } from "react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { GithubIcon } from "../icons";
-import { SettingRow } from "./SettingRow";
+import {
+	CircleArrowUp,
+	CircleCheck,
+	ClipboardCheck,
+	ClipboardCopy,
+	FileDown,
+	LoaderCircle,
+	Tag,
+	Upload,
+	WifiOff
+} from "lucide-react";
+import { BloomFace } from "../components/BloomFace";
 import { t, useTranslation } from "../i18n";
+import { GithubIcon } from "../icons";
+import { findNewRelease, RELEASES_URL, REPO_URL, type NewRelease } from "../updater";
+import { SettingRow } from "./SettingRow";
+import { gatherReport } from "./supportReport";
+import "./AboutTab.css";
 
-// bloom-es: this build is maintained at the Spanish fork. Updates are turned
-// off (the upstream manifest would replace this build with the English one),
-// so new versions are downloaded from the fork's Releases page.
-const BLOOM_ES_REPO_URL = "https://github.com/Albeiro999/bloom-es";
-const BLOOM_ES_RELEASES_URL = `${BLOOM_ES_REPO_URL}/releases`;
+const ORIGINAL_URL = "https://github.com/little-systems/bloom";
+const ORIGINAL_AUTHOR_URL = "https://github.com/SehajveerSingh2005";
 
 interface AboutTabProps {
 	appVersion: string;
@@ -16,6 +29,124 @@ interface AboutTabProps {
 	importStatus: string;
 	handleExportSettings: () => void;
 	handleImportSettings: () => void;
+}
+
+function Person({ name, title, url }: { name: string; title: string; url: string }) {
+	return (
+		<button type="button" className="about-author" title={title} onClick={() => openUrl(url)}>
+			<GithubIcon size={12} />
+			{name}
+		</button>
+	);
+}
+
+const Spinner = (props: object) => <LoaderCircle {...props} className="about-spin" />;
+
+/** Looks for a new version when asked, and says what it found. */
+function CheckRow({ current }: { current: string }) {
+	const [result, setResult] = useState<"idle" | "checking" | "latest" | "offline" | NewRelease>(
+		"idle"
+	);
+	const check = async () => {
+		setResult("checking");
+		setResult(
+			await findNewRelease(current).then(
+				(found) => found ?? "latest",
+				() => "offline"
+			)
+		);
+	};
+	const found = typeof result === "object" ? result : null;
+	const state = found ? "found" : (result as Exclude<typeof result, NewRelease>);
+	const { icon, label, desc, button } = {
+		idle: {
+			icon: CircleArrowUp,
+			label: t("settings.plus.about.check"),
+			desc: t("settings.plus.about.checkDesc"),
+			button: t("settings.plus.about.checkAction")
+		},
+		checking: {
+			icon: Spinner,
+			label: t("settings.plus.about.check"),
+			desc: t("settings.plus.about.checkDesc"),
+			button: t("settings.plus.about.checking")
+		},
+		latest: {
+			icon: CircleCheck,
+			label: t("settings.plus.about.latest"),
+			desc: t("settings.plus.about.checkDesc"),
+			button: t("settings.plus.about.checkAction")
+		},
+		offline: {
+			icon: WifiOff,
+			label: t("settings.plus.about.offline"),
+			desc: t("settings.plus.about.offlineDesc"),
+			button: t("settings.plus.about.retry")
+		},
+		found: {
+			icon: CircleArrowUp,
+			label: t("settings.plus.about.found", { version: found?.version ?? "" }),
+			desc: t("settings.plus.about.foundDesc"),
+			button: t("settings.plus.about.download")
+		}
+	}[state];
+	return (
+		<>
+			<SettingRow previewId="about-check" icon={icon} label={label} desc={desc}>
+				<button
+					type="button"
+					className={found ? "settings-button about-download" : "settings-button"}
+					disabled={result === "checking"}
+					onClick={() => (found ? openUrl(found.url) : void check())}
+				>
+					{button}
+				</button>
+			</SettingRow>
+			<span className="visually-hidden" role="status">
+				{state !== "idle" && state !== "checking" && label}
+			</span>
+		</>
+	);
+}
+
+/** Copies the report, and says so for a moment. */
+function ReportRow({ version }: { version: string }) {
+	const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+	const copy = async () => {
+		const done = await gatherReport(version)
+			.then(writeText)
+			.then(
+				() => true,
+				() => false
+			);
+		setState(done ? "copied" : "failed");
+	};
+	return (
+		<>
+			<SettingRow
+				previewId="about-support"
+				icon={state === "copied" ? ClipboardCheck : ClipboardCopy}
+				label={
+					state === "copied"
+						? t("settings.plus.about.reportCopied")
+						: t("settings.plus.about.report")
+				}
+				desc={
+					{
+						idle: t("settings.plus.about.reportDesc"),
+						copied: t("settings.plus.about.reportCopiedDesc"),
+						failed: t("settings.plus.about.reportFailed")
+					}[state]
+				}
+				action
+				onClick={() => void copy()}
+			/>
+			<span className="visually-hidden" role="status">
+				{state === "copied" && t("settings.plus.about.reportCopied")}
+				{state === "failed" && t("settings.plus.about.reportFailed")}
+			</span>
+		</>
+	);
 }
 
 export function AboutTab({
@@ -26,88 +157,88 @@ export function AboutTab({
 	handleImportSettings
 }: AboutTabProps) {
 	useTranslation();
-	const getExportLabel = () => {
-		if (exportStatus === "exporting") return t("settings.about.exporting");
-		if (exportStatus === "success") return t("settings.about.exported");
-		if (exportStatus === "error") return t("ui.aboutTab.exportFailedTryAgain");
-		return t("settings.about.export");
-	};
-
-	const getImportLabel = () => {
-		if (importStatus === "importing") return t("settings.about.importing");
-		if (importStatus === "success") return t("settings.about.imported");
-		if (importStatus === "error") return t("ui.aboutTab.importFailedCheckTheFileAndTryAgain");
-		return t("settings.about.import");
-	};
+	const exportLabel =
+		{
+			exporting: t("settings.about.exporting"),
+			success: t("settings.about.exported"),
+			error: t("ui.aboutTab.exportFailedTryAgain")
+		}[exportStatus] ?? t("settings.about.export");
+	const importLabel =
+		{
+			importing: t("settings.about.importing"),
+			success: t("settings.about.imported"),
+			error: t("ui.aboutTab.importFailedCheckTheFileAndTryAgain")
+		}[importStatus] ?? t("settings.about.import");
 
 	return (
-		<div className="about-tab-container">
+		<>
 			<div className="about-header">
-				<img
-					src="/bloom.png"
-					className="about-logo"
-					alt={t("ui.aboutTab.bloomLogo")}
-					draggable={false}
-				/>
-				<h1 className="about-title">Bloom</h1>
-				<p className="about-version">{t("settings.about.version", { version: appVersion })}</p>
+				<div className="about-face">
+					<BloomFace />
+				</div>
+				<h2 className="about-title">Bloom Plus</h2>
+				<p className="about-version">{t("settings.plus.about.version", { version: appVersion })}</p>
 				<p className="about-credit">
-					{t("settings.about.madeWith")} <span className="about-heart">❤️</span>{" "}
-					{t("settings.about.by")}{" "}
-					<button
-						className="about-author"
-						onClick={() => openUrl("https://github.com/SehajveerSingh2005")}
-						title={t("settings.about.authorTitle")}
-					>
-						<GithubIcon size={12} />
-						<span>{t("ui.aboutTab.sehaz")}</span>
-					</button>
+					{t("settings.about.esCredit")}
+					<Person name="Albeiro999" title={t("settings.about.esAuthorTitle")} url={REPO_URL} />
 				</p>
 				<p className="about-credit">
-					{t("settings.about.esCredit")}{" "}
-					<button
-						className="about-author"
-						onClick={() => openUrl(BLOOM_ES_REPO_URL)}
-						title={t("settings.about.esAuthorTitle")}
-					>
-						<GithubIcon size={12} />
-						<span>Albeiro999</span>
+					{t("settings.plus.about.basedOn")}
+					<Person
+						name={t("ui.aboutTab.sehaz")}
+						title={t("settings.about.authorTitle")}
+						url={ORIGINAL_AUTHOR_URL}
+					/>
+				</p>
+				<p className="about-license">
+					{t("settings.plus.about.license")} ·{" "}
+					<button type="button" onClick={() => openUrl(REPO_URL)}>
+						{t("settings.plus.about.source")}
+					</button>{" "}
+					·{" "}
+					<button type="button" onClick={() => openUrl(ORIGINAL_URL)}>
+						{t("settings.plus.about.original")}
 					</button>
 				</p>
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.updates")}</div>
 			<div className="setting-group">
+				<CheckRow current={appVersion} />
 				<SettingRow
-					icon={Download}
-					label={t("settings.about.downloadVersions")}
-					desc={t("settings.about.downloadVersionsDesc", { version: appVersion })}
+					previewId="about-download"
+					icon={Tag}
+					label={t("settings.plus.about.releases")}
+					desc={t("settings.plus.about.releasesDesc")}
 					action
-					divider={false}
-					onClick={() => openUrl(BLOOM_ES_RELEASES_URL)}
+					onClick={() => openUrl(RELEASES_URL)}
 				/>
 			</div>
 
-			<div className="setting-group-label setting-group-label--spaced">
-				{t("settings.groups.data")}
-			</div>
+			<div className="setting-group-label">{t("settings.groups.data")}</div>
 			<div className="setting-group">
 				<SettingRow
+					previewId="export-settings"
 					icon={FileDown}
-					label={getExportLabel()}
+					label={exportLabel}
 					desc={t("settings.about.exportDesc")}
 					action
 					onClick={handleExportSettings}
 				/>
 				<SettingRow
+					previewId="import-settings"
 					icon={Upload}
-					label={getImportLabel()}
+					label={importLabel}
 					desc={t("settings.about.importDesc")}
 					action
-					divider={false}
 					onClick={handleImportSettings}
 				/>
 			</div>
-		</div>
+
+			<div className="setting-group-label">{t("settings.plus.about.support")}</div>
+			<div className="setting-group">
+				<ReportRow version={appVersion} />
+			</div>
+		</>
 	);
 }

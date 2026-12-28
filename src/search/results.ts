@@ -1,0 +1,410 @@
+// Builds the list the search shows for what is typed. The order: the direct
+// answer, what matches well (programs, open windows, actions, Windows' settings),
+// files, and the web always last.
+import type { AppInfo } from "../dockApps";
+import { t, tCount } from "../i18n";
+import { everyText, readDraft } from "../reminders";
+import { calculate, convertUnits, plain } from "./math";
+import { windowTitle } from "./programs";
+import { habit, keywordScore, match, type Range, type SearchHistory } from "./rank";
+import { siteAddress, webSearch, type ActionId } from "./sources";
+import { askedWithoutTime, parseTimer } from "./time";
+
+export interface FileHit {
+	path: string;
+	name: string;
+	folder: string;
+	is_dir: boolean;
+	/** Unix ms; 0 when unknown. */
+	modified: number;
+}
+
+/** A page of Windows Settings or a quick action, with its translated name. */
+export interface Named {
+	id: string;
+	label: string;
+	detail: string;
+	words: string;
+}
+
+export type Action =
+	| { kind: "program"; app: AppInfo }
+	| { kind: "newWindow"; app: AppInfo }
+	| { kind: "window"; app: AppInfo; hwnd: number }
+	| { kind: "command"; id: ActionId }
+	| { kind: "page"; id: string; uri: string }
+	| { kind: "file"; path: string; folder: boolean }
+	| { kind: "reveal"; path: string }
+	| { kind: "web"; url: string }
+	| { kind: "copy"; text: string }
+	| { kind: "timer"; seconds: number }
+	| { kind: "reminder"; text: string; at: number; every?: string }
+	/** Writes in the search field instead of opening anything. */
+	| { kind: "fill"; text: string };
+
+export interface Row {
+	/** Stays the same while typing, so the selection and the element survive new results. */
+	id: string;
+	/** Only the direct answer has it, and shows as a card: what Enter does with it. */
+	verb?: string;
+	title: string;
+	/** Letters of the title that match what is typed. */
+	ranges: Range[];
+	subtitle: string;
+	action: Action;
+	/** Ctrl+Enter. */
+	secondary?: Action;
+	/** A sure thing: files that arrive later never go above it. */
+	strong: boolean;
+}
+
+export interface SearchData {
+	query: string;
+	now: number;
+	/** For numbers and dates. */
+	locale: string;
+	hour12: boolean;
+	history: SearchHistory;
+	programs: AppInfo[];
+	pinned: AppInfo[];
+	actions: (Named & { id: ActionId })[];
+	pages: (Named & { uri: string })[];
+	files: FileHit[];
+	engine: string;
+}
+
+const STRONG = 0.6;
+/** What is typed starts words of the label. */
+const BY_WORDS = 0.75;
+const LIMITS = { program: 6, window: 4, action: 4, page: 5 };
+export const RECENT_PROGRAMS = 5;
+const DAY_MS = 86_400_000;
+
+export const programId = (app: AppInfo) => `app:${app.path}`;
+
+/** Whether a file found for a previous text still fits this one (the same rule
+ * as the file search: every word is somewhere in the name). */
+export function fileFits(query: string, file: FileHit): boolean {
+	const name = plain(file.name);
+	return plain(query)
+		.trim()
+		.split(/\s+/)
+		.every((part) => name.includes(part));
+}
+
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/** Digits enough to be right and few enough to read; the tiny keep their size. */
+function numberText(value: number, locale: string, decimals: number, useGrouping = true): string {
+	const digits =
+		Math.abs(value) < 1
+			? { maximumSignificantDigits: decimals }
+			: { maximumFractionDigits: decimals };
+	return value.toLocaleString(locale, { ...digits, useGrouping });
+}
+
+function durationText(seconds: number): string {
+	const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
+	return [h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(" ");
+}
+
+const daysFromNow = (at: number, now: number) =>
+	Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY_MS);
+
+/** "ayer", "mañana", "lunes, 28 de diciembre": the closest days by their name. */
+function dayText(at: number, d: SearchData, style: Intl.DateTimeFormatOptions): string {
+	const days = daysFromNow(at, d.now);
+	if (Math.abs(days) < 2) {
+		return new Intl.RelativeTimeFormat(d.locale, { numeric: "auto" }).format(days, "day");
+	}
+	const date = new Date(at);
+	const year = date.getFullYear() === new Date(d.now).getFullYear() ? undefined : "numeric";
+	return date.toLocaleDateString(d.locale, { day: "numeric", year, ...style });
+}
+
+const timeText = (at: number, d: SearchData) =>
+	new Date(at).toLocaleTimeString(d.locale, {
+		hour: "numeric",
+		minute: "2-digit",
+		hour12: d.hour12
+	});
+
+/** Words that name an hour: with them "recuérdame" can be left out. A bare
+ * "1:50" needs a day beside it, or "escala 1:50" would be a reminder. */
+const NAMES_HOUR = /\ba las?\b|\bat \d|\d ?[ap]\.? ?m\b|[a-z]{3}.*\d:\d|\d:\d\d.*[a-z]{3}/;
+/** So does "en 10 minutos" when the text starts with it: at the end it may be
+ * "recetas en 10 minutos". */
+const NAMES_WAIT = /^(?:en|dentro de|in|within) (?!la |the )/;
+
+/** The direct answer: a timer, a reminder, a sum or a conversion. */
+function answer(d: SearchData, text: string): Row | null {
+	const card = (title: string, subtitle: string, verb: string, action: Action): Row => ({
+		id: "answer",
+		verb,
+		title,
+		ranges: [],
+		subtitle,
+		action,
+		strong: true
+	});
+
+	const seconds = parseTimer(text);
+	if (seconds) {
+		const subtitle = t("notch.search.timerEnds", { time: timeText(d.now + seconds * 1000, d) });
+		const action: Action = { kind: "timer", seconds };
+		return card(durationText(seconds), subtitle, t("notch.search.start"), action);
+	}
+	const asked = askedWithoutTime(text);
+	const { text: named, at, every, said } = readDraft(text, new Date(d.now));
+	const when = plain(said.map(([from, to]) => text.slice(from, to)).join(" "));
+	// "cada 8 horas" is a wait too.
+	const waits = NAMES_WAIT.test(when) || every?.startsWith("minutes");
+	const saysWhen = NAMES_HOUR.test(when) || (said[0]?.[0] === 0 && waits);
+	if (at !== null && (asked?.kind === "reminder" || (named && saysWhen))) {
+		const what = named || t("notch.search.reminder");
+		const clock = (at: number) => timeText(at, d);
+		const says = every
+			? everyText({ at, every }, clock)
+			: `${dayText(at, d, { weekday: "long", month: "long" })}, ${clock(at)}`;
+		const action: Action = { kind: "reminder", text: what, at, every };
+		return card(what, capital(says), t("notch.search.save"), action);
+	}
+	if (asked?.text) {
+		const time = t("notch.search.exampleTime");
+		// An hour of today already gone makes room for another.
+		const what = named === capital(asked.text) ? asked.text : named;
+		const request = text.slice(0, -asked.text.length) + what;
+		const action: Action = { kind: "fill", text: `${request.trim()} ${time}` };
+		const title = capital(what) || t("notch.search.reminder");
+		return card(title, t("notch.search.when"), capital(time), action);
+	}
+	if (asked) {
+		const timer = asked.kind === "timer";
+		const example = t(timer ? "notch.search.suggestions.timer" : "notch.search.exampleReminder");
+		const action: Action = { kind: "fill", text: timer ? example : `${text} ${example}` };
+		return card(capital(example), t("notch.search.forExample"), t("notch.search.use"), action);
+	}
+	const value = calculate(text, d.locale);
+	if (value !== null) {
+		const action: Action = { kind: "copy", text: numberText(value, d.locale, 8, false) };
+		const sum = `${text.replace(/\s*=$/, "")} =`;
+		return card(numberText(value, d.locale, 8), sum, t("notch.search.copy"), action);
+	}
+	const units = convertUnits(text, d.locale);
+	if (units) {
+		const action: Action = { kind: "copy", text: numberText(units.result, d.locale, 4, false) };
+		const from = `${numberText(units.value, d.locale, 8)} ${units.from} =`;
+		const to = `${numberText(units.result, d.locale, 4)} ${units.to}`;
+		return card(to, from, t("notch.search.copy"), action);
+	}
+	return null;
+}
+
+const KNOWN_FOLDERS: Record<string, string> = {
+	desktop: "ui.dockExtras.desktop",
+	documents: "ui.dockExtras.documents",
+	downloads: "ui.dockExtras.downloads",
+	pictures: "ui.dockExtras.pictures",
+	music: "ui.dockExtras.music",
+	videos: "ui.dockExtras.videos"
+};
+
+/** "C:\Users\ana\Documents\Notas\2026" → "Documentos › Notas › 2026"; a long one
+ * keeps its ends. */
+export function folderText(folder: string): string {
+	const parts = folder
+		.replace(/^[a-z]:\\users\\[^\\]+\\/i, "")
+		.split("\\")
+		.filter(Boolean)
+		.map((part) =>
+			KNOWN_FOLDERS[part.toLowerCase()] ? t(KNOWN_FOLDERS[part.toLowerCase()]) : part
+		);
+	return (parts.length > 3 ? [parts[0], "…", parts[parts.length - 1]] : parts).join(" › ");
+}
+
+function programRow(app: AppInfo, ranges: Range[], strong: boolean): Row {
+	const windows = app.all_hwnds?.length ?? 0;
+	const running = app.is_running && !app.is_background;
+	return {
+		id: programId(app),
+		title: app.name,
+		ranges,
+		subtitle: app.is_background
+			? t("ui.dock.runningInBackground")
+			: windows > 1
+				? tCount("notch.search.openWindows", windows)
+				: t(running ? "notch.search.isOpen" : "notch.search.program"),
+		action: { kind: "program", app },
+		secondary: running ? { kind: "newWindow", app } : undefined,
+		strong
+	};
+}
+
+/** With the Dock's that are not in the Start menu: a portable program, a game. */
+const allPrograms = (d: SearchData) =>
+	[...new Set([...d.programs, ...d.pinned])].filter(({ path }) => path !== "bloom-settings");
+
+/** Before anything is typed: the programs opened most, filled up with the Dock's. */
+export function recentPrograms(d: SearchData): Row[] {
+	const used = allPrograms(d)
+		.map((app) => ({ app, habit: habit(d.history, programId(app), d.now) }))
+		.filter((item) => item.habit > 0)
+		.sort((a, b) => b.habit - a.habit)
+		.map((item) => item.app);
+	return [...new Set([...used, ...d.pinned])]
+		.slice(0, RECENT_PROGRAMS)
+		.map((app) => programRow(app, [], true));
+}
+
+/** Things to try, ready to tap. */
+export function suggestions(): Row[] {
+	const row = (id: string, title: string, text = title): Row => ({
+		id: `try:${id}`,
+		title,
+		ranges: [],
+		subtitle: "",
+		action: { kind: "fill", text },
+		strong: true
+	});
+	return [
+		row("sum", t("notch.search.suggestions.sum")),
+		row("timer", t("notch.search.suggestions.timer")),
+		row(
+			"remind",
+			t("notch.search.suggestions.remind"),
+			`${t("notch.search.suggestions.remindText")} `
+		)
+	];
+}
+
+/** "configuración de sonido" → "sonido": the rest names no page. A small word at
+ * the end stays, as it may be the start of another. */
+const SETTINGS_WORDS =
+	/(?<!\p{L})(?:configuracion|ajustes?|opciones|permisos?|settings?|options|permissions?|(?:de|del|la|el|los|las|of|the)(?=\s))(?!\p{L})/gu;
+
+export function buildRows(d: SearchData): Row[] {
+	const query = d.query.trim();
+	const topic = plain(query).replace(SETTINGS_WORDS, " ").trim() || query;
+	type Found = { row: Row; score: number };
+	const found: Found[] = [];
+	const best = (a: Found, b: Found) => b.score - a.score || a.row.title.length - b.row.title.length;
+	/** Keeps the best of one kind, as many as fit. */
+	const add = (limit: number, items: Found[]) => found.push(...items.sort(best).slice(0, limit));
+	const used = (id: string) => habit(d.history, id, d.now);
+
+	add(
+		LIMITS.program,
+		allPrograms(d).flatMap((app) => {
+			const { score, ranges } = match(query, app.name);
+			if (!score) return [];
+			// Open or on the Dock wins a tie until there are habits.
+			const near = (app.is_running ? 0.03 : 0) + (d.pinned.includes(app) ? 0.02 : 0);
+			return {
+				row: programRow(app, ranges, score >= STRONG),
+				score: score + near + used(programId(app))
+			};
+		})
+	);
+	add(
+		LIMITS.window,
+		d.programs.flatMap((app) =>
+			(app.all_hwnds ?? []).flatMap(([hwnd, full]) => {
+				const title = windowTitle(full, app.name);
+				const { score, ranges } = match(query, title);
+				if (score < STRONG || plain(title) === plain(app.name)) return [];
+				const subtitle = t("notch.search.windowOf", { app: app.name });
+				const action: Action = { kind: "window", app, hwnd };
+				return {
+					row: { id: `win:${hwnd}`, title, ranges, subtitle, action, strong: true },
+					score: score * 0.97
+				};
+			})
+		)
+	);
+	const named = (id: string, item: Named, text: string, action: Action) => {
+		const own = match(text, item.label);
+		// Initials and pieces of words are for names of programs; here they only bring noise.
+		const byName = own.score >= BY_WORDS;
+		const score = byName ? own.score : keywordScore(text, `${item.label} ${item.words}`);
+		if (!score) return [];
+		return {
+			row: {
+				id,
+				title: item.label,
+				ranges: byName ? own.ranges : [],
+				subtitle: item.detail,
+				action,
+				strong: true
+			},
+			score: score * 0.95 + used(id)
+		};
+	};
+	add(
+		LIMITS.action,
+		d.actions.flatMap((item) =>
+			named(`action:${item.id}`, item, query, { kind: "command", id: item.id })
+		)
+	);
+	add(
+		LIMITS.page,
+		d.pages.flatMap((item) =>
+			named(`page:${item.id}`, item, topic, { kind: "page", id: item.id, uri: item.uri })
+		)
+	);
+
+	const rows = found.sort(best).map(({ row }) => row);
+	const strong = rows.filter((row) => row.strong);
+	const files = d.files
+		.filter((file) => fileFits(query, file))
+		.map((file): Row => {
+			const date = file.modified ? dayText(file.modified, d, { month: "short" }) : "";
+			return {
+				id: `file:${file.path}`,
+				title: file.name,
+				ranges: match(query, file.name).ranges,
+				subtitle: [folderText(file.folder), date].filter(Boolean).join(" · "),
+				action: { kind: "file", path: file.path, folder: file.is_dir },
+				secondary: { kind: "reveal", path: file.path },
+				strong: false
+			};
+		})
+		.sort((a, b) => used(b.id) - used(a.id));
+
+	const direct = answer(d, query);
+	const site = siteAddress(query);
+	const { engine, url } = webSearch(d.engine, query);
+	const web = (
+		id: string,
+		name: (typed: string) => string,
+		subtitle: string,
+		address: string
+	): Row => {
+		const at = name("\0").indexOf("\0");
+		return {
+			id,
+			title: name(query),
+			ranges: [[at, at + query.length]],
+			subtitle,
+			action: { kind: "web", url: address },
+			strong: id === "site"
+		};
+	};
+	return [
+		...(direct ? [direct] : []),
+		...(site
+			? [
+					web(
+						"site",
+						(typed) => t("notch.search.goTo", { site: typed }),
+						t("notch.search.site"),
+						site
+					)
+				]
+			: []),
+		...strong,
+		...files,
+		// Far-fetched matches only when nothing better turned up.
+		...(strong.length || direct ? [] : rows),
+		web("web", (typed) => t("notch.search.web", { query: typed }), engine, url)
+	];
+}

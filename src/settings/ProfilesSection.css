@@ -1,0 +1,43 @@
+.setting-block .extra-folder-row > svg {
+	flex: none;
+	color: var(--text-muted);
+}
+
+.profile-time {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-right: 6px;
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.profile-time input {
+	color: var(--text-color);
+	color-scheme: dark;
+}
+
+.light-mode .profile-time input {
+	color-scheme: light;
+}
+
+.profile-active {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-muted);
+	font-size: 11.5px;
+}
+
+.profile-active::before {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #30d158;
+	content: "";
+}
+
+.settings-container .profile-new .settings-input {
+	flex: 1;
+	min-width: 0;
+}

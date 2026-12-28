@@ -14,7 +14,7 @@ import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { useSettingsSync } from "../hooks/useSettingsSync";
-import { reloadIfMirrorWasStale } from "../hooks/settingsMirror";
+import { claimSearchHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
@@ -25,21 +25,63 @@ import {
 	toggleHiddenDrive,
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
-import { parseIconStyle, type DockIconStyle } from "../dockIconStyle";
+import {
+	parseIconStyle,
+	parseIconTone,
+	type BloomIconTone,
+	type DockIconStyle
+} from "../dockIconStyle";
 import { parseBadges } from "../dockBadges";
 import { addGroupRaw, removeGroupRaw, updateGroupRaw } from "../dockGroups";
-import { addProfileRaw, removeProfileRaw, setRulesRaw, type Profile, type ProfileRule } from "../profiles";
-import type { WidgetConfig } from "./types";
+import {
+	addProfileRaw,
+	removeProfileRaw,
+	setRulesRaw,
+	type Profile,
+	type ProfileRule
+} from "../profiles";
+import {
+	DEFAULT_CONTROL_BUTTONS,
+	cleanControlButtons,
+	SEARCH_ENGINES,
+	SEARCH_HOTKEYS,
+	type WidgetConfig
+} from "./types";
+import {
+	asHudSide,
+	BRIGHTNESS_POSITION_KEY,
+	DEFAULT_BRIGHTNESS_SIDE,
+	DEFAULT_VOLUME_SIDE,
+	VOLUME_POSITION_KEY,
+	type HudSide
+} from "../hudSide";
 
 function readBool(val: string | null): boolean {
 	return val === "true";
 }
 
+/** The value if it is one of `options`, otherwise the fallback. */
+function pick<T extends string>(val: string | null, options: readonly T[], fallback: T): T {
+	return options.find((option) => option === val) ?? fallback;
+}
+
 /** The notch panels a click can open. */
-export type NotchPanelChoice = "calendar" | "command-center" | "devices" | "notes" | "clipboard";
+export type NotchPanelChoice =
+	| "calendar"
+	| "command-center"
+	| "devices"
+	| "notes"
+	| "clipboard"
+	| "system"
+	| "weather";
 
 function asPanelChoice(val: unknown): NotchPanelChoice {
-	return val === "command-center" || val === "devices" || val === "notes" || val === "clipboard"
+	return val === "command-center" ||
+		val === "devices" ||
+		val === "notes" ||
+		val === "clipboard" ||
+		val === "system" ||
+		val === "weather"
 		? val
 		: "calendar";
 }
@@ -70,12 +112,30 @@ export function useSettings() {
 		};
 	}, []);
 	const [weatherEnabled, setWeatherEnabled] = useState(true);
+	// Bloom Plus features, all off until turned on here or in Novedades.
+	const [searchEnabled, setSearchEnabled] = useState(false);
+	const [searchHotkey, setSearchHotkey] = useState<string>(SEARCH_HOTKEYS[0]);
+	const [searchEngine, setSearchEngine] = useState<string>(SEARCH_ENGINES[0]);
+	const [searchFiles, setSearchFiles] = useState(true);
+	const [searchHotkeyNotice, setSearchHotkeyNotice] = useState<
+		"in-use" | "invalid" | "replaced" | null
+	>(null);
+	const [remindersEnabled, setRemindersEnabled] = useState(false);
+	const [dayGreeting, setDayGreeting] = useState(false);
+	const [lyricsEnabled, setLyricsEnabled] = useState(false);
+	const [notchWeatherEnabled, setNotchWeatherEnabled] = useState(false);
+	const [privacyIndicator, setPrivacyIndicator] = useState(false);
+	const [capturesEnabled, setCapturesEnabled] = useState(false);
+	const [controlButtons, setControlButtons] = useState(DEFAULT_CONTROL_BUTTONS);
+	const [dockLens, setDockLens] = useState(false);
+	const [whatsNewSeen, setWhatsNewSeen] = useState("");
 	const [calendarMondayFirst, setCalendarMondayFirst] = useState(false);
 	const [calendarEnabled, setCalendarEnabled] = useState(true);
 	const [controlsPanelEnabled, setControlsPanelEnabled] = useState(true);
 	const [devicesPanelEnabled, setDevicesPanelEnabled] = useState(false);
 	const [notesPanelEnabled, setNotesPanelEnabled] = useState(false);
 	const [clipboardPanelEnabled, setClipboardPanelEnabled] = useState(false);
+	const [systemPanelEnabled, setSystemPanelEnabled] = useState(false);
 	const [timerSoundEnabled, setTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -107,6 +167,12 @@ export function useSettings() {
 	);
 	const [brightnessEdgeEnabled, setBrightnessEdgeEnabled] = useState(
 		() => localStorage.getItem("bloom-brightness-edge-enabled") !== "false"
+	);
+	const [volumeOverlayPosition, setVolumeOverlayPosition] = useState<HudSide>(() =>
+		asHudSide(localStorage.getItem(VOLUME_POSITION_KEY), DEFAULT_VOLUME_SIDE)
+	);
+	const [brightnessOverlayPosition, setBrightnessOverlayPosition] = useState<HudSide>(() =>
+		asHudSide(localStorage.getItem(BRIGHTNESS_POSITION_KEY), DEFAULT_BRIGHTNESS_SIDE)
 	);
 	const [mediaAmbienceEnabled, setMediaAmbienceEnabled] = useState(true);
 	const [notchGlow, setNotchGlow] = useState<NotchGlow>(() =>
@@ -167,11 +233,17 @@ export function useSettings() {
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
+	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
+		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
+	);
 	const [dockBadges, setDockBadges] = useState(() =>
 		parseBadges(localStorage.getItem("bloom-dock-badges"))
 	);
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
+	);
+	const [dockShowHiddenIcons, setDockShowHiddenIcons] = useState(
+		() => localStorage.getItem("bloom-dock-show-hidden-icons") === "true"
 	);
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
@@ -288,7 +360,6 @@ export function useSettings() {
 	const loadAllSettings = useCallback(async () => {
 		try {
 			const settings: Record<string, string> = await invoke("load_settings");
-			if (await reloadIfMirrorWasStale(settings)) return;
 			const getVal = (key: string) => {
 				const val = settings[key];
 				if (val !== undefined && val !== null) return String(val);
@@ -312,6 +383,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-notes-enabled"), setNotesPanelEnabled, readBool);
 			apply(getVal("bloom-notch-clipboard-enabled"), setClipboardPanelEnabled, readBool);
 			apply(getVal("bloom-clipboard-persist"), setClipboardPersist, readBool);
+			apply(getVal("bloom-notch-system-enabled"), setSystemPanelEnabled, readBool);
 			apply(getVal("bloom-timer-sound-enabled"), setTimerSoundEnabled, readBool);
 			apply(getVal("bloom-notch-timer-enabled"), setNotchTimerEnabled, readBool);
 			apply(getVal("bloom-music-mode-enabled"), setMusicModeEnabled, readBool);
@@ -336,6 +408,7 @@ export function useSettings() {
 				setMediaVisualizerEnabled,
 				readBool
 			);
+			apply(getVal("bloom-media-layout"), setMediaLayout, (v) => (v === "compact" ? v : "classic"));
 			apply(getVal("bloom-corners-enabled"), setCornersEnabled, readBool);
 			setEdgeShineEnabled(getVal("bloom-edge-shine-enabled") !== "false");
 			apply(getVal("bloom-time-format-24h"), setTimeFormat24h, readBool);
@@ -343,11 +416,36 @@ export function useSettings() {
 			apply(getVal("bloom-auto-update"), setAutoUpdate, readBool);
 			apply(getVal("bloom-volume-edge-enabled"), setVolumeEdgeEnabled, readBool);
 			apply(getVal("bloom-brightness-edge-enabled"), setBrightnessEdgeEnabled, readBool);
+			apply(getVal(VOLUME_POSITION_KEY), setVolumeOverlayPosition, (v) =>
+				asHudSide(v, DEFAULT_VOLUME_SIDE)
+			);
+			apply(getVal(BRIGHTNESS_POSITION_KEY), setBrightnessOverlayPosition, (v) =>
+				asHudSide(v, DEFAULT_BRIGHTNESS_SIDE)
+			);
+			apply(getVal("bloom-search-enabled"), setSearchEnabled, readBool);
+			apply(getVal("bloom-search-hotkey"), setSearchHotkey, (v) =>
+				pick(v, SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])
+			);
+			apply(getVal("bloom-search-engine"), setSearchEngine, (v) =>
+				pick(v, SEARCH_ENGINES, SEARCH_ENGINES[0])
+			);
+			apply(getVal("bloom-search-files"), setSearchFiles, (v) => v !== "false");
+			apply(getVal("bloom-reminders-enabled"), setRemindersEnabled, readBool);
+			apply(getVal("bloom-day-greeting"), setDayGreeting, readBool);
+			apply(getVal("bloom-lyrics-enabled"), setLyricsEnabled, readBool);
+			apply(getVal("bloom-notch-weather-enabled"), setNotchWeatherEnabled, readBool);
+			apply(getVal("bloom-privacy-indicator"), setPrivacyIndicator, readBool);
+			apply(getVal("bloom-captures-enabled"), setCapturesEnabled, readBool);
+			apply(getVal("bloom-control-buttons"), setControlButtons, cleanControlButtons);
+			apply(getVal("bloom-dock-lens"), setDockLens, readBool);
+			apply(getVal("bloom-whats-new-seen"), setWhatsNewSeen, (v) => v);
 			apply(getVal("bloom-dock-enabled"), setDockEnabled, readBool);
 			apply(getVal("bloom-dock-preview-enabled"), setDockPreviewEnabled, readBool);
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
+			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-icon-style"), setDockIconStyle, parseIconStyle);
+			apply(getVal("bloom-dock-icon-tone"), setDockIconTone, parseIconTone);
 			apply(getVal("bloom-dock-badges"), setDockBadges, parseBadges);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
 			apply(getVal("bloom-start-icon"), setStartIcon, (v) => v);
@@ -517,6 +615,10 @@ export function useSettings() {
 			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
 			defaultValue: "system"
 		},
+		"bloom-dock-icon-tone": {
+			set: (v) => setDockIconTone(parseIconTone(String(v))),
+			defaultValue: "color"
+		},
 		"bloom-dock-badges": {
 			set: (v) => setDockBadges(parseBadges(String(v))),
 			defaultValue: false
@@ -525,6 +627,7 @@ export function useSettings() {
 		"bloom-start-icon": { set: setStartIcon, defaultValue: "default" },
 		"bloom-dock-preview-enabled": { set: setDockPreviewEnabled, defaultValue: true },
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
+		"bloom-dock-show-hidden-icons": { set: setDockShowHiddenIcons, defaultValue: false },
 		"bloom-dock-adaptive": { set: setDockAdaptive, defaultValue: false },
 		"bloom-dock-win-number-enabled": { set: setDockWinNumberEnabled, defaultValue: true },
 		"bloom-dock-extras-position": { set: setDockExtrasPosition, defaultValue: "off" },
@@ -533,17 +636,49 @@ export function useSettings() {
 		"bloom-dock-task-view": { set: setDockTaskView, defaultValue: false },
 		"bloom-dock-folder-stack": { set: setDockFolderStack, defaultValue: false },
 		"bloom-dock-extras-hidden-drives": { set: setDockExtrasHiddenDrives, defaultValue: "" },
-		"bloom-dock-extras-folders": { set: setDockExtrasFolders, defaultValue: DEFAULT_ENABLED_FOLDERS },
+		"bloom-dock-extras-folders": {
+			set: setDockExtrasFolders,
+			defaultValue: DEFAULT_ENABLED_FOLDERS
+		},
 		"bloom-dock-extras-custom-folders": { set: setDockExtrasCustomFolders, defaultValue: "[]" },
 		"bloom-dock-groups": { set: setDockGroups, defaultValue: "[]" },
 		"bloom-profiles-enabled": setProfilesEnabled,
 		"bloom-profiles": (v: unknown) => setProfiles(String(v || "[]")),
-		"bloom-profile-active": { set: (v: unknown) => setProfileActive(String(v ?? "")), defaultValue: "" },
+		"bloom-profile-active": {
+			set: (v: unknown) => setProfileActive(String(v ?? "")),
+			defaultValue: ""
+		},
 		"bloom-weather-enabled": { set: setWeatherEnabled, defaultValue: true },
+		"bloom-search-enabled": { set: setSearchEnabled, defaultValue: false },
+		"bloom-search-hotkey": {
+			set: (v: unknown) => setSearchHotkey(pick(String(v), SEARCH_HOTKEYS, SEARCH_HOTKEYS[0])),
+			defaultValue: SEARCH_HOTKEYS[0]
+		},
+		"bloom-search-engine": {
+			set: (v: unknown) => setSearchEngine(pick(String(v), SEARCH_ENGINES, SEARCH_ENGINES[0])),
+			defaultValue: SEARCH_ENGINES[0]
+		},
+		"bloom-search-files": { set: setSearchFiles, defaultValue: true },
+		"bloom-reminders-enabled": { set: setRemindersEnabled, defaultValue: false },
+		"bloom-day-greeting": { set: setDayGreeting, defaultValue: false },
+		"bloom-lyrics-enabled": { set: setLyricsEnabled, defaultValue: false },
+		"bloom-notch-weather-enabled": { set: setNotchWeatherEnabled, defaultValue: false },
+		"bloom-privacy-indicator": { set: setPrivacyIndicator, defaultValue: false },
+		"bloom-captures-enabled": { set: setCapturesEnabled, defaultValue: false },
+		"bloom-control-buttons": {
+			set: (v: unknown) => setControlButtons(cleanControlButtons(String(v ?? ""))),
+			defaultValue: DEFAULT_CONTROL_BUTTONS
+		},
+		"bloom-dock-lens": { set: setDockLens, defaultValue: false },
+		"bloom-whats-new-seen": {
+			set: (v: unknown) => setWhatsNewSeen(String(v ?? "")),
+			defaultValue: ""
+		},
 		"bloom-calendar-enabled": { set: setCalendarEnabled, defaultValue: true },
 		"bloom-calendar-monday-first": { set: setCalendarMondayFirst, defaultValue: false },
 		"bloom-notch-command-center-enabled": { set: setControlsPanelEnabled, defaultValue: true },
 		"bloom-notch-devices-enabled": { set: setDevicesPanelEnabled, defaultValue: false },
+		"bloom-notch-system-enabled": { set: setSystemPanelEnabled, defaultValue: false },
 		"bloom-notch-notes-enabled": { set: setNotesPanelEnabled, defaultValue: false },
 		"bloom-notch-clipboard-enabled": setClipboardPanelEnabled,
 		"bloom-clipboard-persist": setClipboardPersist,
@@ -583,6 +718,14 @@ export function useSettings() {
 		"bloom-volume-edge-enabled": { set: setVolumeEdgeEnabled, defaultValue: true },
 		"bloom-brightness-overlay-enabled": { set: setBrightnessOverlayEnabled, defaultValue: true },
 		"bloom-brightness-edge-enabled": { set: setBrightnessEdgeEnabled, defaultValue: true },
+		[VOLUME_POSITION_KEY]: {
+			set: (v) => setVolumeOverlayPosition(asHudSide(v, DEFAULT_VOLUME_SIDE)),
+			defaultValue: DEFAULT_VOLUME_SIDE
+		},
+		[BRIGHTNESS_POSITION_KEY]: {
+			set: (v) => setBrightnessOverlayPosition(asHudSide(v, DEFAULT_BRIGHTNESS_SIDE)),
+			defaultValue: DEFAULT_BRIGHTNESS_SIDE
+		},
 		"bloom-theme-mode": { set: setThemeMode, defaultValue: "dark" },
 		"bloom-theme-color": { set: setThemeColor, defaultValue: "#007aff" },
 		"bloom-theme-opacity": { set: setThemeOpacity, defaultValue: 0.8 },
@@ -758,13 +901,83 @@ export function useSettings() {
 		saveSetting("bloom-weather-enabled", String(next));
 	};
 
+	// ── Bloom Plus toggles ──
+	const flipSetting = (value: boolean, setter: (next: boolean) => void, key: string) => {
+		const next = !value;
+		setter(next);
+		void saveSetting(key, String(next));
+	};
+
+	// The motor registers the shortcut from the saved settings; "in-use" means another program has it.
+	const applySearchHotkey = async () => {
+		try {
+			await invoke("apply_search_hotkey");
+			setSearchHotkeyNotice(null);
+		} catch (error) {
+			setSearchHotkeyNotice(String(error).includes("in-use") ? "in-use" : "invalid");
+		}
+	};
+	// Tried again when Settings opens, so a shortcut that isn't working says so.
+	useEffect(() => {
+		if (isLoaded && searchEnabled) void applySearchHotkey();
+	}, [isLoaded]);
+
+	const toggleSearch = async () => {
+		const next = !searchEnabled;
+		setSearchEnabled(next);
+		if (!(await saveSetting("bloom-search-enabled", String(next)))) return;
+		// Just turned on, it has to open: another shortcut takes over from one in use.
+		const hotkey = await claimSearchHotkey(searchHotkey).catch(() => null);
+		if (!hotkey) return applySearchHotkey();
+		setSearchHotkey(hotkey);
+		setSearchHotkeyNotice(hotkey === searchHotkey ? null : "replaced");
+	};
+
+	const changeSearchHotkey = async (value: string) => {
+		setSearchHotkey(value);
+		if (await saveSetting("bloom-search-hotkey", value)) await applySearchHotkey();
+	};
+
+	const changeSearchEngine = (value: string) => {
+		setSearchEngine(value);
+		void saveSetting("bloom-search-engine", value);
+	};
+
+	const toggleSearchFiles = () => flipSetting(searchFiles, setSearchFiles, "bloom-search-files");
+	const toggleReminders = () =>
+		flipSetting(remindersEnabled, setRemindersEnabled, "bloom-reminders-enabled");
+	const toggleDayGreeting = () => flipSetting(dayGreeting, setDayGreeting, "bloom-day-greeting");
+	const toggleLyrics = () => flipSetting(lyricsEnabled, setLyricsEnabled, "bloom-lyrics-enabled");
+	const toggleNotchWeather = () => {
+		if (notchWeatherEnabled && enabledPanelCount <= 1) return;
+		flipSetting(notchWeatherEnabled, setNotchWeatherEnabled, "bloom-notch-weather-enabled");
+	};
+	const togglePrivacyIndicator = () =>
+		flipSetting(privacyIndicator, setPrivacyIndicator, "bloom-privacy-indicator");
+	const toggleCaptures = () =>
+		flipSetting(capturesEnabled, setCapturesEnabled, "bloom-captures-enabled");
+	const toggleDockLens = () => flipSetting(dockLens, setDockLens, "bloom-dock-lens");
+
+	const changeControlButtons = (ids: string[]) => {
+		const value = cleanControlButtons(ids.join(","));
+		setControlButtons(value);
+		void saveSetting("bloom-control-buttons", value);
+	};
+
+	const markWhatsNewSeen = (version: string) => {
+		setWhatsNewSeen(version);
+		void saveSetting("bloom-whats-new-seen", version);
+	};
+
 	// The notch needs at least one panel, so the last one on can't be turned off.
 	const enabledPanelCount =
 		Number(calendarEnabled) +
 		Number(controlsPanelEnabled) +
 		Number(devicesPanelEnabled) +
 		Number(notesPanelEnabled) +
-		Number(clipboardPanelEnabled);
+		Number(clipboardPanelEnabled) +
+		Number(systemPanelEnabled) +
+		Number(notchWeatherEnabled);
 
 	const toggleCalendarMondayFirst = () => {
 		const next = !calendarMondayFirst;
@@ -813,6 +1026,13 @@ export function useSettings() {
 		saveSetting("bloom-clipboard-persist", String(next));
 	};
 
+	const toggleSystemPanel = () => {
+		const next = !systemPanelEnabled;
+		if (!next && enabledPanelCount <= 1) return;
+		setSystemPanelEnabled(next);
+		saveSetting("bloom-notch-system-enabled", String(next));
+	};
+
 	const toggleNotchTimer = () => {
 		const next = !notchTimerEnabled;
 		setNotchTimerEnabled(next);
@@ -831,15 +1051,13 @@ export function useSettings() {
 		saveSetting("bloom-music-mode-enabled", String(next));
 	};
 
-	const toggleNotchRememberPanel = () => {
-		const next = !notchRememberPanel;
-		setNotchRememberPanel(next);
-		saveSetting("bloom-notch-remember-panel", String(next));
-	};
-
-	const changeNotchDefaultPanel = (panel: NotchPanelChoice) => {
-		setNotchDefaultPanel(panel);
-		saveSetting("bloom-notch-default-panel", panel);
+	/** What a click on the Island opens: always the same panel, or the last one used. */
+	const changeNotchOpening = (choice: NotchPanelChoice | "last") => {
+		setNotchRememberPanel(choice === "last");
+		saveSetting("bloom-notch-remember-panel", String(choice === "last"));
+		if (choice === "last") return;
+		setNotchDefaultPanel(choice);
+		saveSetting("bloom-notch-default-panel", choice);
 	};
 
 	const toggleMusicCompactNotch = () => {
@@ -883,10 +1101,23 @@ export function useSettings() {
 		saveSetting("bloom-brightness-edge-enabled", String(next));
 	};
 
+	const handleVolumeOverlayPositionChange = (position: HudSide) => {
+		setVolumeOverlayPosition(position);
+		saveSetting(VOLUME_POSITION_KEY, position);
+	};
+
+	const handleBrightnessOverlayPositionChange = (position: HudSide) => {
+		setBrightnessOverlayPosition(position);
+		saveSetting(BRIGHTNESS_POSITION_KEY, position);
+	};
+
+	// One switch for the Island's light: "off" as its color hides it just the same.
+	const glowEnabled = mediaAmbienceEnabled && notchGlow !== "off";
 	const toggleAmbience = () => {
-		const next = !mediaAmbienceEnabled;
+		const next = !glowEnabled;
 		setMediaAmbienceEnabled(next);
 		saveSetting("bloom-media-ambience-enabled", String(next));
+		if (next && notchGlow === "off") changeNotchGlow("album");
 	};
 
 	const changeNotchGlow = (value: string) => {
@@ -966,6 +1197,12 @@ export function useSettings() {
 		saveSetting("bloom-dock-preview-enabled", String(next));
 	};
 
+	const toggleDockShowHiddenIcons = () => {
+		const next = !dockShowHiddenIcons;
+		setDockShowHiddenIcons(next);
+		saveSetting("bloom-dock-show-hidden-icons", String(next));
+	};
+
 	const toggleDockShowBackgroundApps = () => {
 		const next = !dockShowBackgroundApps;
 		setDockShowBackgroundApps(next);
@@ -982,6 +1219,11 @@ export function useSettings() {
 		const next = parseIconStyle(style);
 		setDockIconStyle(next);
 		saveSetting("bloom-dock-icon-style", next);
+	};
+
+	const handleDockIconToneChange = (tone: BloomIconTone) => {
+		setDockIconTone(tone);
+		saveSetting("bloom-dock-icon-tone", tone);
 	};
 
 	const toggleDockBadges = () => {
@@ -1249,6 +1491,13 @@ export function useSettings() {
 		if (saved) emit("weather-refresh", { lat: city.latitude, lon: city.longitude });
 	};
 
+	/** Leaving the city field without choosing one: back to the saved city. */
+	const cancelCitySearch = () => {
+		citySearchArmedRef.current = false;
+		setShowCityDropdown(false);
+		setCityName(localStorage.getItem("bloom-weather-city") ?? "");
+	};
+
 	const handleCityClear = async () => {
 		citySearchArmedRef.current = false;
 		setCityName("");
@@ -1279,9 +1528,19 @@ export function useSettings() {
 			// in localStorage; drop them so the restart can't resurrect values.
 			// The first-run/version sentinels are lifecycle markers, not
 			// preferences — keeping them avoids replaying the splash, which
-			// would also re-trigger the first-run autostart enable. The quick
-			// notes are user content, not a preference, and stay too.
-			const keep = new Set(["bloom-first-run", "bloom-app-version", "bloom-notes-text"]);
+			// would also re-trigger the first-run autostart enable. What the
+			// user made (notes, reminders, groups and flowers) is not a
+			// preference either, and stays too. Same list as `is_reset_kept`
+			// in commands.rs; the dialog above says it.
+			const keep = new Set([
+				"bloom-first-run",
+				"bloom-app-version",
+				"bloom-whats-new-seen",
+				"bloom-notes-text",
+				"bloom-reminders",
+				"bloom-dock-groups",
+				"bloom-dock-flowers"
+			]);
 			for (const key of Object.keys(localStorage)) {
 				if (key.startsWith("bloom-") && !keep.has(key)) localStorage.removeItem(key);
 			}
@@ -1298,7 +1557,9 @@ export function useSettings() {
 	const handleExportSettings = async () => {
 		setExportStatus("exporting");
 		try {
-			const filePath = await invoke<string | null>("export_settings_to_file");
+			const filePath = await invoke<string | null>("export_settings_to_file", {
+				title: t("settings.dialogs.exportTitle")
+			});
 			if (filePath) {
 				setExportStatus("success");
 				setTimeout(() => setExportStatus("idle"), 2000);
@@ -1315,9 +1576,12 @@ export function useSettings() {
 	const handleImportSettings = async () => {
 		setImportStatus("importing");
 		try {
-			const filePath = await invoke<string | null>("import_settings_from_file");
+			const filePath = await invoke<string | null>("import_settings_from_file", {
+				title: t("settings.dialogs.importTitle")
+			});
 			if (filePath) {
 				await loadAllSettings();
+				await applySearchHotkey();
 				setImportStatus("success");
 				setTimeout(() => setImportStatus("idle"), 2000);
 			} else {
@@ -1395,6 +1659,8 @@ export function useSettings() {
 		toggleClipboardPanel,
 		clipboardPersist,
 		toggleClipboardPersist,
+		systemPanelEnabled,
+		toggleSystemPanel,
 		enabledPanelCount,
 		notchTimerEnabled,
 		toggleNotchTimer,
@@ -1403,16 +1669,15 @@ export function useSettings() {
 		musicModeEnabled,
 		toggleMusicMode,
 		notchRememberPanel,
-		toggleNotchRememberPanel,
 		notchDefaultPanel,
-		changeNotchDefaultPanel,
+		changeNotchOpening,
 		musicCompactNotch,
 		toggleMusicCompactNotch,
 		shelfPersist,
 		toggleShelfPersist,
 		mediaLayout,
 		toggleMediaLayout,
-		mediaAmbienceEnabled,
+		glowEnabled,
 		toggleAmbience,
 		notchGlow,
 		changeNotchGlow,
@@ -1430,6 +1695,33 @@ export function useSettings() {
 		// Weather
 		weatherEnabled,
 		toggleWeather,
+		searchEnabled,
+		toggleSearch,
+		searchHotkey,
+		changeSearchHotkey,
+		searchHotkeyNotice,
+		searchEngine,
+		changeSearchEngine,
+		searchFiles,
+		toggleSearchFiles,
+		remindersEnabled,
+		dayGreeting,
+		toggleDayGreeting,
+		toggleReminders,
+		lyricsEnabled,
+		toggleLyrics,
+		notchWeatherEnabled,
+		toggleNotchWeather,
+		privacyIndicator,
+		togglePrivacyIndicator,
+		capturesEnabled,
+		toggleCaptures,
+		controlButtons,
+		changeControlButtons,
+		dockLens,
+		toggleDockLens,
+		whatsNewSeen,
+		markWhatsNewSeen,
 		tempUnitFahrenheit,
 		toggleTempUnit,
 		cityName,
@@ -1438,6 +1730,7 @@ export function useSettings() {
 		showCityDropdown,
 		setShowCityDropdown,
 		selectCity,
+		cancelCitySearch,
 		handleCityClear,
 
 		// Widgets
@@ -1454,10 +1747,14 @@ export function useSettings() {
 		dockPreviewEnabled,
 		toggleDockPreview,
 		dockShowBackgroundApps,
+		dockShowHiddenIcons,
+		toggleDockShowHiddenIcons,
 		toggleDockShowBackgroundApps,
 		dockIconOnly,
 		toggleDockIconOnly,
 		dockIconStyle,
+		dockIconTone,
+		handleDockIconToneChange,
 		handleDockIconStyleChange,
 		dockBadges,
 		toggleDockBadges,
@@ -1509,6 +1806,10 @@ export function useSettings() {
 		toggleBrightnessOverlay,
 		brightnessEdgeEnabled,
 		toggleBrightnessEdge,
+		volumeOverlayPosition,
+		handleVolumeOverlayPositionChange,
+		brightnessOverlayPosition,
+		handleBrightnessOverlayPositionChange,
 
 		// Updates
 		updateStatus,

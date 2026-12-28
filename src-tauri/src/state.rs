@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicIsize, AtomicU32},
-    Mutex, OnceLock,
+    Mutex, Once, OnceLock,
 };
 use tauri::{AppHandle, PhysicalPosition, PhysicalSize};
 
@@ -15,6 +15,9 @@ pub static CURRENT_NOTCH_OVERLAP: AtomicI32 = AtomicI32::new(-1);
 pub static NATIVE_TASKBAR_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// A scoped native tray operation temporarily exposes Explorer's UI to UIA.
 pub static TRAY_INTERACTION_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// Windows has asked to end the session (sign-out, restart, shutdown). The
+/// taskbar must not be hidden again meanwhile; cleared if it is cancelled.
+pub static SESSION_ENDING: AtomicBool = AtomicBool::new(false);
 /// Set first on every quit/restart path. While windows and webviews are torn
 /// down, Tauri's window table is mutably borrowed; a window call arriving then
 /// (from the mouse hook or a background loop) panics with "RefCell already
@@ -36,17 +39,55 @@ pub static MENU_IS_OPEN: AtomicBool = AtomicBool::new(false);
 pub static DOCK_SHELL_INTERACTION: AtomicBool = AtomicBool::new(false);
 /// Start may dismiss itself on right-button down before the webview opens its menu.
 pub static DOCK_START_PRESS_MS: AtomicI64 = AtomicI64::new(0);
-// The dock window's handle, for the mouse hook to tell whether a press lands
-// on the dock (which closes its own menus) or outside it.
+/// Handles of the three windows that live as long as Bloom, for the threads
+/// that follow the cursor. Asking Tauri for a window's handle, scale or
+/// visibility is a round trip through the main thread; Win32 answers from any.
+pub static MAIN_HWND: AtomicIsize = AtomicIsize::new(0);
 pub static DOCK_HWND: AtomicIsize = AtomicIsize::new(0);
+pub static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
+/// Foreground window before the Add App popup activated the dock, restored
+/// when the popup closes without another app taking focus.
+pub static DOCK_PREVIOUS_FOREGROUND: AtomicIsize = AtomicIsize::new(0);
+/// True while the Add App popup needs the dock to stay activatable so its
+/// text field receives keyboard input.
+pub static DOCK_KEYBOARD_FOCUS: AtomicBool = AtomicBool::new(false);
 pub static MENU_RECT: Mutex<Option<IntRect>> = Mutex::new(None);
 pub static ICON_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+
+/// WebView2 device pixel ratios reported by each window. They include Windows
+/// text scaling, unlike `Window::scale_factor`, so CSS-pixel rectangles must be
+/// converted to physical pixels with these ratios.
+static WEBVIEW_SCALES: OnceLock<Mutex<HashMap<String, f64>>> = OnceLock::new();
+
+pub fn store_webview_scale(label: &str, scale: Option<f64>) {
+    let Some(scale) = scale.filter(|s| s.is_finite() && *s > 0.0) else {
+        return;
+    };
+    if let Ok(mut scales) = WEBVIEW_SCALES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+    {
+        scales.insert(label.to_string(), scale.clamp(0.5, 4.0));
+    }
+}
+
+/// The ratio reported by `label`, or `fallback` before the window reports one.
+pub fn webview_scale(label: &str, fallback: f64) -> f64 {
+    WEBVIEW_SCALES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|scales| scales.get(label).copied())
+        .unwrap_or(fallback)
+}
 
 pub static INSTALLED_APPS_CACHE: OnceLock<Mutex<Vec<AppInfo>>> = OnceLock::new();
 pub static IS_SCANNING: AtomicBool = AtomicBool::new(false);
 
 pub static BRIGHTNESS_SENDER: OnceLock<Sender<u32>> = OnceLock::new();
 pub static CURRENT_BRIGHTNESS: AtomicU32 = AtomicU32::new(50);
+/// Done once the screen has said its brightness, or that it has none to say.
+pub static BRIGHTNESS_READ: Once = Once::new();
 pub static CURRENT_VOLUME: AtomicU32 = AtomicU32::new(50);
 pub static LAST_BRIGHTNESS_CHANGE: AtomicI64 = AtomicI64::new(0);
 pub static ANY_MEDIA_PLAYING: AtomicBool = AtomicBool::new(false);
@@ -110,3 +151,26 @@ pub static SETTINGS_CACHE: OnceLock<Mutex<HashMap<String, serde_json::Value>>> =
 /// Serialize read/modify/write settings commands from all four webviews.
 pub static SETTINGS_FILE_LOCK: Mutex<()> = Mutex::new(());
 pub static PINNED_FILE_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webview_scale_uses_the_reported_value_and_ignores_invalid_ones() {
+        store_webview_scale("test-webview", Some(1.425));
+        assert_eq!(webview_scale("test-webview", 1.0), 1.425);
+        store_webview_scale("test-webview", Some(f64::NAN));
+        store_webview_scale("test-webview", Some(0.0));
+        assert_eq!(webview_scale("test-webview", 1.0), 1.425);
+        assert_eq!(webview_scale("test-missing", 1.25), 1.25);
+    }
+
+    #[test]
+    fn webview_scale_clamps_absurd_ratios() {
+        store_webview_scale("test-clamp-high", Some(99.0));
+        assert_eq!(webview_scale("test-clamp-high", 1.0), 4.0);
+        store_webview_scale("test-clamp-low", Some(0.01));
+        assert_eq!(webview_scale("test-clamp-low", 1.0), 0.5);
+    }
+}

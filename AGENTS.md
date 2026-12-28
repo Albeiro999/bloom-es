@@ -15,6 +15,7 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 - `bun test tests/` — pure-function TypeScript tests. They live in `tests/` (not `src/`) because `tsconfig.json` type-checks `src` and does not know `bun:test`; mock `localStorage` on `globalThis` and `await import("../src/...")` when a module reads it at load time
 - `cargo fmt --check`, `cargo check --locked`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked` in `src-tauri` — CI's Rust gates; warnings fail the build
 - `cargo test --locked` in `src-tauri` — pure-function unit tests. Runs fast on Windows and runs in CI
+- `bun run web` serves the website on port 1440 and `bun run web:build` type-checks and builds it into `dist-web`
 - `bun run bump <x.y.z>` — bumps `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock` together
 
 ## Architecture
@@ -22,18 +23,33 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 - Four webview windows, each a separate Vite/HTML entry: `main` = notch (`index.html` → `src/main.tsx` → `src/App.tsx`), `dock` (`dock.html` → `src/Dock.tsx`), `overlay` (`overlay.html` → `src/Overlay.tsx`), `settings` (`settings.html` → `src/Settings.tsx`). Adding or renaming a window means editing `src-tauri/tauri.conf.json`, `vite.config.ts` inputs, the HTML file, and `src-tauri/capabilities/default.json`
 - Rust entrypoint is `src-tauri/src/main.rs`; `lib.rs` is an empty stub. Every `#[tauri::command]` must be registered in the `generate_handler!` list in `main.rs`
 - `commands.rs` = IPC surface; `services.rs` = long-lived Win32 hooks/workers (keyboard hook, thumbnail capture, audio visualizer, AppBar registration); `utils.rs` = settings cache and file IO; `state.rs`/`types.rs` = shared statics/types
+- One thread (`bloom-cursor-worker`) follows the pointer for the notch, the dock and the HUDs. It uses the handles in `state.rs` (`MAIN_HWND`, `DOCK_HWND`, `OVERLAY_HWND`) and Win32, never Tauri's window getters: each of those is a round trip through the main thread. A command that changes what it depends on calls `services::wake_cursor_worker()`, and what the visualizer depends on, `services::wake_visualizer()`
+- New native features get a module of their own instead of growing `commands.rs`: `launcher.rs` (search shortcut, keyboard focus, file index), `quick_actions.rs` (microphone, keep awake, dark mode, audio outputs, power, programs that hang), `captures.rs` (screenshots and their text), `privacy_watch.rs` (who uses the microphone or the camera), `system.rs`, `dock_drop.rs`, `taskbar_pins.rs`
+- The search shortcut is registered by the notch once it can hear it, and again whenever its settings change (`apply_search_hotkey` from `App.tsx`). `src/searchHotkey.ts` picks a spare one when another program holds the chosen one
+- The notch shows one thing at a time: `bloomMode` in `App.tsx` plus the cards that cover it (due reminder, new screenshot, greeting of the day). A panel is mounted with `panel("<mode>", …)`, which gives it its motion and an error boundary; heavy ones are `lazy`
+- The Dock's pieces: `DockMenu` (right click), `DockPreview` (window thumbnails), `FolderStack`, `FlowerPicker` (change a program's flower), with their logic in `dockLens.ts` (magnifier), `dockMenuNav.ts` (keyboard) and `dockGeometry.ts` (what is drawn, what takes clicks and how the row shrinks to fit)
+- The volume and brightness bars are `components/HudCard`, shared by the overlay and the Settings preview. The welcome is `components/Onboarding`; its three styles are sets of settings in `onboardingState.ts`
+- Bloom icons: `src/bloomIcons/apps/*.tsx` is the catalog (names, petals, colors and a 24×24 symbol drawn with `var(--a)` and `var(--b)`), `match.ts` picks one by program name, `flowers.ts` holds the ones the user changed. To add a program, add an entry; `tests/bloomIcons.test.ts` checks the catalog
 - Backend→frontend events use `app.emit`: `settings-changed`, `settings-external-changed`, `media-update`, `volume-change`, `brightness-change`, `dock-overlap`, `notch-overlap`, `windows-changed`, `update-available`, `auto-update-status`. Listen via `@tauri-apps/api/event`
+
+## Website
+
+- `web/` is https://albeiro999.github.io/bloom-es/, in Spanish with voseo. The Island, the Dock and the Settings it shows are the ones in `src/`, each in an iframe (`web/pc/*.html`): `bridge.ts` stands in for Tauri and `host.ts` for the backend, with a pretend PC. A new command that a window calls at start needs its answer in `host.ts`
+- The page is a day: every section has its hour in `data-time`, and the scroll moves the clock, the light and the two flowers (`story.ts`). `hours.ts` is what happens at each hour, `windows.ts` the programs that open from the Dock and `music.ts` the song, made on the spot
+- The 3D is plain WebGL 2 in `web/world/`: `backdrop.ts` (sky, mountain and lake), `glass.ts` (letters and flowers), `pane.ts` (the sheets behind the words) and `garden.ts` (the whole catalog). Without WebGL the page falls back to `fondo.webp` and flat glass; with reduced motion it draws only when something changes
+- The `web` job of `build-es.yml` publishes it to the `gh-pages` branch after each push to `plus`; never edit that branch by hand
 
 ## Settings
 
-- Stored in `%APPDATA%/bloom/settings.json` as a flat object of `bloom-`-prefixed keys; all values are strings (`"true"`/`"false"` for booleans). `SETTINGS.md` documents every key
+- Stored in `%APPDATA%\com.sehaz.bloom\settings.json` as a flat object of `bloom-`-prefixed keys; all values are strings (`"true"`/`"false"` for booleans). `SETTINGS.md` documents every key
 - UI write path: set `localStorage`, then `invoke("save_setting")` → backend caches it and emits `settings-changed`. External file edits are watched and emitted as `settings-external-changed`
 - `src/hooks/useSettingsSync.ts` is the single sync hook for both events and normalizes string booleans/numbers
-- The CSP in `tauri.conf.json` allow-lists network origins (weather APIs only); add new origins there. New Tauri plugins also need permissions in `capabilities/default.json`
+- Every window copies `settings.json` into its `localStorage` before it draws (`fillMirror` in `src/hooks/settingsMirror.ts`), so components can read a setting synchronously. A `bloom-*` key that lives only in `localStorage` must be in `LOCAL_ONLY_KEYS` there, or it is dropped at the next start
+- The CSP in `tauri.conf.json` allow-lists network origins (weather, lyrics and the check for a new release); add new origins there. New Tauri plugins also need permissions in `capabilities/default.json`
 
 ## Localization
 
-- Every feature or fix that adds or changes app-facing text must include the English entries in `src/i18n/locales/en.json` and use the helpers in `src/i18n`. This includes settings labels/descriptions, menus, onboarding, dialogs, notices, tooltips, placeholders, and accessibility labels. Do not hardcode new English UI text. Logs, internal identifiers, and names/content supplied by Windows or the user are not translations. `website/` is separate from the app catalogs.
+- Every feature or fix that adds or changes app-facing text must include the English entries in `src/i18n/locales/en.json` and use the helpers in `src/i18n`. This includes settings labels/descriptions, menus, onboarding, dialogs, notices, tooltips, placeholders, and accessibility labels. Do not hardcode new English UI text. Logs, internal identifiers, and names/content supplied by Windows or the user are not translations. The website is separate from the app catalogs: its text is in `web/`.
 - Keep standard i18next JSON v4: nested message keys, `{{name}}` placeholders, and plural keys such as `message_one` / `message_other`. Use `t("semantic.key", { name })` or `tCount("semantic.message", count)`. Translate complete messages rather than concatenated sentence fragments. Do not introduce a custom catalog format or plural/interpolation engine.
 - English is the complete source of truth. Other language files may be partial; missing or invalid messages must safely fall back to English, including plurals. Do not require every language to be updated for a new feature, copy untranslated English into target catalogs, or generate unreviewed translations to fill coverage. When English meaning changes, use a new semantic key or explicitly request review of existing translations.
 - Components that render localized text must call `useTranslation()` to update on language changes. Include the locale in memo dependencies when caching localized output. Use stable identifiers for program behavior, never displayed/translated labels. Keep language persistence and cross-window updates on the existing settings sync path.
@@ -44,5 +60,5 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 ## Gotchas
 
 - The app hides the native Windows taskbar and registers AppBars while running. Any new exit/restart path must restore the taskbar and unregister AppBars, like the tray menu in `main.rs` does. A marker file restores it after a crash
-- The `windows` crate is pinned to 0.61 with an explicit feature list in `Cargo.toml`; add features there when using new Win32 APIs
-- Commits follow conventional commits (`feat:`, `fix:`); release notes are generated from them and commits touching only `website/*`, `.github/*`, or `*.md` are filtered out
+- The `windows` crate is pinned to 0.62 with an explicit feature list in `Cargo.toml`; add features there when using new Win32 APIs
+- Commits follow conventional commits (`feat:`, `fix:`); the notes of a release are `NOVEDADES.md`, rewritten for each one. A push to `plus` publishes `v<version>` once: to publish again, `bun run bump` first

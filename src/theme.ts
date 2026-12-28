@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { mirrorSetting } from "./hooks/settingsEvents";
 
 let themeRevision = 0;
@@ -110,6 +109,22 @@ function hslToHex(h: number, s: number, l: number): string {
 	return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+/** Text that reads on a color: white, unless the color is too light for it. */
+export function textOn(hex: string): "#ffffff" | "#1c1c1e" {
+	const full = hex.replace("#", "").replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3");
+	const [r, g, b] = [0, 2, 4].map((i) => {
+		const c = (parseInt(full.slice(i, i + 2), 16) || 0) / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	return 1.05 / (luminance + 0.05) >= 3 ? "#ffffff" : "#1c1c1e";
+}
+
+function setAccent(root: HTMLElement, hex: string) {
+	root.style.setProperty("--bloom-accent", hex);
+	root.style.setProperty("--bloom-on-accent", textOn(hex));
+}
+
 // Glass blur in px (0-40). Anything unparsable falls back to 20.
 export function parseBlur(raw: string | null): number {
 	const n = parseFloat(raw ?? "");
@@ -169,10 +184,10 @@ export async function applyTheme(
 		root.style.setProperty("--bloom-bg", `rgba(255, 255, 255, ${op})`);
 		root.style.setProperty("--bloom-bg-expanded", `rgba(245, 245, 247, ${opExpanded})`);
 		root.style.setProperty("--bloom-text", "#1c1c1e");
-		root.style.setProperty("--bloom-text-muted", "rgba(28, 28, 30, 0.65)");
+		root.style.setProperty("--bloom-text-muted", "rgba(28, 28, 30, 0.72)");
 		root.style.setProperty("--bloom-border", "rgba(0, 0, 0, 0.12)");
 		root.style.setProperty("--bloom-group-bg", "rgba(0, 0, 0, 0.04)");
-		root.style.setProperty("--bloom-accent", "#007aff");
+		setAccent(root, "#007aff");
 		root.style.setProperty("--bloom-scrollbar-thumb", "rgba(0, 0, 0, 0.15)");
 		root.classList.add("light-mode");
 		root.classList.remove("dark-mode");
@@ -190,7 +205,7 @@ export async function applyTheme(
 		root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
 		root.style.setProperty(
 			"--bloom-text-muted",
-			isLight ? "rgba(28, 28, 30, 0.65)" : "rgba(255, 255, 255, 0.65)"
+			isLight ? "rgba(28, 28, 30, 0.72)" : "rgba(255, 255, 255, 0.65)"
 		);
 		root.style.setProperty(
 			"--bloom-border",
@@ -200,7 +215,7 @@ export async function applyTheme(
 			"--bloom-group-bg",
 			isLight ? "rgba(0, 0, 0, 0.04)" : "rgba(255, 255, 255, 0.04)"
 		);
-		root.style.setProperty("--bloom-accent", customColor);
+		setAccent(root, customColor);
 		root.style.setProperty(
 			"--bloom-scrollbar-thumb",
 			isLight ? "rgba(0, 0, 0, 0.15)" : "rgba(255, 255, 255, 0.15)"
@@ -229,7 +244,7 @@ export async function applyTheme(
 			root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
 			root.style.setProperty(
 				"--bloom-text-muted",
-				isLight ? "rgba(28, 28, 30, 0.65)" : "rgba(255, 255, 255, 0.65)"
+				isLight ? "rgba(28, 28, 30, 0.72)" : "rgba(255, 255, 255, 0.65)"
 			);
 			root.style.setProperty(
 				"--bloom-border",
@@ -239,7 +254,7 @@ export async function applyTheme(
 				"--bloom-group-bg",
 				isLight ? "rgba(0, 0, 0, 0.04)" : "rgba(255, 255, 255, 0.04)"
 			);
-			root.style.setProperty("--bloom-accent", accentHex);
+			setAccent(root, accentHex);
 			root.style.setProperty(
 				"--bloom-scrollbar-thumb",
 				isLight ? "rgba(0, 0, 0, 0.15)" : "rgba(255, 255, 255, 0.15)"
@@ -266,7 +281,7 @@ export async function applyTheme(
 		root.style.setProperty("--bloom-text-muted", "rgba(255, 255, 255, 0.6)");
 		root.style.setProperty("--bloom-border", "rgba(255, 255, 255, 0.1)");
 		root.style.setProperty("--bloom-group-bg", "rgba(255, 255, 255, 0.04)");
-		root.style.setProperty("--bloom-accent", "#007aff");
+		setAccent(root, "#007aff");
 		root.style.setProperty("--bloom-scrollbar-thumb", "rgba(255, 255, 255, 0.1)");
 		root.classList.add("dark-mode");
 		root.classList.remove("light-mode");
@@ -309,8 +324,7 @@ export function initTheme() {
 	// must not depend on a cache write succeeding (e.g. localStorage quota).
 	applyCurrentTheme();
 	invoke<Record<string, unknown>>("load_settings")
-		.then(async (settings) => {
-			if (disposed || (await reloadIfMirrorWasStale(settings))) return;
+		.then((settings) => {
 			if (disposed) return;
 			for (const key of Object.keys(THEME_DEFAULTS)) {
 				// A delayed startup read cannot undo a newer event, including

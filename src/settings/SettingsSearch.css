@@ -1,0 +1,157 @@
+/* The search of Settings: a field in the sidebar, and what it finds over the page. */
+.settings-search {
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 32px;
+	padding: 0 8px 0 10px;
+	border-radius: 9px;
+	background: var(--fill);
+	color: var(--text-muted);
+	transition: background-color 140ms ease;
+}
+
+.settings-search:is(:hover, :focus-within) {
+	background: var(--fill-hover);
+}
+
+.settings-search:has(input:focus-visible) {
+	outline: 2px solid var(--text-color);
+	outline-offset: -1px;
+}
+
+.settings-search > svg {
+	flex: none;
+	pointer-events: none;
+}
+
+.settings-container .settings-search > input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: var(--text-color);
+	font-size: 12.5px;
+	user-select: text;
+}
+
+.settings-search > kbd {
+	flex: none;
+	font: inherit;
+	font-size: 10.5px;
+	pointer-events: none;
+}
+
+.settings-search:focus-within > kbd {
+	display: none;
+}
+
+.settings-container .settings-search > button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	margin-right: -2px;
+	border-radius: 6px;
+}
+
+.settings-container .settings-search > button:hover {
+	background: var(--fill-hover);
+	color: var(--text-color);
+}
+
+.settings-search-found {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	box-sizing: border-box;
+	width: 344px;
+	max-height: min(440px, 100vh - 120px);
+	padding: 6px;
+	overflow-y: auto;
+	border: 1px solid var(--bloom-border);
+	border-radius: 14px;
+	background: var(--popup);
+	box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+	color: var(--text-color);
+	animation: settings-in 160ms var(--ease-out);
+}
+
+.light-mode .settings-search-found {
+	box-shadow: 0 14px 40px rgba(24, 34, 58, 0.22);
+}
+
+.settings-search-found h2 {
+	margin: 8px 10px 4px;
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.settings-search-found [role="group"]:first-child h2 {
+	margin-top: 4px;
+}
+
+.settings-search-found [role="option"] {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 6px 10px 7px;
+	border-radius: 9px;
+	cursor: pointer;
+}
+
+.settings-search-found [aria-selected="true"] {
+	background: var(--fill-hover);
+}
+
+.settings-search-found [role="option"]:active {
+	transform: scale(0.985);
+}
+
+.settings-search-found :is(.settings-search-name, small) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.settings-search-name {
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+/* The letters that match stay lit; the rest of the name steps back. */
+.settings-search-name:has(mark) {
+	color: var(--text-muted);
+}
+
+.settings-search-name mark {
+	background: none;
+	color: var(--text-color);
+}
+
+.settings-search-found small {
+	color: var(--text-muted);
+	font-size: 11px;
+	line-height: 1.4;
+}
+
+.settings-search-found p {
+	margin: 0;
+	padding: 18px 14px 20px;
+	font-size: 12.5px;
+	text-align: center;
+	text-wrap: balance;
+}
+
+.settings-search-found p small {
+	display: block;
+	margin-top: 3px;
+}

@@ -1,0 +1,162 @@
+import { Search, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { t, useTranslation } from "../i18n";
+import type { Range } from "../search/rank";
+import { findSettings, type SettingsHit } from "./settingsIndex";
+import "./SettingsSearch.css";
+
+export interface SettingsSearchProps {
+	onGoTo: (tab: string, previewId?: string) => void;
+}
+
+/** The name with the letters that match lit up, as in the Buscador. */
+function Name({ text, lit }: { text: string; lit: Range[] }) {
+	const parts: ReactNode[] = [];
+	let at = 0;
+	for (const [start, end] of lit) {
+		parts.push(text.slice(at, start), <mark key={start}>{text.slice(start, end)}</mark>);
+		at = end;
+	}
+	return (
+		<span className="settings-search-name">
+			{parts}
+			{text.slice(at)}
+		</span>
+	);
+}
+
+/** Search box over every setting (Ctrl+F). */
+export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
+	useTranslation();
+	const id = useId();
+	const input = useRef<HTMLInputElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const [query, setQuery] = useState("");
+	const [open, setOpen] = useState(false);
+	const [active, setActive] = useState(0);
+
+	useEffect(() => {
+		const onKeyDown = (e: globalThis.KeyboardEvent) => {
+			if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "f") return;
+			// Before the browser opens its own search.
+			e.preventDefault();
+			input.current?.select();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+
+	const groups = open && query.trim() ? findSettings(query, t) : null;
+	const hits = groups?.flatMap((group) => group.hits) ?? [];
+
+	useEffect(() => {
+		list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+	}, [active, query]);
+
+	const search = (text: string) => {
+		setQuery(text);
+		setActive(0);
+		setOpen(true);
+	};
+	const choose = ({ entry }: SettingsHit) => {
+		search("");
+		// The row takes the keyboard; a tab leaves it nowhere, so its button does.
+		if (!entry.previewId) document.getElementById(`tab-${entry.tab}`)?.focus();
+		onGoTo(entry.tab, entry.previewId);
+	};
+	const onKeyDown = (e: KeyboardEvent) => {
+		if (e.key === "Escape") {
+			if (query) search("");
+			else input.current?.blur();
+		} else if (e.key === "Enter") {
+			if (hits[active]) choose(hits[active]);
+		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			const step = e.key === "ArrowDown" ? 1 : -1;
+			if (hits.length) setActive((active + step + hits.length) % hits.length);
+			else setOpen(true);
+		} else return;
+		e.preventDefault();
+	};
+
+	return (
+		<div
+			className="settings-search"
+			role="search"
+			onBlur={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+			}}
+		>
+			<Search size={14} strokeWidth={2} aria-hidden="true" />
+			<input
+				ref={input}
+				type="text"
+				role="combobox"
+				aria-label={t("settings.plus.find.label")}
+				aria-autocomplete="list"
+				aria-expanded={hits.length > 0}
+				aria-controls={`${id}-list`}
+				aria-activedescendant={hits.length ? `${id}-${active}` : undefined}
+				autoComplete="off"
+				spellCheck={false}
+				placeholder={t("settings.plus.find.placeholder")}
+				value={query}
+				onChange={(e) => search(e.target.value)}
+				onFocus={() => setOpen(true)}
+				onKeyDown={onKeyDown}
+			/>
+			{query ? (
+				<button
+					type="button"
+					aria-label={t("notch.search.clear")}
+					title={t("notch.search.clear")}
+					// The keyboard stays in the field.
+					onMouseDown={(e) => e.preventDefault()}
+					onClick={() => search("")}
+				>
+					<X size={12} strokeWidth={2.25} aria-hidden="true" />
+				</button>
+			) : (
+				<kbd aria-hidden="true">{t("settings.plus.find.shortcut")}</kbd>
+			)}
+			{groups && (
+				<div className="settings-search-found">
+					{groups.length === 0 && (
+						<p role="status">
+							{t("settings.plus.find.none", { query: query.trim() })}
+							<small>{t("settings.plus.find.noneHint")}</small>
+						</p>
+					)}
+					<div
+						ref={list}
+						id={`${id}-list`}
+						role="listbox"
+						aria-label={t("notch.search.results")}
+						onMouseDown={(e) => e.preventDefault()}
+					>
+						{groups.map((group) => (
+							<div key={group.tab} role="group" aria-label={t(`settings.tabs.${group.tab}`)}>
+								<h2 aria-hidden="true">{t(`settings.tabs.${group.tab}`)}</h2>
+								{group.hits.map((hit) => {
+									const at = hits.indexOf(hit);
+									return (
+										<div
+											key={hit.entry.previewId ?? ""}
+											id={`${id}-${at}`}
+											role="option"
+											aria-selected={at === active}
+											onPointerMove={() => setActive(at)}
+											onClick={() => choose(hit)}
+										>
+											<Name text={hit.label} lit={hit.lit} />
+											{hit.desc && <small>{hit.desc}</small>}
+										</div>
+									);
+								})}
+							</div>
+						))}
+					</div>
+				</div>
+			)}
+		</div>
+	);
+}

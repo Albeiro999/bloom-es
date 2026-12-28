@@ -1,0 +1,252 @@
+/* The Weather view: one picture with the forecast on it, below the notch's
+   36px strip. The scene brings its own light, so the text is white in every
+   theme. */
+.wx {
+	position: absolute;
+	inset: 36px 8px 8px;
+	overflow: hidden;
+	isolation: isolate;
+	border-radius: 14px;
+	background: #14224a;
+	color: #fff;
+	font-size: 10.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	text-shadow: 0 1px 2px rgba(4, 10, 28, 0.35);
+	user-select: none;
+}
+
+:where(.wx) :is(h2, p, ol, ul) {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wx-now {
+	position: absolute;
+	left: 14px;
+	top: 9px;
+}
+
+.wx-now h2 {
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+}
+
+.wx-temperature {
+	margin-left: -2px;
+	font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+	font-size: 48px;
+	font-weight: 300;
+	line-height: 48px;
+	letter-spacing: -2px;
+}
+
+.wx-condition {
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+}
+
+.wx-details {
+	position: absolute;
+	left: 14px;
+	right: 14px;
+	top: 98px;
+	display: flex;
+	justify-content: space-between;
+}
+
+.wx-details svg {
+	margin-right: 2px;
+	vertical-align: -1px;
+}
+
+.wx-read-at {
+	position: absolute;
+	right: 14px;
+	top: 10px;
+	padding: 2px 8px;
+	border-radius: 9px;
+	background: rgba(4, 10, 28, 0.6);
+	line-height: 14px;
+}
+
+.wx-ahead {
+	position: absolute;
+	inset: 122px 14px 8px;
+	display: flex;
+	justify-content: space-between;
+}
+
+.wx-hours {
+	position: relative;
+	margin-left: -4px;
+}
+
+.wx-hours ol {
+	height: 100%;
+	display: flex;
+}
+
+.wx-hours li {
+	width: 24.5px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.wx-hours b {
+	height: 48px;
+	font-weight: 600;
+}
+
+.wx-hours li > span {
+	margin-top: auto;
+	line-height: 15px;
+	opacity: 0.8;
+}
+
+.wx-hours small {
+	margin-left: 1px;
+	font-size: 8px;
+}
+
+.wx-curve {
+	position: absolute;
+	left: 0;
+	top: 17px;
+	overflow: visible;
+	fill: none;
+	stroke: rgba(255, 255, 255, 0.7);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+
+.wx-days {
+	width: 130px;
+	display: grid;
+	/* As wide as the longest day and temperature need, the same in every row. */
+	grid-template-columns: auto auto auto 1fr auto;
+	column-gap: 5px;
+	align-content: space-between;
+}
+
+.wx-days li {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
+	align-items: center;
+	line-height: 15px;
+}
+
+.wx-day {
+	text-transform: capitalize;
+}
+
+.wx-min {
+	text-align: right;
+	opacity: 0.75;
+}
+
+.wx-max {
+	text-align: right;
+	font-weight: 600;
+}
+
+.wx-range {
+	position: relative;
+	height: 4px;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.2);
+}
+
+.wx-range i {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.85);
+}
+
+.wx-range b {
+	position: absolute;
+	top: -1px;
+	width: 6px;
+	height: 6px;
+	margin-left: -3px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 0 0 1.5px rgba(4, 10, 28, 0.55);
+}
+
+/* On the plain, clear of the mountain */
+.wx-notice {
+	position: absolute;
+	inset: 104px 0 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* The answer usually comes before there is time to read these. */
+.wx-notice .is-late,
+.wx-read-at {
+	animation: wx-in 200ms 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.wx-now,
+.wx-details,
+.wx-ahead {
+	animation: wx-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.wx-details {
+	animation-delay: 35ms;
+}
+
+.wx-ahead {
+	animation-delay: 70ms;
+}
+
+@keyframes wx-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+.wx-notice button {
+	height: 32px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 9px;
+	background: #fff;
+	color: #14224a;
+	font: inherit;
+	cursor: pointer;
+}
+
+.wx-notice button:active {
+	transform: scale(0.97);
+}
+
+.wx-notice button:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wx-now,
+	.wx-details,
+	.wx-ahead,
+	.wx-read-at,
+	.wx-notice .is-late {
+		animation: none;
+	}
+}

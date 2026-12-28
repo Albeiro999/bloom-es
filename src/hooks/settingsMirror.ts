@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { mirrorSetting } from "./settingsEvents";
 
 // Keys that live only in localStorage by design and never in settings.json.
 const LOCAL_ONLY_KEYS = new Set([
@@ -11,36 +12,35 @@ const LOCAL_ONLY_KEYS = new Set([
 	"bloom-shelf-items",
 	// Clipboard history; persisted only when bloom-clipboard-persist is on.
 	"bloom-clipboard-history",
+	// What the search opened before, to rank it; never leaves this window.
+	"bloom-search-history",
 	// Legacy name, only read as a fallback for bloom-media-visualizer-enabled.
 	"bloom-visualizer-enabled"
 ]);
 
-// What this window's first render saw: useState initializers read localStorage.
-const mirroredAtStartup = Object.keys(localStorage).filter((key) => key.startsWith("bloom-"));
+const isOurs = (key: string) => key.startsWith("bloom-");
 
 /**
- * localStorage mirrors settings.json so windows can paint before settings
- * load. A key that settings.json no longer has (edited while Bloom was closed,
- * or dropped by an import) would otherwise keep coming back from the mirror.
- * If this window started from such a stale value, the stale keys are removed
- * and the window reloads once, so it starts from the defaults. Resolves to
- * true when a reload was triggered.
+ * localStorage mirrors settings.json, and what a window shows first is read
+ * from there. Brings it up to date before the window renders:
+ * - What the file has goes in. The mirror can lack it (a restored backup, a
+ *   cleared webview): the notes and the reminders would show empty, and then be
+ *   saved over the real ones.
+ * - What the file no longer has goes out (edited while Bloom was closed, or
+ *   dropped by an import). It would keep coming back.
  */
-export async function reloadIfMirrorWasStale(settings: Record<string, unknown> | null | undefined) {
-	const fileKeys = Object.keys(settings ?? {}).filter((key) => key.startsWith("bloom-"));
-	const stale = mirroredAtStartup.filter(
-		(key) => !fileKeys.includes(key) && !LOCAL_ONLY_KEYS.has(key)
-	);
-	if (stale.length === 0) return false;
+export async function fillMirror() {
+	const settings = await invoke<Record<string, unknown> | null>("load_settings").catch(() => null);
+	// Not read this time: what is here is all there is to show.
+	if (!settings) return;
+	const saved = Object.entries(settings).filter(([key]) => isOurs(key));
 	// A missing or unreadable settings.json also loads as {}. Then localStorage
 	// is still the only copy (installs from before settings.json), so keep it.
-	if (
-		fileKeys.length === 0 &&
-		!(await invoke<boolean>("settings_file_readable").catch(() => false))
-	) {
-		return false;
+	if (!saved.length && !(await invoke<boolean>("settings_file_readable").catch(() => false)))
+		return;
+	for (const key of Object.keys(localStorage)) {
+		if (isOurs(key) && !(key in settings) && !LOCAL_ONLY_KEYS.has(key))
+			localStorage.removeItem(key);
 	}
-	stale.forEach((key) => localStorage.removeItem(key));
-	location.reload();
-	return true;
+	for (const [key, value] of saved) mirrorSetting(key, value);
 }

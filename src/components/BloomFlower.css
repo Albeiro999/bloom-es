@@ -1,0 +1,60 @@
+.bloom-flower {
+	position: relative;
+	display: block;
+	aspect-ratio: 1;
+}
+
+.bloom-flower > svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.bloom-flower > .bloom-face {
+	inset: 23%;
+	width: 54%;
+	height: 54%;
+	filter: drop-shadow(0 3px 8px rgb(20 10 40 / 0.35));
+	animation: bloom-flower-face 620ms 160ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+/* They open like an iris, one after another. */
+.bloom-flower > svg:first-child > path {
+	transform: rotate(var(--turn));
+	animation: bloom-flower-petal 820ms calc(var(--i) * 26ms) cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+
+.bloom-flower circle[r="78"] {
+	animation: bloom-flower-shade 500ms 300ms ease both;
+}
+
+@keyframes bloom-flower-petal {
+	from {
+		opacity: 0;
+		transform: rotate(calc(var(--turn) - 70deg)) scale(0.1);
+	}
+	40% {
+		opacity: 1;
+	}
+}
+
+@keyframes bloom-flower-face {
+	from {
+		opacity: 0;
+		transform: scale(0.2) rotate(-50deg);
+	}
+}
+
+@keyframes bloom-flower-shade {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bloom-flower * {
+		animation: none !important;
+	}
+}

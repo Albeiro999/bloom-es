@@ -39,6 +39,9 @@ pub struct MediaInfo {
 
 pub enum SystemCommand {
     SetVolume(f32),
+    SetMuted(bool),
+    /// Somebody changed the volume or muted it.
+    VolumeChanged,
     MediaPlayPause,
     MediaNext,
     MediaPrevious,

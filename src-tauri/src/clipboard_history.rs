@@ -3,7 +3,8 @@
 //! A message-only window listens for clipboard changes and sends the copied
 //! text to the frontend as `clipboard-changed`. Content that apps mark as
 //! private (password managers set these formats) is never read or sent, and
-//! neither is what `paste_text` itself puts on the clipboard.
+//! neither is what `paste_text` itself puts on the clipboard. The same window
+//! tells `captures` about every change.
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
@@ -32,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible, RegisterClassExW, SetForegroundWindow, TranslateMessage,
     GWL_EXSTYLE, GW_HWNDNEXT, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW,
-    WS_EX_TOOLWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 /// Longest text kept per copy, counted in characters.
@@ -76,12 +77,12 @@ fn text_from_utf16(units: &[u16]) -> String {
         .collect()
 }
 
-fn clipboard_format(name: PCWSTR) -> u32 {
+pub(crate) fn clipboard_format(name: PCWSTR) -> u32 {
     unsafe { RegisterClipboardFormatW(name) }
 }
 
 /// Opens the clipboard, retrying briefly: another app may be holding it.
-unsafe fn open_clipboard(owner: Option<HWND>) -> bool {
+pub(crate) unsafe fn open_clipboard(owner: Option<HWND>) -> bool {
     for attempt in 0..OPEN_ATTEMPTS {
         if OpenClipboard(owner).is_ok() {
             return true;
@@ -130,18 +131,23 @@ unsafe fn read_text() -> Option<String> {
     Some(text)
 }
 
+/// Whether the copy is marked private. The clipboard must be open.
+pub(crate) unsafe fn is_private() -> bool {
+    let exclude = clipboard_format(w!("ExcludeClipboardContentFromMonitorProcessing"));
+    let can_include = clipboard_format(w!("CanIncludeInClipboardHistory"));
+    is_excluded(
+        IsClipboardFormatAvailable(exclude).is_ok(),
+        read_dword(can_include),
+    )
+}
+
 /// The copied text and whether the copy is marked private. Private content
 /// is not read at all.
 unsafe fn read_current(owner: HWND) -> Option<(String, bool)> {
     if !open_clipboard(Some(owner)) {
         return None;
     }
-    let exclude = clipboard_format(w!("ExcludeClipboardContentFromMonitorProcessing"));
-    let can_include = clipboard_format(w!("CanIncludeInClipboardHistory"));
-    let excluded = is_excluded(
-        IsClipboardFormatAvailable(exclude).is_ok(),
-        read_dword(can_include),
-    );
+    let excluded = is_private();
     let text = if excluded { None } else { read_text() };
     // Always release the clipboard: apps wait on it.
     let _ = CloseClipboard();
@@ -155,6 +161,9 @@ unsafe extern "system" fn listener_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if msg == WM_CLIPBOARDUPDATE {
+        if let Some(app) = APP.get() {
+            crate::captures::clipboard_changed(app, hwnd);
+        }
         // Feature off (the default): do not even open the clipboard.
         let on = APP
             .get()
@@ -259,7 +268,7 @@ unsafe fn write_text(text: &str) -> Result<(), String> {
 
 /// The window the user was working in: the foreground window, or when Bloom
 /// itself has it, the topmost real app window below it.
-unsafe fn last_real_window() -> Option<HWND> {
+pub(crate) unsafe fn last_real_window() -> Option<HWND> {
     let me = GetCurrentProcessId();
     let mut hwnd = GetForegroundWindow();
     for _ in 0..512 {
@@ -280,8 +289,9 @@ unsafe fn is_real_window(hwnd: HWND, my_pid: u32) -> bool {
     if pid == my_pid || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
         return false;
     }
+    // One that never takes the keyboard, as the on-screen keyboard, is not it.
     if GetWindowTextLengthW(hwnd) == 0
-        || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0
+        || (GetWindowLongW(hwnd, GWL_EXSTYLE) as u32) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 != 0
     {
         return false;
     }

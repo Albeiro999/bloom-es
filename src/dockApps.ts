@@ -14,10 +14,42 @@ export interface AppInfo {
 	icon_path?: string;
 }
 
+// Resolve names and paths against the current pins, including in-flight user edits.
+export async function refreshDockPins(
+	read: () => AppInfo[] | null,
+	resolve: (snapshot: AppInfo[]) => Promise<AppInfo[]>,
+	apply: (apps: AppInfo[]) => void
+) {
+	let snapshot = read();
+	while (snapshot) {
+		const refreshed = await resolve(snapshot);
+		const current = read();
+		if (current === snapshot) {
+			if (
+				refreshed.some(
+					(app, index) => app.path !== current[index].path || app.name !== current[index].name
+				)
+			) {
+				apply(
+					current.map((app, index) => ({
+						...app,
+						name: refreshed[index].name,
+						path: refreshed[index].path
+					}))
+				);
+			}
+			return;
+		}
+		snapshot = current;
+	}
+}
+
 export interface TrayApp {
 	name: string;
 	path: string;
 	tray_ids: string[];
+	/** Per-icon tooltip aligned with `tray_ids`; empty entries use `name`. */
+	tray_names?: string[];
 	window_handles: number[];
 }
 
@@ -61,10 +93,12 @@ export function matchesPackagedExecutable(
 }
 
 /** A browser-installed web app's shell id, such as Chrome._crx_<app id>. */
-export const isWebAppId = (path: string) => !/[\\/]/.test(path) && path.toLowerCase().includes("_crx_");
+export const isWebAppId = (path: string) =>
+	!/[\\/]/.test(path) && path.toLowerCase().includes("_crx_");
 
 const BROWSER_HOSTS = ["chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe"];
-const isBrowserProcess = (path: string) => BROWSER_HOSTS.some((host) => path.toLowerCase().endsWith(host));
+const isBrowserProcess = (path: string) =>
+	BROWSER_HOSTS.some((host) => path.toLowerCase().endsWith(host));
 
 /**
  * What to pin for a dock item. A web app's window runs as its browser
@@ -80,6 +114,27 @@ export function pinnableApp(app: AppInfo, installed: AppInfo[]): AppInfo {
 }
 
 /**
+ * Whether two files only share their name: Photoshop 2023 and 2024, or the
+ * Launcher.exe of two games. A program that an update moved keeps its own name,
+ * and Squirrel apps (Discord, Figma) only change their version folder.
+ */
+export function isOtherProgram(a: AppInfo, b: AppInfo): boolean {
+	const file = (path: string) =>
+		path
+			.toLowerCase()
+			.replace(/\\/g, "/")
+			.replace(/\/app-\d[^/]*(?=\/[^/]+$)/, "");
+	// The name inside a file often comes without spaces ("EpicGamesLauncher").
+	const name = (app: AppInfo) => app.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+	const files = [file(a.path), file(b.path)];
+	return (
+		files[0] !== files[1] &&
+		files.every((path) => /^(?:[a-z]:|\/)\/.+\.exe$/.test(path)) &&
+		name(a) !== name(b)
+	);
+}
+
+/**
  * Whether a pin may stand for a running window found only by its program
  * (the same executable). A browser runs the browser and every web app
  * installed from it, all as one program, so a browser window counts only
@@ -88,7 +143,7 @@ export function pinnableApp(app: AppInfo, installed: AppInfo[]): AppInfo {
  * nothing by its program at all.
  */
 export function canMatchByProgram(pin: AppInfo, window: AppInfo): boolean {
-	if (isWebAppId(pin.path)) return false;
+	if (isWebAppId(pin.path) || isOtherProgram(pin, window)) return false;
 	if (!isBrowserProcess(window.executable ?? window.path)) return true;
 	return pin.name.toLowerCase() === window.name.toLowerCase();
 }
@@ -107,6 +162,60 @@ export function isSameWebApp(a: AppInfo, b: AppInfo): boolean {
 }
 
 const trayPath = (app: TrayApp) => app.path.toLowerCase().replace(/\\/g, "/");
+
+export function selectHiddenTrayApps(tray: TrayApp[], dock: AppInfo[]): TrayApp[] {
+	const represented = new Set(dock.flatMap((app) => app.tray_ids ?? []));
+	const hidden: TrayApp[] = [];
+	for (const app of tray) {
+		const tray_ids: string[] = [];
+		const tray_names: string[] = [];
+		app.tray_ids.forEach((id, index) => {
+			if (!id || represented.has(id)) return;
+			represented.add(id);
+			tray_ids.push(id);
+			tray_names.push(app.tray_names?.[index] ?? "");
+		});
+		if (!tray_ids.length) continue;
+		const next = { ...app, tray_ids };
+		if (app.tray_names) next.tray_names = tray_names;
+		hidden.push(next);
+	}
+	return hidden;
+}
+
+/** Display name for one tray icon, falling back to the app's display name. */
+export function trayIconLabel(app: TrayApp, index: number): string {
+	return app.tray_names?.[index]?.trim() || app.name;
+}
+
+/**
+ * Tray ids to try for a click or right-click: the icon the user picked first,
+ * then the app's other icons if that registry entry is stale.
+ */
+export function trayInteractionIds(app: TrayApp, selected: string): string[] {
+	return [...new Set([selected, ...app.tray_ids].filter(Boolean))];
+}
+
+/** Paths of apps hidden from the dock while they only run in the background. */
+export function parseHiddenBackgroundPaths(value: unknown): string[] {
+	let parsed: unknown = value;
+	if (typeof value === "string") {
+		try {
+			parsed = JSON.parse(value);
+		} catch {
+			return [];
+		}
+	}
+	if (!Array.isArray(parsed)) return [];
+	return [
+		...new Set(
+			parsed
+				.filter((path): path is string => typeof path === "string")
+				.map((path) => path.trim().toLowerCase())
+				.filter(Boolean)
+		)
+	];
+}
 
 const isBrowserHostPath = (p: string) => /(msedge|chrome|brave|vivaldi|firefox)\.exe$/i.test(p);
 

@@ -4,19 +4,26 @@ mod agent_alerts;
 mod battery;
 mod bluetooth;
 mod buds;
+mod captures;
 mod clipboard_history;
 mod commands;
 mod diagnostics;
+mod dock_drop;
 mod dock_extras;
 mod i18n;
 mod jack;
+mod launcher;
 mod onboarding;
+mod privacy_watch;
 mod profiles;
+mod quick_actions;
 mod services;
 mod settings_window;
 mod shelf;
 mod shelf_preview;
 mod state;
+mod system;
+mod taskbar_pins;
 mod transfers;
 mod tray;
 mod types;
@@ -160,6 +167,7 @@ fn main() {
             window_region::set_window_region,
             set_dock_hovered,
             set_dock_popup_active,
+            set_dock_keyboard_focus,
             set_notch_hovered,
             set_notch_visible,
             setup_shelf_drop,
@@ -177,6 +185,11 @@ fn main() {
             refresh_installed_apps,
             save_pinned_apps,
             load_pinned_apps,
+            dock_drop::setup_dock_drop,
+            dock_drop::dock_pins_for_dropped,
+            dock_drop::raise_window_for_drag,
+            dock_drop::open_files_with_app,
+            refresh_pinned_apps,
             clear_icon_cache,
             set_custom_icon,
             remove_custom_icon,
@@ -192,6 +205,7 @@ fn main() {
             get_volume_state,
             get_brightness,
             set_volume,
+            set_volume_muted,
             get_audio_sessions,
             set_app_volume,
             set_app_mute,
@@ -218,6 +232,7 @@ fn main() {
             get_ram_usage,
             get_disk_space,
             get_network_speed,
+            system::get_system_snapshot,
             export_settings_to_file,
             import_settings_from_file,
             reset_settings,
@@ -246,19 +261,32 @@ fn main() {
             bluetooth::bluetooth_unpair,
             bluetooth::bluetooth_refresh_buds,
             usb::usb_list_devices,
-            jack::jack_list_devices
+            jack::jack_list_devices,
+            launcher::apply_search_hotkey,
+            launcher::search_focus,
+            launcher::search_files,
+            launcher::reveal_path,
+            privacy_watch::get_privacy_use,
+            quick_actions::get_quick_state,
+            quick_actions::set_mic_muted,
+            quick_actions::set_keep_awake,
+            quick_actions::set_windows_dark_mode,
+            quick_actions::start_screenshot,
+            quick_actions::lock_windows,
+            quick_actions::get_audio_outputs,
+            quick_actions::set_audio_output,
+            quick_actions::user_is_here,
+            quick_actions::power_action,
+            quick_actions::hung_window,
+            quick_actions::end_hung_program,
+            captures::ocr_image,
+            captures::clean_captures
         ])
         .setup(|app| {
-            if let Err(error) = onboarding::initialize(app.handle()) {
-                crate::diagnostics::record("onboarding_state", &error);
-            }
             init_taskbar_marker(app.handle());
-            // Populate the settings cache before anything else: a webview can
-            // invoke save_setting as soon as it loads, which happens before the
-            // rest of this hook runs.
-            crate::utils::init_settings_cache(app.handle());
             agent_alerts::setup(app.handle());
             transfers::setup(app.handle().clone());
+            privacy_watch::setup(app.handle().clone());
             // Crash-recovery: if a previous session was force-killed while the native
             // taskbar was hidden, restore it now. Runs before the frontend re-hides it
             // (init_dock fires after a delay), so the flag must be removed first.
@@ -285,11 +313,20 @@ fn main() {
             // click-through bit directly. The worst a rebuild does is make the
             // window click-through until the next cursor update.
             let _ = window.set_ignore_cursor_events(true);
+            watch_layered_surface(&window);
             let dock_win = app.get_webview_window("dock").unwrap();
             // Same for the dock window, which has a region too.
             let _ = dock_win.set_ignore_cursor_events(true);
-            if let Ok(hwnd) = dock_win.hwnd() {
-                DOCK_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+            watch_layered_surface(&dock_win);
+            save_memory_while_hidden(&dock_win);
+            for (label, handle) in [
+                ("main", &MAIN_HWND),
+                ("dock", &DOCK_HWND),
+                ("overlay", &OVERLAY_HWND),
+            ] {
+                if let Some(hwnd) = app.get_webview_window(label).and_then(|w| w.hwnd().ok()) {
+                    handle.store(hwnd.0 as isize, Ordering::Relaxed);
+                }
             }
 
             // Sync window rects initially and on event
@@ -368,6 +405,8 @@ fn main() {
                 _ => {}
             });
 
+            // Size the overlay before it becomes layered below:
+            // watch_layered_surface's listener misses resizes made during setup.
             sync_overlays(app.handle());
 
             // Initialize the overlay window — on Windows, set_position doesn't
@@ -377,8 +416,10 @@ fn main() {
                 // Layered from the start, like the notch and dock (see
                 // set_click_through): the overlay has a window region too.
                 let _ = ov_win.set_ignore_cursor_events(true);
+                watch_layered_surface(&ov_win);
                 let _ = ov_win.show();
                 let _ = ov_win.hide();
+                save_memory_while_hidden(&ov_win);
                 let overlay_handle = app.handle().clone();
                 ov_win.on_window_event(move |e| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = e {
@@ -404,8 +445,6 @@ fn main() {
             trigger_app_scan();
             let tx = setup_system_worker(app.handle().clone());
             let _ = COMMAND_SENDER.set(tx.clone());
-            services::setup_keyboard_hook(app.handle().clone());
-            setup_taskbar_hook();
             setup_audio_visualization(app.handle().clone());
             setup_settings_watcher(app.handle().clone());
             diagnostics::record("services_ready", "hooks and settings watcher initialized");
@@ -504,6 +543,12 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
+    // Before run() opens the windows. Their pages call commands as soon as they
+    // load, which is before the setup hook: a setting read then has to be there.
+    if let Err(error) = onboarding::initialize(app.handle()) {
+        diagnostics::record("onboarding_state", &error);
+    }
+    init_settings_cache(app.handle());
     app.run(|_, event| {
         if let tauri::RunEvent::Exit = event {
             diagnostics::record("exit", "restoring native taskbar");
