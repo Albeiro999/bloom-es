@@ -29,10 +29,11 @@ use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-use windows::Win32::UI::Shell::{IShellDispatch, Shell};
+use windows::Win32::UI::Shell::{IShellDispatch, IShellDispatch4, Shell};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindowThreadProcessId,
-    IsHungAppWindow, SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+    IsHungAppWindow, PostMessageW, SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_CLOSE,
+    WM_SETTINGCHANGE,
 };
 
 #[derive(Clone, Serialize)]
@@ -326,6 +327,18 @@ pub async fn lock_windows() -> Result<(), String> {
     unsafe { LockWorkStation() }.map_err(|e| e.to_string())
 }
 
+/// Shows the desktop, or brings the windows back, like Win+D.
+#[tauri::command]
+pub async fn toggle_desktop() -> Result<(), String> {
+    crate::com::SHELL
+        .run(|| unsafe {
+            CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_ALL)
+                .and_then(|shell| shell.ToggleDesktop())
+                .map_err(|e| e.to_string())
+        })
+        .await?
+}
+
 // Somebody at the computer
 
 fn is_lock_screen(path: &str) -> bool {
@@ -408,22 +421,73 @@ unsafe fn window_process(window: HWND) -> u32 {
     process
 }
 
-/// The process of a window that, by Windows' word, stopped answering (about 5
-/// seconds without taking its messages). The shell's own never counts: without it
-/// there is no desktop. A Store app draws inside a frame whose process all of
-/// them share, so the window that matters is the one within.
-unsafe fn hung_process(window: HWND) -> Option<u32> {
+/// The window that belongs to the program itself. A Store app draws inside a frame
+/// whose process all of them share, so the one that matters is the one within.
+unsafe fn program_window(window: HWND) -> Option<HWND> {
     let mut class = [0u16; 64];
     let length = GetClassNameW(window, &mut class) as usize;
-    let window = if String::from_utf16_lossy(&class[..length]) == "ApplicationFrameWindow" {
+    if String::from_utf16_lossy(&class[..length]) == "ApplicationFrameWindow" {
         let within = w!("Windows.UI.Core.CoreWindow");
-        FindWindowExW(Some(window), None, within, PCWSTR::null()).ok()?
+        FindWindowExW(Some(window), None, within, PCWSTR::null()).ok()
     } else {
-        window
-    };
+        Some(window)
+    }
+}
+
+/// The process of a window that, by Windows' word, stopped answering (about 5
+/// seconds without taking its messages). The shell's own never counts: without it
+/// there is no desktop.
+unsafe fn hung_process(window: HWND) -> Option<u32> {
+    let window = program_window(window)?;
     let process = window_process(window);
     (IsHungAppWindow(window).as_bool() && process != window_process(GetShellWindow()))
         .then_some(process)
+}
+
+/// The process to end to be rid of a window by force. `None` when that would take
+/// more than its program along: the desktop, Bloom or every other Store app.
+unsafe fn endable_process(window: HWND) -> Option<u32> {
+    let process = window_process(program_window(window)?);
+    (process != 0 && process != std::process::id() && process != window_process(GetShellWindow()))
+        .then_some(process)
+}
+
+unsafe fn end_process(process_id: u32) -> Result<(), String> {
+    let process = OpenProcess(PROCESS_TERMINATE, false, process_id).map_err(|e| e.to_string())?;
+    let ended = TerminateProcess(process, 1).map_err(|e| e.to_string());
+    let _ = CloseHandle(process);
+    ended
+}
+
+/// Ends the programs of these windows without asking them; the user already
+/// confirmed it. What they had not saved is lost. Windows whose process can't be
+/// ended, or also has windows the user didn't name (a web app runs inside its
+/// browser), are asked to close instead.
+#[tauri::command]
+pub async fn terminate_app_windows(hwnds: Vec<u64>) -> Result<(), String> {
+    let shared: Vec<u32> = crate::services::listed_windows()
+        .into_iter()
+        .filter(|listed| !hwnds.contains(&(*listed as u64)))
+        .filter_map(|listed| unsafe { endable_process(HWND(listed as *mut _)) })
+        .collect();
+    let mut processes = std::collections::BTreeSet::new();
+    let mut result = Ok(());
+    for hwnd in hwnds {
+        let window = HWND(hwnd as *mut _);
+        unsafe {
+            if let Some(process) = endable_process(window).filter(|p| !shared.contains(p)) {
+                processes.insert(process);
+            } else if window_process(window) != 0 {
+                result = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
+                    .map_err(|e| e.to_string())
+                    .and(result);
+            }
+        }
+    }
+    for process in processes {
+        result = unsafe { end_process(process) }.and(result);
+    }
+    result
 }
 
 /// The first of these windows that stopped answering.
@@ -439,10 +503,7 @@ pub async fn hung_window(hwnds: Vec<isize>) -> Option<isize> {
 pub async fn end_hung_program(hwnd: isize) -> Result<(), String> {
     unsafe {
         let hung = hung_process(HWND(hwnd as *mut _)).ok_or("The program is answering again")?;
-        let process = OpenProcess(PROCESS_TERMINATE, false, hung).map_err(|e| e.to_string())?;
-        let ended = TerminateProcess(process, 1).map_err(|e| e.to_string());
-        let _ = CloseHandle(process);
-        ended
+        end_process(hung)
     }
 }
 
@@ -486,6 +547,9 @@ mod tests {
         unsafe {
             assert_eq!(hung_process(GetShellWindow()), None);
             assert_eq!(hung_process(HWND(0x7fff_fff0 as *mut _)), None);
+            // Nor can either be ended by force.
+            assert_eq!(endable_process(GetShellWindow()), None);
+            assert_eq!(endable_process(HWND(0x7fff_fff0 as *mut _)), None);
         }
     }
 

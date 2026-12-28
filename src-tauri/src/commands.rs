@@ -176,6 +176,11 @@ pub async fn shelf_prune(paths: Vec<String>) -> Vec<String> {
 /// have no thumbnail. Returned as a PNG data URI.
 #[tauri::command]
 pub fn shelf_drag_icon() -> Option<String> {
+    static ICON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ICON.get_or_init(draw_shelf_drag_icon).clone()
+}
+
+fn draw_shelf_drag_icon() -> Option<String> {
     use base64::Engine;
 
     let page = image::Rgba([246, 246, 246, 255]);
@@ -694,6 +699,14 @@ fn launch_result(result: windows::core::Result<()>, target: &str) -> Result<(), 
 /// `shell:AppsFolder\<AUMID>` (Store apps) fail without it. Blocking-pool
 /// threads may have no COM (or be MTA), so the call runs on a fresh STA thread.
 unsafe fn shell_open(target: &str) -> Result<(), String> {
+    shell_execute("open", target, None)
+}
+
+unsafe fn shell_execute(
+    verb: &'static str,
+    target: &str,
+    args: Option<String>,
+) -> Result<(), String> {
     let owned = target.to_string();
     std::thread::spawn(move || {
         use windows::Win32::System::Com::{
@@ -705,13 +718,15 @@ unsafe fn shell_open(target: &str) -> Result<(), String> {
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
         let com_initialized =
             CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-        let wide_open: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-        let wide_target: Vec<u16> = owned.encode_utf16().chain(std::iter::once(0)).collect();
+        let verb = windows::core::HSTRING::from(verb);
+        let file = windows::core::HSTRING::from(&owned);
+        let args = windows::core::HSTRING::from(args.unwrap_or_default());
         let mut info = SHELLEXECUTEINFOW {
             cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
-            lpVerb: windows::core::PCWSTR(wide_open.as_ptr()),
-            lpFile: windows::core::PCWSTR(wide_target.as_ptr()),
+            lpVerb: windows::core::PCWSTR(verb.as_ptr()),
+            lpFile: windows::core::PCWSTR(file.as_ptr()),
+            lpParameters: windows::core::PCWSTR(args.as_ptr()),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
@@ -727,46 +742,60 @@ unsafe fn shell_open(target: &str) -> Result<(), String> {
 
 /// Opens a file path, shortcut, or shell application id through the shell.
 fn launch_path(path: &str) -> Result<(), String> {
-    unsafe {
-        // Shortcuts and shell app ids must be launched through the shell itself so
-        // that arguments (Chrome/Edge PWAs) and package identities (Store apps) survive.
-        let shell_target = if path.to_lowercase().ends_with(".lnk") {
-            Some(path.to_string())
-        } else if is_aumid_path(path) {
-            let id = path.trim().trim_start_matches("shell:AppsFolder\\");
-            Some(format!("shell:AppsFolder\\{}", id))
-        } else {
-            None
-        };
+    unsafe { shell_open(&launch_target(path)) }
+}
 
-        if let Some(target) = shell_target {
-            return shell_open(&target);
-        }
+/// What to give the shell to open `path`.
+fn launch_target(path: &str) -> String {
+    // Shortcuts and shell app ids must be launched through the shell itself so
+    // that arguments (Chrome/Edge PWAs) and package identities (Store apps) survive.
+    let shell_target = if path.to_lowercase().ends_with(".lnk") {
+        Some(path.to_string())
+    } else if is_aumid_path(path) {
+        let id = path.trim().trim_start_matches("shell:AppsFolder\\");
+        Some(format!("shell:AppsFolder\\{}", id))
+    } else {
+        None
+    };
 
-        if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
-            return shell_open(&uwp_cmd);
-        }
-
-        use std::path::Path;
-        // AppsFolder entries of classic programs can be saved as a path under a
-        // known-folder GUID (`{7C5A40EF-…}\\Steam\\Steam.exe`), which
-        // ShellExecute cannot open. Resolve it to the real file first.
-        let mut final_path = if path.starts_with('{') {
-            crate::tray::resolve_path(path)
-                .filter(|resolved| Path::new(resolved).exists())
-                .unwrap_or_else(|| path.to_string())
-        } else {
-            path.to_string()
-        };
-
-        // An app installed by Squirrel moves to a new version folder when it
-        // updates (Discord, Slack, GitHub Desktop).
-        if let Some(moved) = crate::utils::moved_squirrel_exe(&final_path) {
-            final_path = moved;
-        }
-
-        shell_open(&final_path)
+    if let Some(target) = shell_target {
+        return target;
     }
+
+    if let Some(uwp_cmd) = crate::commands::get_uwp_launch_cmd(path) {
+        return uwp_cmd;
+    }
+
+    use std::path::Path;
+    // AppsFolder entries of classic programs can be saved as a path under a
+    // known-folder GUID (`{7C5A40EF-…}\\Steam\\Steam.exe`), which
+    // ShellExecute cannot open. Resolve it to the real file first.
+    let mut final_path = if path.starts_with('{') {
+        unsafe { crate::tray::resolve_path(path) }
+            .filter(|resolved| Path::new(resolved).exists())
+            .unwrap_or_else(|| path.to_string())
+    } else {
+        path.to_string()
+    };
+
+    // An app installed by Squirrel moves to a new version folder when it
+    // updates (Discord, Slack, GitHub Desktop).
+    if let Some(moved) = crate::utils::moved_squirrel_exe(&final_path) {
+        final_path = moved;
+    }
+
+    final_path
+}
+
+/// Opens a program as administrator. Windows asks the user first; saying no is
+/// not an error.
+#[tauri::command]
+pub async fn launch_app_as_admin(path: String, args: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        shell_execute("runas", &launch_target(&path), args)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// The current title of a top-level window, or an empty string.
@@ -820,6 +849,7 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
                 LPARAM(&mut scan as *mut (Vec<AppInfo>, Option<isize>) as isize),
             );
         }
+        crate::services::note_listed_windows(&scan.0);
 
         // Per-display dock lists: keep only windows on the calling dock's
         // display, so grouping below only carries that display's windows.
@@ -1090,6 +1120,28 @@ fn last_focused_window() -> Option<HWND> {
     unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(last)) }
         .as_bool()
         .then_some(last)
+}
+
+pub(crate) fn is_settings_hwnd(app: &AppHandle, hwnd: HWND) -> bool {
+    app.get_webview_window("settings")
+        .and_then(|window| window.hwnd().ok())
+        .is_some_and(|settings| settings.0 == hwnd.0)
+}
+
+/// The window in front, as the dock lists it, or the last one that was while one
+/// of Bloom's has the focus. `0` without any.
+#[tauri::command]
+pub async fn get_active_window_hwnd(app: AppHandle) -> u64 {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let front = unsafe { GetForegroundWindow() };
+    let mut process_id = 0u32;
+    unsafe { GetWindowThreadProcessId(front, Some(&mut process_id)) };
+    let active = if process_id == std::process::id() && !is_settings_hwnd(&app, front) {
+        last_focused_window()
+    } else {
+        Some(front)
+    };
+    active.map_or(0, |hwnd| crate::services::dock_window_of(hwnd).0 as u64)
 }
 
 fn is_dock_hwnd(hwnd: isize) -> bool {
@@ -2216,7 +2268,7 @@ pub async fn get_app_icon(
     Ok(file_icon)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String> {
     let path = app
         .path()
@@ -2238,7 +2290,12 @@ pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String
     let content = serde_json::to_string(&apps).map_err(|e| e.to_string())?;
     crate::utils::atomic_write_file(&path, content.as_bytes())?;
     drop(_guard);
-    let _ = app.emit("pinned-apps-changed", ());
+    crate::monitors::emit_to_role(
+        &app,
+        crate::monitors::WindowRole::Dock,
+        "pinned-apps-changed",
+        (),
+    );
     Ok(())
 }
 
@@ -2454,6 +2511,16 @@ pub async fn set_custom_icon(
     cache_key: String,
     icon_data: String,
 ) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || store_custom_icon(&app, cache_key, icon_data))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn store_custom_icon(
+    app: &AppHandle,
+    cache_key: String,
+    icon_data: String,
+) -> Result<String, String> {
     use base64::Engine;
     use image::GenericImageView;
 
@@ -2500,7 +2567,7 @@ pub async fn set_custom_icon(
         .map_err(|e| format!("Failed to encode PNG: {}", e))?;
 
     // Save to custom_icons directory
-    let icons_dir = get_custom_icons_dir(&app)?;
+    let icons_dir = get_custom_icons_dir(app)?;
     let filename = format!("{}.png", sanitize_filename(&cache_key));
     let file_path = icons_dir.join(&filename);
     std::fs::write(&file_path, &png_bytes).map_err(|e| e.to_string())?;
@@ -2772,55 +2839,28 @@ pub fn sync_overlay_position(app: AppHandle) {
     crate::services::sync_overlays(&app);
 }
 
-#[tauri::command]
-pub fn open_wifi_settings() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-availablenetworks:".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
+/// Opens a page of Windows' own. Windows can take a while to answer, so not on
+/// the main thread.
+async fn open_windows_page(uri: &'static str) {
+    let opened = tauri::async_runtime::spawn_blocking(move || unsafe { shell_open(uri) }).await;
+    if let Ok(Err(error)) = opened {
+        crate::diagnostics::record("open_windows_page", &error);
     }
 }
 
 #[tauri::command]
-pub fn open_sound_settings() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:sound".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_wifi_settings() {
+    open_windows_page("ms-availablenetworks:").await;
 }
 
 #[tauri::command]
-pub fn open_notification_center() {
-    unsafe {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            Some(HWND(std::ptr::null_mut())),
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-actioncenter:".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_sound_settings() {
+    open_windows_page("ms-settings:sound").await;
+}
+
+#[tauri::command]
+pub async fn open_notification_center() {
+    open_windows_page("ms-actioncenter:").await;
 }
 
 /// Win+B focuses the notification area and Space opens its hidden-icons menu.
@@ -3878,6 +3918,7 @@ pub async fn quit_bloom(handle: AppHandle) {
 #[tauri::command]
 pub async fn restart_bloom(handle: AppHandle) {
     crate::diagnostics::record("restart", "restoring taskbar and releasing AppBars");
+    let _ = crate::utils::flush_settings_now();
     SHUTTING_DOWN.store(true, Ordering::Relaxed);
     release_appbars(&handle);
     if let Some(w) = handle.get_webview_window("settings") {
@@ -3904,6 +3945,32 @@ pub async fn close_window(hwnd: isize) -> Result<(), String> {
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Closes one window the way its own close button does. A bare WM_CLOSE, which
+/// some programs take as closing all of theirs, is for windows without a button.
+#[tauri::command]
+pub async fn close_single_window(hwnd: u64) -> Result<(), String> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, PostMessageW, GWL_STYLE, SC_CLOSE, WM_CLOSE, WM_SYSCOMMAND, WS_SYSMENU,
+    };
+    let window = HWND(hwnd as *mut _);
+    let has_button = unsafe { GetWindowLongW(window, GWL_STYLE) } as u32 & WS_SYSMENU.0 != 0;
+    let (message, command) = if has_button {
+        (WM_SYSCOMMAND, SC_CLOSE as usize)
+    } else {
+        (WM_CLOSE, 0)
+    };
+    unsafe { PostMessageW(Some(window), message, WPARAM(command), LPARAM(0)) }
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn hide_notch_for_capture(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::services::hide_notch_for_capture(&app))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 fn is_monitor_setting_key(key: &str) -> bool {
@@ -3935,40 +4002,67 @@ pub(crate) static SAVE_COMMAND_LOCK: std::sync::Mutex<()> = std::sync::Mutex::ne
 
 #[tauri::command(async)]
 pub fn save_setting(app: AppHandle, key: String, value: serde_json::Value) -> Result<(), String> {
-    if key == "bloom-profiles" && crate::profiles::save_without_active(&app, &value)? {
-        return Ok(());
+    save_entries(&app, vec![(key, value)])
+}
+
+/// Several settings at once: every window hears of the first with the rest
+/// already in place, and the file is written once.
+#[tauri::command(async)]
+pub fn save_settings_batch(app: AppHandle, entries: HashMap<String, String>) -> Result<(), String> {
+    let entries = entries
+        .into_iter()
+        .map(|(key, value)| (key, value.into()))
+        .collect();
+    save_entries(&app, entries)
+}
+
+fn save_entries(
+    app: &AppHandle,
+    mut entries: Vec<(String, serde_json::Value)>,
+) -> Result<(), String> {
+    if let Some(index) = entries.iter().position(|(key, _)| key == "bloom-profiles") {
+        if crate::profiles::save_without_active(app, &entries[index].1)? {
+            entries.remove(index);
+        }
     }
     let _save_guard = SAVE_COMMAND_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| e.to_string())?
-        .join("settings.json");
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let settings = crate::utils::save_setting_file(&path, key.clone(), value).map_err(|error| {
-        crate::diagnostics::record("settings_save_failed", &format!("key={key} error={error}"));
-        error
-    })?;
+    let settings = crate::utils::queue_settings(entries.clone());
 
     // Broadcast so all windows sync — emit the key as-is (bloom-prefixed)
-    let _ = app.emit(
-        "settings-changed",
-        serde_json::json!({ "key": &key, "value": &settings[&key] }),
-    );
-
-    if is_monitor_setting_key(&key) {
-        re_register_appbars(&app, &settings);
+    for (key, value) in &entries {
+        let _ = app.emit(
+            "settings-changed",
+            serde_json::json!({ "key": key, "value": value }),
+        );
     }
-    if key == crate::monitors::DOCK_PER_MONITOR_APPS_KEY {
-        let _ = app.emit("dock-apps-changed", ());
+
+    if entries.iter().any(|(key, _)| is_monitor_setting_key(key)) {
+        re_register_appbars(app, &settings);
+    }
+    if entries
+        .iter()
+        .any(|(key, _)| key == crate::monitors::DOCK_PER_MONITOR_APPS_KEY)
+    {
+        crate::monitors::emit_to_role(
+            app,
+            crate::monitors::WindowRole::Dock,
+            "dock-apps-changed",
+            (),
+        );
+    }
+    if crate::utils::settings_write_failed() {
+        return crate::utils::flush_settings_now();
     }
     Ok(())
 }
 
 #[tauri::command]
 pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value>, String> {
+    let settings = crate::utils::settings_snapshot();
+    if !settings.is_empty() {
+        return Ok(settings);
+    }
+    // Nothing saved yet, or the file could not be read at startup.
     let path = match app.path().app_config_dir() {
         Ok(p) => p.join("settings.json"),
         Err(_) => return Ok(HashMap::new()),
@@ -3978,7 +4072,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
 
 /// Whether settings.json exists and parses, which load_settings can't tell
 /// apart from a missing file since both load as an empty map.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_file_readable(app: AppHandle) -> bool {
     app.path().app_config_dir().ok().is_some_and(|dir| {
         let path = dir.join("settings.json");
@@ -4202,38 +4296,14 @@ pub async fn set_bluetooth_state(enabled: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-// Settings openers — use ShellExecuteA directly instead of spawning powershell
-
 #[tauri::command]
-pub fn open_bluetooth_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:bluetooth".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_bluetooth_settings() {
+    open_windows_page("ms-settings:bluetooth").await;
 }
 
 #[tauri::command]
-pub fn open_airplane_mode_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:network-airplanemode".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_airplane_mode_settings() {
+    open_windows_page("ms-settings:network-airplanemode").await;
 }
 
 #[tauri::command]
@@ -4263,19 +4333,8 @@ pub async fn get_battery_saver_state() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn open_battery_saver_settings() {
-    unsafe {
-        use windows::Win32::UI::Shell::ShellExecuteA;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let _ = ShellExecuteA(
-            None,
-            windows::core::PCSTR(c"open".as_ptr() as *const u8),
-            windows::core::PCSTR(c"ms-settings:batterysaver".as_ptr() as *const u8),
-            windows::core::PCSTR::null(),
-            windows::core::PCSTR::null(),
-            SW_SHOWNORMAL,
-        );
-    }
+pub async fn open_battery_saver_settings() {
+    open_windows_page("ms-settings:batterysaver").await;
 }
 
 // --- System metrics for status widgets ---
@@ -4539,6 +4598,7 @@ pub async fn export_settings_to_file(
     if window.label() != "settings" {
         return Err("Settings export is only available from the Settings window".into());
     }
+    crate::utils::flush_settings_now()?;
     let source = app
         .path()
         .app_config_dir()
@@ -4656,6 +4716,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    crate::utils::flush_settings_now()?;
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let previous = crate::utils::read_settings_file(&path)?;
     merge_kept_keys(&previous, &mut imported);
@@ -4712,7 +4773,12 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
         re_register_appbars(app, &imported);
     }
     if per_monitor_changed {
-        let _ = app.emit("dock-apps-changed", ());
+        crate::monitors::emit_to_role(
+            app,
+            crate::monitors::WindowRole::Dock,
+            "dock-apps-changed",
+            (),
+        );
     }
 
     Ok(())
@@ -4762,6 +4828,7 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     // replaying the splash after a reset) and what the user wrote or arranged
     // by hand (see is_reset_kept). Everything else falls back to defaults in
     // both the backend and the frontends.
+    crate::utils::flush_settings_now()?;
     let _guard = SETTINGS_FILE_LOCK.lock().map_err(|e| e.to_string())?;
     let mut settings = crate::utils::read_settings_file(&path)?;
     let removed: Vec<String> = settings
@@ -4896,7 +4963,10 @@ pub fn setup_settings_watcher(app: AppHandle) {
                         continue;
                     };
                     crate::utils::read_settings_changed_outside(&settings_path).map(
-                        |new_settings| {
+                        |mut new_settings| {
+                            // What Bloom has not written yet is newer.
+                            let _pending =
+                                crate::utils::overlay_pending_settings(&mut new_settings);
                             let mut cache = crate::state::SETTINGS_CACHE
                                 .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
                                 .lock()
@@ -4956,7 +5026,12 @@ pub fn setup_settings_watcher(app: AppHandle) {
                         crate::monitors::request_reconcile(&app);
                     }
                     if per_monitor_changed {
-                        let _ = app.emit("dock-apps-changed", ());
+                        crate::monitors::emit_to_role(
+                            &app,
+                            crate::monitors::WindowRole::Dock,
+                            "dock-apps-changed",
+                            (),
+                        );
                     }
                 }
             }

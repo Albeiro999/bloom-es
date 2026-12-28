@@ -77,14 +77,7 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch {
 
 pub fn setup(app: AppHandle) {
     follow_setting(&app);
-    for event in ["settings-changed", "settings-external-changed"] {
-        let handle = app.clone();
-        app.listen_any(event, move |event| {
-            if event.payload().contains(SETTING) {
-                follow_setting(&handle);
-            }
-        });
-    }
+    crate::utils::on_setting_change(&app, SETTING, follow_setting);
     // Names come from this list. When Bloom starts during a call it's still empty.
     app.listen_any("installed-apps-updated", |_| {
         let Ok(watch) = WATCH.lock() else { return };

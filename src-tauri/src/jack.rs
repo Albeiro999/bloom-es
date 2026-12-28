@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{implement, Interface, GUID, HSTRING, PCWSTR};
 use windows::Devices::Enumeration::{DeviceInformation, DeviceInformationKind};
 use windows::Win32::Devices::FunctionDiscovery::{
@@ -25,7 +25,7 @@ use windows::Win32::Devices::FunctionDiscovery::{
 };
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
-    eCapture, eRender, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator, IMMEndpoint,
+    eCapture, eConsole, eRender, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator, IMMEndpoint,
     IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator,
     PKEY_AudioEndpoint_FormFactor, DEVICE_STATE, DEVICE_STATE_ACTIVE,
 };
@@ -289,10 +289,13 @@ impl IMMNotificationClient_Impl for Client_Impl {
     }
     fn OnDefaultDeviceChanged(
         &self,
-        _flow: EDataFlow,
-        _role: ERole,
+        flow: EDataFlow,
+        role: ERole,
         _id: &PCWSTR,
     ) -> windows::core::Result<()> {
+        if flow == eRender && role == eConsole {
+            crate::services::default_output_changed();
+        }
         Ok(())
     }
     fn OnPropertyValueChanged(
@@ -331,7 +334,12 @@ pub fn setup_jack_notifications(app: AppHandle) {
                     .and_then(|mut s| std::mem::replace(&mut *s, now));
                 for change in jack_changes(before, now) {
                     if let Some(app) = APP.get() {
-                        let _ = app.emit("wired-audio-connection", change);
+                        crate::monitors::emit_to_role(
+                            app,
+                            crate::monitors::WindowRole::Notch,
+                            "wired-audio-connection",
+                            change,
+                        );
                     }
                 }
             }

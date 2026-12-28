@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{Interface, GUID, HSTRING};
 use windows::Devices::Bluetooth::{BluetoothDevice, BluetoothLEDevice};
 use windows::Devices::Enumeration::{
@@ -477,7 +477,7 @@ static PAIRED_WATCHERS: Mutex<Vec<DeviceWatcher>> = Mutex::new(Vec::new());
 
 fn emit<S: Serialize + Clone>(event: &str, payload: S) {
     if let Some(app) = APP.get() {
-        let _ = app.emit(event, payload);
+        crate::monitors::emit_to_role(app, crate::monitors::WindowRole::Notch, event, payload);
     }
 }
 

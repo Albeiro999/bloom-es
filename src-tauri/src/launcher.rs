@@ -23,7 +23,7 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{GetCurrentThreadId, WaitForSingleObject};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
-    MOD_SHIFT, MOD_WIN, VK_SPACE,
+    MOD_SHIFT, MOD_WIN, VK_F1, VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
@@ -69,8 +69,9 @@ pub struct FileHit {
     pub modified: u64,
 }
 
-/// Turns `alt+space`, `ctrl+alt+space` and the like into (modifiers, key).
-/// Returns None for anything else, including a shortcut without a modifier.
+/// Turns `alt+space`, `ctrl+shift+k`, `win+f2` and the like into (modifiers, key):
+/// a letter, a digit, F1 to F12, the space bar or Tab. Returns None for anything
+/// else, including a shortcut without a modifier or one that writes a capital.
 pub(crate) fn parse_hotkey(text: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
     let mut modifiers = HOT_KEY_MODIFIERS(0);
     let mut key = None;
@@ -80,11 +81,29 @@ pub(crate) fn parse_hotkey(text: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
             "ctrl" => modifiers |= MOD_CONTROL,
             "shift" => modifiers |= MOD_SHIFT,
             "win" => modifiers |= MOD_WIN,
-            "space" if key.is_none() => key = Some(u32::from(VK_SPACE.0)),
+            name if key.is_none() => key = Some(virtual_key(name)?),
             _ => return None,
         }
     }
-    (modifiers.0 != 0).then_some((modifiers, key?))
+    let key = key?;
+    let writes = modifiers == MOD_SHIFT && key != u32::from(VK_SPACE.0);
+    (modifiers.0 != 0 && !writes).then_some((modifiers, key))
+}
+
+fn virtual_key(name: &str) -> Option<u32> {
+    match name.as_bytes() {
+        b"space" => Some(u32::from(VK_SPACE.0)),
+        b"tab" => Some(u32::from(VK_TAB.0)),
+        // Windows numbers these keys like their capital letter or digit.
+        [key] if key.is_ascii_alphanumeric() => Some(u32::from(key.to_ascii_uppercase())),
+        [b'f', number @ ..] if number[0] != b'0' => {
+            let number: u32 = std::str::from_utf8(number).ok()?.parse().ok()?;
+            (1..=12)
+                .contains(&number)
+                .then(|| u32::from(VK_F1.0) + number - 1)
+        }
+        _ => None,
+    }
 }
 
 /// The shortcut to register from now on, or None for no shortcut.
@@ -834,6 +853,20 @@ mod tests {
     }
 
     #[test]
+    fn parses_a_shortcut_of_ones_own() {
+        for (text, modifiers, key) in [
+            ("ctrl+shift+k", MOD_CONTROL | MOD_SHIFT, 0x4B),
+            ("alt+0", MOD_ALT, 0x30),
+            ("Win+F2", MOD_WIN, 0x71),
+            ("ctrl+f12", MOD_CONTROL, 0x7B),
+            ("alt+f", MOD_ALT, 0x46),
+            ("ctrl+alt+tab", MOD_CONTROL | MOD_ALT, 0x09),
+        ] {
+            assert_eq!(parse_hotkey(text), Some((modifiers, key)), "{text:?}");
+        }
+    }
+
+    #[test]
     fn rejects_garbage_and_shortcuts_without_a_modifier() {
         for text in [
             "",
@@ -841,8 +874,15 @@ mod tests {
             "alt",
             "alt+",
             "+space",
-            "alt+x",
-            "f1+alt",
+            "x",
+            "f1",
+            "shift+a",
+            "shift+tab",
+            "alt+x+y",
+            "alt+f0",
+            "alt+f13",
+            "alt+f+1",
+            "alt+ñ",
             "alt+space+space",
             "ctrl+",
         ] {

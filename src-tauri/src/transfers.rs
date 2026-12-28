@@ -28,9 +28,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_SHARE_DELETE,
     FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, TreeScope_Descendants,
@@ -377,8 +375,12 @@ fn new_automation() -> Option<IUIAutomation> {
     }
 }
 
+const SETTING: &str = "bloom-notch-transfers-enabled";
+/// Whether the thread runs. It ends by itself when the setting goes off.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
 fn enabled(app: &AppHandle) -> bool {
-    crate::utils::get_setting_str(app, "bloom-notch-transfers-enabled").as_deref() == Some("true")
+    crate::utils::get_setting_str(app, SETTING).as_deref() == Some("true")
 }
 
 fn send(app: &AppHandle, update: &TransferUpdate) {
@@ -494,21 +496,30 @@ impl Worker {
 
 /// Starts the worker. It does nothing until the setting is on.
 pub fn setup(app: AppHandle) {
+    follow_setting(&app);
+    crate::utils::on_setting_change(&app, SETTING, follow_setting);
+}
+
+fn follow_setting(app: &AppHandle) {
+    if !enabled(app) || RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
     std::thread::spawn(move || {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        }
+        let _com = crate::com::ComGuard::mta();
         let mut worker = Worker::default();
-        let mut was_enabled = false;
         loop {
             std::thread::sleep(TICK);
-            let on = enabled(&app);
-            if on {
+            if enabled(&app) {
                 worker.tick(&app);
-            } else if was_enabled {
-                worker.reset();
+                continue;
             }
-            was_enabled = on;
+            worker.reset();
+            RUNNING.store(false, Ordering::SeqCst);
+            // Turned on again meanwhile: go on, unless a new thread already did.
+            if !enabled(&app) || RUNNING.swap(true, Ordering::SeqCst) {
+                break;
+            }
         }
     });
 }

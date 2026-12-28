@@ -10,6 +10,8 @@
 
 use std::collections::HashMap;
 
+use crate::types::MediaInfo;
+
 /// One session that could be displayed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionCandidate {
@@ -157,6 +159,100 @@ pub fn artwork_cache_matches(
     artist: &str,
 ) -> bool {
     last_key == Some(key) && last_title == title && last_artist == artist
+}
+
+/// How far a playing song may be from where its last update puts it, before the
+/// interface has to be told.
+const POSITION_DRIFT_MS: i64 = 1000;
+
+/// Whether the interface has to hear about `now`, knowing `last`. It counts the
+/// seconds of a playing song by itself, so those are not news.
+pub fn media_changed(last: &MediaInfo, now: &MediaInfo) -> bool {
+    let elapsed = if last.is_playing {
+        now.position_updated_at as i64 - last.position_updated_at as i64
+    } else {
+        0
+    };
+    last.title != now.title
+        || last.artist != now.artist
+        || last.is_playing != now.is_playing
+        || last.has_media != now.has_media
+        || last.artwork != now.artwork
+        || last.source_app != now.source_app
+        || last.player != now.player
+        || last.players != now.players
+        || last.duration_ms != now.duration_ms
+        || last.seek_enabled != now.seek_enabled
+        || (now.position_ms - last.position_ms - elapsed).abs() > POSITION_DRIFT_MS
+}
+
+/// When the song on display started and when its position was true.
+#[derive(Default)]
+pub struct TrackClock {
+    track: (String, String, String),
+    playing: bool,
+    /// When this song was first seen, for how long to wait for its cover.
+    seen_at: i64,
+    /// A position from before this belongs to the previous song, or to before
+    /// the pause.
+    valid_since: i64,
+    /// The last position, when its player says it was true, and when Bloom
+    /// takes it to be true.
+    position: (i64, u64, i64),
+}
+
+impl TrackClock {
+    const COVER_WAIT_MS: i64 = 10_000;
+    /// The sessions are polled every 2 s: a change can be that old.
+    const POLL_SLACK_MS: i64 = 3_000;
+
+    pub fn look(&mut self, player: &str, title: &str, artist: &str, playing: bool) {
+        self.look_at(player, title, artist, playing, crate::utils::get_now_ms());
+    }
+
+    fn look_at(&mut self, player: &str, title: &str, artist: &str, playing: bool, now: i64) {
+        let same_player = self.track.0 == player;
+        let same_track = same_player && self.track.1 == title && self.track.2 == artist;
+        if !same_track {
+            self.seen_at = now;
+            self.track = (player.into(), title.into(), artist.into());
+        }
+        if !same_player {
+            // It may have been playing long before Bloom looked at it.
+            self.valid_since = 0;
+        } else if !same_track || (playing && !self.playing) {
+            self.valid_since = now - Self::POLL_SLACK_MS;
+        }
+        self.playing = playing;
+    }
+
+    pub fn waits_for_cover(&self) -> bool {
+        crate::utils::get_now_ms() - self.seen_at < Self::COVER_WAIT_MS
+    }
+
+    /// The moment `position_ms` was true: what the player says, or now if it
+    /// says nothing, something still to come or something too old.
+    pub fn position_time(&mut self, position_ms: i64, reported_at: u64) -> u64 {
+        self.position_time_at(position_ms, reported_at, crate::utils::get_now_ms())
+    }
+
+    fn position_time_at(&mut self, position_ms: i64, reported_at: u64, now: i64) -> u64 {
+        let reported = reported_at as i64;
+        let (last_position, last_reported, last_time) = self.position;
+        let time = if reported > self.valid_since && reported <= now {
+            reported
+        } else if (last_position, last_reported) == (position_ms, reported_at)
+            && last_time >= self.valid_since
+            && last_time > 0
+        {
+            // The very same answer as before is not a new position.
+            last_time
+        } else {
+            now
+        };
+        self.position = (position_ms, reported_at, time);
+        time as u64
+    }
 }
 
 /// A path as Windows compares it: no quotes or `\\?\\` prefix, backslashes,
@@ -321,14 +417,17 @@ mod win {
         props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
         title: String,
         is_playing: bool,
-        cached_art: Option<Option<String>>,
+        cached_art: Option<String>,
+        clock: &mut super::TrackClock,
     ) -> MediaInfo {
         use base64::{engine::general_purpose, Engine as _};
         use windows::Storage::Streams::DataReader;
 
         let artist = props.Artist().unwrap_or_default().to_string();
         let artwork = match cached_art {
-            Some(art) => art.map(|art| vec![art]),
+            Some(art) => Some(vec![art]),
+            // Some players name the song before they have its cover.
+            None if !clock.waits_for_cover() => None,
             None => (|| -> Option<Vec<String>> {
                 let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
                 let content_type = stream
@@ -363,8 +462,8 @@ mod win {
             })(),
         };
 
-        let (position_ms, duration_ms, seek_enabled) = {
-            let defaults = (0i64, 0i64, false);
+        let (position_ms, duration_ms, seek_enabled, reported_at) = {
+            let defaults = (0i64, 0i64, false, 0u64);
             match session.GetTimelineProperties() {
                 Ok(timeline) => {
                     let start = timeline
@@ -387,16 +486,18 @@ mod win {
                         .and_then(|pi| pi.Controls().ok())
                         .map(|c| c.IsPlaybackPositionEnabled().unwrap_or(false))
                         .unwrap_or(false);
-                    (pos, effective_dur, seek)
+                    let reported_at = timeline
+                        .LastUpdatedTime()
+                        .map(|t| {
+                            crate::agent_alerts::ticks_to_unix_ms(t.UniversalTime.max(0) as u64)
+                        })
+                        .unwrap_or(0);
+                    (pos, effective_dur, seek, reported_at)
                 }
                 Err(_) => defaults,
             }
         };
 
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
         MediaInfo {
             title,
             artist,
@@ -409,7 +510,7 @@ mod win {
             position_ms,
             duration_ms,
             seek_enabled,
-            position_updated_at: now_ms,
+            position_updated_at: clock.position_time(position_ms, reported_at),
         }
     }
 }
@@ -417,6 +518,55 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_is_true_when_the_player_says_unless_it_cannot_be() {
+        let mut clock = TrackClock::default();
+        clock.look_at("a", "one", "x", true, 100_000);
+        // Playing since before Bloom looked: its player's word is good.
+        assert_eq!(clock.position_time_at(5_000, 40_000, 100_000), 40_000);
+        // Empty or still to come: the moment it was read.
+        assert_eq!(clock.position_time_at(5_000, 0, 100_000), 100_000);
+        assert_eq!(clock.position_time_at(5_000, 200_000, 100_500), 100_500);
+        // Asked again, the same answer is not a new position.
+        assert_eq!(clock.position_time_at(5_000, 200_000, 102_500), 100_500);
+        // From before this song.
+        clock.look_at("a", "two", "x", true, 110_000);
+        assert_eq!(clock.position_time_at(0, 40_000, 110_000), 110_000);
+        assert_eq!(clock.position_time_at(0, 109_000, 112_000), 109_000);
+        // Paused at 120 s and resumed at 300 s.
+        clock.look_at("a", "two", "x", false, 120_000);
+        clock.look_at("a", "two", "x", true, 300_000);
+        assert_eq!(clock.position_time_at(9_000, 120_000, 300_000), 300_000);
+    }
+
+    #[test]
+    fn a_song_that_just_plays_is_not_news() {
+        let song = |position_ms, position_updated_at| MediaInfo {
+            title: "one".into(),
+            artist: "x".into(),
+            is_playing: true,
+            has_media: true,
+            artwork: None,
+            source_app: None,
+            player: None,
+            players: Vec::new(),
+            position_ms,
+            duration_ms: 200_000,
+            seek_enabled: true,
+            position_updated_at,
+        };
+        let last = song(10_000, 50_000);
+        assert!(!media_changed(&last, &song(10_000, 50_000)));
+        assert!(!media_changed(&last, &song(40_000, 80_000)));
+        assert!(media_changed(&last, &song(90_000, 80_000)));
+        let mut paused = song(12_000, 52_000);
+        paused.is_playing = false;
+        assert!(media_changed(&last, &paused));
+        let mut late_cover = song(12_000, 52_000);
+        late_cover.artwork = Some(vec!["data:".into()]);
+        assert!(media_changed(&last, &late_cover));
+    }
 
     fn s(key: &str, playing: bool) -> SessionCandidate {
         SessionCandidate {

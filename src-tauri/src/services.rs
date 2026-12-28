@@ -1,7 +1,8 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::{channel, sync_channel, Sender, SyncSender};
 use std::sync::{
-    atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU8, Ordering},
+    atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU8, Ordering},
     Mutex, OnceLock,
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -20,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wmi::{COMLibrary, WMIConnection};
 
-use crate::monitors::{labels_for_role, MonitorInfo, WindowRole};
+use crate::monitors::{emit_to_role, labels_for_role, MonitorInfo, WindowRole};
 
 static KEYBOARD_HOOK_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 /// Physical Win key state, tracked so Win+1-9 can be claimed while the Win key
@@ -33,8 +34,11 @@ static WIN_NUMBER_HELD: AtomicU8 = AtomicU8::new(0);
 /// See `send_start_menu_mask`.
 const MASK_VK: u16 = 0xE8;
 
-/// Raw handle of the installed keyboard hook, 0 while none is installed.
-static KEYBOARD_HOOK: AtomicIsize = AtomicIsize::new(0);
+/// The thread that holds the keyboard hook, 0 while there is none.
+static KEYBOARD_HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+/// Windows removes a hook that once took too long, and says nothing: this puts
+/// it back.
+const KEYBOARD_HOOK_RENEWAL_MS: u32 = 60_000;
 
 /// Win+1-9 is the only feature that needs a global keyboard hook: Explorer
 /// already registers those hotkeys, so `RegisterHotKey` can't claim them.
@@ -42,31 +46,60 @@ static KEYBOARD_HOOK: AtomicIsize = AtomicIsize::new(0);
 /// the resulting changes instead. The hook only exists while Win+1-9 is in use
 /// (the dock replaces the taskbar and the setting is on); the rest of the time
 /// Bloom doesn't see the keyboard at all.
+///
+/// Every key pressed in Windows waits for the thread that installed the hook,
+/// so it has one of its own, where nothing else can hold it up.
 fn sync_keyboard_hook(app_handle: &AppHandle) {
+    use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
     let _ = KEYBOARD_HOOK_APP_HANDLE.get_or_init(|| app_handle.clone());
     let wanted = NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
         && primary_native_taskbar_hidden()
         && dock_win_number_enabled();
-    if wanted != (KEYBOARD_HOOK.load(Ordering::Relaxed) != 0) {
-        // A low-level hook runs on the thread that installed it, which
-        // needs a message loop, so install and remove it on the main thread.
-        let _ = app_handle.run_on_main_thread(move || set_keyboard_hook(wanted));
+    let thread = KEYBOARD_HOOK_THREAD.load(Ordering::Relaxed);
+    if wanted && thread == 0 {
+        // Only the visibility worker comes here, so the id is set before the
+        // next look.
+        let (started, ready) = channel();
+        std::thread::spawn(move || run_keyboard_hook_thread(started));
+        KEYBOARD_HOOK_THREAD.store(ready.recv().unwrap_or(0), Ordering::Relaxed);
+    } else if !wanted && thread != 0 {
+        let _ = unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)) };
+        KEYBOARD_HOOK_THREAD.store(0, Ordering::Relaxed);
     }
 }
 
-fn set_keyboard_hook(enabled: bool) {
-    use windows::Win32::UI::WindowsAndMessaging::{UnhookWindowsHookEx, HHOOK, WH_KEYBOARD_LL};
-    let current = KEYBOARD_HOOK.load(Ordering::Relaxed);
+fn run_keyboard_hook_thread(started: Sender<u32>) {
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetMessageW, PeekMessageW, SetTimer, UnhookWindowsHookEx, MSG, PM_NOREMOVE, WH_KEYBOARD_LL,
+        WM_TIMER,
+    };
+    let install = || unsafe {
+        SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), None, 0)
+            .inspect_err(|error| {
+                crate::diagnostics::record("keyboard_hook", &format!("install failed: {error}"));
+            })
+            .ok()
+    };
     unsafe {
-        if enabled && current == 0 {
-            if let Ok(hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook_proc), None, 0) {
-                KEYBOARD_HOOK.store(hook.0 as isize, Ordering::Relaxed);
+        let mut message = MSG::default();
+        // Gives the thread its message queue before anyone posts to it.
+        let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
+        WIN_KEY_DOWN.store(false, Ordering::Relaxed);
+        WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
+        let mut hook = install();
+        SetTimer(None, 0, KEYBOARD_HOOK_RENEWAL_MS, None);
+        let _ = started.send(GetCurrentThreadId());
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            if message.message == WM_TIMER {
+                if let Some(old) = hook.take() {
+                    let _ = UnhookWindowsHookEx(old);
+                }
+                hook = install();
             }
-        } else if !enabled && current != 0 {
-            let _ = UnhookWindowsHookEx(HHOOK(current as *mut _));
-            KEYBOARD_HOOK.store(0, Ordering::Relaxed);
-            WIN_KEY_DOWN.store(false, Ordering::Relaxed);
-            WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
+        }
+        if let Some(hook) = hook {
+            let _ = UnhookWindowsHookEx(hook);
         }
     }
 }
@@ -98,18 +131,22 @@ fn overlay_enabled(app: &AppHandle, key: &str) -> bool {
         .unwrap_or(true)
 }
 
-/// Broadcasts brightness for window state (notch slider, overlay) and sends a
+/// Sends brightness for window state (notch slider, overlay) and sends a
 /// targeted HUD event to the overlay on the display under the pointer.
 pub fn emit_brightness_change(app: &AppHandle, brightness: u32) {
     let event = BrightnessChangeEvent { brightness };
-    let _ = app.emit("brightness-change", event.clone());
+    for role in [WindowRole::Notch, WindowRole::Overlay] {
+        emit_to_role(app, role, "brightness-change", event.clone());
+    }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
         let _ = app.emit_to(label, "overlay-brightness", event);
     }
 }
 
 fn emit_volume_change(app: &AppHandle, event: VolumeChangeEvent) {
-    let _ = app.emit("volume-change", event.clone());
+    for role in [WindowRole::Notch, WindowRole::Overlay] {
+        emit_to_role(app, role, "volume-change", event.clone());
+    }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
         let _ = app.emit_to(label, "overlay-volume", event);
     }
@@ -293,14 +330,15 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
 
         use windows::Win32::UI::Accessibility::SetWinEventHook;
         use windows::Win32::UI::WindowsAndMessaging::{
-            EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
-            EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, WINEVENT_OUTOFCONTEXT,
+            EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+            EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
+            WINEVENT_OUTOFCONTEXT,
         };
 
-        // Hook create and destroy events for top-level windows
-        let _create_hook = SetWinEventHook(
-            EVENT_OBJECT_CREATE,
-            EVENT_OBJECT_CREATE,
+        // Store apps come and go cloaked, without being shown or hidden.
+        let _cloak_hook = SetWinEventHook(
+            EVENT_OBJECT_CLOAKED,
+            EVENT_OBJECT_UNCLOAKED,
             None,
             Some(window_change_event_proc),
             0,
@@ -348,9 +386,112 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
         );
 
         // Store hooks to prevent them from being dropped
-        Box::leak(Box::new(_create_hook));
+        Box::leak(Box::new(_cloak_hook));
         Box::leak(Box::new(_loc_hook));
     }
+}
+
+/// The windows the docks listed last, on every display, each with the display it
+/// was on. Only their changes can take something out of a dock.
+static LISTED_WINDOWS: Mutex<BTreeMap<isize, isize>> = Mutex::new(BTreeMap::new());
+/// The program of each window: its process and its path.
+static WINDOW_PROGRAMS: Mutex<BTreeMap<isize, (u32, String)>> = Mutex::new(BTreeMap::new());
+
+unsafe fn monitor_of(hwnd: HWND) -> isize {
+    use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0 as isize
+}
+
+/// Called after each scan with everything it found.
+pub fn note_listed_windows(apps: &[AppInfo]) {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    let listed = apps
+        .iter()
+        .filter_map(|app| app.hwnd)
+        .map(|hwnd| (hwnd, unsafe { monitor_of(HWND(hwnd as *mut _)) }))
+        .collect();
+    if let Ok(mut windows) = LISTED_WINDOWS.lock() {
+        *windows = listed;
+    }
+    if let Ok(mut programs) = WINDOW_PROGRAMS.lock() {
+        programs.retain(|hwnd, _| unsafe { IsWindow(Some(HWND(*hwnd as *mut _))) }.as_bool());
+    }
+}
+
+pub fn listed_windows() -> Vec<isize> {
+    LISTED_WINDOWS
+        .lock()
+        .map(|listed| listed.keys().copied().collect())
+        .unwrap_or_default()
+}
+
+/// The window the dock lists for this one: a dialog counts as the program window
+/// it belongs to.
+pub fn dock_window_of(hwnd: HWND) -> HWND {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOTOWNER};
+    if LISTED_WINDOWS
+        .lock()
+        .is_ok_and(|listed| listed.contains_key(&(hwnd.0 as isize)))
+    {
+        return hwnd;
+    }
+    let owner = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) };
+    if unsafe { IsWindowVisible(owner) }.as_bool() {
+        owner
+    } else {
+        hwnd
+    }
+}
+
+/// The path of a window's program, asked once per window. `None` when its
+/// process can't be opened.
+unsafe fn window_program(hwnd: HWND, process_id: u32) -> Option<String> {
+    let key = hwnd.0 as isize;
+    if let Ok(programs) = WINDOW_PROGRAMS.lock() {
+        if let Some((_, path)) = programs.get(&key).filter(|(pid, _)| *pid == process_id) {
+            return Some(path.clone());
+        }
+    }
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    let read = QueryFullProcessImageNameW(
+        process,
+        PROCESS_NAME_WIN32,
+        windows::core::PWSTR(buffer.as_mut_ptr()),
+        &mut length,
+    );
+    let _ = CloseHandle(process);
+    read.ok()?;
+    let path = String::from_utf16_lossy(&buffer[..length as usize]);
+    if let Ok(mut programs) = WINDOW_PROGRAMS.lock() {
+        programs.insert(key, (process_id, path.clone()));
+    }
+    Some(path)
+}
+
+/// Whether this event can change what a dock lists. Dialogs, menus, tooltips and
+/// the controls inside a window come and go all the time without doing so.
+unsafe fn changes_the_dock(event: u32, hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
+        GA_ROOT,
+    };
+    if event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_UNCLOAKED {
+        return IsWindowVisible(hwnd).as_bool()
+            && GetAncestor(hwnd, GA_ROOT) == hwnd
+            && ((GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0) != 0
+                || !has_visible_owner(hwnd));
+    }
+    let Ok(mut listed) = LISTED_WINDOWS.lock() else {
+        return true;
+    };
+    let Some(monitor) = listed.get_mut(&(hwnd.0 as isize)) else {
+        return false;
+    };
+    // A window that moves only matters once it is on another display.
+    event != EVENT_OBJECT_LOCATIONCHANGE
+        || std::mem::replace(monitor, monitor_of(hwnd)) != monitor_of(hwnd)
 }
 
 unsafe extern "system" fn window_change_event_proc(
@@ -383,6 +524,9 @@ unsafe extern "system" fn window_change_event_proc(
         {
             CAPTURE_RECHECK.store(true, Ordering::Relaxed);
         }
+    }
+    if !changes_the_dock(event, hwnd) {
+        return;
     }
 
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -419,6 +563,10 @@ unsafe extern "system" fn window_change_event_proc(
         }
     }
 
+    schedule_window_change();
+}
+
+fn schedule_window_change() {
     // Debounce bursts: closing a window (especially a UWP app) emits several
     // show/hide/destroy events within milliseconds. Every event stores its
     // timestamp and schedules an emit; only the newest one actually fires, so
@@ -435,7 +583,7 @@ unsafe extern "system" fn window_change_event_proc(
                     tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
                     if LAST_WINDOW_CHANGE_MS.load(Ordering::Relaxed) == stamp {
                         WINDOW_CHANGE_SCHEDULED.store(false, Ordering::Relaxed);
-                        let _ = app_handle.emit("windows-changed", ());
+                        emit_to_role(&app_handle, WindowRole::Dock, "windows-changed", ());
                         break;
                     }
                 }
@@ -505,6 +653,15 @@ unsafe extern "system" fn focus_event_proc(
     let my_pid = std::process::id();
     let mut pid = 0u32;
     windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    // Of Bloom's own windows only the settings are in the dock. With any other
+    // in front, the last program stays the active one.
+    let app = WINDOW_CHANGE_APP_HANDLE.get();
+    if pid != my_pid || app.is_some_and(|app| crate::commands::is_settings_hwnd(app, hwnd)) {
+        if let Some(app) = app {
+            let active = dock_window_of(hwnd).0 as u64;
+            emit_to_role(app, WindowRole::Dock, "active-window-changed", active);
+        }
+    }
     if pid == my_pid {
         return;
     }
@@ -514,6 +671,14 @@ unsafe extern "system" fn focus_event_proc(
         if let Ok(mut guard) = map.lock() {
             guard.insert(hwnd_raw, crate::utils::get_now_ms());
         }
+    }
+    // Some windows get their title, without which they aren't listed, after
+    // they show.
+    if LISTED_WINDOWS
+        .lock()
+        .is_ok_and(|listed| !listed.contains_key(&hwnd_raw))
+    {
+        schedule_window_change();
     }
 
     // Keep the thumbnail cache warm for the focused window so that hovering a
@@ -721,6 +886,17 @@ static VISUALIZER: OnceLock<std::thread::Thread> = OnceLock::new();
 /// notch in a row does not open it again.
 const LEVELS_LINGER: Duration = Duration::from_secs(2);
 
+/// Goes up each time Windows changes the default output, for the visualizer.
+static DEFAULT_OUTPUT_CHANGES: AtomicU32 = AtomicU32::new(0);
+
+/// Called by the audio notifications of `jack.rs`, which must not block.
+pub(crate) fn default_output_changed() {
+    DEFAULT_OUTPUT_CHANGES.fetch_add(1, Ordering::Relaxed);
+    if let Some(tx) = COMMAND_SENDER.get() {
+        let _ = tx.send(SystemCommand::OutputChanged);
+    }
+}
+
 /// Has the visualizer look again at what `audio_levels_wanted` depends on.
 pub(crate) fn wake_visualizer() {
     if let Some(thread) = VISUALIZER.get() {
@@ -798,11 +974,20 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
             const NUM_BANDS: usize = 5;
             let mut max_band_energies = [0.01f32; NUM_BANDS];
             let mut prev_values = [0.1f32; NUM_BANDS];
+            const FFT_SIZE: usize = 512;
+            let hann_window: [f32; FFT_SIZE] = std::array::from_fn(|i| {
+                0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / FFT_SIZE as f32).cos())
+            });
+            let fft = rustfft::FftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
+            let mut fft_input = [rustfft::num_complex::Complex::new(0.0f32, 0.0); FFT_SIZE];
+            let mut fft_scratch =
+                vec![rustfft::num_complex::Complex::default(); fft.get_inplace_scratch_len()];
 
             loop {
                 // With nobody looking there is no stream open and no timer running.
                 wait_until_wanted(wanted, None);
                 let watched: Result<(), String> = (|| {
+                    let output_changes = DEFAULT_OUTPUT_CHANGES.load(Ordering::Relaxed);
                     let enumerator: IMMDeviceEnumerator = CoCreateInstance(
                         &windows::Win32::Media::Audio::MMDeviceEnumerator,
                         None,
@@ -814,16 +999,6 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         enumerator
                             .GetDefaultAudioEndpoint(eRender, eConsole)
                             .map_err(|e| format!("GetDefaultAudioEndpoint failed: {:?}", e))?;
-
-                    let current_id_str = if let Ok(id) = device.GetId() {
-                        let id_str = windows::core::PCWSTR::from_raw(id.0)
-                            .to_string()
-                            .unwrap_or_default();
-                        CoTaskMemFree(Some(id.0 as *const _));
-                        id_str
-                    } else {
-                        String::new()
-                    };
 
                     let audio_client: IAudioClient = device
                         .Activate(CLSCTX_ALL, None)
@@ -880,16 +1055,12 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         .Start()
                         .map_err(|e| format!("Start failed: {:?}", e))?;
 
-                    const FFT_SIZE: usize = 512;
-                    let mut fft_buffer = vec![0.0f32; FFT_SIZE];
-                    let mut fft_input: Vec<rustfft::num_complex::Complex<f32>> =
-                        vec![rustfft::num_complex::Complex::new(0.0, 0.0); FFT_SIZE];
-                    let mut buffer_pos = 0;
+                    // The newest samples, as a ring, and how many arrived since
+                    // the last look at them.
+                    let mut samples = [0.0f32; FFT_SIZE];
+                    let mut next_sample = 0;
+                    let mut fresh = 0;
 
-                    let mut planner = rustfft::FftPlanner::<f32>::new();
-                    let fft = planner.plan_fft_forward(FFT_SIZE);
-
-                    let mut last_device_check = std::time::Instant::now();
                     loop {
                         if !wanted() {
                             if !wait_until_wanted(wanted, Some(LEVELS_LINGER)) {
@@ -901,32 +1072,15 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                             }
                             // What piled up meanwhile is old.
                             drain_capture(&capture_client)?;
-                            buffer_pos = 0;
+                            fresh = 0;
                         }
                         std::thread::sleep(std::time::Duration::from_millis(32));
 
-                        if last_device_check.elapsed().as_secs() >= 2 {
-                            last_device_check = std::time::Instant::now();
-                            if let Ok(new_device) =
-                                enumerator.GetDefaultAudioEndpoint(eRender, eConsole)
-                            {
-                                if let Ok(new_id) = new_device.GetId() {
-                                    let new_str = windows::core::PCWSTR::from_raw(new_id.0)
-                                        .to_string()
-                                        .unwrap_or_default();
-                                    CoTaskMemFree(Some(new_id.0 as *const _));
-                                    if current_id_str != new_str {
-                                        return Err("Default device changed".into());
-                                    }
-                                }
-                            }
+                        if DEFAULT_OUTPUT_CHANGES.load(Ordering::Relaxed) != output_changes {
+                            return Err("Default device changed".into());
                         }
 
                         let mut device_invalidated = false;
-                        // Several FFT frames can complete per wake-up; only the
-                        // newest is sent, once per frame (~30/s), to the notch,
-                        // the only window that draws the bars.
-                        let mut latest_bands: Option<[f32; NUM_BANDS]> = None;
                         loop {
                             let packet_length = match capture_client.GetNextPacketSize() {
                                 Ok(len) => len,
@@ -986,78 +1140,57 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                         4 => (sample_val as f32) / 2147483648.0,
                                         _ => 0.0,
                                     };
-                                    if buffer_pos < FFT_SIZE {
-                                        let window = 0.5
-                                            * (1.0
-                                                - (2.0 * std::f32::consts::PI * buffer_pos as f32
-                                                    / FFT_SIZE as f32)
-                                                    .cos());
-                                        fft_buffer[buffer_pos] = normalized * window;
-                                        buffer_pos += 1;
-                                    }
-                                    if buffer_pos >= FFT_SIZE {
-                                        // Run FFT on the windowed buffer
-                                        for (i, &sample) in fft_buffer.iter().enumerate() {
-                                            fft_input[i] =
-                                                rustfft::num_complex::Complex::new(sample, 0.0);
-                                        }
-                                        fft.process(&mut fft_input);
-
-                                        let band_ranges =
-                                            [(1, 2), (2, 6), (6, 18), (18, 60), (60, 200)];
-                                        let mut output = [0.0f32; NUM_BANDS];
-                                        for (band_idx, &(bin_start, bin_end)) in
-                                            band_ranges.iter().enumerate()
-                                        {
-                                            let mut total_mag = 0.0f32;
-                                            let mut count = 0u32;
-                                            for bin in fft_input
-                                                .iter()
-                                                .take(bin_end.min(FFT_SIZE / 2))
-                                                .skip(bin_start)
-                                            {
-                                                total_mag += bin.norm();
-                                                count += 1;
-                                            }
-                                            let avg_mag = total_mag / count.max(1) as f32;
-                                            let mut scaled_mag = avg_mag;
-                                            let weighting = [1.2, 1.2, 1.5, 2.8, 5.0];
-                                            scaled_mag *= weighting[band_idx];
-                                            if scaled_mag > max_band_energies[band_idx] {
-                                                max_band_energies[band_idx] = scaled_mag;
-                                            } else {
-                                                max_band_energies[band_idx] *= 0.99;
-                                            }
-                                            let target = (scaled_mag
-                                                / max_band_energies[band_idx].max(0.12))
-                                            .min(1.0)
-                                            .powf(0.75);
-                                            let is_rising = target > prev_values[band_idx];
-                                            let smooth_factor = if is_rising { 0.10 } else { 0.20 };
-                                            output[band_idx] = prev_values[band_idx]
-                                                * smooth_factor
-                                                + target * (1.0 - smooth_factor);
-                                            output[band_idx] = output[band_idx].clamp(0.18, 1.0);
-                                            prev_values[band_idx] = output[band_idx];
-                                        }
-                                        latest_bands = Some(output);
-                                        buffer_pos = 0;
-                                    }
+                                    samples[next_sample] = normalized;
+                                    next_sample = (next_sample + 1) % FFT_SIZE;
+                                    fresh += 1;
                                 }
                                 let _ = capture_client.ReleaseBuffer(num_frames);
                             }
                         }
 
-                        if let Some(bands) = latest_bands {
-                            for label in labels_for_role(WindowRole::Notch) {
-                                let _ = app_handle.emit_to(
-                                    label,
-                                    "audio-visualization",
-                                    AudioVisualizationData {
-                                        frequencies: bands.to_vec(),
-                                    },
+                        // One look per frame sent (~30/s), at the newest samples.
+                        if fresh >= FFT_SIZE {
+                            fresh = 0;
+                            for (i, input) in fft_input.iter_mut().enumerate() {
+                                let sample = samples[(next_sample + i) % FFT_SIZE];
+                                *input = rustfft::num_complex::Complex::new(
+                                    sample * hann_window[i],
+                                    0.0,
                                 );
                             }
+                            fft.process_with_scratch(&mut fft_input, &mut fft_scratch);
+
+                            const BAND_RANGES: [(usize, usize); NUM_BANDS] =
+                                [(1, 2), (2, 6), (6, 18), (18, 60), (60, 200)];
+                            const WEIGHTING: [f32; NUM_BANDS] = [1.2, 1.2, 1.5, 2.8, 5.0];
+                            let mut frequencies = [0.0f32; NUM_BANDS];
+                            for (band_idx, &(bin_start, bin_end)) in BAND_RANGES.iter().enumerate()
+                            {
+                                let bins = &fft_input[bin_start..bin_end];
+                                let avg_mag = bins.iter().map(|bin| bin.norm()).sum::<f32>()
+                                    / bins.len() as f32;
+                                let scaled_mag = avg_mag * WEIGHTING[band_idx];
+                                if scaled_mag > max_band_energies[band_idx] {
+                                    max_band_energies[band_idx] = scaled_mag;
+                                } else {
+                                    max_band_energies[band_idx] *= 0.97;
+                                }
+                                let target = (scaled_mag / max_band_energies[band_idx].max(0.12))
+                                    .min(1.0)
+                                    .powf(0.75);
+                                let is_rising = target > prev_values[band_idx];
+                                let smooth_factor = if is_rising { 0.10 } else { 0.20 };
+                                let value = prev_values[band_idx] * smooth_factor
+                                    + target * (1.0 - smooth_factor);
+                                frequencies[band_idx] = value.clamp(0.18, 1.0);
+                                prev_values[band_idx] = frequencies[band_idx];
+                            }
+                            emit_to_role(
+                                &app_handle,
+                                WindowRole::Notch,
+                                "audio-visualization",
+                                AudioVisualizationData { frequencies },
+                            );
                         }
 
                         if device_invalidated {
@@ -1092,6 +1225,15 @@ impl windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolumeCallback_Impl
     }
 }
 
+/// Until when every poll sends what plays, changed or not.
+static MEDIA_RESEND_UNTIL: AtomicI64 = AtomicI64::new(0);
+
+/// A notch page that just loaded knows nothing of the song, and only starts to
+/// listen a moment later.
+pub fn resend_media_for_new_page() {
+    MEDIA_RESEND_UNTIL.store(now_ms() + 20_000, Ordering::Relaxed);
+}
+
 pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
     let (tx, rx) = channel::<SystemCommand>();
     let handle_system = app_handle.clone();
@@ -1104,11 +1246,11 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
         use windows::Win32::Media::Audio::Endpoints::{
             IAudioEndpointVolume, IAudioEndpointVolumeCallback,
         };
-        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDevice, IMMDeviceEnumerator};
+        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator};
         use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+            CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
         };
-        /// How often the media sessions and the default device are looked at.
+        /// How often the media sessions are looked at.
         const POLL: Duration = Duration::from_secs(2);
 
         unsafe {
@@ -1119,49 +1261,29 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                 CLSCTX_ALL,
             )
             .ok();
-            let mut device = enumerator
-                .as_ref()
-                .and_then(|e| e.GetDefaultAudioEndpoint(eRender, eConsole).ok());
             let volume_watch: IAudioEndpointVolumeCallback = VolumeWatch(volume_changes).into();
-            let open_volume = |device: &IMMDevice| -> Option<IAudioEndpointVolume> {
+            let open_default_volume = || -> Option<IAudioEndpointVolume> {
+                let device = enumerator
+                    .as_ref()?
+                    .GetDefaultAudioEndpoint(eRender, eConsole)
+                    .ok()?;
                 let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).ok()?;
                 let _ = volume.RegisterControlChangeNotify(&volume_watch);
                 Some(volume)
             };
-            let mut audio_endpoint_volume = device.as_ref().and_then(open_volume);
-
-            let mut current_device_id = String::new();
-            if let Some(ref d) = device {
-                if let Ok(id) = d.GetId() {
-                    current_device_id = windows::core::PCWSTR::from_raw(id.0)
-                        .to_string()
-                        .unwrap_or_default();
-                    CoTaskMemFree(Some(id.0 as *const _));
-                }
-            }
+            let mut audio_endpoint_volume = open_default_volume();
 
             let mut manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
                 .and_then(|op| op.join())
                 .ok();
             let mut last_poll = std::time::Instant::now();
             let mut next_command = None;
-            #[allow(clippy::type_complexity)]
-            let mut last_emitted_info: Option<(
-                String,
-                String,
-                bool,
-                bool,
-                Option<String>,
-                i64,
-                i64,
-            )> = None;
+            let mut last_emitted: Option<MediaInfo> = None;
+            let mut clock = crate::media_session::TrackClock::default();
             // The session Bloom displays and controls: a session that starts
             // playing takes over, otherwise the choice stays put.
             let mut selector = crate::media_session::SessionSelector::default();
             let mut selected_key: Option<String> = None;
-            let mut last_emitted_source: Option<String> = None;
-            let mut last_emitted_key: Option<String> = None;
-            let mut last_emitted_players: Vec<String> = Vec::new();
             let mut last_volume: f32 = -1.0;
             let mut last_muted: bool = false;
 
@@ -1179,36 +1301,13 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
 
             loop {
                 let mut poll = last_poll.elapsed() >= POLL;
-                // Check for device change
-                if poll {
-                    if let Some(ref enum_ref) = enumerator {
-                        if let Ok(new_device) = enum_ref.GetDefaultAudioEndpoint(eRender, eConsole)
-                        {
-                            if let Ok(id) = new_device.GetId() {
-                                let new_id = windows::core::PCWSTR::from_raw(id.0)
-                                    .to_string()
-                                    .unwrap_or_default();
-                                CoTaskMemFree(Some(id.0 as *const _));
-                                if new_id != current_device_id || audio_endpoint_volume.is_none() {
-                                    current_device_id = new_id;
-                                    if let Some(old) = audio_endpoint_volume.take() {
-                                        let _ = old.UnregisterControlChangeNotify(&volume_watch);
-                                    }
-                                    device = Some(new_device);
-                                    audio_endpoint_volume = device.as_ref().and_then(open_volume);
-                                    // Reset last_volume to force an update event
-                                    last_volume = -1.0;
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if manager.is_none() {
                     manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
                         .and_then(|op| op.join())
                         .ok();
                 }
+                // Without a device yet, look again on every poll.
+                let mut output_changed = poll && audio_endpoint_volume.is_none();
                 while let Some(cmd) = next_command.take().or_else(|| rx.try_recv().ok()) {
                     // Only the volume commands need the audio endpoint. Media, brightness and
                     // visibility commands must keep working when there is no output device.
@@ -1230,6 +1329,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         // The new volume is read below, once for the whole burst.
                         (SystemCommand::SetVolume(_) | SystemCommand::SetMuted(_), None)
                         | (SystemCommand::VolumeChanged, _) => {}
+                        (SystemCommand::OutputChanged, _) => output_changed = true,
                         (SystemCommand::MediaPlayPause, _) => {
                             if let Some(ref mgr) = manager {
                                 if let Some(session) = crate::media_session::session_for_controls(
@@ -1277,6 +1377,14 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         }
                     }
                 }
+                if output_changed {
+                    if let Some(old) = audio_endpoint_volume.take() {
+                        let _ = old.UnregisterControlChangeNotify(&volume_watch);
+                    }
+                    audio_endpoint_volume = open_default_volume();
+                    // Reset last_volume to force an update event
+                    last_volume = -1.0;
+                }
                 if let Some(ref aev) = audio_endpoint_volume {
                     if let (Ok(vol), Ok(muted)) = (aev.GetMasterVolumeLevelScalar(), aev.GetMute())
                     {
@@ -1301,7 +1409,6 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                     last_poll = std::time::Instant::now();
                     let mut selected_info: Option<MediaInfo> = None;
                     let mut selected_aumid: Option<String> = None;
-                    let mut players: Vec<String> = Vec::new();
                     if let Some(ref mgr) = manager {
                         if let Ok(sessions) = mgr.GetSessions() {
                             let mut live = Vec::new();
@@ -1348,7 +1455,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                                 };
                                 entries.push((candidate, aumid, session, media));
                             }
-                            players = entries
+                            let mut players: Vec<String> = entries
                                 .iter()
                                 .filter(|e| e.3.is_some())
                                 .map(|e| e.0.key.clone())
@@ -1363,29 +1470,30 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                             if let Some((candidate, aumid, session, Some((props, title)))) = chosen
                             {
                                 let artist = props.Artist().unwrap_or_default().to_string();
-                                let cached_art = last_emitted_info.as_ref().and_then(
-                                    |(last_title, last_artist, _, _, last_art, _, _)| {
-                                        crate::media_session::artwork_cache_matches(
-                                            last_emitted_key.as_deref(),
-                                            last_title,
-                                            last_artist,
-                                            &candidate.key,
-                                            title,
-                                            &artist,
-                                        )
-                                        .then(|| last_art.clone())
-                                    },
-                                );
+                                clock.look(&candidate.key, title, &artist, candidate.playing);
+                                let cached_art = last_emitted.as_ref().and_then(|last| {
+                                    let art = last.artwork.as_ref()?.first()?;
+                                    crate::media_session::artwork_cache_matches(
+                                        last.player.as_deref(),
+                                        &last.title,
+                                        &last.artist,
+                                        &candidate.key,
+                                        title,
+                                        &artist,
+                                    )
+                                    .then(|| art.clone())
+                                });
                                 let mut info = crate::media_session::read_media_info(
                                     session,
                                     props,
                                     title.clone(),
                                     candidate.playing,
                                     cached_art,
+                                    &mut clock,
                                 );
                                 info.source_app = Some(aumid.clone());
                                 info.player = Some(candidate.key.clone());
-                                info.players = players.clone();
+                                info.players = players;
                                 selected_info = Some(info);
                                 selected_aumid = Some(aumid.clone());
                             }
@@ -1409,18 +1517,21 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         seek_enabled: false,
                         position_updated_at: 0,
                     });
-                    let art_str = current.artwork.as_ref().and_then(|a| a.first()).cloned();
-                    if last_emitted_info.as_ref().is_none_or(|(t, a, p, h, art, pos, _dur)| {
-                        t != &current.title || a != &current.artist || p != &current.is_playing || h != &current.has_media || art != &art_str || last_emitted_source != selected_aumid || last_emitted_key != selected_key || last_emitted_players != players ||
-                        // For position: emit if >1s difference (avoid spamming on every poll)
-                        (*pos - current.position_ms).abs() > 1000
-                    }) {
-                        let _ = handle_system.emit("media-update", current.clone());
+                    // The cover can weigh 2 MB: it only travels when something
+                    // changed, not on every poll of a song that keeps playing.
+                    if now_ms() < MEDIA_RESEND_UNTIL.load(Ordering::Relaxed)
+                        || last_emitted
+                            .as_ref()
+                            .is_none_or(|last| crate::media_session::media_changed(last, &current))
+                    {
                         ANY_MEDIA_PLAYING.store(current.is_playing, Ordering::Relaxed);
-                        last_emitted_info = Some((current.title, current.artist, current.is_playing, current.has_media, art_str, current.position_ms, current.duration_ms));
-                        last_emitted_source = selected_aumid;
-                        last_emitted_key = selected_key.clone();
-                        last_emitted_players = players;
+                        emit_to_role(
+                            &handle_system,
+                            WindowRole::Notch,
+                            "media-update",
+                            current.clone(),
+                        );
+                        last_emitted = Some(current);
                     }
                     if ANY_MEDIA_PLAYING.load(Ordering::Relaxed) {
                         wake_visualizer();
@@ -1544,6 +1655,8 @@ fn start_visibility_worker(app_handle: AppHandle) {
         // a host window recreated by an Explorer restart. And the keyboard hook
         // every ~0.5s.
         let mut osd_sync_ticks = 0u32;
+        let mut last_game_check = Instant::now() - Duration::from_secs(5);
+        let mut is_game = false;
 
         loop {
             if SHUTTING_DOWN.load(Ordering::Relaxed) {
@@ -1758,6 +1871,26 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     }
                 }
 
+                // Some games own the screen with a window that doesn't measure
+                // like it. Windows knows when one draws over everything.
+                if last_game_check.elapsed() >= Duration::from_secs(1) {
+                    use windows::Win32::UI::Shell::{
+                        SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN,
+                    };
+                    last_game_check = Instant::now();
+                    is_game = SHQueryUserNotificationState()
+                        .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN);
+                }
+                if is_game {
+                    if let Some(ctx) = fg_ctx.as_mut() {
+                        ctx.fullscreen = true;
+                    }
+                }
+                let covered = fg_ctx
+                    .as_ref()
+                    .is_some_and(|ctx| ctx.fullscreen && (is_game || cached_monitors.len() == 1));
+                POINTER_COVERED.store(covered, Ordering::Relaxed);
+
                 // Publish per-display fullscreen state and hide Bloom only on
                 // the display whose foreground window is fullscreen.
                 for monitor in &cached_monitors {
@@ -1945,12 +2078,23 @@ fn start_visibility_worker(app_handle: AppHandle) {
             }
 
             let scan_now = now_ms();
+            let expected_until = CAPTURE_EXPECTED_UNTIL.load(Ordering::Relaxed);
+            let expected = scan_now < expected_until;
+            if expected_until != 0 && !expected {
+                // It never started: look again, to bring the notch back.
+                CAPTURE_EXPECTED_UNTIL.store(0, Ordering::Relaxed);
+                CAPTURE_RECHECK.store(true, Ordering::Relaxed);
+            }
             if CAPTURE_RECHECK.load(Ordering::Relaxed)
                 && scan_now - CAPTURE_LAST_SCAN_MS.load(Ordering::Relaxed) >= 400
             {
                 CAPTURE_RECHECK.store(false, Ordering::Relaxed);
                 CAPTURE_LAST_SCAN_MS.store(scan_now, Ordering::Relaxed);
-                let active = is_capture_ui_present();
+                let present = is_capture_ui_present();
+                if present {
+                    CAPTURE_EXPECTED_UNTIL.store(0, Ordering::Relaxed);
+                }
+                let active = present || expected;
                 if active != CAPTURE_UI_ACTIVE.load(Ordering::Relaxed) {
                     CAPTURE_UI_ACTIVE.store(active, Ordering::Relaxed);
                     apply_capture_ui_state(&app_handle, active);
@@ -2409,8 +2553,12 @@ static MOUSE_HOOK_LAST_EVENT_MS: AtomicI64 = AtomicI64::new(0);
 /// The HUD config the cursor worker last applied (bits of `hud::HudConfig`);
 /// out of range until the first frame. Only the cursor worker writes it.
 static MH_APPLIED_HUD_CONFIG: AtomicU8 = AtomicU8::new(u8::MAX);
+/// A game or a video covers everything the pointer could reach of Bloom.
+static POINTER_COVERED: AtomicBool = AtomicBool::new(false);
 static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_RECHECK: AtomicBool = AtomicBool::new(true);
+/// Until when the notch stays out of the way of a capture that is about to start.
+static CAPTURE_EXPECTED_UNTIL: AtomicI64 = AtomicI64::new(0);
 static CAPTURE_LAST_SCAN_MS: AtomicI64 = AtomicI64::new(0);
 
 pub fn dock_popup_allowed() -> bool {
@@ -2815,6 +2963,19 @@ mod hud {
         scale: f64,
     ) -> bool {
         rect_contains(hud_slot_rect(config, hud, monitor, scale), cursor)
+    }
+
+    /// Whether a pointer at `y` is level with `hud`'s card, or nearly.
+    pub(super) fn beside_card(
+        config: HudConfig,
+        hud: Hud,
+        y: i32,
+        monitor: MonitorRect,
+        scale: f64,
+    ) -> bool {
+        let (_, top, _, height) = hud_slot_rect(config, hud, monitor, scale);
+        let margin = (40.0 * scale) as i32;
+        y >= top.saturating_sub(margin) && y <= top.saturating_add(height).saturating_add(margin)
     }
 
     /// Whether the cursor is over either HUD's card, each in its slot: the
@@ -4321,7 +4482,7 @@ fn apply_hud_config() -> hud::HudConfig {
 }
 
 /// Whether the volume and brightness HUDs need this frame although the pointer
-/// did not move: one of them is open, or a published HUD config hasn't been
+/// did not move: one of them is open or about to, or a published HUD config hasn't been
 /// applied yet. (A publish whose wake found the worker's channel already full
 /// has no happens-before edge to the frame that queued signal starts.) With
 /// neither, a pointer at rest must not open one, as when a fullscreen app ends
@@ -4330,7 +4491,9 @@ fn huds_need_frame() -> bool {
     hud::current().to_bits() != MH_APPLIED_HUD_CONFIG.load(Ordering::Relaxed)
         || labels_for_role(WindowRole::Overlay).iter().any(|label| {
             let state = window_state(label);
-            state.volume_edge_hover != 0 || state.brightness_edge_hover != 0
+            state.volume_edge_hover != 0
+                || state.brightness_edge_hover != 0
+                || (state.hud_edge_enter_ms != 0 && !state.hud_edge_armed)
         })
 }
 
@@ -4519,6 +4682,29 @@ fn is_capture_ui_present() -> bool {
     found
 }
 
+/// Hides the notch for a capture that is about to start, and returns once the
+/// screen shows without it. It comes back when the capture ends, or by itself if
+/// none starts.
+pub fn hide_notch_for_capture(app: &AppHandle) -> Result<(), String> {
+    CAPTURE_EXPECTED_UNTIL.store(now_ms() + 3_000, Ordering::Relaxed);
+    if !CAPTURE_UI_ACTIVE.swap(true, Ordering::Relaxed) {
+        apply_capture_ui_state(app, true);
+    }
+    for label in
+        crate::monitors::labels_for_role_with_windows(app, crate::monitors::WindowRole::Notch)
+    {
+        // Hiding is queued on the main thread; this answer comes after it.
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.is_visible();
+        }
+    }
+    // The frame being drawn may still have it; the one after doesn't.
+    for _ in 0..2 {
+        unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }.map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn apply_capture_ui_state(app: &AppHandle, active: bool) {
     if SHUTTING_DOWN.load(Ordering::Relaxed) {
         return;
@@ -4588,6 +4774,8 @@ fn apply_capture_ui_state(app: &AppHandle, active: bool) {
             state.top_edge_armed = false;
             state.dock_edge_enter_ms = 0;
             state.dock_edge_armed = false;
+            state.hud_edge_enter_ms = 0;
+            state.hud_edge_armed = false;
         });
     }
     wake_cursor_worker();
@@ -4724,6 +4912,14 @@ fn hook_tick_ms() -> i64 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount64() as i64 }
 }
 
+/// The search can open over a game.
+fn bloom_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let mut process_id = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process_id)) };
+    process_id == std::process::id()
+}
+
 fn run_mouse_hook_thread() {
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, PeekMessageW, SetTimer,
@@ -4757,10 +4953,24 @@ fn run_mouse_hook_thread() {
         // from Windows, so reinstalling every second would never help.
         let mut failed_reinstalls: u32 = 0;
         let mut last_reinstall_stamp: Option<i64> = None;
+        let mut released = false;
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             if message.message == WM_TIMER && message.wParam.0 == timer {
                 if SHUTTING_DOWN.load(Ordering::Relaxed) {
                     break;
+                }
+                // Every movement goes through the hook before it reaches the game.
+                // The cursor worker still looks at the pointer without it.
+                if POINTER_COVERED.load(Ordering::Relaxed) && !bloom_in_front() {
+                    if let Some(old) = hook.take() {
+                        let _ = UnhookWindowsHookEx(old);
+                    }
+                    released = true;
+                    continue;
+                }
+                if std::mem::take(&mut released) {
+                    hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), None, 0).ok();
+                    MOUSE_HOOK_LAST_EVENT_MS.store(hook_tick_ms(), Ordering::Relaxed);
                 }
                 if let Some(stamp) = last_reinstall_stamp {
                     if MOUSE_HOOK_LAST_EVENT_MS.load(Ordering::Relaxed) != stamp {
@@ -4825,6 +5035,48 @@ fn top_edge_dwell_ms(app_handle: &AppHandle) -> i64 {
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(TOP_EDGE_DWELL_MS)
         .clamp(0, 2000)
+}
+
+/// How long the pointer has to stay at a side edge before the volume or the
+/// brightness comes out, in milliseconds. `0` shows them on contact.
+fn hud_edge_dwell_ms(app_handle: &AppHandle) -> i64 {
+    crate::utils::get_setting_str(app_handle, "bloom-overlay-edge-delay")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(300)
+        .clamp(0, 2000)
+}
+
+fn mouse_button_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    };
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
+}
+
+/// Whether the pointer was left at the left end of the desktop: programs that
+/// share one mouse between two computers (Lan Mouse) park it there while it is on
+/// the other one. The pointer itself is asked, because the hook keeps seeing the
+/// movements they swallow.
+fn pointer_parked(now: i64) -> bool {
+    static LAST: Mutex<(i32, i32, i64)> = Mutex::new((0, 0, 0));
+    let mut real = windows::Win32::Foundation::POINT::default();
+    if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut real) }.is_err() {
+        return false;
+    }
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    left_parked(&mut last, (real.x, real.y), now)
+}
+
+/// `last` is where the pointer was and since when.
+fn left_parked(last: &mut (i32, i32, i64), at: (i32, i32), now: i64) -> bool {
+    if (last.0, last.1) != at {
+        *last = (at.0, at.1, now);
+    }
+    at.0 == 0 && now - last.2 > 250
 }
 
 /// True when the cursor sits inside the top-edge hot band of a display. Shared
@@ -5448,6 +5700,8 @@ fn process_mouse_position(
             update_window_state(&label, |state| {
                 state.volume_expiry_ms = 0;
                 state.brightness_expiry_ms = 0;
+                state.hud_edge_enter_ms = 0;
+                state.hud_edge_armed = false;
             });
             (false, false)
         } else {
@@ -5458,11 +5712,33 @@ fn process_mouse_position(
                 && hud::stacked(hud_config, bounds.3, scale);
             let (volume_edge, brightness_edge) = hud::edge_hits(hud_config, point, bounds, stacked);
 
+            let state = window_state(&label);
+            // Coming out takes staying a moment beside the card, without
+            // dragging anything. Once out, the edge alone keeps it.
+            let beside_card = (volume_edge
+                && hud::beside_card(hud_config, hud::Hud::Volume, point.1, bounds, scale))
+                || (brightness_edge
+                    && hud::beside_card(hud_config, hud::Hud::Brightness, point.1, bounds, scale));
+            let dwell_ms = hud_edge_dwell_ms(app_handle);
+            let waiting =
+                beside_card && !mouse_button_down() && !(dwell_ms > 0 && pointer_parked(now));
+            let (armed, dwelling) = with_window_state(&label, |state| {
+                let armed = edge_armed(
+                    &mut state.hud_edge_enter_ms,
+                    &mut state.hud_edge_armed,
+                    waiting,
+                    dwell_ms,
+                    now,
+                );
+                (armed, waiting && !armed)
+            });
+            let volume_edge = volume_edge && (armed || state.volume_edge_hover == 1);
+            let brightness_edge = brightness_edge && (armed || state.brightness_edge_hover == 1);
+
             // Each HUD's hover also holds while the cursor is on its own card
             // in its slot (see `hud::keeps_hover`): volume's upper and
             // brightness's lower one when they stack.
             let on_own_card = |hud: hud::Hud| hud::over_card(hud_config, hud, point, bounds, scale);
-            let state = window_state(&label);
             let volume_hovering = state.volume_edge_hover != 0;
             let volume_on_card =
                 !volume_edge && !in_mixer && volume_hovering && on_own_card(hud::Hud::Volume);
@@ -5496,7 +5772,7 @@ fn process_mouse_position(
                     now < state.brightness_expiry_ms,
                 )
             });
-            hud_pending |= (volume && !volume_kept) || (brightness && !brightness_kept);
+            hud_pending |= dwelling || (volume && !volume_kept) || (brightness && !brightness_kept);
             (volume, brightness)
         };
         report_hud_hovers(app_handle, &label, next_hover);
@@ -5718,7 +5994,9 @@ pub fn trigger_app_scan() {
         // Pinned dock items saved under their executable's name pick up their
         // Start menu name once this list exists (see refresh_pinned_names).
         if let Some(app) = crate::state::DISPLAY_MONITOR_HANDLE.get() {
-            let _ = app.emit("installed-apps-updated", ());
+            for role in [WindowRole::Notch, WindowRole::Dock] {
+                emit_to_role(app, role, "installed-apps-updated", ());
+            }
         }
     });
 }
@@ -6299,6 +6577,13 @@ unsafe fn has_visible_owner(hwnd: HWND) -> bool {
         .is_ok_and(|owner| !owner.is_invalid() && IsWindowVisible(owner).as_bool())
 }
 
+unsafe fn process_aumid(process_id: u32) -> Option<String> {
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+    let id = crate::utils::process_app_user_model_id(process);
+    let _ = CloseHandle(process);
+    id
+}
+
 /// `lparam` points to the list to fill and the handle of Bloom's settings
 /// window, the only window of its own that belongs in it.
 pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -6355,197 +6640,178 @@ pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> B
             let mut process_id = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut process_id));
 
-            if let Ok(process_handle) =
-                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
-            {
-                let mut path_buf = [0u16; 1024];
-                let mut path_len = path_buf.len() as u32;
-                if QueryFullProcessImageNameW(
-                    process_handle,
-                    PROCESS_NAME_WIN32,
-                    windows::core::PWSTR(path_buf.as_mut_ptr()),
-                    &mut path_len,
-                )
-                .is_ok()
+            if let Some(path) = window_program(hwnd, process_id) {
+                let lowercase_path = path.to_lowercase();
+
+                let mut class_name = [0u8; 256];
+                let class_len =
+                    windows::Win32::UI::WindowsAndMessaging::GetClassNameA(hwnd, &mut class_name);
+                let window_class =
+                    std::str::from_utf8(&class_name[..class_len as usize]).unwrap_or("");
+
+                // Explorer hosts folder windows (CabinetWClass/ExploreWClass) and
+                // shell property sheets (`#32770` dialogs that contain a tab
+                // control). Both are tracked so the Properties window shows up
+                // under the File Explorer dock item.
+                let is_explorer_window = window_class == "CabinetWClass"
+                    || window_class == "ExploreWClass"
+                    || (window_class == "#32770" && dialog_has_tab_control(hwnd));
+
+                // Filter out Bloom itself (except the Settings window) and some common background processes
+                if (lowercase_path.contains("bloom.exe") && *settings_hwnd != Some(hwnd.0 as isize))
+                    || lowercase_path.contains("conhost.exe")
+                    || (lowercase_path.contains("explorer.exe") && !is_explorer_window)
+                    || lowercase_path.contains("shellexperiencehost.exe")
+                    || lowercase_path.contains("searchhost.exe")
+                    || lowercase_path.contains("textinputhost.exe")
+                    || (lowercase_path.contains("applicationframehost.exe")
+                        && window_class != "ApplicationFrameWindow")
                 {
-                    let path = String::from_utf16_lossy(&path_buf[..path_len as usize]);
-                    let lowercase_path = path.to_lowercase();
+                    return true.into();
+                }
 
-                    let mut class_name = [0u8; 256];
-                    let class_len = windows::Win32::UI::WindowsAndMessaging::GetClassNameA(
-                        hwnd,
-                        &mut class_name,
-                    );
-                    let window_class =
-                        std::str::from_utf8(&class_name[..class_len as usize]).unwrap_or("");
+                let name = Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&title)
+                    .replace(".exe", "");
 
-                    // Explorer hosts folder windows (CabinetWClass/ExploreWClass) and
-                    // shell property sheets (`#32770` dialogs that contain a tab
-                    // control). Both are tracked so the Properties window shows up
-                    // under the File Explorer dock item.
-                    let is_explorer_window = window_class == "CabinetWClass"
-                        || window_class == "ExploreWClass"
-                        || (window_class == "#32770" && dialog_has_tab_control(hwnd));
+                let exe_name = Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.to_string());
 
-                    // Filter out Bloom itself (except the Settings window) and some common background processes
-                    if (lowercase_path.contains("bloom.exe")
-                        && *settings_hwnd != Some(hwnd.0 as isize))
-                        || lowercase_path.contains("conhost.exe")
-                        || (lowercase_path.contains("explorer.exe") && !is_explorer_window)
-                        || lowercase_path.contains("shellexperiencehost.exe")
-                        || lowercase_path.contains("searchhost.exe")
-                        || lowercase_path.contains("textinputhost.exe")
-                        || (lowercase_path.contains("applicationframehost.exe")
-                            && window_class != "ApplicationFrameWindow")
-                    {
-                        let _ = CloseHandle(process_handle);
-                        return true.into();
+                // The visible top-level window of a UWP app is the
+                // ApplicationFrameWindow owned by ApplicationFrameHost.exe; the
+                // app's own Windows.UI.Core.CoreWindow is a separate top-level
+                // window and not the one users interact with. The frame carries
+                // the title and package identity, so track it and skip the inner
+                // core window to avoid duplicate dock items.
+                let is_uwp_core_window = window_class == "Windows.UI.Core.CoreWindow";
+                let is_uwp_frame = window_class == "ApplicationFrameWindow";
+
+                let is_browser_host = lowercase_path.contains("msedge.exe")
+                    || lowercase_path.contains("chrome.exe")
+                    || lowercase_path.contains("brave.exe");
+
+                // A browser window and an installed PWA running under the same
+                // browser can share a title, so the title alone cannot tell them
+                // apart. The window's AppUserModelID can: PWA windows carry a web
+                // app id (or a package id for Store-installed PWAs), while regular
+                // browser windows only carry the browser itself ("MSEdge", "Chrome",
+                // "Brave", ...). A missing id falls back to the title so unusual
+                // hosts keep the previous behaviour.
+                let window_aumid = if is_uwp_frame
+                    || lowercase_path.contains("\\windowsapps\\")
+                    || is_browser_host
+                {
+                    crate::utils::get_window_app_user_model_id(hwnd).or_else(|| {
+                        // A packaged app's window can carry no AUMID of its own
+                        // (Snipping Tool); the taskbar then groups it by the
+                        // package identity of its process.
+                        if lowercase_path.contains("\\windowsapps\\") && !is_uwp_frame {
+                            process_aumid(process_id)
+                        } else {
+                            None
+                        }
+                    })
+                } else {
+                    None
+                };
+                // Classic apps whose UI window belongs to a helper process name
+                // their real executable in the window's relaunch command, which
+                // is what the taskbar groups and pins (Steam's window belongs to
+                // steamwebhelper.exe and relaunches Steam.exe). Use it as the
+                // window's identity so it joins the app's dock item.
+                let relaunch_exe = if !is_uwp_frame
+                    && !is_browser_host
+                    && !lowercase_path.contains("\\windowsapps\\")
+                {
+                    crate::utils::get_window_relaunch_command(hwnd)
+                        .and_then(|command| crate::utils::relaunch_executable(&command))
+                        .filter(|exe| !exe.eq_ignore_ascii_case(&path))
+                        // Without a relaunch command, a helper program
+                        // joins the app installed in a folder above it,
+                        // as Start launches that app (Riot Client's window
+                        // runs Riot Client.exe below RiotClientServices.exe).
+                        .or_else(|| crate::utils::installed_owner_of(&path))
+                } else {
+                    None
+                };
+                let (path, exe_name) = match relaunch_exe {
+                    Some(exe) => {
+                        let file = Path::new(&exe)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .map(|s| s.to_string());
+                        (exe, file)
                     }
+                    None => (path, exe_name),
+                };
+                let is_browser_pwa = is_browser_host
+                    && window_aumid
+                        .as_deref()
+                        .is_some_and(crate::commands::is_browser_pwa_aumid);
 
-                    let name = Path::new(&path)
-                        .file_name()
-                        .and_then(|n| n.to_str())
+                // A web app's own name, as it's registered in Start: its
+                // title changes with what it shows ("Inbox (12) - Gmail").
+                let web_app_name = window_aumid
+                    .as_deref()
+                    .filter(|_| is_browser_pwa)
+                    .and_then(crate::commands::shell_app_name);
+
+                let final_name = if let Some(name) = web_app_name {
+                    name
+                } else if ((is_browser_host && (is_browser_pwa || window_aumid.is_none()))
+                    || name == "ApplicationFrameHost"
+                    || name == "SystemSettings")
+                    && !title.is_empty()
+                {
+                    // Extract a cleaner name from the window title for host processes (PWAs, UWP apps)
+                    title
+                        .split(" - ")
+                        .next()
+                        .map(|s| s.trim())
                         .unwrap_or(&title)
-                        .replace(".exe", "");
+                        .to_string()
+                } else if name == "explorer" && title.is_empty() {
+                    "File Explorer".to_string()
+                } else {
+                    // The Start menu name ("WhatsApp", "LocalSend") rather than
+                    // the executable's ("WhatsApp.Root", "localsend_app").
+                    crate::commands::app_display_name(&path, window_aumid.as_deref())
+                };
 
-                    let exe_name = Path::new(&path)
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .map(|s| s.to_string());
+                // Only avoid adding the exact same window handle (HWND) multiple times
+                let already_exists = apps.iter().any(|a| a.hwnd == Some(hwnd.0 as isize));
 
-                    // The visible top-level window of a UWP app is the
-                    // ApplicationFrameWindow owned by ApplicationFrameHost.exe; the
-                    // app's own Windows.UI.Core.CoreWindow is a separate top-level
-                    // window and not the one users interact with. The frame carries
-                    // the title and package identity, so track it and skip the inner
-                    // core window to avoid duplicate dock items.
-                    let is_uwp_core_window = window_class == "Windows.UI.Core.CoreWindow";
-                    let is_uwp_frame = window_class == "ApplicationFrameWindow";
-
-                    let is_browser_host = lowercase_path.contains("msedge.exe")
-                        || lowercase_path.contains("chrome.exe")
-                        || lowercase_path.contains("brave.exe");
-
-                    // A browser window and an installed PWA running under the same
-                    // browser can share a title, so the title alone cannot tell them
-                    // apart. The window's AppUserModelID can: PWA windows carry a web
-                    // app id (or a package id for Store-installed PWAs), while regular
-                    // browser windows only carry the browser itself ("MSEdge", "Chrome",
-                    // "Brave", ...). A missing id falls back to the title so unusual
-                    // hosts keep the previous behaviour.
-                    let window_aumid = if is_uwp_frame
+                if !already_exists && !is_uwp_core_window {
+                    // Packaged apps (Store/UWP/PWAs) and browser-installed web
+                    // apps (Chrome._crx_<id>) expose their identity on the window.
+                    // Using it as the path makes pinned shell-app entries match
+                    // their running windows, gives the icon code an exact AUMID,
+                    // and keeps a web app apart from its browser and other web apps.
+                    let path = if is_uwp_frame
                         || lowercase_path.contains("\\windowsapps\\")
                         || is_browser_host
                     {
-                        crate::utils::get_window_app_user_model_id(hwnd).or_else(|| {
-                            // A packaged app's window can carry no AUMID of its own
-                            // (Snipping Tool); the taskbar then groups it by the
-                            // package identity of its process.
-                            if lowercase_path.contains("\\windowsapps\\") && !is_uwp_frame {
-                                crate::utils::process_app_user_model_id(process_handle)
-                            } else {
-                                None
-                            }
-                        })
-                    } else {
-                        None
-                    };
-                    // Classic apps whose UI window belongs to a helper process name
-                    // their real executable in the window's relaunch command, which
-                    // is what the taskbar groups and pins (Steam's window belongs to
-                    // steamwebhelper.exe and relaunches Steam.exe). Use it as the
-                    // window's identity so it joins the app's dock item.
-                    let relaunch_exe = if !is_uwp_frame
-                        && !is_browser_host
-                        && !lowercase_path.contains("\\windowsapps\\")
-                    {
-                        crate::utils::get_window_relaunch_command(hwnd)
-                            .and_then(|command| crate::utils::relaunch_executable(&command))
-                            .filter(|exe| !exe.eq_ignore_ascii_case(&path))
-                            // Without a relaunch command, a helper program
-                            // joins the app installed in a folder above it,
-                            // as Start launches that app (Riot Client's window
-                            // runs Riot Client.exe below RiotClientServices.exe).
-                            .or_else(|| crate::utils::installed_owner_of(&path))
-                    } else {
-                        None
-                    };
-                    let (path, exe_name) = match relaunch_exe {
-                        Some(exe) => {
-                            let file = Path::new(&exe)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .map(|s| s.to_string());
-                            (exe, file)
+                        match window_aumid {
+                            Some(aumid) if aumid.contains('!') || is_browser_pwa => aumid,
+                            _ => path,
                         }
-                        None => (path, exe_name),
-                    };
-                    let is_browser_pwa = is_browser_host
-                        && window_aumid
-                            .as_deref()
-                            .is_some_and(crate::commands::is_browser_pwa_aumid);
-
-                    // A web app's own name, as it's registered in Start: its
-                    // title changes with what it shows ("Inbox (12) - Gmail").
-                    let web_app_name = window_aumid
-                        .as_deref()
-                        .filter(|_| is_browser_pwa)
-                        .and_then(crate::commands::shell_app_name);
-
-                    let final_name = if let Some(name) = web_app_name {
-                        name
-                    } else if ((is_browser_host && (is_browser_pwa || window_aumid.is_none()))
-                        || name == "ApplicationFrameHost"
-                        || name == "SystemSettings")
-                        && !title.is_empty()
-                    {
-                        // Extract a cleaner name from the window title for host processes (PWAs, UWP apps)
-                        title
-                            .split(" - ")
-                            .next()
-                            .map(|s| s.trim())
-                            .unwrap_or(&title)
-                            .to_string()
-                    } else if name == "explorer" && title.is_empty() {
-                        "File Explorer".to_string()
                     } else {
-                        // The Start menu name ("WhatsApp", "LocalSend") rather than
-                        // the executable's ("WhatsApp.Root", "localsend_app").
-                        crate::commands::app_display_name(&path, window_aumid.as_deref())
+                        path
                     };
-
-                    // Only avoid adding the exact same window handle (HWND) multiple times
-                    let already_exists = apps.iter().any(|a| a.hwnd == Some(hwnd.0 as isize));
-
-                    if !already_exists && !is_uwp_core_window {
-                        // Packaged apps (Store/UWP/PWAs) and browser-installed web
-                        // apps (Chrome._crx_<id>) expose their identity on the window.
-                        // Using it as the path makes pinned shell-app entries match
-                        // their running windows, gives the icon code an exact AUMID,
-                        // and keeps a web app apart from its browser and other web apps.
-                        let path = if is_uwp_frame
-                            || lowercase_path.contains("\\windowsapps\\")
-                            || is_browser_host
-                        {
-                            match window_aumid {
-                                Some(aumid) if aumid.contains('!') || is_browser_pwa => aumid,
-                                _ => path,
-                            }
-                        } else {
-                            path
-                        };
-                        apps.push(AppInfo {
-                            name: final_name,
-                            path,
-                            icon: None,
-                            is_running: true,
-                            hwnd: Some(hwnd.0 as isize),
-                            executable: exe_name,
-                            all_hwnds: None,
-                        });
-                    }
+                    apps.push(AppInfo {
+                        name: final_name,
+                        path,
+                        icon: None,
+                        is_running: true,
+                        hwnd: Some(hwnd.0 as isize),
+                        executable: exe_name,
+                        all_hwnds: None,
+                    });
                 }
-                let _ = CloseHandle(process_handle);
             } else if process_exe_name(process_id)
                 .is_some_and(|exe| exe.eq_ignore_ascii_case("consent.exe"))
             {
@@ -6794,6 +7060,9 @@ unsafe extern "system" fn display_monitor_proc(
             LRESULT(1)
         }
         WM_ENDSESSION => {
+            if wparam.0 != 0 {
+                let _ = crate::utils::flush_settings_now();
+            }
             if wparam.0 != 0 && NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed) {
                 // The session ends: leave the taskbar as the user had it, the
                 // way quitting does.
@@ -7021,30 +7290,24 @@ fn recover_from_webview_failure(handle: &AppHandle) {
             crate::commands::restore_taskbar_and_exit(&handle);
             return;
         }
-        // A crash every minute or so passes the startup check each time, and
-        // each restart is a new process: the times are kept in a file.
-        let now = now_ms();
-        let mut stamps = recent_webview_restarts(&read_webview_restart_times(&handle), now);
-        if stamps.len() >= WEBVIEW_RESTART_LIMIT {
-            crate::diagnostics::record(
-                "webview_recovery",
-                &format!(
-                    "limit reached: {} restarts in 5 minutes; exiting safely",
-                    stamps.len()
-                ),
-            );
+        // A crash every minute or so passes the startup check each time.
+        let counted = handle
+            .path()
+            .app_config_dir()
+            .map_err(|error| error.to_string())
+            .and_then(|dir| count_restart(&dir));
+        if let Err(error) = counted {
+            crate::diagnostics::record("webview_recovery", &format!("{error}; exiting safely"));
             crate::commands::restore_taskbar_and_exit(&handle);
             return;
         }
-        stamps.push(now);
-        write_webview_restart_times(&handle, &stamps);
         crate::diagnostics::record("webview_recovery", "restarting Bloom");
         crate::commands::restart_bloom(handle).await;
     });
 }
 
-/// How many WebView2 failure restarts Bloom allows within the window before it
-/// exits instead, so a webview that keeps crashing cannot loop forever.
+/// How many restarts after a failure (WebView2's or its own) Bloom allows within the window before it
+/// exits instead, so one that keeps failing cannot loop forever.
 const WEBVIEW_RESTART_LIMIT: usize = 3;
 const WEBVIEW_RESTART_WINDOW_MS: i64 = 5 * 60 * 1000;
 const WEBVIEW_RESTART_FILE: &str = "webview-restarts.txt";
@@ -7058,35 +7321,28 @@ fn recent_webview_restarts(times: &[i64], now: i64) -> Vec<i64> {
         .collect()
 }
 
-fn webview_restart_file(handle: &AppHandle) -> Option<std::path::PathBuf> {
-    use tauri::Manager;
-    handle
-        .path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join(WEBVIEW_RESTART_FILE))
-}
-
-fn read_webview_restart_times(handle: &AppHandle) -> Vec<i64> {
-    webview_restart_file(handle)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| {
-            text.lines()
-                .filter_map(|line| line.trim().parse::<i64>().ok())
-                .collect()
-        })
+/// Takes note of one more restart in the config folder, or says there were too
+/// many. Each restart is a new process, so the times are kept in a file.
+pub(crate) fn count_restart(dir: &Path) -> Result<(), String> {
+    let path = dir.join(WEBVIEW_RESTART_FILE);
+    let times: Vec<i64> = std::fs::read_to_string(&path)
         .unwrap_or_default()
-}
-
-fn write_webview_restart_times(handle: &AppHandle, times: &[i64]) {
-    let Some(path) = webview_restart_file(handle) else {
-        return;
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect();
+    let now = now_ms();
+    let mut stamps = recent_webview_restarts(&times, now);
+    if stamps.len() >= WEBVIEW_RESTART_LIMIT {
+        return Err(format!(
+            "limit reached: {} restarts in 5 minutes",
+            stamps.len()
+        ));
     }
-    let text: String = times.iter().map(|time| format!("{time}\n")).collect();
+    stamps.push(now);
+    let _ = std::fs::create_dir_all(dir);
+    let text: String = stamps.iter().map(|time| format!("{time}\n")).collect();
     let _ = crate::utils::atomic_write_file(&path, text.as_bytes());
+    Ok(())
 }
 
 #[cfg(test)]
@@ -7104,11 +7360,12 @@ mod webview_restart_tests {
 
     #[test]
     fn the_limit_is_three_restarts() {
-        let now = 10_000_000;
-        let two = [now - 1000, now - 2000];
-        assert!(recent_webview_restarts(&two, now).len() < WEBVIEW_RESTART_LIMIT);
-        let three = [now - 1000, now - 2000, now - 3000];
-        assert!(recent_webview_restarts(&three, now).len() >= WEBVIEW_RESTART_LIMIT);
+        let dir = std::env::temp_dir().join(format!("bloom-restarts-{}", std::process::id()));
+        for _ in 0..WEBVIEW_RESTART_LIMIT {
+            assert!(count_restart(&dir).is_ok());
+        }
+        assert!(count_restart(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
@@ -7133,6 +7390,18 @@ mod tests {
         assert_eq!(ddc_next_step(Some(40), 40), DdcStep::Done);
         assert_eq!(ddc_next_step(Some(100), 40), DdcStep::Rewrite);
         assert_eq!(ddc_next_step(None, 40), DdcStep::ReadAgain);
+    }
+
+    #[test]
+    fn a_pointer_left_at_the_left_end_is_parked_until_it_moves() {
+        let mut last = (0, 0, 0);
+        assert!(!super::left_parked(&mut last, (0, 500), 1_000));
+        assert!(!super::left_parked(&mut last, (0, 500), 1_250));
+        assert!(super::left_parked(&mut last, (0, 500), 1_300));
+        assert!(!super::left_parked(&mut last, (0, 501), 1_340));
+        // Resting anywhere else is somebody waiting for the volume.
+        assert!(!super::left_parked(&mut last, (1919, 500), 1_400));
+        assert!(!super::left_parked(&mut last, (1919, 500), 9_000));
     }
 
     #[test]
@@ -7176,7 +7445,13 @@ mod tests {
         context.config_mut().app.windows.clear();
         let app = tauri::Builder::default().any_thread().build(context);
         let app = app.expect("app").handle().clone();
-        let settings = [("bloom-notch-mode".to_string(), serde_json::json!("peek"))];
+        let settings = [
+            ("bloom-notch-mode".to_string(), serde_json::json!("peek")),
+            (
+                "bloom-overlay-edge-delay".to_string(),
+                serde_json::json!("0"),
+            ),
+        ];
         crate::utils::replace_settings_cache(settings.into());
         let windows = [(); 3].map(|()| {
             let style = (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_POPUP | WS_VISIBLE);

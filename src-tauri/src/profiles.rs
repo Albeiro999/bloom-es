@@ -23,6 +23,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(15);
 const RELEASE_DELAY: Duration = Duration::from_secs(10);
 const MAX_NAME_CHARS: usize = 40;
 
+/// Whether the worker runs. It ends by itself when profiles are turned off.
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -336,7 +337,12 @@ fn apply(
         let current = read_pinned(app).and_then(|pins| serde_json::to_value(pins).ok());
         if current != serde_json::to_value(apps).ok() {
             crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
-            let _ = app.emit("pinned-apps-changed", ());
+            crate::monitors::emit_to_role(
+                app,
+                crate::monitors::WindowRole::Dock,
+                "pinned-apps-changed",
+                (),
+            );
         }
     } else {
         // The profile was captured without a pinned_apps.json: the Dock used
@@ -347,7 +353,12 @@ fn apply(
                 .map_err(|e| e.to_string())?;
             match std::fs::remove_file(&path) {
                 Ok(()) => {
-                    let _ = app.emit("pinned-apps-changed", ());
+                    crate::monitors::emit_to_role(
+                        app,
+                        crate::monitors::WindowRole::Dock,
+                        "pinned-apps-changed",
+                        (),
+                    );
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.to_string()),
@@ -501,39 +512,46 @@ fn evaluate(
     }
 }
 
-/// Starts the worker once. It does nothing while `bloom-profiles-enabled` is off.
+/// Runs the worker while `bloom-profiles-enabled` is on.
 pub fn start(app: AppHandle) {
+    // Also when off: a profile may have been left in effect.
+    run_worker(&app);
+    crate::utils::on_setting_change(&app, ENABLED_KEY, run_worker);
+}
+
+fn is_on() -> bool {
+    setting_string(ENABLED_KEY).as_deref() == Some("true")
+}
+
+fn run_worker(app: &AppHandle) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
+    let app = app.clone();
     std::thread::spawn(move || {
         // Reading a window's shell properties needs COM.
-        let _ = unsafe {
-            use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-            CoInitializeEx(None, COINIT_MULTITHREADED)
-        };
+        let _com = crate::com::ComGuard::mta();
         let mut last_window = 0isize;
         let mut last_names: Vec<String> = Vec::new();
         let mut last_check: Option<Instant> = None;
         let mut unmatched_since: Option<Instant> = None;
-        let mut released = false;
         loop {
             std::thread::sleep(Duration::from_secs(1));
             if crate::state::SHUTTING_DOWN.load(Ordering::Relaxed) {
                 continue;
             }
-            if setting_string(ENABLED_KEY).as_deref() != Some("true") {
+            if !is_on() {
                 last_check = None;
                 unmatched_since = None;
-                if !released {
-                    released = true;
-                    if let Err(error) = release_to_normal(&app) {
-                        crate::diagnostics::record("profiles_apply_failed", &error);
-                    }
+                if let Err(error) = release_to_normal(&app) {
+                    crate::diagnostics::record("profiles_apply_failed", &error);
                 }
-                continue;
+                STARTED.store(false, Ordering::SeqCst);
+                // Turned on again meanwhile: go on, unless a new thread already did.
+                if !is_on() || STARTED.swap(true, Ordering::SeqCst) {
+                    break;
+                }
             }
-            released = false;
             let due = last_check.is_none_or(|at| at.elapsed() >= CHECK_EVERY);
             let mut changed = false;
             if let Some((window, pid)) = foreground_window() {

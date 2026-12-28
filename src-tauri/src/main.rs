@@ -25,6 +25,7 @@ mod services;
 mod settings_window;
 mod shelf;
 mod shelf_preview;
+mod startup;
 mod state;
 mod system;
 mod taskbar_pins;
@@ -52,6 +53,7 @@ use crate::utils::*;
 unsafe extern "system" fn ctrl_handler(ctrl_type: u32) -> BOOL {
     if ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT || ctrl_type == CTRL_CLOSE_EVENT {
         SHUTTING_DOWN.store(true, Ordering::Relaxed);
+        let _ = flush_settings_now();
         crate::utils::release_recorded_appbars_native();
         set_taskbar_visibility(true, true);
         NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
@@ -141,10 +143,7 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![]),
-        ))
+        .plugin(startup::Startup::new())
         .invoke_handler(tauri::generate_handler![
             agent_alerts::agent_alert_status,
             agent_alerts::configure_agent_alert,
@@ -197,6 +196,10 @@ fn main() {
             shelf_prune,
             shelf_open,
             get_active_windows,
+            get_active_window_hwnd,
+            launch_app_as_admin,
+            close_single_window,
+            commands::hide_notch_for_capture,
             get_tray_apps,
             show_tray_context_menu,
             activate_tray_icon,
@@ -233,6 +236,8 @@ fn main() {
             set_volume_mixer_rect,
             clear_volume_mixer_rect,
             save_setting,
+            save_settings_batch,
+            diagnostics::recent_events,
             i18n::set_tray_language,
             load_settings,
             settings_file_readable,
@@ -301,9 +306,18 @@ fn main() {
             quick_actions::power_action,
             quick_actions::hung_window,
             quick_actions::end_hung_program,
+            quick_actions::terminate_app_windows,
+            quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures
         ])
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished
+                && monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch)
+            {
+                resend_media_for_new_page();
+            }
+        })
         .setup(|app| {
             init_taskbar_marker(app.handle());
             // Always keep a detached watchdog alive for the whole session so a
@@ -313,6 +327,7 @@ fn main() {
             // exited without unregistering them (crash, dev rebuild, taskkill).
             crate::utils::recover_stale_appbars();
             agent_alerts::setup(app.handle());
+            startup::follow_program(app.handle().clone());
             transfers::setup(app.handle().clone());
             privacy_watch::setup(app.handle().clone());
             // Crash-recovery: if a previous session was force-killed while the native
@@ -448,6 +463,7 @@ fn main() {
                         }
                         "restart" => {
                             diagnostics::record("restart", "source=tray");
+                            let _ = flush_settings_now();
                             SHUTTING_DOWN.store(true, Ordering::Relaxed);
                             crate::commands::release_appbars(&ah);
                             if let Some(w) = ah.get_webview_window("settings") {
@@ -490,6 +506,7 @@ fn main() {
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             diagnostics::record("exit", "releasing AppBars and restoring native taskbar");
+            let _ = flush_settings_now();
             // Windows shutdown reaches here without the tray's quit path; a
             // WebView2 failure now must not relaunch Bloom.
             SHUTTING_DOWN.store(true, Ordering::Relaxed);

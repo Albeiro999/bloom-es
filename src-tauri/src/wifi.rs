@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{GUID, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::NetworkManagement::WiFi::{
@@ -392,7 +392,12 @@ unsafe extern "system" fn on_notification(
     ];
     if refresh.contains(&code) {
         if let Some(app) = APP.get() {
-            let _ = app.emit("wifi-changed", ());
+            crate::monitors::emit_to_role(
+                app,
+                crate::monitors::WindowRole::Notch,
+                "wifi-changed",
+                (),
+            );
         }
     }
 }

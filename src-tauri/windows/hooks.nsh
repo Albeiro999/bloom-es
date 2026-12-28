@@ -21,8 +21,24 @@
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define MUI_CUSTOMFUNCTION_GUIINIT PrepareUpdate
 Var StartupCommand
+
+; Bloom starts with Windows through a task (startup.rs, which gives it this same
+; name), or through the Run key where tasks can't be created. Leaves in $R0
+; "0" if schtasks did what it was asked.
+!macro STARTUP_TASK ACTION
+  ReadEnvStr $R1 USERNAME
+  nsExec::Exec '"$SYSDIR\schtasks.exe" ${ACTION} /TN "Bloom Plus ($R1)"'
+  Pop $R0
+!macroend
+
 Function PrepareUpdate
   ReadRegStr $StartupCommand HKCU "${RUN_KEY}" "bloom"
+  ${If} $StartupCommand == ""
+    !insertmacro STARTUP_TASK "/Query"
+    ${If} $R0 == "0"
+      StrCpy $StartupCommand "task"
+    ${EndIf}
+  ${EndIf}
   Call MarkDoNotUninstall
 FunctionEnd
 
@@ -47,6 +63,9 @@ FunctionEnd
 
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro CLOSE_BLOOM
+  ${If} $UpdateMode <> 1
+    !insertmacro STARTUP_TASK "/Delete /F"
+  ${EndIf}
 !macroend
 
 ; The product name stays "bloom" (its folder, its settings and the upgrade from
@@ -54,7 +73,11 @@ FunctionEnd
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "Bloom Plus"
   WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "Albeiro999"
+  ; With the task gone, the Run key starts Bloom until it makes the task again.
   ${If} $StartupCommand != ""
-    WriteRegStr HKCU "${RUN_KEY}" "bloom" "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro STARTUP_TASK "/Query"
+    ${If} $R0 != "0"
+      WriteRegStr HKCU "${RUN_KEY}" "bloom" "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${EndIf}
   ${EndIf}
 !macroend

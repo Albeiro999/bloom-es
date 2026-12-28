@@ -17,7 +17,7 @@ pub struct WmiMonitorBrightnessEvent {
 
 #[derive(Clone, Serialize)]
 pub struct AudioVisualizationData {
-    pub frequencies: Vec<f32>,
+    pub frequencies: [f32; 5],
 }
 
 #[derive(Serialize, Clone)]
@@ -49,6 +49,8 @@ pub enum SystemCommand {
     SetMuted(bool),
     /// Somebody changed the volume or muted it.
     VolumeChanged,
+    /// Windows plays through another device now.
+    OutputChanged,
     MediaPlayPause,
     MediaNext,
     MediaPrevious,

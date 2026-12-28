@@ -80,6 +80,8 @@ pub struct WindowUiState {
     pub top_edge_armed: bool,
     pub dock_edge_enter_ms: i64,
     pub dock_edge_armed: bool,
+    pub hud_edge_enter_ms: i64,
+    pub hud_edge_armed: bool,
 }
 
 impl Default for WindowUiState {
@@ -116,6 +118,8 @@ impl Default for WindowUiState {
             top_edge_armed: false,
             dock_edge_enter_ms: 0,
             dock_edge_armed: false,
+            hud_edge_enter_ms: 0,
+            hud_edge_armed: false,
         }
     }
 }

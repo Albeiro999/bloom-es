@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -178,7 +178,12 @@ unsafe extern "system" fn listener_proc(
         if let Some((text, excluded)) = read_current(hwnd) {
             if should_emit(&text, self_write, excluded) {
                 if let Some(app) = APP.get() {
-                    let _ = app.emit("clipboard-changed", ClipboardChanged { text });
+                    crate::monitors::emit_to_role(
+                        app,
+                        crate::monitors::WindowRole::Notch,
+                        "clipboard-changed",
+                        ClipboardChanged { text },
+                    );
                 }
             }
         }
@@ -350,11 +355,16 @@ pub async fn paste_text(text: String) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
-    SELF_WRITING.store(true, Ordering::SeqCst);
-    let written = unsafe { write_text(&text) };
-    SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
-    SELF_WRITING.store(false, Ordering::SeqCst);
-    written?;
+    // Another program can hold the clipboard for a while.
+    tauri::async_runtime::spawn_blocking(move || {
+        SELF_WRITING.store(true, Ordering::SeqCst);
+        let written = unsafe { write_text(&text) };
+        SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+        SELF_WRITING.store(false, Ordering::SeqCst);
+        written
+    })
+    .await
+    .map_err(|e| e.to_string())??;
 
     if unsafe { restore_focus() } {
         tokio::time::sleep(Duration::from_millis(80)).await;

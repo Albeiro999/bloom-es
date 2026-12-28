@@ -279,8 +279,28 @@ unsafe fn live_icons(windows: &ProcessWindows, include_own: bool) -> Vec<Icon> {
     result
 }
 
+/// Stands for Windows' own hidden-icons menu.
+const NATIVE_OVERFLOW: &str = "native-overflow";
+
+/// Windows 10 doesn't keep the list the icons are read from. There, the only
+/// "icon" is one that opens the menu of Windows itself.
+unsafe fn has_icon_list() -> bool {
+    open_key(HKEY_CURRENT_USER, "Control Panel\\NotifyIconSettings").is_some()
+}
+
 pub fn enumerate() -> Vec<TrayApp> {
     unsafe {
+        if !has_icon_list() {
+            let name = crate::i18n::native_text("/dock/tray/title");
+            let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            return vec![TrayApp {
+                name: name.clone(),
+                path: format!(r"{root}\System32\systray.exe"),
+                tray_ids: vec![NATIVE_OVERFLOW.into()],
+                tray_names: vec![name],
+                window_handles: vec![],
+            }];
+        }
         let windows = process_windows();
         let mut apps: HashMap<String, TrayApp> = HashMap::new();
         // Explorer-hosted system icons still occupy overflow positions, so
@@ -974,6 +994,10 @@ unsafe fn resolve_tray_icon(
 }
 
 pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
+    if key == NATIVE_OVERFLOW {
+        crate::commands::open_system_tray();
+        return Ok(());
+    }
     unsafe {
         let _com = ComApartment::new()?;
         let windows = process_windows();

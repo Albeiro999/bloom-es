@@ -6,10 +6,10 @@ use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
-use tauri::{Emitter, Manager, State};
+use tauri::{Manager, State};
 
 const MAX_BODY: usize = 4096;
 const MAX_HEADERS: usize = 4096;
@@ -168,7 +168,11 @@ fn take_ended(
 }
 
 fn filetime_to_unix_ms(time: windows::Win32::Foundation::FILETIME) -> u64 {
-    let ticks = ((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64;
+    ticks_to_unix_ms(((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64)
+}
+
+/// Windows counts time in tenths of a microsecond since 1601.
+pub(crate) fn ticks_to_unix_ms(ticks: u64) -> u64 {
     (ticks / 10_000).saturating_sub(11_644_473_600_000)
 }
 
@@ -662,6 +666,9 @@ pub async fn configure_agent_alert(
 ) -> Result<(), String> {
     let _guard = state.config_lock.lock().map_err(|e| e.to_string())?;
     let path = config_path(&agent)?;
+    if install {
+        start_bridge(&app);
+    }
     if agent == "opencode" {
         configure_opencode(&app, &path, install)?;
         clear_agent_verification(&app, &state, &agent);
@@ -713,7 +720,13 @@ pub fn test_agent_alert(
         at: None,
     };
     alert.validate()?;
-    app.emit("agent-alert", alert).map_err(|e| e.to_string())
+    crate::monitors::emit_to_role(
+        &app,
+        crate::monitors::WindowRole::Notch,
+        "agent-alert",
+        alert,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -845,7 +858,12 @@ fn receive(
                 != Some("false");
             if enabled && !stale && !recent.contains_key(&key) {
                 recent.insert(key, Instant::now());
-                let _ = app.emit("agent-alert", alert);
+                crate::monitors::emit_to_role(
+                    app,
+                    crate::monitors::WindowRole::Notch,
+                    "agent-alert",
+                    alert,
+                );
             }
             "204 No Content"
         }
@@ -886,6 +904,25 @@ pub fn setup(app: &tauri::AppHandle) {
         verified_agents: Mutex::new(verified_agents),
         ..AgentBridge::default()
     });
+    // Without an agent connected nobody calls: no port and no thread.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let connected = agent_alert_status(app.clone(), app.state()).map_or(true, |status| {
+            status.integrations.iter().any(|i| i.installed)
+        });
+        if connected {
+            start_bridge(&app);
+        }
+    });
+}
+
+/// Opens the port the agents call and writes the script they call it with. Once.
+fn start_bridge(app: &tauri::AppHandle) {
+    static STARTED: Mutex<bool> = Mutex::new(false);
+    let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
+    if *started {
+        return;
+    }
     let start = || -> Result<(TcpListener, String), String> {
         let dir = bridge_dir(app)?;
         let token = format!(
@@ -904,6 +941,10 @@ pub fn setup(app: &tauri::AppHandle) {
     };
     match start() {
         Ok((listener, token)) => {
+            *started = true;
+            if let Ok(mut state) = app.state::<AgentBridge>().error.lock() {
+                *state = None;
+            }
             let watcher = app.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(3));
@@ -912,7 +953,12 @@ pub fn setup(app: &tauri::AppHandle) {
                     |mut owners| take_ended(owners.get_or_insert_with(HashMap::new), process_alive),
                 );
                 for alert in ended {
-                    let _ = watcher.emit("agent-alert", alert);
+                    crate::monitors::emit_to_role(
+                        &watcher,
+                        crate::monitors::WindowRole::Notch,
+                        "agent-alert",
+                        alert,
+                    );
                 }
             });
             let app = app.clone();
