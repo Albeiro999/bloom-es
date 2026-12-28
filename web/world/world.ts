@@ -1,21 +1,15 @@
 // The world behind the page: the landscape, the word Bloom and two flowers that go
 // along with whoever visits, from one hour to the next.
-import { PETALS } from "../../src/components/BloomFlower";
 import { smooth } from "../story";
 import { createBackdrop } from "./backdrop";
 import { createGarden, type Plant } from "./garden";
-import { createGlass, FINISH, type Color } from "./glass";
+import { createGlass, FINISH, hex, type Color } from "./glass";
 import { createPanes, type Pane } from "./pane";
 import { grow, lens, move, program as compile, texture, times, turn, type Matrix } from "./gl";
 
 const SCENE = 0;
 const SYMBOL = 3;
 const ATLAS = 4;
-
-export const hex = (color: string): Color => {
-	const full = /^#(.)(.)(.)$/.test(color) ? color.replace(/[^#]/g, "$&$&") : color;
-	return [1, 3, 5].map((i) => Number.parseInt(full.slice(i, i + 2), 16) / 255) as unknown as Color;
-};
 
 const mix = (a: Color, b: Color, f: number) =>
 	a.map((v, i) => v + (b[i] - v) * f) as unknown as Color;
@@ -66,6 +60,21 @@ export interface Moment {
 }
 
 const DUSK: Color = [0.1, 0.06, 0.21];
+/** Those of Bloom's own flower, as in src/components/BloomFlower.tsx, which brings React. */
+export const PETALS = [
+	"#5b7cff",
+	"#7d6bff",
+	"#a45cf0",
+	"#c850c0",
+	"#e8557f",
+	"#ff7a62",
+	"#ff9a52",
+	"#ff7a62",
+	"#e8557f",
+	"#c850c0",
+	"#a45cf0",
+	"#7d6bff"
+];
 const PETAL_COLORS = PETALS.map(hex);
 const ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
 /** Past the end and back, as something with weight. */

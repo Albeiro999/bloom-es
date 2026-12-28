@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, runnerImport } from "vite";
 import react from "@vitejs/plugin-react";
 import svgr from "vite-plugin-svgr";
 import { version } from "../package.json";
@@ -51,6 +51,19 @@ export default defineConfig({
 	plugins: [
 		react(),
 		svgr(),
+		{
+			// The catalog of flowers is drawn here, once, and the page gets only the result.
+			name: "bloom-flowers",
+			enforce: "pre",
+			async load(id) {
+				if (!/[\\/]web[\\/]flower\.build\.tsx$/.test(id)) return;
+				const { module, dependencies } = await runnerImport<object>(id, { configFile: false });
+				for (const file of dependencies) this.addWatchFile(path.resolve(file));
+				return Object.entries(module)
+					.map(([name, value]) => `export const ${name} = ${JSON.stringify(value)};`)
+					.join("\n");
+			}
+		},
 		{
 			// The program finds its pictures at the root; here they are beside the pages.
 			name: "bloom-pictures",
@@ -115,8 +128,8 @@ export default defineConfig({
 		emptyOutDir: true,
 		chunkSizeWarningLimit: 800,
 		rollupOptions: {
-			input: ["index.html", "en/index.html", "pc/isla.html", "pc/dock.html", "pc/ajustes.html"].map((page) =>
-				path.join(root, page)
+			input: ["index.html", "en/index.html", "pc/isla.html", "pc/dock.html", "pc/ajustes.html"].map(
+				(page) => path.join(root, page)
 			)
 		}
 	}
