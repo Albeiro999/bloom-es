@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod backup;
 mod battery;
 mod bluetooth;
 mod buds;
@@ -11,6 +12,7 @@ mod commands;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
+mod errors;
 mod i18n;
 mod jack;
 mod launcher;
@@ -259,13 +261,11 @@ fn main() {
             set_brightness,
             get_battery_saver_state,
             open_battery_saver_settings,
-            battery::get_battery_details,
             get_system_accent_color,
             wallpaper::get_wallpaper_color,
             get_cpu_usage,
             get_ram_usage,
             get_disk_space,
-            get_network_speed,
             system::get_system_snapshot,
             export_settings_to_file,
             import_settings_from_file,
@@ -283,7 +283,6 @@ fn main() {
             profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
-            wifi::wifi_list_networks,
             wifi::wifi_scan,
             wifi::wifi_connect,
             wifi::wifi_disconnect,
@@ -319,13 +318,17 @@ fn main() {
             quick_actions::terminate_app_windows,
             quick_actions::toggle_desktop,
             captures::ocr_image,
-            captures::clean_captures
+            captures::clean_captures,
+            backup::export_full_backup,
+            backup::inspect_full_backup,
+            backup::apply_full_backup
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 resend_overlap_for_new_page();
                 if monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch) {
                     resend_media_for_new_page();
+                    shelf::page_loaded();
                 }
             }
         })

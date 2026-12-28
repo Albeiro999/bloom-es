@@ -665,18 +665,81 @@ fn eject_drive_on_sta_thread(root: String) -> Result<(), String> {
         if com_initialized {
             unsafe { CoUninitialize() };
         }
-        result.map_err(|_| format!("Could not eject {}", root))
+        result.map_err(|error| {
+            crate::errors::from_hresult(error.code(), format!("Could not eject {root}"))
+        })
     })
     .join()
     .unwrap_or_else(|_| Err(format!("Could not eject {}", failure)))
 }
 
+/// Whether there is something in the drive.
+fn is_mounted(root: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
+    let root = to_wide(root);
+    unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), None, None, None, None, None).is_ok() }
+}
+
+/// Whether a program has something of the drive open: then Windows doesn't lend
+/// it whole. Only drives that can be taken out are asked, and nothing is written.
+fn is_drive_in_use(root: &str) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE};
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows::Win32::System::IO::DeviceIoControl;
+    const FSCTL_LOCK_VOLUME: u32 = 0x0009_0018;
+    let volume = to_wide(&format!("\\\\.\\{}", root.trim_end_matches('\\')));
+    unsafe {
+        let Ok(handle) = CreateFileW(
+            PCWSTR(volume.as_ptr()),
+            GENERIC_READ.0 | GENERIC_WRITE.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
+        ) else {
+            return false;
+        };
+        // Closing the handle gives the drive back.
+        let locked = DeviceIoControl(handle, FSCTL_LOCK_VOLUME, None, 0, None, 0, None, None);
+        let _ = CloseHandle(handle);
+        locked.is_err()
+    }
+}
+
+/// How long a drive has to go away. Windows writes what was left to it first.
+const EJECT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The "Eject" verb says nothing when a program holds the drive: it just stays.
+fn wait_until_ejected(root: &str) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    while is_mounted(root) {
+        if started.elapsed() >= EJECT_WAIT {
+            return if is_drive_in_use(root) {
+                Err(crate::errors::coded(crate::errors::IN_USE, root))
+            } else {
+                Ok(())
+            };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn eject_dock_extra(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        eject_drive_on_sta_thread(path.clone()).or_else(|_| {
-            shell_execute(&path, None, "eject").map_err(|_| format!("Could not eject {}", path))
-        })
+        if !std::path::Path::new(&path)
+            .try_exists()
+            .unwrap_or_else(|_| is_mounted(&path))
+        {
+            return Err(crate::errors::coded(crate::errors::NOT_FOUND, path));
+        }
+        eject_drive_on_sta_thread(path.clone())
+            .or_else(|error| shell_execute(&path, None, "eject").map_err(|_| error))?;
+        wait_until_ejected(&path)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -689,7 +752,10 @@ fn map_empty_bin_hresult(hr: windows::core::HRESULT) -> Result<(), String> {
     if hr.is_ok() || hr == windows::core::HRESULT::from_win32(ERROR_CANCELLED.0) {
         return Ok(());
     }
-    Err("Could not empty the Recycle Bin".to_string())
+    Err(crate::errors::from_hresult(
+        hr,
+        "Could not empty the Recycle Bin",
+    ))
 }
 
 /// `SHEmptyRecycleBinW` shows shell UI, so like the eject it runs on a fresh

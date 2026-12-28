@@ -29,7 +29,7 @@ fn initialize_at(directory: &Path) -> Result<(), String> {
     let state = State {
         completed: directory.join("settings.json").exists(),
     };
-    std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(directory).map_err(|e| crate::errors::from_io(&e, "create folder"))?;
     write_state(&path, &state)
 }
 
@@ -46,9 +46,9 @@ pub fn initialize(app: &AppHandle) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn get_onboarding_completed(app: AppHandle) -> Result<bool, String> {
     initialize(&app)?;
-    let state: State =
-        serde_json::from_slice(&std::fs::read(state_path(&app)?).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+    let content = std::fs::read(state_path(&app)?)
+        .map_err(|e| crate::errors::from_io(&e, "read onboarding"))?;
+    let state: State = serde_json::from_slice(&content).map_err(|e| e.to_string())?;
     Ok(state.completed)
 }
 
@@ -64,7 +64,10 @@ pub fn complete_onboarding(app: AppHandle, window: Window) -> Result<(), String>
 #[tauri::command]
 pub fn open_onboarding(app: AppHandle) -> Result<(), String> {
     if crate::state::OVERLAY_IN_SPLASH.load(Ordering::Relaxed) {
-        return Err("Please wait for Bloom's startup or update to finish.".into());
+        return Err(crate::errors::coded(
+            crate::errors::BUSY,
+            "Bloom is starting or updating",
+        ));
     }
     let target = crate::monitors::primary_role_label(&app, crate::monitors::WindowRole::Overlay)
         .unwrap_or_else(|| "overlay".to_string());
@@ -80,7 +83,7 @@ pub fn set_onboarding_active(app: AppHandle, window: Window, active: bool) -> Re
     }
     let overlay = app
         .get_webview_window(window.label())
-        .ok_or("Overlay is unavailable")?;
+        .ok_or_else(|| crate::errors::coded(crate::errors::NOT_FOUND, "overlay"))?;
     let hwnd = overlay.hwnd().map_err(|e| e.to_string())?;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
