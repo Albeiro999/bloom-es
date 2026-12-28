@@ -30,9 +30,11 @@ import {
 	DEFAULT_ENABLED_FOLDERS
 } from "../dockExtras";
 import {
+	parseActiveStyle,
 	parseIconStyle,
 	parseIconTone,
 	type BloomIconTone,
+	type DockActiveStyle,
 	type DockIconStyle
 } from "../dockIconStyle";
 import { parseBadges } from "../dockBadges";
@@ -282,6 +284,9 @@ export function useSettings() {
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
+	const [dockActiveStyle, setDockActiveStyle] = useState<DockActiveStyle>(() =>
+		parseActiveStyle(localStorage.getItem("bloom-dock-active-style"))
+	);
 	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
 		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
 	);
@@ -514,6 +519,7 @@ export function useSettings() {
 			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-icon-style"), setDockIconStyle, parseIconStyle);
+			apply(getVal("bloom-dock-active-style"), setDockActiveStyle, parseActiveStyle);
 			apply(getVal("bloom-dock-icon-tone"), setDockIconTone, parseIconTone);
 			apply(getVal("bloom-dock-badges"), setDockBadges, parseBadges);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
@@ -719,6 +725,10 @@ export function useSettings() {
 		"bloom-dock-icon-style": {
 			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
 			defaultValue: "system"
+		},
+		"bloom-dock-active-style": {
+			set: (v) => setDockActiveStyle(parseActiveStyle(String(v))),
+			defaultValue: "line"
 		},
 		"bloom-dock-icon-tone": {
 			set: (v) => setDockIconTone(parseIconTone(String(v))),
@@ -1420,6 +1430,12 @@ export function useSettings() {
 		saveSetting("bloom-dock-icon-style", next);
 	};
 
+	const handleDockActiveStyleChange = (style: string) => {
+		const next = parseActiveStyle(style);
+		setDockActiveStyle(next);
+		saveSetting("bloom-dock-active-style", next);
+	};
+
 	const handleDockIconToneChange = (tone: BloomIconTone) => {
 		setDockIconTone(tone);
 		saveSetting("bloom-dock-icon-tone", tone);
@@ -1986,6 +2002,8 @@ export function useSettings() {
 		dockIconOnly,
 		toggleDockIconOnly,
 		dockIconStyle,
+		dockActiveStyle,
+		handleDockActiveStyleChange,
 		dockIconTone,
 		handleDockIconToneChange,
 		handleDockIconStyleChange,

@@ -4260,8 +4260,8 @@ function App() {
 						scaleY: 1,
 						borderTopLeftRadius: isImpacted ? 0 : 18,
 						borderTopRightRadius: isImpacted ? 0 : 18,
-						borderBottomLeftRadius: isCalendarMode ? 28 : 18,
-						borderBottomRightRadius: isCalendarMode ? 28 : 18,
+						borderBottomLeftRadius: 18,
+						borderBottomRightRadius: 18,
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
 					onClick={(e) => {

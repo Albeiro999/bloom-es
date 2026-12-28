@@ -130,7 +130,16 @@
 				"silver": "Plata"
 			},
 			"perMonitorApps": "Programas por pantalla",
-			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos"
+			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos",
+			"activeStyle": "Programa en uso",
+			"activeStyleDesc": "Cómo marca el Dock el programa que estás usando",
+			"activeStyles": {
+				"line": "Línea",
+				"dot": "Punto",
+				"pill": "Píldora",
+				"glow": "Luz",
+				"none": "Nada"
+			}
 		},
 		"notch": {
 			"behavior": "Cuándo se muestra",
@@ -564,7 +573,14 @@
 			"changeFlower": "Cambiar flor…",
 			"notResponding": "No responde",
 			"endProgram": "Finalizar programa",
-			"endProgramConfirm": "¿Seguro? Se perderá lo que no guardaste"
+			"endProgramConfirm": "¿Seguro? Se perderá lo que no guardaste",
+			"runAsAdmin": "Ejecutar como administrador",
+			"ctrlShiftClick": "Ctrl + Mayús + clic",
+			"openLocation": "Abrir ubicación",
+			"endTask": "Finalizar tarea",
+			"power": "Apagar o cerrar sesión",
+			"powerConfirm": "¿Seguro? Haz clic otra vez",
+			"showDesktop": "Mostrar escritorio"
 		},
 		"options": {
 			"openSettings": "Abrir ajustes",

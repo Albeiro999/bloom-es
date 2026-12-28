@@ -19,7 +19,11 @@ import {
 	ImagePlus,
 	Layers,
 	LayoutGrid,
+	Lock,
+	LogOut,
+	Monitor,
 	MonitorCog,
+	Moon,
 	Network,
 	OctagonX,
 	Package,
@@ -31,6 +35,7 @@ import {
 	RotateCw,
 	Search,
 	Settings,
+	ShieldCheck,
 	SquareMenu,
 	Trash2,
 	Undo2,
@@ -54,9 +59,11 @@ import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { dockOverlapSpan, layoutRect, rowFit, shiftInside } from "./dockGeometry";
 import {
+	parseActiveStyle,
 	parseIconStyle,
 	parseIconTone,
 	type BloomIconTone,
+	type DockActiveStyle,
 	type DockIconStyle
 } from "./dockIconStyle";
 import { badgeForApp, formatBadge, parseBadges } from "./dockBadges";
@@ -426,6 +433,11 @@ const Dock = memo(function Dock() {
 	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
 		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
 	);
+	const [dockActiveStyle, setDockActiveStyle] = useState<DockActiveStyle>(() =>
+		parseActiveStyle(localStorage.getItem("bloom-dock-active-style"))
+	);
+	/** The window in front. */
+	const [frontWindow, setFrontWindow] = useState(0);
 	const [dockBadges, setDockBadges] = useState(() =>
 		parseBadges(localStorage.getItem("bloom-dock-badges"))
 	);
@@ -552,7 +564,10 @@ const Dock = memo(function Dock() {
 	const isAnyInteraction = isCurrentlyHovered || !!over || popupOpen || nativeMenuOpen;
 
 	const previewTimerRef = useRef<any>(null);
-	const hoveredAppRef = useRef<string | null>(null);
+	/** The last picture of each window and when it was last used, to show at once. */
+	const thumbsRef = useRef(new Map<number, { image: string | null; lastFocused: number }>());
+	/** When the last preview closed: the next one does not wait as long. */
+	const previewClosedAt = useRef(-Infinity);
 
 	useEffect(() => {
 		if (isAnyInteraction) {
@@ -792,6 +807,7 @@ const Dock = memo(function Dock() {
 			setDockIconOnly(iconOnly === "true");
 			setDockIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
 			setDockIconTone(parseIconTone(getVal("bloom-dock-icon-tone")));
+			setDockActiveStyle(parseActiveStyle(getVal("bloom-dock-active-style")));
 			setDockBadges(parseBadges(getVal("bloom-dock-badges")));
 			setDockLens(getVal("bloom-dock-lens", "false") === "true");
 			setFlowers(parseFlowers(getVal(FLOWERS_KEY)));
@@ -918,6 +934,10 @@ const Dock = memo(function Dock() {
 			set: (v) => setDockIconTone(parseIconTone(String(v))),
 			defaultValue: "color"
 		},
+		"bloom-dock-active-style": {
+			set: (v) => setDockActiveStyle(parseActiveStyle(String(v))),
+			defaultValue: "line"
+		},
 		"bloom-dock-badges": {
 			set: (v) => setDockBadges(parseBadges(String(v))),
 			defaultValue: false
@@ -964,6 +984,26 @@ const Dock = memo(function Dock() {
 			defaultValue: ""
 		}
 	});
+
+	// The program in front. While a menu or a popup of the Dock has the keyboard,
+	// it is still the one the user was in.
+	const holdsKeyboard = useRef(false);
+	holdsKeyboard.current = !!over || popupOpen || nativeMenuOpen;
+	useEffect(() => {
+		let heard = false;
+		const unlisten = listen<number>("active-window-changed", ({ payload }) => {
+			heard = true;
+			if (!holdsKeyboard.current) setFrontWindow(payload);
+		});
+		invoke<number>("get_active_window_hwnd")
+			.then((hwnd) => {
+				if (!heard) setFrontWindow(hwnd);
+			})
+			.catch(() => {});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, []);
 
 	useEffect(() => {
 		if (dockExtrasPosition === "off") {
@@ -1202,7 +1242,7 @@ const Dock = memo(function Dock() {
 
 	const handleClosePreview = async (hwnd: number) => {
 		try {
-			await invoke("close_window", { hwnd });
+			await invoke("close_single_window", { hwnd });
 			// Windows can reject or defer WM_CLOSE. The window list removes
 			// the card only when that window disappears from the dock.
 		} catch (err) {
@@ -1250,6 +1290,28 @@ const Dock = memo(function Dock() {
 			console.error(`Failed to launch a new instance of ${app.name}:`, e);
 			showActionError(null);
 		}
+	};
+
+	/** Where a program is on disk; nothing for Store apps, web apps and Bloom's own. */
+	const fileOfApp = (app: AppInfo) =>
+		[app.path, app.icon_path, app.executable].find(
+			(path) => path && /^[a-z]:[\\/]/i.test(path) && !/applicationframehost/i.test(path)
+		);
+
+	const runAsAdmin = (app: AppInfo) => {
+		const path = fileOfApp(app);
+		// Windows asks first, and saying no there is not a failure of the Dock.
+		if (path) invoke("launch_app_as_admin", { path, args: null }).catch(console.error);
+		else void handleNewInstance(app);
+	};
+
+	/** A click on a program's icon. Windows' own double click counts as one, but
+	 * where clicking goes through the program's windows. */
+	const clickApp = (app: AppInfo, e: React.MouseEvent) => {
+		if (e.detail > 1 && windowsOf(app).length < 2) return;
+		if (!e.shiftKey || app.path === "start") return void handleAppClick(app);
+		if (e.ctrlKey) runAsAdmin(app);
+		else void handleNewInstance(app);
 	};
 
 	// Middle-click opens a new instance, matching the native taskbar. The
@@ -1301,6 +1363,10 @@ const Dock = memo(function Dock() {
 		} else {
 			await pinRunningApp(app);
 		}
+	};
+
+	const toggleDesktop = () => {
+		invoke("toggle_desktop").catch(showActionError);
 	};
 
 	/** Saves a setting; this window already shows it. */
@@ -1581,7 +1647,8 @@ const Dock = memo(function Dock() {
 	// Every window of the item, like the taskbar's "Close all windows".
 	const closeWindows = async (hwnds: number[]) => {
 		try {
-			await Promise.all(hwnds.map((hwnd) => invoke("close_window", { hwnd })));
+			if (hwnds.length === 1) await invoke("close_single_window", { hwnd: hwnds[0] });
+			else await Promise.all(hwnds.map((hwnd) => invoke("close_window", { hwnd })));
 		} catch (error) {
 			showActionError(error);
 		}
@@ -1756,6 +1823,14 @@ const Dock = memo(function Dock() {
 
 		// As it is now: its windows can change while the menu is open.
 		const app = dockItems.find((item) => itemKey(item) === place.key) ?? target.app;
+		const power = (id: string, icon: LucideIcon, confirm = true): DockMenuItem => ({
+			id,
+			label: t(`notch.search.actions.${id}.label`),
+			icon,
+			danger: confirm,
+			confirm: confirm ? t("dock.menu.powerConfirm") : undefined,
+			run: () => invoke("power_action", { action: id }).catch(showActionError)
+		});
 		if (app.path === "start")
 			return [
 				bloom,
@@ -1770,13 +1845,42 @@ const Dock = memo(function Dock() {
 				system([
 					["task-manager", t("ui.dock.taskManager"), Activity],
 					["settings", t("ui.dock.windowsSettings"), Settings]
-				])
+				]),
+				[
+					{
+						id: "power",
+						label: t("dock.menu.power"),
+						icon: Power,
+						items: [
+							[
+								{
+									id: "lock",
+									label: t("notch.search.actions.lock.label"),
+									icon: Lock,
+									run: () => invoke("lock_windows").catch(showActionError)
+								},
+								power("sleep", Moon, false)
+							],
+							[power("signOut", LogOut), power("restart", RotateCw), power("shutDown", Power)]
+						]
+					},
+					{
+						id: "desktop",
+						label: t("dock.menu.showDesktop"),
+						icon: Monitor,
+						run: toggleDesktop
+					}
+				]
 			];
 
 		const iconKey = isBrowserHost(app.path) ? `${app.path}:${app.name.toLowerCase()}` : app.path;
 		const trayIds = app.tray_ids ?? [];
 		const hwnds = windowsOf(app);
 		const hidden = hiddenBackgroundPaths.includes(app.path.toLowerCase());
+		const file = fileOfApp(app);
+		// Windows' own desktop and Bloom are not theirs to end.
+		const canEnd =
+			!/(^|[\\/])(explorer|bloom)(\.exe)?$|^com\.sehaz\.bloom$|^bloom-settings$/i.test(app.path);
 		return [
 			hung && hwnds.includes(hung)
 				? [
@@ -1860,10 +1964,39 @@ const Dock = memo(function Dock() {
 								run: () => void handleNewInstance(app)
 							}
 						]
+					: []),
+				...(file
+					? [
+							{
+								id: "admin",
+								label: t("dock.menu.runAsAdmin"),
+								icon: ShieldCheck,
+								hint: t("dock.menu.ctrlShiftClick"),
+								run: () => runAsAdmin(app)
+							},
+							{
+								id: "location",
+								label: t("dock.menu.openLocation"),
+								icon: FolderOpen,
+								run: () => invoke("reveal_path", { path: file }).catch(showActionError)
+							}
+						]
 					: [])
 			],
 			app.is_running && !app.is_background && hwnds.length > 0
 				? [
+						...(canEnd && !hung
+							? [
+									{
+										id: "end-task",
+										label: t("dock.menu.endTask"),
+										confirm: t("dock.menu.endProgramConfirm"),
+										icon: OctagonX,
+										danger: true,
+										run: () => invoke("terminate_app_windows", { hwnds }).catch(showActionError)
+									}
+								]
+							: []),
 						{
 							id: "close",
 							label: tCount("dock.menu.closeWindows", hwnds.length),
@@ -2547,72 +2680,81 @@ const Dock = memo(function Dock() {
 		return () => clearTimeout(timer);
 	}, [dockItems]);
 
+	const previewOpen = !!previewData;
+	useEffect(() => {
+		if (previewOpen)
+			return () => {
+				previewClosedAt.current = performance.now();
+			};
+	}, [previewOpen]);
+
 	useEffect(() => {
 		if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
-		hoveredAppRef.current = hoveredApp;
 
 		if (!hoveredApp) {
 			const timer = setTimeout(() => setPreviewData(null), 100);
 			return () => clearTimeout(timer);
 		}
 
-		let cancelled = false;
-		if (hoveredApp && !isDragging) {
-			const app = dockItems.find((a) => itemKey(a) === hoveredApp);
-			if (app && app.is_running && !app.is_background && dockPreviewEnabled && !over) {
-				const hwndsToCapture = app.all_hwnds || (app.hwnd ? [[app.hwnd, app.name]] : []);
-				setPreviewData((prev) => {
-					if (prev?.id !== itemKey(app)) return null;
-					const previews = prev.previews.filter((preview) =>
-						hwndsToCapture.some(([hwnd]) => hwnd === preview.hwnd)
-					);
-					if (previews.length === prev.previews.length) return prev;
-					return previews.length ? { ...prev, previews } : null;
-				});
-
-				previewTimerRef.current = setTimeout(async () => {
-					try {
-						const results = await Promise.all(
-							hwndsToCapture.map(async ([hwnd, title]) => {
-								try {
-									const res = await invoke<[string, number] | null>("capture_window_thumbnail", {
-										hwnd,
-										maxWidth: 320,
-										maxHeight: 200
-									});
-									if (res) {
-										const [image, lastFocused] = res;
-										return { hwnd, title, image, lastFocused };
-									}
-								} catch {}
-								// No thumbnail (e.g. minimized before one was cached): keep the
-								// window so it can still be picked, and render a placeholder.
-								return { hwnd, title, image: null, lastFocused: 0 };
-							})
-						);
-
-						// Stable sort: windows without a focus time keep the backend's order.
-						const captured = results
-							.sort((a, b) => b.lastFocused - a.lastFocused)
-							.map(({ hwnd, title, image }) => ({ hwnd, title, image }));
-						if (cancelled || hoveredAppRef.current !== itemKey(app)) return;
-						setPreviewData(captured.length ? { id: itemKey(app), previews: captured } : null);
-					} catch (e) {
-						if (!cancelled) {
-							console.error("Failed to capture thumbnails:", e);
-							setPreviewData(null);
-						}
-					}
-				}, 300);
-			} else {
-				setPreviewData(null);
-			}
+		const app = isDragging ? undefined : dockItems.find((a) => itemKey(a) === hoveredApp);
+		if (!app?.is_running || app.is_background || !dockPreviewEnabled || over) {
+			setPreviewData(null);
+			return;
 		}
 
-		return () => {
-			cancelled = true;
-			if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+		const key = itemKey(app);
+		const thumbs = thumbsRef.current;
+		const windows = app.all_hwnds ?? (app.hwnd ? [[app.hwnd, app.name] as [number, string]] : []);
+		const open = new Set(dockItems.flatMap(windowsOf));
+		for (const hwnd of thumbs.keys()) if (!open.has(hwnd)) thumbs.delete(hwnd);
+		// Its own preview is up already: only the windows that closed go.
+		setPreviewData((prev) => {
+			if (prev?.id !== key) return prev;
+			const previews = prev.previews.filter(({ hwnd }) => windows.some(([open]) => open === hwnd));
+			if (previews.length === prev.previews.length) return prev;
+			return previews.length ? { ...prev, previews } : null;
+		});
+
+		const show = () => {
+			// Last used first, as far as it is known. The order stays while it is open.
+			const usedAt = (hwnd: number) => thumbs.get(hwnd)?.lastFocused ?? 0;
+			setPreviewData((prev) => {
+				const shown = prev?.id === key ? prev.previews.map(({ hwnd }) => hwnd) : [];
+				const place = (hwnd: number) => (shown.includes(hwnd) ? shown.indexOf(hwnd) : shown.length);
+				const previews = [...windows]
+					.sort(([a], [b]) => place(a) - place(b) || usedAt(b) - usedAt(a))
+					.map(([hwnd, title]) => ({ hwnd, title, image: thumbs.get(hwnd)?.image ?? null }));
+				return previews.length ? { id: key, previews } : null;
+			});
+			for (const [hwnd] of windows) {
+				// Without a picture (minimized before Bloom started) its card shows the icon.
+				invoke<[string, number] | null>("capture_window_thumbnail", {
+					hwnd,
+					maxWidth: 320,
+					maxHeight: 200
+				})
+					.then((result) => {
+						if (!result) return;
+						const [image, lastFocused] = result;
+						thumbs.set(hwnd, { image, lastFocused });
+						setPreviewData((prev) =>
+							prev?.previews.some((preview) => preview.hwnd === hwnd && preview.image !== image)
+								? {
+										...prev,
+										previews: prev.previews.map((preview) =>
+											preview.hwnd === hwnd ? { ...preview, image } : preview
+										)
+									}
+								: prev
+						);
+					})
+					.catch(() => {});
+			}
 		};
+		// Moving along the bar with a preview up, the next one takes its place at once.
+		const warm = previewOpen || performance.now() - previewClosedAt.current < 500;
+		previewTimerRef.current = setTimeout(show, warm ? 60 : 300);
+		return () => clearTimeout(previewTimerRef.current);
 	}, [hoveredApp, isDragging, dockItems, dockPreviewEnabled, over]);
 
 	const iconVariants = {
@@ -2627,6 +2769,12 @@ const Dock = memo(function Dock() {
 		drag: { y: -10, scale: 1.1, opacity: 0.8 },
 		tap: { scale: 0.95 }
 	};
+
+	/** Marks the program in front (see .is-front in Dock.css). */
+	const frontClass = (app: AppInfo) =>
+		dockActiveStyle !== "none" && windowsOf(app).includes(frontWindow)
+			? ` is-front front-${dockActiveStyle}`
+			: "";
 
 	/** What every icon of the dock shares: how it moves and its press. */
 	const iconProps = (key: string) => ({
@@ -2729,7 +2877,7 @@ const Dock = memo(function Dock() {
 	/** The windows of the program under the pointer. */
 	const renderPreview = (app: AppInfo) => (
 		<AnimatePresence>
-			{previewData?.id === itemKey(app) && hoveredApp === itemKey(app) && (
+			{previewData?.id === itemKey(app) && (
 				<DockPreview
 					windows={previewData.previews}
 					name={app.name}
@@ -2737,6 +2885,7 @@ const Dock = memo(function Dock() {
 					onPick={(hwnd) => {
 						invoke("focus_window", { hwnd }).catch(showActionError);
 						setHoveredApp(null);
+						setPreviewData(null);
 					}}
 					onClose={handleClosePreview}
 				/>
@@ -2969,7 +3118,7 @@ const Dock = memo(function Dock() {
 										}
 										onClick={(e) => {
 											e.stopPropagation();
-											handleAppClick(startItem);
+											clickApp(startItem, e);
 										}}
 										onMouseEnter={() => setHoveredApp(itemKey(startItem))}
 										onMouseLeave={() => {
@@ -3063,11 +3212,12 @@ const Dock = memo(function Dock() {
 											onAuxClick={(e) => handleMiddleClick(e, app)}
 											onClick={(e) => {
 												e.stopPropagation();
-												if (!reorderingPins.current) handleAppClick(app);
+												if (!reorderingPins.current) clickApp(app, e);
 											}}
 										>
 											<motion.div
-												className={`dock-icon-wrapper${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}${pinInsertIndex === pinIndex ? " dock-insert-before" : ""}${pinInsertIndex === pinnedItems.length && pinIndex === pinnedItems.length - 1 ? " dock-insert-after" : ""}`}
+												className={`dock-icon-wrapper${frontClass(app)}${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}${pinInsertIndex === pinIndex ? " dock-insert-before" : ""}${pinInsertIndex === pinnedItems.length && pinIndex === pinnedItems.length - 1 ? " dock-insert-after" : ""}`}
+												aria-current={windowsOf(app).includes(frontWindow) || undefined}
 												data-dock-key={itemKey(app)}
 												data-dock-pinned=""
 												initial={ITEM_INITIAL}
@@ -3123,7 +3273,8 @@ const Dock = memo(function Dock() {
 											}
 										}}
 										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-										className={`dock-icon-wrapper${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}`}
+										className={`dock-icon-wrapper${frontClass(app)}${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}`}
+										aria-current={windowsOf(app).includes(frontWindow) || undefined}
 										data-dock-key={itemKey(app)}
 										// Dragging a running app into the pinned icons pins it there,
 										// as on the taskbar (#463).
@@ -3164,7 +3315,7 @@ const Dock = memo(function Dock() {
 										onAuxClick={(e) => handleMiddleClick(e, app)}
 										onClick={(e) => {
 											e.stopPropagation();
-											if (!runningDragRef.current) handleAppClick(app);
+											if (!runningDragRef.current) clickApp(app, e);
 										}}
 									>
 										{renderPreview(app)}
@@ -3229,6 +3380,19 @@ const Dock = memo(function Dock() {
 							</motion.div>
 						)}
 					</AnimatePresence>
+					{isExpanded && !isHidden && (
+						<button
+							type="button"
+							className="dock-desktop-corner"
+							aria-label={t("dock.menu.showDesktop")}
+							title={t("dock.menu.showDesktop")}
+							onClick={(e) => {
+								e.stopPropagation();
+								// The second click of a double click would bring everything back.
+								if (e.detail < 2) toggleDesktop();
+							}}
+						/>
+					)}
 				</motion.div>
 			</div>
 

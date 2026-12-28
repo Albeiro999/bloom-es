@@ -34,7 +34,7 @@ export function DockPreview({ windows, name, icon, onPick, onClose }: DockPrevie
 	useTranslation();
 	const present = useIsPresent();
 	const ref = useRef<HTMLDivElement>(null);
-	const [broken, setBroken] = useState<number[]>([]);
+	const [broken, setBroken] = useState<string[]>([]);
 
 	// Centered on the icon, but never past the window's sides. Not a state: the
 	// Dock measures it right after this, to let its area be seen and clicked.
@@ -79,7 +79,7 @@ export function DockPreview({ windows, name, icon, onPick, onClose }: DockPrevie
 			>
 				{windows.map(({ hwnd, title, image }, i) => {
 					const label = title || name;
-					const picture = !!image && !broken.includes(hwnd);
+					const picture = !!image && !broken.includes(image);
 					return (
 						<div
 							key={hwnd}
@@ -110,7 +110,7 @@ export function DockPreview({ windows, name, icon, onPick, onClose }: DockPrevie
 										src={image}
 										alt=""
 										draggable={false}
-										onError={() => setBroken((all) => [...all, hwnd])}
+										onError={() => setBroken((all) => [...all, image])}
 									/>
 								) : (
 									<span className="dock-preview-icon">{icon}</span>

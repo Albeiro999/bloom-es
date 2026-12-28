@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseIconStyle } from "../src/dockIconStyle";
+import { parseActiveStyle, parseIconStyle } from "../src/dockIconStyle";
 
 describe("parseIconStyle", () => {
 	test("null cae en system", () => {
@@ -20,5 +20,17 @@ describe("parseIconStyle", () => {
 	});
 	test("un valor desconocido cae en system", () => {
 		expect(parseIconStyle("x")).toBe("system");
+	});
+});
+
+describe("parseActiveStyle", () => {
+	test("sin nada guardado o con algo raro, la línea; lo elegido queda", () => {
+		expect([null, "LINE", "x", "pill", "none"].map(parseActiveStyle)).toEqual([
+			"line",
+			"line",
+			"line",
+			"pill",
+			"none"
+		]);
 	});
 });

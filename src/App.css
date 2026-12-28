@@ -93,7 +93,11 @@ img {
 	--surface-edge: var(--bloom-text, white);
 	--surface-light: white;
 	isolation: isolate;
-	border-radius: 0 0 18px 18px;
+	/* What is inside follows the curve of the Island: its radius less the padding. */
+	--radius-shell: 18px;
+	--pad-shell: 8px;
+	--radius-card: max(4px, calc(var(--radius-shell) - var(--pad-shell)));
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	border: none;
 	color: var(--bloom-text, white);
 	pointer-events: auto;
@@ -167,7 +171,7 @@ img {
 	overflow: hidden;
 	padding: 0 12px;
 	box-sizing: border-box;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 }
 
 .media-details {
@@ -822,7 +826,7 @@ img {
 	gap: 16px;
 	color: var(--bloom-text, white);
 	box-sizing: border-box;
-	border-radius: 0 0 28px 28px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 	background: transparent;
 	margin-top: 1px;
@@ -1308,11 +1312,6 @@ img {
 	color: var(--bloom-text, white);
 }
 
-.bloom.calendar-mode {
-	padding-top: 4px;
-	border-radius: 0 0 28px 28px !important;
-}
-
 /* Compact Premium Expanded Music */
 .expanded-music-container {
 	width: 100%;
@@ -1648,7 +1647,7 @@ img {
 	overflow: hidden;
 	pointer-events: none;
 	z-index: 0;
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 }
 
 /* Pulses with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
@@ -1734,7 +1733,7 @@ img {
 	display: flex;
 	flex-direction: column;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 }
 
@@ -2056,7 +2055,7 @@ img {
 	flex-direction: column;
 	gap: 6px;
 	color: var(--bloom-text, white);
-	border-radius: 0 0 18px 18px;
+	border-radius: 0 0 var(--radius-shell) var(--radius-shell);
 	overflow: hidden;
 }
 

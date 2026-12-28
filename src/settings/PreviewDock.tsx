@@ -119,6 +119,7 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 			)
 		});
 	const showExtras = settings.dockExtrasPosition !== "off" && extras.length > 0;
+	const firstRunningPath = apps.find((app) => app.is_running)?.path;
 	const item = (
 		name: string,
 		icon: React.ReactNode,
@@ -126,7 +127,10 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 		key = name,
 		badge = false
 	) => (
-		<div className="dock-icon-wrapper settings-preview-dock-item" key={key}>
+		<div
+			className={`dock-icon-wrapper settings-preview-dock-item${running && key === firstRunningPath && settings.dockActiveStyle !== "none" ? ` is-front front-${settings.dockActiveStyle}` : ""}`}
+			key={key}
+		>
 			<button
 				type="button"
 				className="dock-icon"
@@ -147,7 +151,6 @@ export function PreviewDock({ settings, revealed }: { settings: Settings; reveal
 	const extraItems = extras
 		.slice(0, 3)
 		.map((extra) => item(extra.name, extra.icon, false, extra.id));
-	const firstRunningPath = apps.find((app) => app.is_running)?.path;
 	const renderApp = (app: AppInfo & { hasCustomIcon?: boolean }) =>
 		item(
 			app.name,

@@ -102,6 +102,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("dock", "peek-delay", "settings.notch.peekDelay", "settings.plus.peekDelayDesc", "retraso espera demora tiempo delay"),
 	row("dock", "adaptive-mode", "settings.dock.adaptive", "settings.dock.adaptiveDesc", "ancho maximizada automatico adaptive"),
 	row("dock", "icon-style", "settings.dock.iconStyle", "settings.dock.iconStyleDesc", "flor flores petalos simbolo color porcelana noche plata blanco negro icons flower"),
+	row("dock", "active-app", "settings.dock.activeStyle", "settings.dock.activeStyleDesc", "activo adelante enfoque foco linea punto pildora luz brillo indicador active focus"),
 	row("dock", "start-menu-icon", "settings.dock.startIcon", undefined, "boton menu windows imagen start"),
 	row("dock", "dock-lens", "settings.plus.dockLens.title", "settings.plus.dockLens.desc", "aumentar agrandar zoom mac magnifier"),
 	row("dock", "icon-only", "settings.dock.iconOnly", "settings.dock.iconOnlyDesc", "fondo sin cuadro only"),

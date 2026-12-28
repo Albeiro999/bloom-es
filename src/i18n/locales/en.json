@@ -141,7 +141,16 @@
 				"silver": "Silver"
 			},
 			"perMonitorApps": "Apps by display",
-			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them"
+			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them",
+			"activeStyle": "App in use",
+			"activeStyleDesc": "How the Dock marks the app you are using",
+			"activeStyles": {
+				"line": "Line",
+				"dot": "Dot",
+				"pill": "Pill",
+				"glow": "Glow",
+				"none": "None"
+			}
 		},
 		"notch": {
 			"behavior": "When to show it",
@@ -564,7 +573,14 @@
 			"changeFlower": "Change flower…",
 			"notResponding": "Not responding",
 			"endProgram": "End task",
-			"endProgramConfirm": "Are you sure? Unsaved work will be lost"
+			"endProgramConfirm": "Are you sure? Unsaved work will be lost",
+			"runAsAdmin": "Run as administrator",
+			"ctrlShiftClick": "Ctrl + Shift + click",
+			"openLocation": "Open file location",
+			"endTask": "End task",
+			"power": "Shut down or sign out",
+			"powerConfirm": "Are you sure? Click again",
+			"showDesktop": "Show desktop"
 		},
 		"options": {
 			"openSettings": "Open Settings",
