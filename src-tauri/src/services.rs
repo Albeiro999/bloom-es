@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::{channel, sync_channel, Sender, SyncSender};
 use std::sync::{
@@ -329,14 +330,15 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
 
         use windows::Win32::UI::Accessibility::SetWinEventHook;
         use windows::Win32::UI::WindowsAndMessaging::{
-            EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
-            EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, WINEVENT_OUTOFCONTEXT,
+            EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
+            EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
+            WINEVENT_OUTOFCONTEXT,
         };
 
-        // Hook create and destroy events for top-level windows
-        let _create_hook = SetWinEventHook(
-            EVENT_OBJECT_CREATE,
-            EVENT_OBJECT_CREATE,
+        // Store apps come and go cloaked, without being shown or hidden.
+        let _cloak_hook = SetWinEventHook(
+            EVENT_OBJECT_CLOAKED,
+            EVENT_OBJECT_UNCLOAKED,
             None,
             Some(window_change_event_proc),
             0,
@@ -384,9 +386,87 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
         );
 
         // Store hooks to prevent them from being dropped
-        Box::leak(Box::new(_create_hook));
+        Box::leak(Box::new(_cloak_hook));
         Box::leak(Box::new(_loc_hook));
     }
+}
+
+/// The windows the docks listed last, on every display, each with the display it
+/// was on. Only their changes can take something out of a dock.
+static LISTED_WINDOWS: Mutex<BTreeMap<isize, isize>> = Mutex::new(BTreeMap::new());
+/// The program of each window: its process and its path.
+static WINDOW_PROGRAMS: Mutex<BTreeMap<isize, (u32, String)>> = Mutex::new(BTreeMap::new());
+
+unsafe fn monitor_of(hwnd: HWND) -> isize {
+    use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0 as isize
+}
+
+/// Called after each scan with everything it found.
+pub fn note_listed_windows(apps: &[AppInfo]) {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    let listed = apps
+        .iter()
+        .filter_map(|app| app.hwnd)
+        .map(|hwnd| (hwnd, unsafe { monitor_of(HWND(hwnd as *mut _)) }))
+        .collect();
+    if let Ok(mut windows) = LISTED_WINDOWS.lock() {
+        *windows = listed;
+    }
+    if let Ok(mut programs) = WINDOW_PROGRAMS.lock() {
+        programs.retain(|hwnd, _| unsafe { IsWindow(Some(HWND(*hwnd as *mut _))) }.as_bool());
+    }
+}
+
+/// The path of a window's program, asked once per window. `None` when its
+/// process can't be opened.
+unsafe fn window_program(hwnd: HWND, process_id: u32) -> Option<String> {
+    let key = hwnd.0 as isize;
+    if let Ok(programs) = WINDOW_PROGRAMS.lock() {
+        if let Some((_, path)) = programs.get(&key).filter(|(pid, _)| *pid == process_id) {
+            return Some(path.clone());
+        }
+    }
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    let read = QueryFullProcessImageNameW(
+        process,
+        PROCESS_NAME_WIN32,
+        windows::core::PWSTR(buffer.as_mut_ptr()),
+        &mut length,
+    );
+    let _ = CloseHandle(process);
+    read.ok()?;
+    let path = String::from_utf16_lossy(&buffer[..length as usize]);
+    if let Ok(mut programs) = WINDOW_PROGRAMS.lock() {
+        programs.insert(key, (process_id, path.clone()));
+    }
+    Some(path)
+}
+
+/// Whether this event can change what a dock lists. Dialogs, menus, tooltips and
+/// the controls inside a window come and go all the time without doing so.
+unsafe fn changes_the_dock(event: u32, hwnd: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
+        GA_ROOT,
+    };
+    if event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_UNCLOAKED {
+        return IsWindowVisible(hwnd).as_bool()
+            && GetAncestor(hwnd, GA_ROOT) == hwnd
+            && ((GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0) != 0
+                || !has_visible_owner(hwnd));
+    }
+    let Ok(mut listed) = LISTED_WINDOWS.lock() else {
+        return true;
+    };
+    let Some(monitor) = listed.get_mut(&(hwnd.0 as isize)) else {
+        return false;
+    };
+    // A window that moves only matters once it is on another display.
+    event != EVENT_OBJECT_LOCATIONCHANGE
+        || std::mem::replace(monitor, monitor_of(hwnd)) != monitor_of(hwnd)
 }
 
 unsafe extern "system" fn window_change_event_proc(
@@ -419,6 +499,9 @@ unsafe extern "system" fn window_change_event_proc(
         {
             CAPTURE_RECHECK.store(true, Ordering::Relaxed);
         }
+    }
+    if !changes_the_dock(event, hwnd) {
+        return;
     }
 
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -455,6 +538,10 @@ unsafe extern "system" fn window_change_event_proc(
         }
     }
 
+    schedule_window_change();
+}
+
+fn schedule_window_change() {
     // Debounce bursts: closing a window (especially a UWP app) emits several
     // show/hide/destroy events within milliseconds. Every event stores its
     // timestamp and schedules an emit; only the newest one actually fires, so
@@ -550,6 +637,14 @@ unsafe extern "system" fn focus_event_proc(
         if let Ok(mut guard) = map.lock() {
             guard.insert(hwnd_raw, crate::utils::get_now_ms());
         }
+    }
+    // Some windows get their title, without which they aren't listed, after
+    // they show.
+    if LISTED_WINDOWS
+        .lock()
+        .is_ok_and(|listed| !listed.contains_key(&hwnd_raw))
+    {
+        schedule_window_change();
     }
 
     // Keep the thumbnail cache warm for the focused window so that hovering a
@@ -1526,6 +1621,8 @@ fn start_visibility_worker(app_handle: AppHandle) {
         // a host window recreated by an Explorer restart. And the keyboard hook
         // every ~0.5s.
         let mut osd_sync_ticks = 0u32;
+        let mut last_game_check = Instant::now() - Duration::from_secs(5);
+        let mut is_game = false;
 
         loop {
             if SHUTTING_DOWN.load(Ordering::Relaxed) {
@@ -1739,6 +1836,26 @@ fn start_visibility_worker(app_handle: AppHandle) {
                         }
                     }
                 }
+
+                // Some games own the screen with a window that doesn't measure
+                // like it. Windows knows when one draws over everything.
+                if last_game_check.elapsed() >= Duration::from_secs(1) {
+                    use windows::Win32::UI::Shell::{
+                        SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN,
+                    };
+                    last_game_check = Instant::now();
+                    is_game = SHQueryUserNotificationState()
+                        .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN);
+                }
+                if is_game {
+                    if let Some(ctx) = fg_ctx.as_mut() {
+                        ctx.fullscreen = true;
+                    }
+                }
+                let covered = fg_ctx
+                    .as_ref()
+                    .is_some_and(|ctx| ctx.fullscreen && (is_game || cached_monitors.len() == 1));
+                POINTER_COVERED.store(covered, Ordering::Relaxed);
 
                 // Publish per-display fullscreen state and hide Bloom only on
                 // the display whose foreground window is fullscreen.
@@ -2391,6 +2508,8 @@ static MOUSE_HOOK_LAST_EVENT_MS: AtomicI64 = AtomicI64::new(0);
 /// The HUD config the cursor worker last applied (bits of `hud::HudConfig`);
 /// out of range until the first frame. Only the cursor worker writes it.
 static MH_APPLIED_HUD_CONFIG: AtomicU8 = AtomicU8::new(u8::MAX);
+/// A game or a video covers everything the pointer could reach of Bloom.
+static POINTER_COVERED: AtomicBool = AtomicBool::new(false);
 static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_RECHECK: AtomicBool = AtomicBool::new(true);
 static CAPTURE_LAST_SCAN_MS: AtomicI64 = AtomicI64::new(0);
@@ -2797,6 +2916,19 @@ mod hud {
         scale: f64,
     ) -> bool {
         rect_contains(hud_slot_rect(config, hud, monitor, scale), cursor)
+    }
+
+    /// Whether a pointer at `y` is level with `hud`'s card, or nearly.
+    pub(super) fn beside_card(
+        config: HudConfig,
+        hud: Hud,
+        y: i32,
+        monitor: MonitorRect,
+        scale: f64,
+    ) -> bool {
+        let (_, top, _, height) = hud_slot_rect(config, hud, monitor, scale);
+        let margin = (40.0 * scale) as i32;
+        y >= top.saturating_sub(margin) && y <= top.saturating_add(height).saturating_add(margin)
     }
 
     /// Whether the cursor is over either HUD's card, each in its slot: the
@@ -4303,7 +4435,7 @@ fn apply_hud_config() -> hud::HudConfig {
 }
 
 /// Whether the volume and brightness HUDs need this frame although the pointer
-/// did not move: one of them is open, or a published HUD config hasn't been
+/// did not move: one of them is open or about to, or a published HUD config hasn't been
 /// applied yet. (A publish whose wake found the worker's channel already full
 /// has no happens-before edge to the frame that queued signal starts.) With
 /// neither, a pointer at rest must not open one, as when a fullscreen app ends
@@ -4312,7 +4444,9 @@ fn huds_need_frame() -> bool {
     hud::current().to_bits() != MH_APPLIED_HUD_CONFIG.load(Ordering::Relaxed)
         || labels_for_role(WindowRole::Overlay).iter().any(|label| {
             let state = window_state(label);
-            state.volume_edge_hover != 0 || state.brightness_edge_hover != 0
+            state.volume_edge_hover != 0
+                || state.brightness_edge_hover != 0
+                || (state.hud_edge_enter_ms != 0 && !state.hud_edge_armed)
         })
 }
 
@@ -4570,6 +4704,8 @@ fn apply_capture_ui_state(app: &AppHandle, active: bool) {
             state.top_edge_armed = false;
             state.dock_edge_enter_ms = 0;
             state.dock_edge_armed = false;
+            state.hud_edge_enter_ms = 0;
+            state.hud_edge_armed = false;
         });
     }
     wake_cursor_worker();
@@ -4706,6 +4842,14 @@ fn hook_tick_ms() -> i64 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount64() as i64 }
 }
 
+/// The search can open over a game.
+fn bloom_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let mut process_id = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process_id)) };
+    process_id == std::process::id()
+}
+
 fn run_mouse_hook_thread() {
     use windows::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, PeekMessageW, SetTimer,
@@ -4739,10 +4883,24 @@ fn run_mouse_hook_thread() {
         // from Windows, so reinstalling every second would never help.
         let mut failed_reinstalls: u32 = 0;
         let mut last_reinstall_stamp: Option<i64> = None;
+        let mut released = false;
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             if message.message == WM_TIMER && message.wParam.0 == timer {
                 if SHUTTING_DOWN.load(Ordering::Relaxed) {
                     break;
+                }
+                // Every movement goes through the hook before it reaches the game.
+                // The cursor worker still looks at the pointer without it.
+                if POINTER_COVERED.load(Ordering::Relaxed) && !bloom_in_front() {
+                    if let Some(old) = hook.take() {
+                        let _ = UnhookWindowsHookEx(old);
+                    }
+                    released = true;
+                    continue;
+                }
+                if std::mem::take(&mut released) {
+                    hook = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook_proc), None, 0).ok();
+                    MOUSE_HOOK_LAST_EVENT_MS.store(hook_tick_ms(), Ordering::Relaxed);
                 }
                 if let Some(stamp) = last_reinstall_stamp {
                     if MOUSE_HOOK_LAST_EVENT_MS.load(Ordering::Relaxed) != stamp {
@@ -4807,6 +4965,48 @@ fn top_edge_dwell_ms(app_handle: &AppHandle) -> i64 {
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(TOP_EDGE_DWELL_MS)
         .clamp(0, 2000)
+}
+
+/// How long the pointer has to stay at a side edge before the volume or the
+/// brightness comes out, in milliseconds. `0` shows them on contact.
+fn hud_edge_dwell_ms(app_handle: &AppHandle) -> i64 {
+    crate::utils::get_setting_str(app_handle, "bloom-overlay-edge-delay")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(300)
+        .clamp(0, 2000)
+}
+
+fn mouse_button_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    };
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
+}
+
+/// Whether the pointer was left at the left end of the desktop: programs that
+/// share one mouse between two computers (Lan Mouse) park it there while it is on
+/// the other one. The pointer itself is asked, because the hook keeps seeing the
+/// movements they swallow.
+fn pointer_parked(now: i64) -> bool {
+    static LAST: Mutex<(i32, i32, i64)> = Mutex::new((0, 0, 0));
+    let mut real = windows::Win32::Foundation::POINT::default();
+    if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut real) }.is_err() {
+        return false;
+    }
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    left_parked(&mut last, (real.x, real.y), now)
+}
+
+/// `last` is where the pointer was and since when.
+fn left_parked(last: &mut (i32, i32, i64), at: (i32, i32), now: i64) -> bool {
+    if (last.0, last.1) != at {
+        *last = (at.0, at.1, now);
+    }
+    at.0 == 0 && now - last.2 > 250
 }
 
 /// True when the cursor sits inside the top-edge hot band of a display. Shared
@@ -5430,6 +5630,8 @@ fn process_mouse_position(
             update_window_state(&label, |state| {
                 state.volume_expiry_ms = 0;
                 state.brightness_expiry_ms = 0;
+                state.hud_edge_enter_ms = 0;
+                state.hud_edge_armed = false;
             });
             (false, false)
         } else {
@@ -5440,11 +5642,33 @@ fn process_mouse_position(
                 && hud::stacked(hud_config, bounds.3, scale);
             let (volume_edge, brightness_edge) = hud::edge_hits(hud_config, point, bounds, stacked);
 
+            let state = window_state(&label);
+            // Coming out takes staying a moment beside the card, without
+            // dragging anything. Once out, the edge alone keeps it.
+            let beside_card = (volume_edge
+                && hud::beside_card(hud_config, hud::Hud::Volume, point.1, bounds, scale))
+                || (brightness_edge
+                    && hud::beside_card(hud_config, hud::Hud::Brightness, point.1, bounds, scale));
+            let dwell_ms = hud_edge_dwell_ms(app_handle);
+            let waiting =
+                beside_card && !mouse_button_down() && !(dwell_ms > 0 && pointer_parked(now));
+            let (armed, dwelling) = with_window_state(&label, |state| {
+                let armed = edge_armed(
+                    &mut state.hud_edge_enter_ms,
+                    &mut state.hud_edge_armed,
+                    waiting,
+                    dwell_ms,
+                    now,
+                );
+                (armed, waiting && !armed)
+            });
+            let volume_edge = volume_edge && (armed || state.volume_edge_hover == 1);
+            let brightness_edge = brightness_edge && (armed || state.brightness_edge_hover == 1);
+
             // Each HUD's hover also holds while the cursor is on its own card
             // in its slot (see `hud::keeps_hover`): volume's upper and
             // brightness's lower one when they stack.
             let on_own_card = |hud: hud::Hud| hud::over_card(hud_config, hud, point, bounds, scale);
-            let state = window_state(&label);
             let volume_hovering = state.volume_edge_hover != 0;
             let volume_on_card =
                 !volume_edge && !in_mixer && volume_hovering && on_own_card(hud::Hud::Volume);
@@ -5478,7 +5702,7 @@ fn process_mouse_position(
                     now < state.brightness_expiry_ms,
                 )
             });
-            hud_pending |= (volume && !volume_kept) || (brightness && !brightness_kept);
+            hud_pending |= dwelling || (volume && !volume_kept) || (brightness && !brightness_kept);
             (volume, brightness)
         };
         report_hud_hovers(app_handle, &label, next_hover);
@@ -6283,6 +6507,13 @@ unsafe fn has_visible_owner(hwnd: HWND) -> bool {
         .is_ok_and(|owner| !owner.is_invalid() && IsWindowVisible(owner).as_bool())
 }
 
+unsafe fn process_aumid(process_id: u32) -> Option<String> {
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+    let id = crate::utils::process_app_user_model_id(process);
+    let _ = CloseHandle(process);
+    id
+}
+
 /// `lparam` points to the list to fill and the handle of Bloom's settings
 /// window, the only window of its own that belongs in it.
 pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -6339,197 +6570,178 @@ pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> B
             let mut process_id = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut process_id));
 
-            if let Ok(process_handle) =
-                OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
-            {
-                let mut path_buf = [0u16; 1024];
-                let mut path_len = path_buf.len() as u32;
-                if QueryFullProcessImageNameW(
-                    process_handle,
-                    PROCESS_NAME_WIN32,
-                    windows::core::PWSTR(path_buf.as_mut_ptr()),
-                    &mut path_len,
-                )
-                .is_ok()
+            if let Some(path) = window_program(hwnd, process_id) {
+                let lowercase_path = path.to_lowercase();
+
+                let mut class_name = [0u8; 256];
+                let class_len =
+                    windows::Win32::UI::WindowsAndMessaging::GetClassNameA(hwnd, &mut class_name);
+                let window_class =
+                    std::str::from_utf8(&class_name[..class_len as usize]).unwrap_or("");
+
+                // Explorer hosts folder windows (CabinetWClass/ExploreWClass) and
+                // shell property sheets (`#32770` dialogs that contain a tab
+                // control). Both are tracked so the Properties window shows up
+                // under the File Explorer dock item.
+                let is_explorer_window = window_class == "CabinetWClass"
+                    || window_class == "ExploreWClass"
+                    || (window_class == "#32770" && dialog_has_tab_control(hwnd));
+
+                // Filter out Bloom itself (except the Settings window) and some common background processes
+                if (lowercase_path.contains("bloom.exe") && *settings_hwnd != Some(hwnd.0 as isize))
+                    || lowercase_path.contains("conhost.exe")
+                    || (lowercase_path.contains("explorer.exe") && !is_explorer_window)
+                    || lowercase_path.contains("shellexperiencehost.exe")
+                    || lowercase_path.contains("searchhost.exe")
+                    || lowercase_path.contains("textinputhost.exe")
+                    || (lowercase_path.contains("applicationframehost.exe")
+                        && window_class != "ApplicationFrameWindow")
                 {
-                    let path = String::from_utf16_lossy(&path_buf[..path_len as usize]);
-                    let lowercase_path = path.to_lowercase();
+                    return true.into();
+                }
 
-                    let mut class_name = [0u8; 256];
-                    let class_len = windows::Win32::UI::WindowsAndMessaging::GetClassNameA(
-                        hwnd,
-                        &mut class_name,
-                    );
-                    let window_class =
-                        std::str::from_utf8(&class_name[..class_len as usize]).unwrap_or("");
+                let name = Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&title)
+                    .replace(".exe", "");
 
-                    // Explorer hosts folder windows (CabinetWClass/ExploreWClass) and
-                    // shell property sheets (`#32770` dialogs that contain a tab
-                    // control). Both are tracked so the Properties window shows up
-                    // under the File Explorer dock item.
-                    let is_explorer_window = window_class == "CabinetWClass"
-                        || window_class == "ExploreWClass"
-                        || (window_class == "#32770" && dialog_has_tab_control(hwnd));
+                let exe_name = Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.to_string());
 
-                    // Filter out Bloom itself (except the Settings window) and some common background processes
-                    if (lowercase_path.contains("bloom.exe")
-                        && *settings_hwnd != Some(hwnd.0 as isize))
-                        || lowercase_path.contains("conhost.exe")
-                        || (lowercase_path.contains("explorer.exe") && !is_explorer_window)
-                        || lowercase_path.contains("shellexperiencehost.exe")
-                        || lowercase_path.contains("searchhost.exe")
-                        || lowercase_path.contains("textinputhost.exe")
-                        || (lowercase_path.contains("applicationframehost.exe")
-                            && window_class != "ApplicationFrameWindow")
-                    {
-                        let _ = CloseHandle(process_handle);
-                        return true.into();
+                // The visible top-level window of a UWP app is the
+                // ApplicationFrameWindow owned by ApplicationFrameHost.exe; the
+                // app's own Windows.UI.Core.CoreWindow is a separate top-level
+                // window and not the one users interact with. The frame carries
+                // the title and package identity, so track it and skip the inner
+                // core window to avoid duplicate dock items.
+                let is_uwp_core_window = window_class == "Windows.UI.Core.CoreWindow";
+                let is_uwp_frame = window_class == "ApplicationFrameWindow";
+
+                let is_browser_host = lowercase_path.contains("msedge.exe")
+                    || lowercase_path.contains("chrome.exe")
+                    || lowercase_path.contains("brave.exe");
+
+                // A browser window and an installed PWA running under the same
+                // browser can share a title, so the title alone cannot tell them
+                // apart. The window's AppUserModelID can: PWA windows carry a web
+                // app id (or a package id for Store-installed PWAs), while regular
+                // browser windows only carry the browser itself ("MSEdge", "Chrome",
+                // "Brave", ...). A missing id falls back to the title so unusual
+                // hosts keep the previous behaviour.
+                let window_aumid = if is_uwp_frame
+                    || lowercase_path.contains("\\windowsapps\\")
+                    || is_browser_host
+                {
+                    crate::utils::get_window_app_user_model_id(hwnd).or_else(|| {
+                        // A packaged app's window can carry no AUMID of its own
+                        // (Snipping Tool); the taskbar then groups it by the
+                        // package identity of its process.
+                        if lowercase_path.contains("\\windowsapps\\") && !is_uwp_frame {
+                            process_aumid(process_id)
+                        } else {
+                            None
+                        }
+                    })
+                } else {
+                    None
+                };
+                // Classic apps whose UI window belongs to a helper process name
+                // their real executable in the window's relaunch command, which
+                // is what the taskbar groups and pins (Steam's window belongs to
+                // steamwebhelper.exe and relaunches Steam.exe). Use it as the
+                // window's identity so it joins the app's dock item.
+                let relaunch_exe = if !is_uwp_frame
+                    && !is_browser_host
+                    && !lowercase_path.contains("\\windowsapps\\")
+                {
+                    crate::utils::get_window_relaunch_command(hwnd)
+                        .and_then(|command| crate::utils::relaunch_executable(&command))
+                        .filter(|exe| !exe.eq_ignore_ascii_case(&path))
+                        // Without a relaunch command, a helper program
+                        // joins the app installed in a folder above it,
+                        // as Start launches that app (Riot Client's window
+                        // runs Riot Client.exe below RiotClientServices.exe).
+                        .or_else(|| crate::utils::installed_owner_of(&path))
+                } else {
+                    None
+                };
+                let (path, exe_name) = match relaunch_exe {
+                    Some(exe) => {
+                        let file = Path::new(&exe)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .map(|s| s.to_string());
+                        (exe, file)
                     }
+                    None => (path, exe_name),
+                };
+                let is_browser_pwa = is_browser_host
+                    && window_aumid
+                        .as_deref()
+                        .is_some_and(crate::commands::is_browser_pwa_aumid);
 
-                    let name = Path::new(&path)
-                        .file_name()
-                        .and_then(|n| n.to_str())
+                // A web app's own name, as it's registered in Start: its
+                // title changes with what it shows ("Inbox (12) - Gmail").
+                let web_app_name = window_aumid
+                    .as_deref()
+                    .filter(|_| is_browser_pwa)
+                    .and_then(crate::commands::shell_app_name);
+
+                let final_name = if let Some(name) = web_app_name {
+                    name
+                } else if ((is_browser_host && (is_browser_pwa || window_aumid.is_none()))
+                    || name == "ApplicationFrameHost"
+                    || name == "SystemSettings")
+                    && !title.is_empty()
+                {
+                    // Extract a cleaner name from the window title for host processes (PWAs, UWP apps)
+                    title
+                        .split(" - ")
+                        .next()
+                        .map(|s| s.trim())
                         .unwrap_or(&title)
-                        .replace(".exe", "");
+                        .to_string()
+                } else if name == "explorer" && title.is_empty() {
+                    "File Explorer".to_string()
+                } else {
+                    // The Start menu name ("WhatsApp", "LocalSend") rather than
+                    // the executable's ("WhatsApp.Root", "localsend_app").
+                    crate::commands::app_display_name(&path, window_aumid.as_deref())
+                };
 
-                    let exe_name = Path::new(&path)
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .map(|s| s.to_string());
+                // Only avoid adding the exact same window handle (HWND) multiple times
+                let already_exists = apps.iter().any(|a| a.hwnd == Some(hwnd.0 as isize));
 
-                    // The visible top-level window of a UWP app is the
-                    // ApplicationFrameWindow owned by ApplicationFrameHost.exe; the
-                    // app's own Windows.UI.Core.CoreWindow is a separate top-level
-                    // window and not the one users interact with. The frame carries
-                    // the title and package identity, so track it and skip the inner
-                    // core window to avoid duplicate dock items.
-                    let is_uwp_core_window = window_class == "Windows.UI.Core.CoreWindow";
-                    let is_uwp_frame = window_class == "ApplicationFrameWindow";
-
-                    let is_browser_host = lowercase_path.contains("msedge.exe")
-                        || lowercase_path.contains("chrome.exe")
-                        || lowercase_path.contains("brave.exe");
-
-                    // A browser window and an installed PWA running under the same
-                    // browser can share a title, so the title alone cannot tell them
-                    // apart. The window's AppUserModelID can: PWA windows carry a web
-                    // app id (or a package id for Store-installed PWAs), while regular
-                    // browser windows only carry the browser itself ("MSEdge", "Chrome",
-                    // "Brave", ...). A missing id falls back to the title so unusual
-                    // hosts keep the previous behaviour.
-                    let window_aumid = if is_uwp_frame
+                if !already_exists && !is_uwp_core_window {
+                    // Packaged apps (Store/UWP/PWAs) and browser-installed web
+                    // apps (Chrome._crx_<id>) expose their identity on the window.
+                    // Using it as the path makes pinned shell-app entries match
+                    // their running windows, gives the icon code an exact AUMID,
+                    // and keeps a web app apart from its browser and other web apps.
+                    let path = if is_uwp_frame
                         || lowercase_path.contains("\\windowsapps\\")
                         || is_browser_host
                     {
-                        crate::utils::get_window_app_user_model_id(hwnd).or_else(|| {
-                            // A packaged app's window can carry no AUMID of its own
-                            // (Snipping Tool); the taskbar then groups it by the
-                            // package identity of its process.
-                            if lowercase_path.contains("\\windowsapps\\") && !is_uwp_frame {
-                                crate::utils::process_app_user_model_id(process_handle)
-                            } else {
-                                None
-                            }
-                        })
-                    } else {
-                        None
-                    };
-                    // Classic apps whose UI window belongs to a helper process name
-                    // their real executable in the window's relaunch command, which
-                    // is what the taskbar groups and pins (Steam's window belongs to
-                    // steamwebhelper.exe and relaunches Steam.exe). Use it as the
-                    // window's identity so it joins the app's dock item.
-                    let relaunch_exe = if !is_uwp_frame
-                        && !is_browser_host
-                        && !lowercase_path.contains("\\windowsapps\\")
-                    {
-                        crate::utils::get_window_relaunch_command(hwnd)
-                            .and_then(|command| crate::utils::relaunch_executable(&command))
-                            .filter(|exe| !exe.eq_ignore_ascii_case(&path))
-                            // Without a relaunch command, a helper program
-                            // joins the app installed in a folder above it,
-                            // as Start launches that app (Riot Client's window
-                            // runs Riot Client.exe below RiotClientServices.exe).
-                            .or_else(|| crate::utils::installed_owner_of(&path))
-                    } else {
-                        None
-                    };
-                    let (path, exe_name) = match relaunch_exe {
-                        Some(exe) => {
-                            let file = Path::new(&exe)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .map(|s| s.to_string());
-                            (exe, file)
+                        match window_aumid {
+                            Some(aumid) if aumid.contains('!') || is_browser_pwa => aumid,
+                            _ => path,
                         }
-                        None => (path, exe_name),
-                    };
-                    let is_browser_pwa = is_browser_host
-                        && window_aumid
-                            .as_deref()
-                            .is_some_and(crate::commands::is_browser_pwa_aumid);
-
-                    // A web app's own name, as it's registered in Start: its
-                    // title changes with what it shows ("Inbox (12) - Gmail").
-                    let web_app_name = window_aumid
-                        .as_deref()
-                        .filter(|_| is_browser_pwa)
-                        .and_then(crate::commands::shell_app_name);
-
-                    let final_name = if let Some(name) = web_app_name {
-                        name
-                    } else if ((is_browser_host && (is_browser_pwa || window_aumid.is_none()))
-                        || name == "ApplicationFrameHost"
-                        || name == "SystemSettings")
-                        && !title.is_empty()
-                    {
-                        // Extract a cleaner name from the window title for host processes (PWAs, UWP apps)
-                        title
-                            .split(" - ")
-                            .next()
-                            .map(|s| s.trim())
-                            .unwrap_or(&title)
-                            .to_string()
-                    } else if name == "explorer" && title.is_empty() {
-                        "File Explorer".to_string()
                     } else {
-                        // The Start menu name ("WhatsApp", "LocalSend") rather than
-                        // the executable's ("WhatsApp.Root", "localsend_app").
-                        crate::commands::app_display_name(&path, window_aumid.as_deref())
+                        path
                     };
-
-                    // Only avoid adding the exact same window handle (HWND) multiple times
-                    let already_exists = apps.iter().any(|a| a.hwnd == Some(hwnd.0 as isize));
-
-                    if !already_exists && !is_uwp_core_window {
-                        // Packaged apps (Store/UWP/PWAs) and browser-installed web
-                        // apps (Chrome._crx_<id>) expose their identity on the window.
-                        // Using it as the path makes pinned shell-app entries match
-                        // their running windows, gives the icon code an exact AUMID,
-                        // and keeps a web app apart from its browser and other web apps.
-                        let path = if is_uwp_frame
-                            || lowercase_path.contains("\\windowsapps\\")
-                            || is_browser_host
-                        {
-                            match window_aumid {
-                                Some(aumid) if aumid.contains('!') || is_browser_pwa => aumid,
-                                _ => path,
-                            }
-                        } else {
-                            path
-                        };
-                        apps.push(AppInfo {
-                            name: final_name,
-                            path,
-                            icon: None,
-                            is_running: true,
-                            hwnd: Some(hwnd.0 as isize),
-                            executable: exe_name,
-                            all_hwnds: None,
-                        });
-                    }
+                    apps.push(AppInfo {
+                        name: final_name,
+                        path,
+                        icon: None,
+                        is_running: true,
+                        hwnd: Some(hwnd.0 as isize),
+                        executable: exe_name,
+                        all_hwnds: None,
+                    });
                 }
-                let _ = CloseHandle(process_handle);
             } else if process_exe_name(process_id)
                 .is_some_and(|exe| exe.eq_ignore_ascii_case("consent.exe"))
             {
@@ -7111,6 +7323,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pointer_left_at_the_left_end_is_parked_until_it_moves() {
+        let mut last = (0, 0, 0);
+        assert!(!super::left_parked(&mut last, (0, 500), 1_000));
+        assert!(!super::left_parked(&mut last, (0, 500), 1_250));
+        assert!(super::left_parked(&mut last, (0, 500), 1_300));
+        assert!(!super::left_parked(&mut last, (0, 501), 1_340));
+        // Resting anywhere else is somebody waiting for the volume.
+        assert!(!super::left_parked(&mut last, (1919, 500), 1_400));
+        assert!(!super::left_parked(&mut last, (1919, 500), 9_000));
+    }
+
+    #[test]
     fn the_visualizer_sleeps_until_somebody_looks() {
         use super::wait_until_wanted;
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -7151,7 +7375,13 @@ mod tests {
         context.config_mut().app.windows.clear();
         let app = tauri::Builder::default().any_thread().build(context);
         let app = app.expect("app").handle().clone();
-        let settings = [("bloom-notch-mode".to_string(), serde_json::json!("peek"))];
+        let settings = [
+            ("bloom-notch-mode".to_string(), serde_json::json!("peek")),
+            (
+                "bloom-overlay-edge-delay".to_string(),
+                serde_json::json!("0"),
+            ),
+        ];
         crate::utils::replace_settings_cache(settings.into());
         let windows = [(); 3].map(|()| {
             let style = (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_POPUP | WS_VISIBLE);

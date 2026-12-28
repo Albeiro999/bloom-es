@@ -2375,6 +2375,24 @@ pub fn get_setting_str(_app: &tauri::AppHandle, key: &str) -> Option<String> {
     guard.get(key)?.as_str().map(|s| s.to_string())
 }
 
+/// Runs `f` whenever `key` may have changed. It runs where the change was saved,
+/// so it must not save settings itself.
+pub fn on_setting_change(
+    app: &tauri::AppHandle,
+    key: &'static str,
+    f: impl Fn(&tauri::AppHandle) + Clone + Send + 'static,
+) {
+    use tauri::Listener;
+    for event in ["settings-changed", "settings-external-changed"] {
+        let (handle, f) = (app.clone(), f.clone());
+        app.listen_any(event, move |event| {
+            if event.payload().contains(key) {
+                f(&handle);
+            }
+        });
+    }
+}
+
 fn dock_setting_enabled(value: Option<&serde_json::Value>) -> bool {
     value.is_none_or(|value| value.as_str() == Some("true"))
 }

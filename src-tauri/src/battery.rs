@@ -21,6 +21,8 @@ const MAX_ESTIMATE_SECS: u64 = 24 * 60 * 60;
 #[derive(Clone, Serialize, Default, Debug, PartialEq)]
 pub struct BatteryDetails {
     pub present: bool,
+    /// The same as `present`, under the name the Island asks for.
+    pub has_battery: bool,
     pub percent: Option<u8>,
     pub plugged_in: bool,
     pub charging: bool,
@@ -65,6 +67,7 @@ fn from_power_status(status: &SYSTEM_POWER_STATUS) -> BatteryDetails {
     let plugged_in = status.ACLineStatus == 1;
     BatteryDetails {
         present,
+        has_battery: present,
         percent: (present && status.BatteryLifePercent <= 100).then_some(status.BatteryLifePercent),
         plugged_in,
         charging: present && status.BatteryFlag & CHARGING_FLAG != 0,

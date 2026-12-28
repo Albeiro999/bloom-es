@@ -6,7 +6,7 @@ use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 use tauri::{Manager, State};
@@ -666,6 +666,9 @@ pub async fn configure_agent_alert(
 ) -> Result<(), String> {
     let _guard = state.config_lock.lock().map_err(|e| e.to_string())?;
     let path = config_path(&agent)?;
+    if install {
+        start_bridge(&app);
+    }
     if agent == "opencode" {
         configure_opencode(&app, &path, install)?;
         clear_agent_verification(&app, &state, &agent);
@@ -901,6 +904,25 @@ pub fn setup(app: &tauri::AppHandle) {
         verified_agents: Mutex::new(verified_agents),
         ..AgentBridge::default()
     });
+    // Without an agent connected nobody calls: no port and no thread.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let connected = agent_alert_status(app.clone(), app.state()).map_or(true, |status| {
+            status.integrations.iter().any(|i| i.installed)
+        });
+        if connected {
+            start_bridge(&app);
+        }
+    });
+}
+
+/// Opens the port the agents call and writes the script they call it with. Once.
+fn start_bridge(app: &tauri::AppHandle) {
+    static STARTED: Mutex<bool> = Mutex::new(false);
+    let mut started = STARTED.lock().unwrap_or_else(PoisonError::into_inner);
+    if *started {
+        return;
+    }
     let start = || -> Result<(TcpListener, String), String> {
         let dir = bridge_dir(app)?;
         let token = format!(
@@ -919,6 +941,10 @@ pub fn setup(app: &tauri::AppHandle) {
     };
     match start() {
         Ok((listener, token)) => {
+            *started = true;
+            if let Ok(mut state) = app.state::<AgentBridge>().error.lock() {
+                *state = None;
+            }
             let watcher = app.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(3));

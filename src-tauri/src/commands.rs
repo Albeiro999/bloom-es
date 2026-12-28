@@ -825,6 +825,7 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
                 LPARAM(&mut scan as *mut (Vec<AppInfo>, Option<isize>) as isize),
             );
         }
+        crate::services::note_listed_windows(&scan.0);
 
         // Per-display dock lists: keep only windows on the calling dock's
         // display, so grouping below only carries that display's windows.

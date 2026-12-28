@@ -25,6 +25,7 @@ mod services;
 mod settings_window;
 mod shelf;
 mod shelf_preview;
+mod startup;
 mod state;
 mod system;
 mod taskbar_pins;
@@ -142,10 +143,7 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![]),
-        ))
+        .plugin(startup::Startup::new())
         .invoke_handler(tauri::generate_handler![
             agent_alerts::agent_alert_status,
             agent_alerts::configure_agent_alert,
@@ -323,6 +321,7 @@ fn main() {
             // exited without unregistering them (crash, dev rebuild, taskkill).
             crate::utils::recover_stale_appbars();
             agent_alerts::setup(app.handle());
+            startup::follow_program(app.handle().clone());
             transfers::setup(app.handle().clone());
             privacy_watch::setup(app.handle().clone());
             // Crash-recovery: if a previous session was force-killed while the native
