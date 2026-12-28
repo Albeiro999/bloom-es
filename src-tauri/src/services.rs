@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use wmi::{COMLibrary, WMIConnection};
 
-use crate::monitors::{labels_for_role, MonitorInfo, WindowRole};
+use crate::monitors::{emit_to_role, labels_for_role, MonitorInfo, WindowRole};
 
 static KEYBOARD_HOOK_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 /// Physical Win key state, tracked so Win+1-9 can be claimed while the Win key
@@ -98,18 +98,22 @@ fn overlay_enabled(app: &AppHandle, key: &str) -> bool {
         .unwrap_or(true)
 }
 
-/// Broadcasts brightness for window state (notch slider, overlay) and sends a
+/// Sends brightness for window state (notch slider, overlay) and sends a
 /// targeted HUD event to the overlay on the display under the pointer.
 pub fn emit_brightness_change(app: &AppHandle, brightness: u32) {
     let event = BrightnessChangeEvent { brightness };
-    let _ = app.emit("brightness-change", event.clone());
+    for role in [WindowRole::Notch, WindowRole::Overlay] {
+        emit_to_role(app, role, "brightness-change", event.clone());
+    }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
         let _ = app.emit_to(label, "overlay-brightness", event);
     }
 }
 
 fn emit_volume_change(app: &AppHandle, event: VolumeChangeEvent) {
-    let _ = app.emit("volume-change", event.clone());
+    for role in [WindowRole::Notch, WindowRole::Overlay] {
+        emit_to_role(app, role, "volume-change", event.clone());
+    }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
         let _ = app.emit_to(label, "overlay-volume", event);
     }
@@ -435,7 +439,7 @@ unsafe extern "system" fn window_change_event_proc(
                     tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
                     if LAST_WINDOW_CHANGE_MS.load(Ordering::Relaxed) == stamp {
                         WINDOW_CHANGE_SCHEDULED.store(false, Ordering::Relaxed);
-                        let _ = app_handle.emit("windows-changed", ());
+                        emit_to_role(&app_handle, WindowRole::Dock, "windows-changed", ());
                         break;
                     }
                 }
@@ -721,6 +725,17 @@ static VISUALIZER: OnceLock<std::thread::Thread> = OnceLock::new();
 /// notch in a row does not open it again.
 const LEVELS_LINGER: Duration = Duration::from_secs(2);
 
+/// Goes up each time Windows changes the default output, for the visualizer.
+static DEFAULT_OUTPUT_CHANGES: AtomicU32 = AtomicU32::new(0);
+
+/// Called by the audio notifications of `jack.rs`, which must not block.
+pub(crate) fn default_output_changed() {
+    DEFAULT_OUTPUT_CHANGES.fetch_add(1, Ordering::Relaxed);
+    if let Some(tx) = COMMAND_SENDER.get() {
+        let _ = tx.send(SystemCommand::OutputChanged);
+    }
+}
+
 /// Has the visualizer look again at what `audio_levels_wanted` depends on.
 pub(crate) fn wake_visualizer() {
     if let Some(thread) = VISUALIZER.get() {
@@ -798,11 +813,20 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
             const NUM_BANDS: usize = 5;
             let mut max_band_energies = [0.01f32; NUM_BANDS];
             let mut prev_values = [0.1f32; NUM_BANDS];
+            const FFT_SIZE: usize = 512;
+            let hann_window: [f32; FFT_SIZE] = std::array::from_fn(|i| {
+                0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / FFT_SIZE as f32).cos())
+            });
+            let fft = rustfft::FftPlanner::<f32>::new().plan_fft_forward(FFT_SIZE);
+            let mut fft_input = [rustfft::num_complex::Complex::new(0.0f32, 0.0); FFT_SIZE];
+            let mut fft_scratch =
+                vec![rustfft::num_complex::Complex::default(); fft.get_inplace_scratch_len()];
 
             loop {
                 // With nobody looking there is no stream open and no timer running.
                 wait_until_wanted(wanted, None);
                 let watched: Result<(), String> = (|| {
+                    let output_changes = DEFAULT_OUTPUT_CHANGES.load(Ordering::Relaxed);
                     let enumerator: IMMDeviceEnumerator = CoCreateInstance(
                         &windows::Win32::Media::Audio::MMDeviceEnumerator,
                         None,
@@ -814,16 +838,6 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         enumerator
                             .GetDefaultAudioEndpoint(eRender, eConsole)
                             .map_err(|e| format!("GetDefaultAudioEndpoint failed: {:?}", e))?;
-
-                    let current_id_str = if let Ok(id) = device.GetId() {
-                        let id_str = windows::core::PCWSTR::from_raw(id.0)
-                            .to_string()
-                            .unwrap_or_default();
-                        CoTaskMemFree(Some(id.0 as *const _));
-                        id_str
-                    } else {
-                        String::new()
-                    };
 
                     let audio_client: IAudioClient = device
                         .Activate(CLSCTX_ALL, None)
@@ -880,16 +894,12 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                         .Start()
                         .map_err(|e| format!("Start failed: {:?}", e))?;
 
-                    const FFT_SIZE: usize = 512;
-                    let mut fft_buffer = vec![0.0f32; FFT_SIZE];
-                    let mut fft_input: Vec<rustfft::num_complex::Complex<f32>> =
-                        vec![rustfft::num_complex::Complex::new(0.0, 0.0); FFT_SIZE];
-                    let mut buffer_pos = 0;
+                    // The newest samples, as a ring, and how many arrived since
+                    // the last look at them.
+                    let mut samples = [0.0f32; FFT_SIZE];
+                    let mut next_sample = 0;
+                    let mut fresh = 0;
 
-                    let mut planner = rustfft::FftPlanner::<f32>::new();
-                    let fft = planner.plan_fft_forward(FFT_SIZE);
-
-                    let mut last_device_check = std::time::Instant::now();
                     loop {
                         if !wanted() {
                             if !wait_until_wanted(wanted, Some(LEVELS_LINGER)) {
@@ -901,32 +911,15 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                             }
                             // What piled up meanwhile is old.
                             drain_capture(&capture_client)?;
-                            buffer_pos = 0;
+                            fresh = 0;
                         }
                         std::thread::sleep(std::time::Duration::from_millis(32));
 
-                        if last_device_check.elapsed().as_secs() >= 2 {
-                            last_device_check = std::time::Instant::now();
-                            if let Ok(new_device) =
-                                enumerator.GetDefaultAudioEndpoint(eRender, eConsole)
-                            {
-                                if let Ok(new_id) = new_device.GetId() {
-                                    let new_str = windows::core::PCWSTR::from_raw(new_id.0)
-                                        .to_string()
-                                        .unwrap_or_default();
-                                    CoTaskMemFree(Some(new_id.0 as *const _));
-                                    if current_id_str != new_str {
-                                        return Err("Default device changed".into());
-                                    }
-                                }
-                            }
+                        if DEFAULT_OUTPUT_CHANGES.load(Ordering::Relaxed) != output_changes {
+                            return Err("Default device changed".into());
                         }
 
                         let mut device_invalidated = false;
-                        // Several FFT frames can complete per wake-up; only the
-                        // newest is sent, once per frame (~30/s), to the notch,
-                        // the only window that draws the bars.
-                        let mut latest_bands: Option<[f32; NUM_BANDS]> = None;
                         loop {
                             let packet_length = match capture_client.GetNextPacketSize() {
                                 Ok(len) => len,
@@ -986,78 +979,57 @@ pub fn setup_audio_visualization(app_handle: AppHandle) {
                                         4 => (sample_val as f32) / 2147483648.0,
                                         _ => 0.0,
                                     };
-                                    if buffer_pos < FFT_SIZE {
-                                        let window = 0.5
-                                            * (1.0
-                                                - (2.0 * std::f32::consts::PI * buffer_pos as f32
-                                                    / FFT_SIZE as f32)
-                                                    .cos());
-                                        fft_buffer[buffer_pos] = normalized * window;
-                                        buffer_pos += 1;
-                                    }
-                                    if buffer_pos >= FFT_SIZE {
-                                        // Run FFT on the windowed buffer
-                                        for (i, &sample) in fft_buffer.iter().enumerate() {
-                                            fft_input[i] =
-                                                rustfft::num_complex::Complex::new(sample, 0.0);
-                                        }
-                                        fft.process(&mut fft_input);
-
-                                        let band_ranges =
-                                            [(1, 2), (2, 6), (6, 18), (18, 60), (60, 200)];
-                                        let mut output = [0.0f32; NUM_BANDS];
-                                        for (band_idx, &(bin_start, bin_end)) in
-                                            band_ranges.iter().enumerate()
-                                        {
-                                            let mut total_mag = 0.0f32;
-                                            let mut count = 0u32;
-                                            for bin in fft_input
-                                                .iter()
-                                                .take(bin_end.min(FFT_SIZE / 2))
-                                                .skip(bin_start)
-                                            {
-                                                total_mag += bin.norm();
-                                                count += 1;
-                                            }
-                                            let avg_mag = total_mag / count.max(1) as f32;
-                                            let mut scaled_mag = avg_mag;
-                                            let weighting = [1.2, 1.2, 1.5, 2.8, 5.0];
-                                            scaled_mag *= weighting[band_idx];
-                                            if scaled_mag > max_band_energies[band_idx] {
-                                                max_band_energies[band_idx] = scaled_mag;
-                                            } else {
-                                                max_band_energies[band_idx] *= 0.99;
-                                            }
-                                            let target = (scaled_mag
-                                                / max_band_energies[band_idx].max(0.12))
-                                            .min(1.0)
-                                            .powf(0.75);
-                                            let is_rising = target > prev_values[band_idx];
-                                            let smooth_factor = if is_rising { 0.10 } else { 0.20 };
-                                            output[band_idx] = prev_values[band_idx]
-                                                * smooth_factor
-                                                + target * (1.0 - smooth_factor);
-                                            output[band_idx] = output[band_idx].clamp(0.18, 1.0);
-                                            prev_values[band_idx] = output[band_idx];
-                                        }
-                                        latest_bands = Some(output);
-                                        buffer_pos = 0;
-                                    }
+                                    samples[next_sample] = normalized;
+                                    next_sample = (next_sample + 1) % FFT_SIZE;
+                                    fresh += 1;
                                 }
                                 let _ = capture_client.ReleaseBuffer(num_frames);
                             }
                         }
 
-                        if let Some(bands) = latest_bands {
-                            for label in labels_for_role(WindowRole::Notch) {
-                                let _ = app_handle.emit_to(
-                                    label,
-                                    "audio-visualization",
-                                    AudioVisualizationData {
-                                        frequencies: bands.to_vec(),
-                                    },
+                        // One look per frame sent (~30/s), at the newest samples.
+                        if fresh >= FFT_SIZE {
+                            fresh = 0;
+                            for (i, input) in fft_input.iter_mut().enumerate() {
+                                let sample = samples[(next_sample + i) % FFT_SIZE];
+                                *input = rustfft::num_complex::Complex::new(
+                                    sample * hann_window[i],
+                                    0.0,
                                 );
                             }
+                            fft.process_with_scratch(&mut fft_input, &mut fft_scratch);
+
+                            const BAND_RANGES: [(usize, usize); NUM_BANDS] =
+                                [(1, 2), (2, 6), (6, 18), (18, 60), (60, 200)];
+                            const WEIGHTING: [f32; NUM_BANDS] = [1.2, 1.2, 1.5, 2.8, 5.0];
+                            let mut frequencies = [0.0f32; NUM_BANDS];
+                            for (band_idx, &(bin_start, bin_end)) in BAND_RANGES.iter().enumerate()
+                            {
+                                let bins = &fft_input[bin_start..bin_end];
+                                let avg_mag = bins.iter().map(|bin| bin.norm()).sum::<f32>()
+                                    / bins.len() as f32;
+                                let scaled_mag = avg_mag * WEIGHTING[band_idx];
+                                if scaled_mag > max_band_energies[band_idx] {
+                                    max_band_energies[band_idx] = scaled_mag;
+                                } else {
+                                    max_band_energies[band_idx] *= 0.97;
+                                }
+                                let target = (scaled_mag / max_band_energies[band_idx].max(0.12))
+                                    .min(1.0)
+                                    .powf(0.75);
+                                let is_rising = target > prev_values[band_idx];
+                                let smooth_factor = if is_rising { 0.10 } else { 0.20 };
+                                let value = prev_values[band_idx] * smooth_factor
+                                    + target * (1.0 - smooth_factor);
+                                frequencies[band_idx] = value.clamp(0.18, 1.0);
+                                prev_values[band_idx] = frequencies[band_idx];
+                            }
+                            emit_to_role(
+                                &app_handle,
+                                WindowRole::Notch,
+                                "audio-visualization",
+                                AudioVisualizationData { frequencies },
+                            );
                         }
 
                         if device_invalidated {
@@ -1092,6 +1064,15 @@ impl windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolumeCallback_Impl
     }
 }
 
+/// Until when every poll sends what plays, changed or not.
+static MEDIA_RESEND_UNTIL: AtomicI64 = AtomicI64::new(0);
+
+/// A notch page that just loaded knows nothing of the song, and only starts to
+/// listen a moment later.
+pub fn resend_media_for_new_page() {
+    MEDIA_RESEND_UNTIL.store(now_ms() + 20_000, Ordering::Relaxed);
+}
+
 pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
     let (tx, rx) = channel::<SystemCommand>();
     let handle_system = app_handle.clone();
@@ -1104,11 +1085,11 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
         use windows::Win32::Media::Audio::Endpoints::{
             IAudioEndpointVolume, IAudioEndpointVolumeCallback,
         };
-        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDevice, IMMDeviceEnumerator};
+        use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator};
         use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
+            CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
         };
-        /// How often the media sessions and the default device are looked at.
+        /// How often the media sessions are looked at.
         const POLL: Duration = Duration::from_secs(2);
 
         unsafe {
@@ -1119,49 +1100,29 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                 CLSCTX_ALL,
             )
             .ok();
-            let mut device = enumerator
-                .as_ref()
-                .and_then(|e| e.GetDefaultAudioEndpoint(eRender, eConsole).ok());
             let volume_watch: IAudioEndpointVolumeCallback = VolumeWatch(volume_changes).into();
-            let open_volume = |device: &IMMDevice| -> Option<IAudioEndpointVolume> {
+            let open_default_volume = || -> Option<IAudioEndpointVolume> {
+                let device = enumerator
+                    .as_ref()?
+                    .GetDefaultAudioEndpoint(eRender, eConsole)
+                    .ok()?;
                 let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).ok()?;
                 let _ = volume.RegisterControlChangeNotify(&volume_watch);
                 Some(volume)
             };
-            let mut audio_endpoint_volume = device.as_ref().and_then(open_volume);
-
-            let mut current_device_id = String::new();
-            if let Some(ref d) = device {
-                if let Ok(id) = d.GetId() {
-                    current_device_id = windows::core::PCWSTR::from_raw(id.0)
-                        .to_string()
-                        .unwrap_or_default();
-                    CoTaskMemFree(Some(id.0 as *const _));
-                }
-            }
+            let mut audio_endpoint_volume = open_default_volume();
 
             let mut manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
                 .and_then(|op| op.join())
                 .ok();
             let mut last_poll = std::time::Instant::now();
             let mut next_command = None;
-            #[allow(clippy::type_complexity)]
-            let mut last_emitted_info: Option<(
-                String,
-                String,
-                bool,
-                bool,
-                Option<String>,
-                i64,
-                i64,
-            )> = None;
+            let mut last_emitted: Option<MediaInfo> = None;
+            let mut clock = crate::media_session::TrackClock::default();
             // The session Bloom displays and controls: a session that starts
             // playing takes over, otherwise the choice stays put.
             let mut selector = crate::media_session::SessionSelector::default();
             let mut selected_key: Option<String> = None;
-            let mut last_emitted_source: Option<String> = None;
-            let mut last_emitted_key: Option<String> = None;
-            let mut last_emitted_players: Vec<String> = Vec::new();
             let mut last_volume: f32 = -1.0;
             let mut last_muted: bool = false;
 
@@ -1179,36 +1140,13 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
 
             loop {
                 let mut poll = last_poll.elapsed() >= POLL;
-                // Check for device change
-                if poll {
-                    if let Some(ref enum_ref) = enumerator {
-                        if let Ok(new_device) = enum_ref.GetDefaultAudioEndpoint(eRender, eConsole)
-                        {
-                            if let Ok(id) = new_device.GetId() {
-                                let new_id = windows::core::PCWSTR::from_raw(id.0)
-                                    .to_string()
-                                    .unwrap_or_default();
-                                CoTaskMemFree(Some(id.0 as *const _));
-                                if new_id != current_device_id || audio_endpoint_volume.is_none() {
-                                    current_device_id = new_id;
-                                    if let Some(old) = audio_endpoint_volume.take() {
-                                        let _ = old.UnregisterControlChangeNotify(&volume_watch);
-                                    }
-                                    device = Some(new_device);
-                                    audio_endpoint_volume = device.as_ref().and_then(open_volume);
-                                    // Reset last_volume to force an update event
-                                    last_volume = -1.0;
-                                }
-                            }
-                        }
-                    }
-                }
-
                 if manager.is_none() {
                     manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
                         .and_then(|op| op.join())
                         .ok();
                 }
+                // Without a device yet, look again on every poll.
+                let mut output_changed = poll && audio_endpoint_volume.is_none();
                 while let Some(cmd) = next_command.take().or_else(|| rx.try_recv().ok()) {
                     // Only the volume commands need the audio endpoint. Media, brightness and
                     // visibility commands must keep working when there is no output device.
@@ -1230,6 +1168,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         // The new volume is read below, once for the whole burst.
                         (SystemCommand::SetVolume(_) | SystemCommand::SetMuted(_), None)
                         | (SystemCommand::VolumeChanged, _) => {}
+                        (SystemCommand::OutputChanged, _) => output_changed = true,
                         (SystemCommand::MediaPlayPause, _) => {
                             if let Some(ref mgr) = manager {
                                 if let Some(session) = crate::media_session::session_for_controls(
@@ -1277,6 +1216,14 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         }
                     }
                 }
+                if output_changed {
+                    if let Some(old) = audio_endpoint_volume.take() {
+                        let _ = old.UnregisterControlChangeNotify(&volume_watch);
+                    }
+                    audio_endpoint_volume = open_default_volume();
+                    // Reset last_volume to force an update event
+                    last_volume = -1.0;
+                }
                 if let Some(ref aev) = audio_endpoint_volume {
                     if let (Ok(vol), Ok(muted)) = (aev.GetMasterVolumeLevelScalar(), aev.GetMute())
                     {
@@ -1301,7 +1248,6 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                     last_poll = std::time::Instant::now();
                     let mut selected_info: Option<MediaInfo> = None;
                     let mut selected_aumid: Option<String> = None;
-                    let mut players: Vec<String> = Vec::new();
                     if let Some(ref mgr) = manager {
                         if let Ok(sessions) = mgr.GetSessions() {
                             let mut live = Vec::new();
@@ -1348,7 +1294,7 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                                 };
                                 entries.push((candidate, aumid, session, media));
                             }
-                            players = entries
+                            let mut players: Vec<String> = entries
                                 .iter()
                                 .filter(|e| e.3.is_some())
                                 .map(|e| e.0.key.clone())
@@ -1363,29 +1309,30 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                             if let Some((candidate, aumid, session, Some((props, title)))) = chosen
                             {
                                 let artist = props.Artist().unwrap_or_default().to_string();
-                                let cached_art = last_emitted_info.as_ref().and_then(
-                                    |(last_title, last_artist, _, _, last_art, _, _)| {
-                                        crate::media_session::artwork_cache_matches(
-                                            last_emitted_key.as_deref(),
-                                            last_title,
-                                            last_artist,
-                                            &candidate.key,
-                                            title,
-                                            &artist,
-                                        )
-                                        .then(|| last_art.clone())
-                                    },
-                                );
+                                clock.look(&candidate.key, title, &artist, candidate.playing);
+                                let cached_art = last_emitted.as_ref().and_then(|last| {
+                                    let art = last.artwork.as_ref()?.first()?;
+                                    crate::media_session::artwork_cache_matches(
+                                        last.player.as_deref(),
+                                        &last.title,
+                                        &last.artist,
+                                        &candidate.key,
+                                        title,
+                                        &artist,
+                                    )
+                                    .then(|| art.clone())
+                                });
                                 let mut info = crate::media_session::read_media_info(
                                     session,
                                     props,
                                     title.clone(),
                                     candidate.playing,
                                     cached_art,
+                                    &mut clock,
                                 );
                                 info.source_app = Some(aumid.clone());
                                 info.player = Some(candidate.key.clone());
-                                info.players = players.clone();
+                                info.players = players;
                                 selected_info = Some(info);
                                 selected_aumid = Some(aumid.clone());
                             }
@@ -1409,18 +1356,21 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
                         seek_enabled: false,
                         position_updated_at: 0,
                     });
-                    let art_str = current.artwork.as_ref().and_then(|a| a.first()).cloned();
-                    if last_emitted_info.as_ref().is_none_or(|(t, a, p, h, art, pos, _dur)| {
-                        t != &current.title || a != &current.artist || p != &current.is_playing || h != &current.has_media || art != &art_str || last_emitted_source != selected_aumid || last_emitted_key != selected_key || last_emitted_players != players ||
-                        // For position: emit if >1s difference (avoid spamming on every poll)
-                        (*pos - current.position_ms).abs() > 1000
-                    }) {
-                        let _ = handle_system.emit("media-update", current.clone());
+                    // The cover can weigh 2 MB: it only travels when something
+                    // changed, not on every poll of a song that keeps playing.
+                    if now_ms() < MEDIA_RESEND_UNTIL.load(Ordering::Relaxed)
+                        || last_emitted
+                            .as_ref()
+                            .is_none_or(|last| crate::media_session::media_changed(last, &current))
+                    {
                         ANY_MEDIA_PLAYING.store(current.is_playing, Ordering::Relaxed);
-                        last_emitted_info = Some((current.title, current.artist, current.is_playing, current.has_media, art_str, current.position_ms, current.duration_ms));
-                        last_emitted_source = selected_aumid;
-                        last_emitted_key = selected_key.clone();
-                        last_emitted_players = players;
+                        emit_to_role(
+                            &handle_system,
+                            WindowRole::Notch,
+                            "media-update",
+                            current.clone(),
+                        );
+                        last_emitted = Some(current);
                     }
                     if ANY_MEDIA_PLAYING.load(Ordering::Relaxed) {
                         wake_visualizer();
@@ -5718,7 +5668,9 @@ pub fn trigger_app_scan() {
         // Pinned dock items saved under their executable's name pick up their
         // Start menu name once this list exists (see refresh_pinned_names).
         if let Some(app) = crate::state::DISPLAY_MONITOR_HANDLE.get() {
-            let _ = app.emit("installed-apps-updated", ());
+            for role in [WindowRole::Notch, WindowRole::Dock] {
+                emit_to_role(app, role, "installed-apps-updated", ());
+            }
         }
     });
 }

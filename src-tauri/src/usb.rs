@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{IInspectable, Interface, GUID, HSTRING};
 use windows::Devices::Enumeration::{
     DeviceClass, DeviceInformation, DeviceInformationKind, DeviceInformationUpdate, DeviceWatcher,
@@ -277,7 +277,12 @@ pub fn setup_usb_notifications(app: AppHandle) {
                 batch.extend(rx.try_iter());
                 for change in pick(batch) {
                     if let Some(app) = APP.get() {
-                        let _ = app.emit("usb-connection", change);
+                        crate::monitors::emit_to_role(
+                            app,
+                            crate::monitors::WindowRole::Notch,
+                            "usb-connection",
+                            change,
+                        );
                     }
                 }
             }

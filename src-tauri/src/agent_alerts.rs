@@ -9,7 +9,7 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tauri::{Emitter, Manager, State};
+use tauri::{Manager, State};
 
 const MAX_BODY: usize = 4096;
 const MAX_HEADERS: usize = 4096;
@@ -168,7 +168,11 @@ fn take_ended(
 }
 
 fn filetime_to_unix_ms(time: windows::Win32::Foundation::FILETIME) -> u64 {
-    let ticks = ((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64;
+    ticks_to_unix_ms(((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64)
+}
+
+/// Windows counts time in tenths of a microsecond since 1601.
+pub(crate) fn ticks_to_unix_ms(ticks: u64) -> u64 {
     (ticks / 10_000).saturating_sub(11_644_473_600_000)
 }
 
@@ -713,7 +717,13 @@ pub fn test_agent_alert(
         at: None,
     };
     alert.validate()?;
-    app.emit("agent-alert", alert).map_err(|e| e.to_string())
+    crate::monitors::emit_to_role(
+        &app,
+        crate::monitors::WindowRole::Notch,
+        "agent-alert",
+        alert,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -845,7 +855,12 @@ fn receive(
                 != Some("false");
             if enabled && !stale && !recent.contains_key(&key) {
                 recent.insert(key, Instant::now());
-                let _ = app.emit("agent-alert", alert);
+                crate::monitors::emit_to_role(
+                    app,
+                    crate::monitors::WindowRole::Notch,
+                    "agent-alert",
+                    alert,
+                );
             }
             "204 No Content"
         }
@@ -912,7 +927,12 @@ pub fn setup(app: &tauri::AppHandle) {
                     |mut owners| take_ended(owners.get_or_insert_with(HashMap::new), process_alive),
                 );
                 for alert in ended {
-                    let _ = watcher.emit("agent-alert", alert);
+                    crate::monitors::emit_to_role(
+                        &watcher,
+                        crate::monitors::WindowRole::Notch,
+                        "agent-alert",
+                        alert,
+                    );
                 }
             });
             let app = app.clone();

@@ -336,7 +336,12 @@ fn apply(
         let current = read_pinned(app).and_then(|pins| serde_json::to_value(pins).ok());
         if current != serde_json::to_value(apps).ok() {
             crate::commands::save_pinned_apps(app.clone(), apps.clone())?;
-            let _ = app.emit("pinned-apps-changed", ());
+            crate::monitors::emit_to_role(
+                app,
+                crate::monitors::WindowRole::Dock,
+                "pinned-apps-changed",
+                (),
+            );
         }
     } else {
         // The profile was captured without a pinned_apps.json: the Dock used
@@ -347,7 +352,12 @@ fn apply(
                 .map_err(|e| e.to_string())?;
             match std::fs::remove_file(&path) {
                 Ok(()) => {
-                    let _ = app.emit("pinned-apps-changed", ());
+                    crate::monitors::emit_to_role(
+                        app,
+                        crate::monitors::WindowRole::Dock,
+                        "pinned-apps-changed",
+                        (),
+                    );
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.to_string()),

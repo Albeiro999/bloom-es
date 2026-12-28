@@ -2238,7 +2238,12 @@ pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String
     let content = serde_json::to_string(&apps).map_err(|e| e.to_string())?;
     crate::utils::atomic_write_file(&path, content.as_bytes())?;
     drop(_guard);
-    let _ = app.emit("pinned-apps-changed", ());
+    crate::monitors::emit_to_role(
+        &app,
+        crate::monitors::WindowRole::Dock,
+        "pinned-apps-changed",
+        (),
+    );
     Ok(())
 }
 
@@ -3962,7 +3967,12 @@ pub fn save_setting(app: AppHandle, key: String, value: serde_json::Value) -> Re
         re_register_appbars(&app, &settings);
     }
     if key == crate::monitors::DOCK_PER_MONITOR_APPS_KEY {
-        let _ = app.emit("dock-apps-changed", ());
+        crate::monitors::emit_to_role(
+            &app,
+            crate::monitors::WindowRole::Dock,
+            "dock-apps-changed",
+            (),
+        );
     }
     Ok(())
 }
@@ -4712,7 +4722,12 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
         re_register_appbars(app, &imported);
     }
     if per_monitor_changed {
-        let _ = app.emit("dock-apps-changed", ());
+        crate::monitors::emit_to_role(
+            app,
+            crate::monitors::WindowRole::Dock,
+            "dock-apps-changed",
+            (),
+        );
     }
 
     Ok(())
@@ -4956,7 +4971,12 @@ pub fn setup_settings_watcher(app: AppHandle) {
                         crate::monitors::request_reconcile(&app);
                     }
                     if per_monitor_changed {
-                        let _ = app.emit("dock-apps-changed", ());
+                        crate::monitors::emit_to_role(
+                            &app,
+                            crate::monitors::WindowRole::Dock,
+                            "dock-apps-changed",
+                            (),
+                        );
                     }
                 }
             }

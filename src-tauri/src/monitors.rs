@@ -815,6 +815,19 @@ pub fn emit_to_label<S: Serialize + Clone>(app: &AppHandle, label: &str, event: 
     let _ = app.emit_to(label, event, payload);
 }
 
+/// Sends an event only to the windows of `role`, on every display. A broadcast
+/// would hand it to every webview, and most events have a single reader.
+pub fn emit_to_role<S: Serialize + Clone>(
+    app: &AppHandle,
+    role: WindowRole,
+    event: &str,
+    payload: S,
+) {
+    for label in labels_for_role(role) {
+        let _ = app.emit_to(label, event, payload.clone());
+    }
+}
+
 pub fn emit_to_monitor_role<S: Serialize + Clone>(
     app: &AppHandle,
     role: WindowRole,

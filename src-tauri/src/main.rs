@@ -304,6 +304,13 @@ fn main() {
             captures::ocr_image,
             captures::clean_captures
         ])
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished
+                && monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch)
+            {
+                resend_media_for_new_page();
+            }
+        })
         .setup(|app| {
             init_taskbar_marker(app.handle());
             // Always keep a detached watchdog alive for the whole session so a

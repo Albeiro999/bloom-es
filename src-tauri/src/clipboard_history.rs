@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -178,7 +178,12 @@ unsafe extern "system" fn listener_proc(
         if let Some((text, excluded)) = read_current(hwnd) {
             if should_emit(&text, self_write, excluded) {
                 if let Some(app) = APP.get() {
-                    let _ = app.emit("clipboard-changed", ClipboardChanged { text });
+                    crate::monitors::emit_to_role(
+                        app,
+                        crate::monitors::WindowRole::Notch,
+                        "clipboard-changed",
+                        ClipboardChanged { text },
+                    );
                 }
             }
         }
