@@ -8,12 +8,14 @@
 //! for input at all. Each webview reports the rectangles it needs, in its own
 //! CSS pixels, whenever they change.
 
+use std::collections::BTreeMap;
+use std::sync::{PoisonError, RwLock};
 use tauri::{Manager, Window};
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
 };
-use windows::Win32::UI::WindowsAndMessaging::WS_EX_LAYERED;
+use windows::Win32::UI::WindowsAndMessaging::{IsWindow, WS_EX_LAYERED};
 
 use crate::state::{store_webview_scale, webview_scale};
 use crate::types::IntRect;
@@ -32,6 +34,29 @@ fn physical_rects(rects: &[IntRect], scale: f64) -> Vec<RECT> {
             bottom: ((r.y + r.height) as f64 * scale).ceil() as i32,
         })
         .collect()
+}
+
+/// The region of each window, for the mouse hook: reading it back from Windows
+/// means making a GDI object on every click.
+static REGIONS: RwLock<BTreeMap<isize, Vec<RECT>>> = RwLock::new(BTreeMap::new());
+
+fn note_region(hwnd: HWND, rects: Vec<RECT>) {
+    let mut regions = REGIONS.write().unwrap_or_else(PoisonError::into_inner);
+    regions.retain(|&hwnd, _| unsafe { IsWindow(Some(HWND(hwnd as *mut _))) }.as_bool());
+    regions.insert(hwnd.0 as isize, rects);
+}
+
+/// Whether a window's region has this point of the window. One without a region
+/// yet is whole. Never waits: a region that is changing right now counts as whole.
+pub fn region_contains(hwnd: HWND, x: i32, y: i32) -> bool {
+    let Ok(regions) = REGIONS.try_read() else {
+        return true;
+    };
+    regions.get(&(hwnd.0 as isize)).is_none_or(|rects| {
+        rects
+            .iter()
+            .any(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+    })
 }
 
 /// Sets the calling window's region to the union of `rects` (CSS pixels of
@@ -58,7 +83,8 @@ pub fn set_window_region(window: Window, rects: Vec<IntRect>, scale: Option<f64>
     crate::utils::update_window_ex_style(hwnd, |ex| ex | WS_EX_LAYERED.0);
     unsafe {
         let region = CreateRectRgn(0, 0, 0, 0);
-        for rect in physical_rects(&rects, scale) {
+        let rects = physical_rects(&rects, scale);
+        for rect in &rects {
             let part = CreateRectRgn(rect.left, rect.top, rect.right, rect.bottom);
             CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
             let _ = DeleteObject(part.into());
@@ -67,6 +93,8 @@ pub fn set_window_region(window: Window, rects: Vec<IntRect>, scale: Option<f64>
         // success. Redraw so the newly uncovered parts paint.
         if SetWindowRgn(hwnd, Some(region), true) == 0 {
             let _ = DeleteObject(region.into());
+        } else {
+            note_region(hwnd, rects);
         }
     }
 }
@@ -96,6 +124,19 @@ mod tests {
                 bottom: 57
             }]
         );
+    }
+
+    #[test]
+    fn a_press_counts_only_inside_the_region() {
+        // Not a real window: it has no region until one is noted.
+        let hwnd = HWND(0xB100_0001usize as *mut _);
+        assert!(region_contains(hwnd, 5, 5));
+        note_region(hwnd, physical_rects(&[rect(10, 0, 100, 40)], 1.0));
+        assert!(region_contains(hwnd, 10, 0));
+        assert!(!region_contains(hwnd, 110, 0));
+        assert!(!region_contains(hwnd, 5, 5));
+        note_region(hwnd, Vec::new());
+        assert!(!region_contains(hwnd, 10, 0));
     }
 
     #[test]

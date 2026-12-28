@@ -145,7 +145,7 @@ pub(crate) mod tests {
     #[ignore = "real WebView2 window off the screen; run explicitly"]
     fn a_window_left_hidden_gives_memory_back_until_it_is_shown() {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW,
+            ICoreWebView2_19, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW as LOW,
             COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL as NORMAL,
         };
         use windows::core::Interface;
@@ -201,6 +201,30 @@ pub(crate) mod tests {
                         std::thread::sleep(Duration::from_millis(25));
                     }
                 };
+                // Whether the page sleeps, and its title: scripts reach it anyway.
+                let page = || {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    window
+                        .with_webview(move |webview| unsafe {
+                            let core = webview.controller().CoreWebView2().unwrap();
+                            let core: ICoreWebView2_3 = core.cast().unwrap();
+                            let mut asleep = windows::core::BOOL(0);
+                            core.IsSuspended(&mut asleep).unwrap();
+                            let mut title = windows::core::PWSTR::null();
+                            core.DocumentTitle(&mut title).unwrap();
+                            tx.send((asleep.as_bool(), title.to_string().unwrap()))
+                                .unwrap();
+                        })
+                        .unwrap();
+                    rx.recv_timeout(Duration::from_secs(10)).unwrap()
+                };
+                let page_becomes = |asleep: bool, title: &str| {
+                    let started = Instant::now();
+                    while page() != (asleep, title.to_string()) {
+                        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", page());
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
+                };
                 let time_is_up = || unsafe {
                     let id = WPARAM(crate::services::HIDDEN_WINDOW_ID);
                     SendMessageW(hwnd, WM_TIMER, Some(id), None);
@@ -210,8 +234,17 @@ pub(crate) mod tests {
                     // Hidden from the start, and then hidden again.
                     time_is_up();
                     becomes(LOW);
+                    window.eval("document.title = 'told'").unwrap();
+                    page_becomes(true, "told");
+                    // What it has to act on: awake before it hears it.
+                    crate::services::wake_webview(&handle, "hidden");
+                    window.eval("document.title = 'woken'").unwrap();
+                    page_becomes(false, "woken");
+                    time_is_up();
+                    becomes(LOW);
                     let _ = unsafe { ShowWindow(hwnd, SW_SHOWNA) };
                     becomes(NORMAL);
+                    page_becomes(false, "woken");
                     let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
                     assert_eq!(level(), NORMAL, "not at once");
                 }

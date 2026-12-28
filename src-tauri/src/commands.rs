@@ -305,11 +305,12 @@ fn sync_dock_windows(app: &AppHandle, _mode: &str) {
         if dock_win.is_visible().unwrap_or(false) {
             any_visible = true;
         }
-        // Reset overlap state so the overlap thread re-syncs cleanly, per dock.
-        update_window_state(label, |state| state.dock_overlap = 0);
         let _ = app.emit_to(label, "dock-overlap", false);
         let maximized = window_state(label).dock_maximized;
         let _ = app.emit_to(label, "dock-maximized", maximized);
+        // Unknown again, so the visibility worker says the real one.
+        update_window_state(label, |state| state.dock_overlap = -1);
+        crate::services::wake_cursor_worker();
     }
     if dock_enabled() && any_visible && set_taskbar_visibility(false, false) {
         NATIVE_TASKBAR_HIDDEN.store(true, Ordering::Relaxed);
@@ -426,10 +427,9 @@ pub async fn change_notch_mode(app: AppHandle, mode: String) {
         if let Ok(hwnd) = main_win.hwnd() {
             re_assert_topmost(hwnd);
         }
-        let current = window_state(&label).notch_overlap;
-        if current != -1 {
-            let _ = app.emit_to(&label, "notch-overlap", current == 1);
-        }
+        // Unknown again, so the visibility worker says it to the page.
+        update_window_state(&label, |state| state.notch_overlap = -1);
+        crate::services::wake_cursor_worker();
     }
     // Re-assert topmost shortly after switching modes.
     let app_retry = app.clone();

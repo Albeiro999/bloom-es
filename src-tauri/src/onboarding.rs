@@ -70,6 +70,7 @@ pub fn open_onboarding(app: AppHandle) -> Result<(), String> {
     }
     let target = crate::monitors::primary_role_label(&app, crate::monitors::WindowRole::Overlay)
         .unwrap_or_else(|| "overlay".to_string());
+    crate::services::wake_webview(&app, &target);
     app.emit_to(target, "open-onboarding", ())
         .map_err(|e| e.to_string())
 }

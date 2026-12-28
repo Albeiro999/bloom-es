@@ -250,6 +250,11 @@ async fn install_inner(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "no update available".to_string())?;
 
+    if let Some(label) =
+        crate::monitors::primary_role_label(app, crate::monitors::WindowRole::Overlay)
+    {
+        crate::services::wake_webview(app, &label);
+    }
     let _ = app.emit(
         "auto-update-status",
         serde_json::json!({ "status": "downloading", "progress": 0 }),

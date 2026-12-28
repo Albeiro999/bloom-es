@@ -312,10 +312,11 @@ fn main() {
             captures::clean_captures
         ])
         .on_page_load(|webview, payload| {
-            if payload.event() == tauri::webview::PageLoadEvent::Finished
-                && monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch)
-            {
-                resend_media_for_new_page();
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                resend_overlap_for_new_page();
+                if monitors::role_of_label(webview.label()) == Some(monitors::WindowRole::Notch) {
+                    resend_media_for_new_page();
+                }
             }
         })
         .setup(|app| {

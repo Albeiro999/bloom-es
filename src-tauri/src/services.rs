@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::mpsc::{channel, sync_channel, Sender, SyncSender};
 use std::sync::{
-    atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU8, Ordering},
+    atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU8, Ordering},
     Mutex, OnceLock,
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -139,6 +139,7 @@ pub fn emit_brightness_change(app: &AppHandle, brightness: u32) {
         emit_to_role(app, role, "brightness-change", event.clone());
     }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
+        wake_webview(app, &label);
         let _ = app.emit_to(label, "overlay-brightness", event);
     }
 }
@@ -148,6 +149,7 @@ fn emit_volume_change(app: &AppHandle, event: VolumeChangeEvent) {
         emit_to_role(app, role, "volume-change", event.clone());
     }
     if let Some(label) = crate::monitors::active_overlay_label(app) {
+        wake_webview(app, &label);
         let _ = app.emit_to(label, "overlay-volume", event);
     }
 }
@@ -215,6 +217,11 @@ fn emit_dock_win_number(index: u8) {
     // under the pointer owns Win+Number, like the taskbar on that display.
     tauri::async_runtime::spawn(async move {
         if let Some(label) = crate::monitors::active_dock_label(&app) {
+            if wake_webview(&app, &label) {
+                // It has to learn first what opened and closed while it slept.
+                let _ = app.emit_to(&label, "windows-changed", ());
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
             let _ = app.emit_to(label, "dock-win-number", index);
         }
     });
@@ -514,6 +521,11 @@ unsafe extern "system" fn window_change_event_proc(
         return;
     }
 
+    // The window that decides moved, was maximized, went away...
+    if hwnd.0 as isize == VISIBILITY_HWND.load(Ordering::Relaxed) {
+        wake_visibility_worker();
+    }
+
     // A top-level window appeared/disappeared (or focus moved): capture UI
     // state may have changed. Cheap flag; the worker thread does the scan.
     {
@@ -522,7 +534,7 @@ unsafe extern "system" fn window_change_event_proc(
         };
         if event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_HIDE || event == EVENT_OBJECT_DESTROY
         {
-            CAPTURE_RECHECK.store(true, Ordering::Relaxed);
+            recheck_capture();
         }
     }
     if !changes_the_dock(event, hwnd) {
@@ -583,7 +595,12 @@ fn schedule_window_change() {
                     tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
                     if LAST_WINDOW_CHANGE_MS.load(Ordering::Relaxed) == stamp {
                         WINDOW_CHANGE_SCHEDULED.store(false, Ordering::Relaxed);
-                        emit_to_role(&app_handle, WindowRole::Dock, "windows-changed", ());
+                        // A sleeping dock asks again by itself when it comes out.
+                        for label in labels_for_role(WindowRole::Dock) {
+                            if !is_asleep(&label) {
+                                let _ = app_handle.emit_to(label, "windows-changed", ());
+                            }
+                        }
                         break;
                     }
                 }
@@ -633,9 +650,18 @@ unsafe extern "system" fn focus_event_proc(
     _event_thread: u32,
     _ms_event_time: u32,
 ) {
+    wake_visibility_worker();
     if hwnd.0.is_null() {
         return;
     }
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    let start = if is_start_menu_process(pid) {
+        hwnd.0 as isize
+    } else {
+        0
+    };
+    START_MENU_HWND.store(start, Ordering::Relaxed);
     // Foreground moved — e.g. Snipping Tool opened/closed or got minimised.
     CAPTURE_RECHECK.store(true, Ordering::Relaxed);
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -651,8 +677,6 @@ unsafe extern "system" fn focus_event_proc(
     }
 
     let my_pid = std::process::id();
-    let mut pid = 0u32;
-    windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(hwnd, Some(&mut pid));
     // Of Bloom's own windows only the settings are in the dock. With any other
     // in front, the last program stays the active one.
     let app = WINDOW_CHANGE_APP_HANDLE.get();
@@ -794,6 +818,7 @@ unsafe extern "system" fn thumbnail_capture_proc(
     _event_thread: u32,
     _ms_event_time: u32,
 ) {
+    wake_visibility_worker();
     if hwnd.0.is_null() {
         return;
     }
@@ -868,12 +893,18 @@ unsafe extern "system" fn taskbar_event_proc(
     _dwms_event_time: u32,
 ) {
     // 0 is the window itself; the rest are its scroll bars, text cursor...
-    if id_object == 0 && NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed) {
+    if id_object == 0 {
         let mut class_name = [0u8; 256];
         let len = windows::Win32::UI::WindowsAndMessaging::GetClassNameA(hwnd, &mut class_name);
         let class_str = std::str::from_utf8(&class_name[..len as usize]).unwrap_or("");
 
-        if class_str == "Shell_TrayWnd" || class_str == "Shell_SecondaryTrayWnd" {
+        if class_str == "XamlExplorerHostIslandWindow" && !OSD_RECHECK.swap(true, Ordering::Relaxed)
+        {
+            wake_visibility_worker();
+        }
+        if NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
+            && (class_str == "Shell_TrayWnd" || class_str == "Shell_SecondaryTrayWnd")
+        {
             // Taskbar is trying to show or move: slap it back down.
             set_taskbar_visibility(false, false);
         }
@@ -1607,8 +1638,45 @@ pub fn setup_system_worker(app_handle: AppHandle) -> Sender<SystemCommand> {
     tx
 }
 
-/// Per-display foreground overlap, fullscreen and visibility worker.
+static VISIBILITY_UPDATES: OnceLock<SyncSender<()>> = OnceLock::new();
+/// The window whose place decides what the dock and the notch do.
+static VISIBILITY_HWND: AtomicIsize = AtomicIsize::new(0);
+/// Until when to repeat the overlap: a page that just loaded may not listen yet.
+static VISIBILITY_RESEND_UNTIL: AtomicI64 = AtomicI64::new(0);
+/// The native flyout may have to be hidden, or given back.
+static OSD_RECHECK: AtomicBool = AtomicBool::new(true);
+/// The least time between two looks, so a window being dragged is followed.
+const VISIBILITY_GAP: Duration = Duration::from_millis(40);
+/// Nothing says when some of what is looked at changes (a game that takes the
+/// screen, Explorer's flyout), so it is looked at now and then.
+const VISIBILITY_IDLE: Duration = Duration::from_secs(2);
+
+/// Has the visibility worker look now. Never blocks.
+fn wake_visibility_worker() {
+    if let Some(updates) = VISIBILITY_UPDATES.get() {
+        let _ = updates.try_send(());
+    }
+}
+
+/// Something that captures the screen may have come or gone.
+fn recheck_capture() {
+    if !CAPTURE_RECHECK.swap(true, Ordering::Relaxed) {
+        wake_visibility_worker();
+    }
+}
+
+pub fn resend_overlap_for_new_page() {
+    VISIBILITY_RESEND_UNTIL.store(now_ms() + 20_000, Ordering::Relaxed);
+    wake_visibility_worker();
+}
+
+/// Per-display foreground overlap, fullscreen and visibility worker. Windows
+/// says when the front window changes or moves; see `VISIBILITY_IDLE` for the rest.
 fn start_visibility_worker(app_handle: AppHandle) {
+    let (updates, receiver) = sync_channel::<()>(1);
+    if VISIBILITY_UPDATES.set(updates).is_err() {
+        return;
+    }
     std::thread::spawn(move || {
         use crate::monitors::{
             binding_for_label, emit_to_monitor_role, labels_for_role_with_windows, monitor_by_id,
@@ -1633,12 +1701,6 @@ fn start_visibility_worker(app_handle: AppHandle) {
             maximized: bool,
         }
 
-        let mut last_dock_overlap: std::collections::HashMap<String, Option<bool>> =
-            std::collections::HashMap::new();
-        let mut last_notch_overlap: std::collections::HashMap<String, Option<bool>> =
-            std::collections::HashMap::new();
-        let mut last_dock_maximized: std::collections::HashMap<String, Option<bool>> =
-            std::collections::HashMap::new();
         let mut last_monitor_fs: std::collections::HashMap<String, bool> =
             std::collections::HashMap::new();
         let mut seen_visibility_windows: std::collections::HashSet<String> =
@@ -1646,30 +1708,25 @@ fn start_visibility_worker(app_handle: AppHandle) {
         let mut last_hwnd = HWND(std::ptr::null_mut());
         let mut last_fg_maximized = false;
         let mut last_shell_check = Instant::now() - Duration::from_secs(5);
-        let mut last_emit = Instant::now();
         let mut is_known_shell = false;
         let my_process_id = std::process::id();
-        let mut last_monitor_update = Instant::now() - Duration::from_secs(5);
-        let mut cached_monitors: Vec<crate::monitors::MonitorInfo> = Vec::new();
-        // Re-check the native flyout every ~1.5s: picks up setting changes and
-        // a host window recreated by an Explorer restart. And the keyboard hook
-        // every ~0.5s.
-        let mut osd_sync_ticks = 0u32;
+        let mut last_upkeep = Instant::now() - Duration::from_secs(5);
+        let mut resting_since = BTreeMap::new();
         let mut last_game_check = Instant::now() - Duration::from_secs(5);
         let mut is_game = false;
 
+        let mut idle = true;
         loop {
             if SHUTTING_DOWN.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 continue;
             }
+            let started = Instant::now();
             unsafe {
-                let now = Instant::now();
-                if now.duration_since(last_monitor_update) > Duration::from_millis(1000)
-                    || cached_monitors.is_empty()
-                {
+                // The display monitor refreshes them when they change.
+                let mut cached_monitors = crate::monitors::cached_monitors();
+                if cached_monitors.is_empty() {
                     cached_monitors = crate::monitors::refresh_monitor_cache(&app_handle);
-                    last_monitor_update = now;
                 }
                 if cached_monitors.is_empty() {
                     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -1760,6 +1817,7 @@ fn start_visibility_worker(app_handle: AppHandle) {
                 if !found_window {
                     hwnd = HWND(std::ptr::null_mut());
                 }
+                VISIBILITY_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
 
                 let fg_is_maximized = !hwnd.is_invalid() && IsZoomed(hwnd).as_bool();
                 if hwnd != last_hwnd
@@ -1937,8 +1995,9 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     }
                 }
 
-                let periodic = last_emit.elapsed() >= Duration::from_secs(3);
+                let resend = now_ms() < VISIBILITY_RESEND_UNTIL.load(Ordering::Relaxed);
                 let bloom_scale = crate::utils::get_bloom_scale(&app_handle);
+                let mut resting = Vec::new();
 
                 // Dock overlap / maximized per dock window and display.
                 for label in labels_for_role_with_windows(&app_handle, WindowRole::Dock) {
@@ -1993,19 +2052,29 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     let dock = HWND(window_state(&label).hwnd as *mut _);
                     let dock_visible = IsWindowVisible(dock).as_bool();
                     let effective_overlap = should_overlap && dock_visible;
-                    with_window_state(&label, |state| {
-                        state.dock_overlap = i32::from(effective_overlap);
-                        state.dock_maximized = maximized;
-                    });
-                    let previous = last_dock_overlap.entry(label.clone()).or_insert(None);
-                    if *previous != Some(effective_overlap) || periodic {
-                        let _ = app_handle.emit_to(&label, "dock-overlap", effective_overlap);
-                        *previous = Some(effective_overlap);
+                    // A hidden window is followed by `save_memory_while_hidden`.
+                    if dock_visible {
+                        let covered = monitor_id_is_fullscreen(&monitor.id);
+                        let peeks = !ONBOARDING_ACTIVE.load(Ordering::Relaxed)
+                            && crate::monitors::dock_mode_for_label(&app_handle, &label, None)
+                                == "peek";
+                        let rests = dock_rests(&window_state(&label), covered, peeks);
+                        resting.push((label.clone(), rests));
                     }
-                    let previous_max = last_dock_maximized.entry(label.clone()).or_insert(None);
-                    if *previous_max != Some(maximized) || periodic {
+                    // Against the state and not a copy of its own: whoever shows
+                    // the dock tells it "no overlap" and notes it there.
+                    let (overlap_changed, maximized_changed) = with_window_state(&label, |state| {
+                        let overlap = i32::from(effective_overlap);
+                        (
+                            std::mem::replace(&mut state.dock_overlap, overlap) != overlap,
+                            std::mem::replace(&mut state.dock_maximized, maximized) != maximized,
+                        )
+                    });
+                    if overlap_changed || resend {
+                        let _ = app_handle.emit_to(&label, "dock-overlap", effective_overlap);
+                    }
+                    if maximized_changed || resend {
                         let _ = app_handle.emit_to(&label, "dock-maximized", maximized);
-                        *previous_max = Some(maximized);
                     }
                 }
 
@@ -2047,33 +2116,33 @@ fn start_visibility_worker(app_handle: AppHandle) {
                         }
                         None => false,
                     };
-                    with_window_state(&label, |state| {
-                        state.notch_overlap = i32::from(should_notch_overlap);
+                    let island = HWND(window_state(&label).hwnd as *mut _);
+                    if IsWindowVisible(island).as_bool() {
+                        resting.push((label.clone(), monitor_id_is_fullscreen(&monitor.id)));
+                    }
+                    let overlap = i32::from(should_notch_overlap);
+                    let changed = with_window_state(&label, |state| {
+                        std::mem::replace(&mut state.notch_overlap, overlap) != overlap
                     });
-                    let previous = last_notch_overlap.entry(label.clone()).or_insert(None);
-                    if *previous != Some(should_notch_overlap) || periodic {
+                    if changed || resend {
                         let _ = app_handle.emit_to(&label, "notch-overlap", should_notch_overlap);
-                        *previous = Some(should_notch_overlap);
                     }
                 }
-                if periodic {
-                    last_emit = Instant::now();
-                }
 
-                osd_sync_ticks += 1;
-                if osd_sync_ticks.is_multiple_of(3) {
-                    sync_keyboard_hook(&app_handle);
-                }
-                if osd_sync_ticks >= 10 {
-                    osd_sync_ticks = 0;
+                rest_windows(&app_handle, &mut resting_since, resting);
+
+                if OSD_RECHECK.swap(false, Ordering::Relaxed) || idle {
                     sync_native_osd(&app_handle);
                 }
-
-                // Enforce native taskbar hiding (periodic check)
-                if NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
-                    && (refresh_taskbar_owner() || any_replaced_taskbar_visible())
-                {
-                    set_taskbar_visibility(false, false);
+                // Not with every step of a window being dragged.
+                if idle || last_upkeep.elapsed() >= Duration::from_millis(450) {
+                    last_upkeep = Instant::now();
+                    sync_keyboard_hook(&app_handle);
+                    if NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
+                        && (refresh_taskbar_owner() || any_replaced_taskbar_visible())
+                    {
+                        set_taskbar_visibility(false, false);
+                    }
                 }
             }
 
@@ -2100,9 +2169,29 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     apply_capture_ui_state(&app_handle, active);
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(150));
+            let wait = visibility_wait(
+                now_ms(),
+                CAPTURE_RECHECK
+                    .load(Ordering::Relaxed)
+                    .then(|| CAPTURE_LAST_SCAN_MS.load(Ordering::Relaxed) + 400),
+                CAPTURE_EXPECTED_UNTIL.load(Ordering::Relaxed),
+            );
+            std::thread::sleep(VISIBILITY_GAP.saturating_sub(started.elapsed()));
+            idle = receiver.recv_timeout(wait).is_err();
         }
     });
+}
+
+/// How long the visibility worker may wait for news: until the next look for a
+/// capture (`scan_at`) or the end of an announced one (`expected_until`, 0 for
+/// none), and never more than `VISIBILITY_IDLE`.
+fn visibility_wait(now: i64, scan_at: Option<i64>, expected_until: i64) -> Duration {
+    let until = |at: i64| Duration::from_millis((at - now).max(0) as u64);
+    [scan_at, (expected_until != 0).then_some(expected_until)]
+        .into_iter()
+        .flatten()
+        .map(until)
+        .fold(VISIBILITY_IDLE, Duration::min)
 }
 
 fn monitor_id_is_fullscreen(monitor_id: &str) -> bool {
@@ -2659,6 +2748,10 @@ mod hud {
     const _: () = assert!(STACK_GAP >= FLARE * 2.0);
     /// Height of the stacked pair, gap included, before scaling.
     pub(super) const STACK_HEIGHT: f64 = CARD_HEIGHT * 2.0 + STACK_GAP;
+    /// The strip of the display the cards can use, before scaling: the open
+    /// mixer is 216 wide, and the stacked pair 472 high with its shadows.
+    const BAND_WIDTH: f64 = 320.0;
+    const BAND_HEIGHT: f64 = 520.0;
     /// Everything the stacked pair draws along the edge: both cards, the
     /// gap, and the outer flares above the top card and below the bottom
     /// one, before scaling. Matches `HUD_STACK_EXTENT` in hudSide.ts.
@@ -2889,6 +2982,27 @@ mod hud {
         };
         let y = mon_y + (mon_h / 2) - (height / 2);
         (x, y, width, height)
+    }
+
+    /// The part of the display the overlay window takes while it only has the
+    /// HUDs to show, at the same middle height as the display, where the cards
+    /// are. From side to side when each HUD has its own edge.
+    pub(super) fn band(config: HudConfig, monitor: MonitorRect, scale: f64) -> MonitorRect {
+        if !scale.is_finite() || scale <= 0.0 {
+            return monitor;
+        }
+        let (x, y, full_width, full_height) = monitor;
+        let height = ((BAND_HEIGHT * scale).ceil() as i32).min(full_height);
+        let width = if config.volume_side == config.brightness_side {
+            ((BAND_WIDTH * scale).ceil() as i32).min(full_width)
+        } else {
+            full_width
+        };
+        let x = match config.volume_side {
+            HudSide::Left => x,
+            HudSide::Right => x + full_width - width,
+        };
+        (x, y + (full_height - height) / 2, width, height)
     }
 
     /// Whether the stacked pair, flares included, fits a monitor
@@ -3629,6 +3743,28 @@ mod hud {
                     }
                 }
             }
+        }
+
+        #[test]
+        fn the_band_holds_every_card_in_the_middle_of_the_display() {
+            let monitor = (-3840, 100, 3840, 2160);
+            for config in every_config() {
+                for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+                    let (x, y, width, height) = band(config, monitor, scale);
+                    assert!(((y + height / 2) - (100 + 1080)).abs() <= 1);
+                    for hud in [Hud::Volume, Hud::Brightness] {
+                        let card = hud_slot_rect(config, hud, monitor, scale);
+                        assert!(card.0 >= x && card.0 + card.2 <= x + width);
+                        assert!(card.1 >= y && card.1 + card.3 <= y + height);
+                    }
+                }
+            }
+            let stacked = config(HudSide::Right, HudSide::Right, true, true);
+            assert_eq!(band(stacked, monitor, 1.0), (-320, 920, 320, 520));
+            // A display smaller than the strip, and a scale nobody knows yet.
+            let small = (0, 0, 300, 400);
+            assert_eq!(band(stacked, small, 1.0), small);
+            assert_eq!(band(stacked, monitor, f64::NAN), monitor);
         }
 
         #[test]
@@ -4454,6 +4590,8 @@ pub(crate) fn publish_hud_config(
     settings: &std::collections::HashMap<String, serde_json::Value>,
 ) -> bool {
     wake_visualizer();
+    OSD_RECHECK.store(true, Ordering::Relaxed);
+    wake_visibility_worker();
     hud::publish(hud::HudConfig::from_settings(settings))
 }
 
@@ -4467,6 +4605,8 @@ pub(crate) fn wake_cursor_worker() {
     if let Some(updates) = MOUSE_HOOK_UPDATES.get() {
         let _ = updates.try_send(());
     }
+    // What moves under the pointer also moves under the other windows.
+    wake_visibility_worker();
 }
 
 /// Takes the published HUD config for this cursor-worker frame. When it
@@ -4509,6 +4649,9 @@ fn report_hud_hovers(app_handle: &AppHandle, label: &str, next: (bool, bool)) {
         .into_iter()
         .flatten()
     {
+        if hovered {
+            wake_webview(app_handle, label);
+        }
         let _ = app_handle.emit_to(label, which.hover_event(), hovered);
         update_window_state(label, |state| match which {
             hud::Hud::Volume => state.volume_edge_hover = i32::from(hovered),
@@ -4547,17 +4690,21 @@ fn is_display(active: Option<&str>, monitor: &MonitorInfo) -> bool {
 
 /// Physical bounds `(x, y, width, height)` of a display's expanded per-app
 /// volume mixer (notch + panel), if it is open. The frontend reports the card
-/// in overlay CSS pixels; scale and monitor offset convert it to
+/// in overlay CSS pixels; scale and the window's place convert it to
 /// virtual-desktop coordinates.
 fn volume_mixer_physical_rect(
     overlay_label: &str,
     monitor: &MonitorInfo,
 ) -> Option<(i32, i32, i32, i32)> {
-    let (x, y, width, height) = window_state(overlay_label).volume_mixer_rect?;
+    let state = window_state(overlay_label);
+    let (x, y, width, height) = state.volume_mixer_rect?;
     let scale = webview_scale(overlay_label, monitor.scale_factor);
+    let mut window = windows::Win32::Foundation::RECT::default();
+    let hwnd = HWND(state.hwnd as *mut _);
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowRect(hwnd, &mut window) }.ok()?;
     Some((
-        monitor.x + (x * scale) as i32,
-        monitor.y + (y * scale) as i32,
+        window.left + (x * scale) as i32,
+        window.top + (y * scale) as i32,
         (width * scale) as i32,
         (height * scale) as i32,
     ))
@@ -4569,6 +4716,23 @@ fn volume_mixer_physical_rect(
 /// hudSide.ts).
 fn overlay_hud_scale(app_handle: &AppHandle, label: &str, monitor: &MonitorInfo) -> f64 {
     webview_scale(label, monitor.scale_factor) * crate::utils::get_bloom_scale(app_handle)
+}
+
+/// Where an overlay window goes: the whole display for the welcome and the
+/// splash, and otherwise only where the HUDs show. Windows keeps a picture of
+/// every visible window in graphics memory, 33 MB for a whole 4K display.
+pub(crate) fn overlay_rect(
+    app_handle: &AppHandle,
+    label: &str,
+    monitor: &MonitorInfo,
+) -> (i32, i32, i32, i32) {
+    if crate::state::OVERLAY_IN_SPLASH.load(Ordering::Relaxed)
+        || ONBOARDING_ACTIVE.load(Ordering::Relaxed)
+    {
+        return monitor.rect();
+    }
+    let scale = overlay_hud_scale(app_handle, label, monitor);
+    hud::band(hud::current(), monitor.rect(), scale)
 }
 
 /// Once the pointer is off the open mixer (and off the volume HUD's edge, read
@@ -4687,6 +4851,7 @@ fn is_capture_ui_present() -> bool {
 /// none starts.
 pub fn hide_notch_for_capture(app: &AppHandle) -> Result<(), String> {
     CAPTURE_EXPECTED_UNTIL.store(now_ms() + 3_000, Ordering::Relaxed);
+    wake_visibility_worker();
     if !CAPTURE_UI_ACTIVE.swap(true, Ordering::Relaxed) {
         apply_capture_ui_state(app, true);
     }
@@ -5524,6 +5689,9 @@ fn update_dock(
     let new_val = i32::from(final_dock_hover);
     if state.last_edge_hover != new_val {
         update_window_state(label, |state| state.last_edge_hover = new_val);
+        if final_dock_hover {
+            wake_webview(app_handle, label);
+        }
         let _ = app_handle.emit_to(label, "dock-edge-hover", final_dock_hover);
     }
 
@@ -5555,6 +5723,17 @@ fn process_edges(app_handle: &AppHandle, cursor: windows::Win32::Foundation::POI
     dock || notch
 }
 
+/// The Start menu or the search while it is the front window, else 0. Kept by
+/// `focus_event_proc`, for the mouse hook: asking whose window it is opens the
+/// process, and every click in Windows waits for the hook.
+static START_MENU_HWND: AtomicIsize = AtomicIsize::new(0);
+
+fn start_menu_in_front() -> bool {
+    let start = START_MENU_HWND.load(Ordering::Relaxed);
+    let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    start != 0 && start == front.0 as isize
+}
+
 unsafe extern "system" fn mouse_hook_proc(
     code: i32,
     wparam: WPARAM,
@@ -5570,14 +5749,14 @@ unsafe extern "system" fn mouse_hook_proc(
     // the press first, so it records whether Start was open for the click to
     // use. A cheap foreground check, and only on presses.
     if code >= 0 && wparam.0 == WM_LBUTTONDOWN as usize {
-        START_OPEN_AT_PRESS.store(crate::commands::is_start_menu_open(), Ordering::Relaxed);
+        START_OPEN_AT_PRESS.store(start_menu_in_front(), Ordering::Relaxed);
     }
     if code >= 0 && wparam.0 == WM_RBUTTONDOWN as usize {
         let point = (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt;
         let start_press = labels_for_role(WindowRole::Dock)
             .iter()
             .any(|label| dock_takes_press(label, point))
-            && crate::commands::is_start_menu_open();
+            && start_menu_in_front();
         DOCK_START_PRESS_MS.store(if start_press { now_ms() } else { 0 }, Ordering::Relaxed);
     }
     // A dock menu or the Add App popup closes when you press outside it. The
@@ -5607,7 +5786,6 @@ unsafe extern "system" fn mouse_hook_proc(
 /// which closes its menus itself.
 unsafe fn dock_takes_press(label: &str, point: windows::Win32::Foundation::POINT) -> bool {
     use windows::Win32::Foundation::RECT;
-    use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion};
     use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
     let hwnd = HWND(window_state(label).hwnd as *mut _);
@@ -5618,18 +5796,12 @@ unsafe fn dock_takes_press(label: &str, point: windows::Win32::Foundation::POINT
     if GetWindowRect(hwnd, &mut bounds).is_err() {
         return false;
     }
-    let region = CreateRectRgn(0, 0, 0, 0);
-    // No region yet means the whole window.
-    let inside = if GetWindowRgn(hwnd, region).0 == 0 {
-        point.x >= bounds.left
-            && point.x < bounds.right
-            && point.y >= bounds.top
-            && point.y < bounds.bottom
-    } else {
-        PtInRegion(region, point.x - bounds.left, point.y - bounds.top).as_bool()
-    };
-    let _ = DeleteObject(region.into());
-    inside
+    let (x, y) = (point.x - bounds.left, point.y - bounds.top);
+    x >= 0
+        && y >= 0
+        && point.x < bounds.right
+        && point.y < bounds.bottom
+        && crate::window_region::region_contains(hwnd, x, y)
 }
 
 /// A full frame of the cursor worker. Returns whether something is about to
@@ -6142,8 +6314,9 @@ pub fn sync_overlays(app: &AppHandle) {
     {
         if let Some(ov_win) = app.get_webview_window(&label) {
             if let Some(monitor) = crate::monitors::monitor_for_label(app, &label) {
-                let _ = ov_win.set_position(tauri::PhysicalPosition::new(monitor.x, monitor.y));
-                let _ = ov_win.set_size(tauri::PhysicalSize::new(monitor.width, monitor.height));
+                let (x, y, width, height) = overlay_rect(app, &label, &monitor);
+                let _ = ov_win.set_position(tauri::PhysicalPosition::new(x, y));
+                let _ = ov_win.set_size(tauri::PhysicalSize::new(width as u32, height as u32));
             }
             if let Ok(hwnd) = ov_win.hwnd() {
                 if !crate::state::ONBOARDING_ACTIVE.load(Ordering::Relaxed) {
@@ -7033,6 +7206,8 @@ unsafe extern "system" fn display_monitor_proc(
             registrations.clear();
         }
         TASKBAR_HOOKS.with_borrow_mut(|hooks| follow_native_taskbar(hooks));
+        OSD_RECHECK.store(true, Ordering::Relaxed);
+        wake_visibility_worker();
         if let Some(app_handle) = DISPLAY_MONITOR_HANDLE.get() {
             let ah = app_handle.clone();
             tauri::async_runtime::spawn(async move {
@@ -7151,6 +7326,12 @@ pub(crate) const HIDDEN_WINDOW_ID: usize = 0xB100;
 /// Not at once: a volume key pressed now and then has to find the HUD ready.
 const HIDDEN_BEFORE_SAVING_MS: u32 = 30_000;
 
+/// The pages that sleep, by window. Locked while an order is given, so the main
+/// thread gets the orders as they were noted.
+static ASLEEP: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// When a page was last woken: it needs a while to do what it was woken for.
+static LAST_WAKE_MS: AtomicI64 = AtomicI64::new(0);
+
 /// Has WebView2 use less memory while `window` stays hidden. It is shown and
 /// hidden from several places, the interface itself among them, so the window's
 /// own messages are followed. For windows that live as long as Bloom; call it on
@@ -7187,51 +7368,155 @@ unsafe extern "system" fn hidden_window_proc(
     };
     // This runs inside whatever call showed or hid the window, which may hold
     // Tauri's window table, so the webview is told a moment later.
-    let save = |low: bool| {
-        let window = &*(data as *const tauri::WebviewWindow);
-        tauri::async_runtime::spawn(async move { set_webview_memory_low(window, low) });
-    };
+    let window = &*(data as *const tauri::WebviewWindow);
     if msg == WM_WINDOWPOSCHANGED {
         let flags = (*(lparam.0 as *const WINDOWPOS)).flags;
         if flags.contains(SWP_HIDEWINDOW) {
             SetTimer(Some(hwnd), HIDDEN_WINDOW_ID, HIDDEN_BEFORE_SAVING_MS, None);
-        } else if flags.contains(SWP_SHOWWINDOW) && KillTimer(Some(hwnd), HIDDEN_WINDOW_ID).is_err()
-        {
-            // No timer left to stop: it went off, and the memory was reduced.
-            save(false);
+        } else if flags.contains(SWP_SHOWWINDOW) {
+            let _ = KillTimer(Some(hwnd), HIDDEN_WINDOW_ID);
+            tauri::async_runtime::spawn(async move { wake_window(window) });
         }
     } else if msg == WM_TIMER && wparam.0 == HIDDEN_WINDOW_ID {
-        let _ = KillTimer(Some(hwnd), HIDDEN_WINDOW_ID);
-        save(true);
+        // An overlay that hasn't said its scale is still starting, and the
+        // Island waits for what it says next. The timer comes back.
+        let starting = crate::monitors::is_overlay_label(window.label())
+            && webview_scale(window.label(), 0.0) == 0.0;
+        if !starting {
+            let _ = KillTimer(Some(hwnd), HIDDEN_WINDOW_ID);
+            tauri::async_runtime::spawn(async move { sleep_window(window) });
+        }
         return windows::Win32::Foundation::LRESULT(0);
     }
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 
-/// Lets WebView2 shrink the caches of a hidden window (`low`) or restore them
-/// once it is shown again. Scripts and events keep running; nothing suspends.
-fn set_webview_memory_low(window: &tauri::WebviewWindow, low: bool) {
-    let _ = window.with_webview(move |webview| unsafe {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        };
-        use windows::core::Interface;
+/// Puts the page of a window nobody sees to sleep: it gives back memory, draws
+/// nothing and runs no timers. What it is told meanwhile it only takes in, so
+/// it has to be woken (`wake_webview`) before anything it must act on.
+///
+/// Not the Island's: reminders, the timer and the notices live in it. That one
+/// only gives memory back.
+fn sleep_window(window: &tauri::WebviewWindow) {
+    let mut asleep = ASLEEP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if asleep.insert(window.label().to_string()) {
+        let suspend = crate::monitors::role_of_label(window.label()) != Some(WindowRole::Notch);
+        let _ = window.with_webview(move |webview| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+            use windows::core::Interface;
+            let controller = webview.controller();
+            set_memory_level(&controller, true);
+            if !suspend || controller.SetIsVisible(false).is_err() {
+                return;
+            }
+            // When Windows refuses, the low memory level above still stands.
+            let core = controller.CoreWebView2();
+            if let Ok(core) = core.and_then(|core| core.cast::<ICoreWebView2_3>()) {
+                let done =
+                    webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
+                let _ = core.TrySuspend(&done);
+            }
+        });
+    }
+}
 
-        let Ok(core) = webview.controller().CoreWebView2() else {
-            return;
-        };
-        // Older WebView2 runtimes lack this interface: then there is nothing to set.
-        let Ok(core19) = core.cast::<ICoreWebView2_19>() else {
-            return;
-        };
-        let level = if low {
+fn wake_window(window: &tauri::WebviewWindow) {
+    let mut asleep = ASLEEP
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !asleep.remove(window.label()) {
+        return;
+    }
+    LAST_WAKE_MS.store(now_ms(), Ordering::Relaxed);
+    let hwnd = window.hwnd().map_or(0, |hwnd| hwnd.0 as isize);
+    let _ = window.with_webview(move |webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
+        use windows::core::Interface;
+        let controller = webview.controller();
+        let core = controller.CoreWebView2();
+        if let Ok(core) = core.and_then(|core| core.cast::<ICoreWebView2_3>()) {
+            let _ = core.Resume();
+        }
+        let _ = controller.SetIsVisible(true);
+        set_memory_level(&controller, false);
+        // Woken by what it was told, it may still decide not to show itself.
+        let hwnd = HWND(hwnd as *mut _);
+        if !hwnd.is_invalid() && !IsWindowVisible(hwnd).as_bool() {
+            use windows::Win32::UI::WindowsAndMessaging::SetTimer;
+            SetTimer(Some(hwnd), HIDDEN_WINDOW_ID, HIDDEN_BEFORE_SAVING_MS, None);
+        }
+    });
+}
+
+fn is_asleep(label: &str) -> bool {
+    ASLEEP.lock().is_ok_and(|asleep| asleep.contains(label))
+}
+
+/// Wakes a window's page if it sleeps, and says whether it did. What it is told
+/// next arrives after.
+pub(crate) fn wake_webview(app: &AppHandle, label: &str) -> bool {
+    let window = is_asleep(label).then(|| app.get_webview_window(label));
+    if let Some(window) = window.flatten() {
+        wake_window(&window);
+        return true;
+    }
+    false
+}
+
+/// Lets WebView2 shrink a page's caches (`low`) or keep them as usual.
+unsafe fn set_memory_level(
+    controller: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
+    low: bool,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+
+    // Older WebView2 runtimes lack this interface: then there is nothing to set.
+    let core = controller.CoreWebView2();
+    if let Ok(core) = core.and_then(|core| core.cast::<ICoreWebView2_19>()) {
+        let _ = core.SetMemoryUsageTargetLevel(if low {
             COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
         } else {
             COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-        };
-        let _ = core19.SetMemoryUsageTargetLevel(level);
-    });
+        });
+    }
+}
+
+/// Whether nothing of a dock that is on screen can be seen: a program covers its
+/// display, or it hides until the pointer goes for it and nobody is using it.
+fn dock_rests(state: &crate::state::WindowUiState, covered: bool, peeks: bool) -> bool {
+    let used = state.dock_hovered || state.menu_open || state.last_edge_hover == 1;
+    !state.shell_interaction && (covered || (peeks && !used))
+}
+
+/// Sends the pages of windows that are shown but empty to sleep once they have
+/// been so for a while, and wakes them. `resting` has each one with whether it
+/// is empty now; `since` keeps when each began.
+fn rest_windows(
+    app_handle: &AppHandle,
+    since: &mut BTreeMap<String, i64>,
+    resting: Vec<(String, bool)>,
+) {
+    let now = now_ms();
+    since.retain(|label, _| resting.iter().any(|(name, rests)| *rests && name == label));
+    for (label, rests) in resting {
+        if !rests {
+            wake_webview(app_handle, &label);
+            continue;
+        }
+        let from =
+            (*since.entry(label.clone()).or_insert(now)).max(LAST_WAKE_MS.load(Ordering::Relaxed));
+        if now - from >= i64::from(HIDDEN_BEFORE_SAVING_MS) {
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                sleep_window(&window);
+            }
+        }
+    }
 }
 
 pub fn watch_webview_process(app: &AppHandle, window: &tauri::WebviewWindow) {
@@ -7589,6 +7874,35 @@ mod tests {
                 .UnregisterControlChangeNotify(&watch)
                 .expect("unwatch");
         }
+    }
+
+    #[test]
+    fn a_dock_rests_only_while_nobody_can_see_or_use_it() {
+        use super::dock_rests;
+        let idle = crate::state::WindowUiState::default();
+        assert!(!dock_rests(&idle, false, false));
+        assert!(dock_rests(&idle, true, false));
+        assert!(dock_rests(&idle, false, true));
+        let mut used = idle;
+        used.last_edge_hover = 1;
+        assert!(!dock_rests(&used, false, true));
+        assert!(dock_rests(&used, true, true));
+        used.shell_interaction = true;
+        assert!(!dock_rests(&used, true, true));
+        let mut menu = idle;
+        menu.menu_open = true;
+        assert!(!dock_rests(&menu, false, true));
+    }
+
+    #[test]
+    fn the_visibility_worker_waits_for_news_or_for_a_capture() {
+        use super::{visibility_wait, VISIBILITY_IDLE};
+        let ms = std::time::Duration::from_millis;
+        assert_eq!(visibility_wait(1_000, None, 0), VISIBILITY_IDLE);
+        assert_eq!(visibility_wait(1_000, Some(1_300), 0), ms(300));
+        assert_eq!(visibility_wait(1_000, Some(1_300), 1_100), ms(100));
+        assert_eq!(visibility_wait(1_000, None, 9_000), VISIBILITY_IDLE);
+        assert_eq!(visibility_wait(1_000, Some(200), 0), ms(0));
     }
 
     #[test]
