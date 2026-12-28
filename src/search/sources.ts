@@ -98,6 +98,42 @@ export const ACTION_WORDS = {
 	bloomSettings: "configuracion opciones preferencias options preferences"
 } as const;
 
+/** The panels of the Island. `key`: the setting that turns it on, and whether it is on
+ * when nothing is saved. */
+export const PANELS = {
+	calendar: {
+		key: "bloom-calendar-enabled",
+		on: true,
+		words: "mes fecha dia almanaque month date"
+	},
+	notes: { key: "bloom-notch-notes-enabled", on: false, words: "apuntes anotar write notas" },
+	reminders: { key: "bloom-reminders-enabled", on: false, words: "avisos pendientes tareas tasks" },
+	music: { key: "bloom-music-mode-enabled", on: true, words: "cancion reproductor song player" },
+	weather: {
+		key: "bloom-notch-weather-enabled",
+		on: false,
+		words: "tiempo pronostico lluvia temperatura forecast rain temperature"
+	},
+	system: {
+		key: "bloom-notch-system-enabled",
+		on: false,
+		words: "cpu ram memoria procesador disco rendimiento memory performance"
+	},
+	shelf: { key: null, on: true, words: "archivos bandeja soltar files tray drop" },
+	"command-center": {
+		key: "bloom-notch-command-center-enabled",
+		on: true,
+		words: "ajustes rapidos brillo volumen quick settings brightness volume"
+	},
+	clipboard: {
+		key: "bloom-notch-clipboard-enabled",
+		on: false,
+		words: "copiado copiar pegar historial copied copy paste history"
+	}
+} as const;
+export type PanelId = keyof typeof PANELS;
+export const PANEL_IDS = Object.keys(PANELS) as PanelId[];
+
 /** They close every program, so they are asked twice. */
 export const CLOSES_ALL: readonly string[] = ["signOut", "restart", "shutDown"];
 

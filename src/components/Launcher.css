@@ -38,7 +38,7 @@
 	transform: scale(0.9);
 }
 
-/* What is typed, with the rest of the name it would become with Tab */
+/* What is typed, with the rest of the name it would become with the right arrow */
 .launcher-field {
 	display: flex;
 	align-items: center;
@@ -178,6 +178,30 @@
 	place-items: center;
 	border-radius: 9px;
 	background: var(--launcher-fill-on);
+}
+
+.launcher-glyph.is-emoji {
+	background: none;
+	font-size: 20px;
+	line-height: 1;
+}
+
+.launcher-swatch {
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	border-radius: 12px;
+	/* So that white shows on white */
+	border: 1px solid color-mix(in srgb, var(--bloom-text, white) 20%, transparent);
+}
+
+.launcher-row.is-danger .launcher-title,
+.launcher-row.is-danger .launcher-glyph {
+	color: #ff8a80;
+}
+
+.light-mode .launcher-row.is-danger :is(.launcher-title, .launcher-glyph) {
+	color: #b3261e;
 }
 
 .launcher-text {
