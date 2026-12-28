@@ -14,6 +14,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { listen } from "./tauriEvent";
+import { useBatterySaver } from "./hooks/useBatterySaver";
 import { invoke } from "@tauri-apps/api/core";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
@@ -382,6 +383,12 @@ function OverlayApp() {
 	// normal screen, where the volume and brightness HUDs come and go.
 	type Screen = "hud" | "splash" | "updating" | "onboarding";
 	const [screen, setScreen] = useState<Screen>("hud");
+	const screenRef = useRef(screen);
+	screenRef.current = screen;
+	useBatterySaver();
+	// The window the Dock asks to see at real size (live peek).
+	const [peek, setPeek] = useState<number | null>(null);
+	const peeking = peek !== null && screen === "hud" && isPrimaryOverlay;
 	// Which HUDs are on screen. Each shows and hides on its own (see
 	// `showHud`). `hudsRef` changes with the state, in `applyHuds`, so an
 	// event right behind another sees its change.
@@ -1029,6 +1036,67 @@ function OverlayApp() {
 		[volumeSide, brightnessSide, geometry, scale]
 	);
 
+	// ── Live Peek ──
+	useEffect(() => {
+		const unlisten = listen<{ hwnd: number | null }>("bloom-live-peek", ({ payload }) =>
+			setPeek(payload.hwnd)
+		);
+		return () => {
+			void unlisten.then((stop) => stop());
+		};
+	}, []);
+
+	// The window takes the whole display the way the splash does, which only the
+	// primary overlay can. Windows draws the picture over it.
+	useEffect(() => {
+		if (!peeking || document.documentElement.dataset.batterySaver) return;
+		let disposed = false;
+		let thumbId: number | null = null;
+		let timer = 0;
+		const unregister = (id: number) =>
+			void invoke("unregister_live_thumbnail", { thumbId: id }).catch(() => {});
+		const register = () => {
+			const width = window.innerWidth;
+			const height = window.innerHeight;
+			const side = Math.round(width * 0.06);
+			const top = Math.round(height * 0.06);
+			// Clear of the Dock and its preview at the bottom.
+			const below = Math.min(Math.round(height * 0.35), 320);
+			invoke<number>("register_live_thumbnail", {
+				targetLabel: getCurrentWebviewWindow().label,
+				sourceHwnd: peek,
+				x: side,
+				y: top,
+				width: width - 2 * side,
+				height: height - top - below
+			})
+				.then((id) => {
+					if (disposed) unregister(id);
+					else thumbId = id;
+				})
+				.catch(() => {});
+		};
+		invoke("set_splash_fullscreen", { fullscreen: true })
+			.then(() => {
+				if (disposed) return;
+				markOverlayShown(true);
+				sendRegionRef.current();
+				// The new size reaches the page a moment later.
+				timer = window.setTimeout(register, 80);
+			})
+			.catch(() => {});
+		return () => {
+			disposed = true;
+			clearTimeout(timer);
+			if (thumbId !== null) unregister(thumbId);
+			// A splash or an update took the screen for itself meanwhile.
+			if (splashActiveRef.current || screenRef.current === "updating") return;
+			invoke("set_splash_fullscreen", { fullscreen: false })
+				.then(() => markOverlayShown(false))
+				.catch(() => {});
+		};
+	}, [peeking, peek, markOverlayShown]);
+
 	// ── Window Visibility Management ──
 	useEffect(() => {
 		const syncWindow = async () => {
@@ -1038,6 +1106,9 @@ function OverlayApp() {
 					clearTimeout(hideWindowTimeoutRef.current);
 					hideWindowTimeoutRef.current = null;
 				}
+
+				// The peek has it on screen.
+				if (peeking) return;
 
 				if (screen === "hud" && !anyHudWanted) {
 					// Wait for exit animation to finish before hiding
@@ -1070,7 +1141,7 @@ function OverlayApp() {
 			if (hideWindowTimeoutRef.current) clearTimeout(hideWindowTimeoutRef.current);
 		};
 		// `huds`: re-sync whenever a HUD shows or hides, as each mode change did.
-	}, [screen, huds, display.show, markOverlayShown]);
+	}, [screen, huds, display.show, markOverlayShown, peeking]);
 
 	// ── Volume Controls ──
 	const sendVolume = useTrailingThrottle((newVol: number) => {
@@ -1169,7 +1240,7 @@ function OverlayApp() {
 	const sendCurrentRegion = () => {
 		const width = window.innerWidth;
 		const height = window.innerHeight;
-		if (screen === "splash" || screen === "updating") {
+		if (peeking || screen === "splash" || screen === "updating") {
 			sendOverlayRegion([{ x: 0, y: 0, width, height }]);
 			return;
 		}
@@ -1209,7 +1280,8 @@ function OverlayApp() {
 		brightnessSide,
 		slotOffsets,
 		drawsVolume,
-		drawsBrightness
+		drawsBrightness,
+		peeking
 	]);
 	useEffect(() => sendOverlayRegion.dispose, [sendOverlayRegion]);
 

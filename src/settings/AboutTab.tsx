@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -16,7 +17,15 @@ import {
 import { BloomFace } from "../components/BloomFace";
 import { t, useTranslation } from "../i18n";
 import { GithubIcon } from "../icons";
-import { findNewRelease, RELEASES_URL, REPO_URL, type NewRelease } from "../updater";
+import { listen } from "../tauriEvent";
+import {
+	canInstallDirectly,
+	findNewRelease,
+	RELEASES_URL,
+	REPO_URL,
+	type NewRelease
+} from "../updater";
+import { FullBackupRow } from "./FullBackupRow";
 import { SettingRow } from "./SettingRow";
 import { gatherReport } from "./supportReport";
 import "./AboutTab.css";
@@ -53,14 +62,36 @@ function CheckRow({ current }: { current: string }) {
 	const [result, setResult] = useState<"idle" | "checking" | "latest" | "offline" | NewRelease>(
 		"idle"
 	);
+	const [direct, setDirect] = useState(false);
+	const [install, setInstall] = useState<"idle" | "busy" | "failed">("idle");
+	const [progress, setProgress] = useState<number | null>(null);
 	const check = async () => {
 		setResult("checking");
-		setResult(
-			await findNewRelease(current).then(
-				(found) => found ?? "latest",
-				() => "offline"
-			)
+		setDirect(false);
+		const answer = await findNewRelease(current).then(
+			(found) => found ?? ("latest" as const),
+			() => "offline" as const
 		);
+		setResult(answer);
+		// The signed updater may take a while: the download is offered meanwhile.
+		if (typeof answer === "object") setDirect(await canInstallDirectly(answer.version));
+	};
+	useEffect(() => {
+		const unlisten = listen<{ status: string; progress?: number }>(
+			"auto-update-status",
+			({ payload }) => {
+				if (payload.status === "downloading") setProgress(payload.progress ?? null);
+			}
+		);
+		return () => void unlisten.then((stop) => stop());
+	}, []);
+	// Only ever on a click.
+	const installNow = () => {
+		setInstall("busy");
+		void invoke("install_update").catch((error) => {
+			console.error("Could not install the update:", error);
+			setInstall("failed");
+		});
 	};
 	const found = typeof result === "object" ? result : null;
 	const state = found ? "found" : (result as Exclude<typeof result, NewRelease>);
@@ -92,18 +123,34 @@ function CheckRow({ current }: { current: string }) {
 		found: {
 			icon: CircleArrowUp,
 			label: t("settings.plus.about.found", { version: found?.version ?? "" }),
-			desc: t("settings.plus.about.foundDesc"),
-			button: t("settings.plus.about.download")
+			desc:
+				install === "failed"
+					? t("settings.plus.about.installFailed")
+					: install === "busy" && progress !== null
+						? t("settings.plus.about.downloading", { progress })
+						: t("settings.plus.about.foundDesc"),
+			button: direct
+				? t(install === "busy" ? "settings.plus.about.installing" : "settings.plus.about.install")
+				: t("settings.plus.about.download")
 		}
 	}[state];
 	return (
 		<>
 			<SettingRow previewId="about-check" icon={icon} label={label} desc={desc}>
+				{found && direct && (
+					<button type="button" className="setting-link" onClick={() => openUrl(found.url)}>
+						{t("settings.plus.about.download")}
+					</button>
+				)}
 				<button
 					type="button"
 					className={found ? "settings-button about-download" : "settings-button"}
-					disabled={result === "checking"}
-					onClick={() => (found ? openUrl(found.url) : void check())}
+					disabled={result === "checking" || install === "busy"}
+					onClick={() => {
+						if (!found) void check();
+						else if (direct) installNow();
+						else void openUrl(found.url);
+					}}
 				>
 					{button}
 				</button>
@@ -248,6 +295,7 @@ export function AboutTab({
 					action
 					onClick={handleImportSettings}
 				/>
+				<FullBackupRow previewId="full-backup" />
 			</div>
 
 			<div className="setting-group-label">{t("settings.plus.about.support")}</div>

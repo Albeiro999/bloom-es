@@ -71,7 +71,14 @@
 			"profilesRuleApp": "App",
 			"profilesRuleFrom": "From",
 			"profilesRuleTo": "To",
-			"profilesRuleRemove": "Remove rule"
+			"profilesRuleRemove": "Remove rule",
+			"hideFromCapture": "Hide Bloom when sharing the screen",
+			"hideFromCaptureDesc": "Others do not see it, and neither do your own screenshots. It is not total protection",
+			"hideFromCaptureFailed": "Windows could not hide Bloom.",
+			"batterySaver": "Go easy on battery saver",
+			"batterySaverDesc": "Bloom does less while Windows is saving battery",
+			"setupFailed": "Couldn't open the welcome. Try again.",
+			"tryAgain": "Try again in a moment."
 		},
 		"appearance": {
 			"animatedAurora": "Aurora",
@@ -150,7 +157,20 @@
 				"pill": "Pill",
 				"glow": "Glow",
 				"none": "None"
-			}
+			},
+			"flashAlerts": "Alert when an app calls you",
+			"flashAlertsDesc": "Its icon stands out when Windows would flash it on the taskbar",
+			"jumplist": "Recent files on right click",
+			"jumplistDesc": "Each app's recent files and actions, as on the Windows taskbar",
+			"wheelVolume": "Volume with the wheel",
+			"wheelVolumeDesc": "Turn the mouse wheel over the Dock to change the volume",
+			"middleClick": "Middle click on an app",
+			"middleClickNew": "New window",
+			"middleClickClose": "Close",
+			"livePreview": "Live previews",
+			"livePreviewDesc": "The window moves inside its preview. A minimized one shows a still picture",
+			"livePeek": "See it full size",
+			"livePeekDesc": "Rest the pointer on a preview to see the window at its real size"
 		},
 		"notch": {
 			"behavior": "When to show it",
@@ -197,7 +217,16 @@
 			"visualizer": "Audio visualizer",
 			"visualizerDesc": "Bars that move with the music",
 			"mediaAllDisplays": "Music on every Island",
-			"mediaAllDisplaysDesc": "Off, it only shows on the main display"
+			"mediaAllDisplaysDesc": "Off, it only shows on the main display",
+			"wheel": "Mouse wheel on the Island",
+			"wheelDesc": "What turning the wheel does",
+			"wheelPanels": "Panels",
+			"wheelVolume": "Volume",
+			"offlineBadge": "No internet mark",
+			"offlineBadgeDesc": "The Island shows when the PC is offline",
+			"notices": "Notices",
+			"noticesDesc": "What the Island shows by itself",
+			"noticesNote": "Reminders and the timer always sound, because you set them."
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -206,7 +235,8 @@
 			"ram": "RAM",
 			"disk": "Disk",
 			"net": "Network",
-			"date": "Date"
+			"date": "Date",
+			"keyboard": "Keyboard language"
 		},
 		"overlays": {
 			"volume": "Volume bar",
@@ -238,7 +268,25 @@
 			"exportDialogTitle": "Export Bloom settings",
 			"importDialogTitle": "Import Bloom settings",
 			"esCredit": "Optimized and improved by",
-			"esAuthorTitle": "Bloom Plus by Albeiro999 on GitHub"
+			"esAuthorTitle": "Bloom Plus by Albeiro999 on GitHub",
+			"backup": {
+				"title": "Full copy",
+				"desc": "Settings, pinned apps, groups and your icons, to take to another PC",
+				"export": "Export",
+				"import": "Import",
+				"withPersonal": "Include notes and reminders when exporting",
+				"review": "Review this copy before applying it",
+				"settings_one": "{{count}} setting",
+				"settings_other": "{{count}} settings",
+				"icons_one": "{{count}} custom icon",
+				"icons_other": "{{count}} custom icons",
+				"present": "Apps that are on this PC",
+				"missing": "Apps that are missing on this PC",
+				"skipMissing": "Skip the missing apps",
+				"includePersonal": "Include notes and reminders",
+				"confirm": "Apply",
+				"failed": "Couldn't do the full copy. Try again."
+			}
 		},
 		"dialogs": {
 			"resetTitle": "Reset Bloom to defaults?",
@@ -296,7 +344,9 @@
 				"type": "Type your city",
 				"find": "Find it by my connection",
 				"findDesc": "Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off",
-				"findFailed": "Couldn't find it. Type your city above"
+				"findFailed": "Couldn't find it. Type your city above",
+				"wind": "Wind speed",
+				"windAuto": "Like Windows"
 			},
 			"privacy": {
 				"title": "Privacy indicator",
@@ -456,7 +506,11 @@
 				"reportCopied": "Report copied",
 				"reportCopiedDesc": "Paste it where you ask for help",
 				"reportFailed": "Couldn't copy it. Try again.",
-				"original": "Original Bloom"
+				"original": "Original Bloom",
+				"install": "Install",
+				"installing": "Installing…",
+				"downloading": "Downloading… {{progress}}%",
+				"installFailed": "Couldn't install it. Download it from GitHub."
 			},
 			"day": {
 				"title": "Daily greeting",
@@ -601,14 +655,19 @@
 				"geoNames": "City names and places, CC BY 4.0",
 				"geoJs": "The city of a connection",
 				"lrclib": "Synced lyrics",
-				"inter": "The typeface, SIL Open Font License 1.1"
+				"inter": "The typeface, SIL Open Font License 1.1",
+				"metNorway": "Backup weather data, CC BY 4.0"
 			},
 			"brands": "The names, logos and icons of programs and services belong to their owners. Bloom shows them only to tell them apart and is not affiliated with any of them.",
 			"licenses": "Licenses",
 			"licensesText": "Bloom Plus is free software under the GPL-3.0 license, and it is made with the work of all these projects. Each name opens its page.",
 			"npm": "Interface",
 			"crates": "Engine",
-			"seeSource": "see its page"
+			"seeSource": "see its page",
+			"weatherBackup": {
+				"title": "Backup weather",
+				"text": "To MET Norway (api.met.no): the coordinates of your city, only while Open-Meteo does not answer. Turning the weather off turns it off"
+			}
 		}
 	},
 	"dock": {
@@ -671,6 +730,16 @@
 		"badge": {
 			"unread_one": "{{count}} unread",
 			"unread_other": "{{count}} unread"
+		},
+		"jumpList": {
+			"recent": "Recent",
+			"actions": "Actions"
+		},
+		"a11y": {
+			"attention": "needs attention"
+		},
+		"wheel": {
+			"level": "{{name}} · {{percent}}%"
 		}
 	},
 	"notch": {
@@ -685,7 +754,11 @@
 			"charging": "Charging",
 			"onBattery": "On battery",
 			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it.",
-			"focusOff": "Focus mode is on: no notices and the Dock hidden.\nClick to turn it off."
+			"focusOff": "Focus mode is on: no notices and the Dock hidden.\nClick to turn it off.",
+			"capsLock": "Caps Lock is on",
+			"keyboardNext": "{{name}}\nClick for the next one.",
+			"offline": "No internet connection.\nClick to open Windows' network settings.",
+			"island": "Island, {{time}}"
 		},
 		"music": {
 			"artAlt": "Album art",
@@ -778,7 +851,26 @@
 			"noOutputs": "No audio outputs found",
 			"micMuted": "Microphone off",
 			"nightLight": "Night light",
-			"power": "Power"
+			"power": "Power",
+			"cable": "Cable",
+			"mobile": "Mobile data",
+			"noInternet": "No internet",
+			"networkSettings": "Open Windows' network settings",
+			"short": {
+				"focus": "Focus",
+				"battery": "Saver",
+				"tray": "Tray",
+				"bell": "Notices",
+				"settings": "Settings",
+				"restart": "Restart",
+				"mic": "Mic",
+				"awake": "Awake",
+				"dark": "Dark",
+				"capture": "Capture",
+				"lock": "Lock",
+				"night": "Night",
+				"power": "Power"
+			}
 		},
 		"system": {
 			"title": "System",
@@ -984,6 +1076,25 @@
 			"everyMonth": "Day {{day}} of each month",
 			"remove": "Delete reminder",
 			"everyYear": "Every year on {{day}}"
+		},
+		"tabs": {
+			"label": "Panels",
+			"calendar": "Calendar",
+			"command-center": "Controls",
+			"weather": "Weather",
+			"system": "System",
+			"devices": "Devices",
+			"notes": "Notes",
+			"clipboard": "Clipboard"
+		},
+		"menu": {
+			"label": "Island options",
+			"mode": "How it shows",
+			"hideHour": "Hide for an hour",
+			"show": "Show it again",
+			"focusOn": "Turn on focus mode",
+			"focusOff": "Turn off focus mode",
+			"settings": "Bloom settings"
 		}
 	},
 	"weather": {
@@ -1009,7 +1120,6 @@
 			"high": "High {{value}}",
 			"low": "Low {{value}}",
 			"feelsLike": "Feels like {{value}}",
-			"wind": "Wind {{value}} km/h",
 			"humidity": "Humidity {{value}}%",
 			"hours": "Next hours",
 			"days": "Next days",
@@ -1020,7 +1130,9 @@
 			"failed": "Couldn't load the weather.",
 			"retry": "Try again",
 			"readAt": "Updated at {{time}}",
-			"source": "Weather data by Open-Meteo"
+			"source": "Weather data by Open-Meteo",
+			"windSpeed": "Wind {{speed}} {{unit}}",
+			"sourceMet": "Weather: MET Norway"
 		}
 	},
 	"overlay": {
@@ -1406,7 +1518,10 @@
 		"restart": "Restart {{agent}}",
 		"configurationNote": "Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Works only with local Windows sessions.",
 		"activityNote": "Your messages, the answers and what the tools receive are never forwarded.",
-		"previewProject": "your-project"
+		"previewProject": "your-project",
+		"oldConnection": "Uses the old, slower connection",
+		"updateConnection": "Update connection",
+		"failed": "That didn't work. Try again."
 	},
 	"agentActivity": {
 		"thinking": "Thinking",
@@ -1511,7 +1626,9 @@
 			},
 			"city": "City for the weather",
 			"cityText": "Bloom doesn't look for it on its own",
-			"cityFailed": "Couldn't find it. Type it later in Settings"
+			"cityFailed": "Couldn't find it. Type it later in Settings",
+			"keyboard": "Keyboard language",
+			"keyboardText": "Beside the clock; a click changes it"
 		},
 		"finish": {
 			"title": "You're all set",
@@ -1532,5 +1649,24 @@
 		"progress": "Step {{step}} of {{total}}",
 		"loadError": "Couldn't read your settings: {{reason}}",
 		"saveError": "Couldn't save that. Try again: {{reason}}"
+	},
+	"errors": {
+		"inUse": "It is in use. Close its files and try again.",
+		"notFound": "It is no longer on this PC.",
+		"accessDenied": "Windows did not allow it. Try again as administrator.",
+		"busy": "Bloom is still finishing something else. Try again in a moment."
+	},
+	"notices": {
+		"charger": "Plugging or unplugging the charger",
+		"lowBattery": "Low battery",
+		"devices": "Connecting or removing a device",
+		"music": "A new song, with the Island hidden",
+		"capsLock": "Caps Lock, with the keyboard language beside the clock",
+		"update": "A new version of Bloom",
+		"agents": "What your coding agents do",
+		"transfers": "Downloads and copies",
+		"captures": "A new screenshot",
+		"greeting": "The good morning",
+		"hide": "Don't show this again"
 	}
 }

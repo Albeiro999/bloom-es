@@ -1,5 +1,5 @@
 // Reminders shown in the notch. Kept as one JSON setting, soonest first.
-import { getLocale, t } from "./i18n";
+import { getFormatLocale, getLocale, t } from "./i18n";
 import { namesForeignDay, sayInKnownWords } from "./reminderWords";
 import { plain } from "./search/math";
 import { askedWithoutTime, HALF, parseWhen, WEEKDAYS, weekdayOf } from "./search/time";
@@ -175,7 +175,7 @@ export function everyText(reminder: Repeating, clock?: (at: number) => string): 
 function daysText(how: Partial<Record<string, string>>, at: number): string {
 	const lapse = (n: number, unit: string) => {
 		const format = { style: "unit", unit, unitDisplay: "long" } as const;
-		const what = new Intl.NumberFormat(getLocale(), format).format(n);
+		const what = new Intl.NumberFormat(getFormatLocale(), format).format(n);
 		// "Cada hora"
 		return t("notch.reminders.every", { what: what.replace(/^1\s/, "") });
 	};
@@ -190,12 +190,14 @@ function daysText(how: Partial<Record<string, string>>, at: number): string {
 		// 2028 has a 29 February.
 		const day = new Date(2028, new Date(at).getMonth(), Number(how.date));
 		const format = { day: "numeric", month: "long" } as const;
-		return t("notch.reminders.everyYear", { day: day.toLocaleDateString(getLocale(), format) });
+		return t("notch.reminders.everyYear", {
+			day: day.toLocaleDateString(getFormatLocale(), format)
+		});
 	}
 	if (how.months) return n % 12 === 0 ? lapse(n / 12, "year") : lapse(n, "month");
 	const name = (day: number, weekday: "long" | "short") =>
 		// 1 February 2026 is a Sunday.
-		new Date(2026, 1, 1 + day).toLocaleDateString(getLocale(), { weekday });
+		new Date(2026, 1, 1 + day).toLocaleDateString(getFormatLocale(), { weekday });
 	const days = [1, 2, 3, 4, 5, 6, 0].filter((day) => how.week?.includes(String(day)));
 	const [first, last] = [days[0], days[days.length - 1]];
 	if (days.length === 7) return t("notch.reminders.everyDay");

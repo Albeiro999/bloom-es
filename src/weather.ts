@@ -15,11 +15,13 @@ export interface DayPoint {
 	code: number;
 	min: number;
 	max: number;
+	/** Empty when the service does not say (MET Norway). */
 	sunrise: string;
 	sunset: string;
 }
 
 export interface Forecast {
+	source: "open-meteo" | "met-norway";
 	city: string;
 	/** When it was read, ms. */
 	at: number;
@@ -96,6 +98,7 @@ export const FORECAST_FIELDS =
 export function readForecast(data: OpenMeteoForecast, city: string, at: number): Forecast {
 	const { current, hourly, daily } = data;
 	return {
+		source: "open-meteo",
 		city,
 		at,
 		utcOffset: data.utc_offset_seconds,
@@ -135,5 +138,125 @@ export function lookAhead({ utcOffset, hourly, daily }: Forecast, now: number) {
 		hour: hourOf(clock),
 		hours: hourly.filter(({ time }) => time > clock).slice(0, 7),
 		days: daily.filter(({ date }) => date >= clock.slice(0, 10)).slice(0, 5)
+	};
+}
+
+/** The last reading for the status widget, kept to not ask again at every start. */
+export interface Reading {
+	at: number;
+	/** Place and unit it is of. */
+	key: string;
+	temperature: number;
+	code: number;
+	isDay: boolean;
+}
+
+export const isStale = (reading: Reading | null, key: string, now: number, maxAge: number) =>
+	!reading || reading.key !== key || !(now - reading.at >= 0 && now - reading.at < maxAge);
+
+/** MET Norway's "compact" answer, only what is read of it. */
+export interface MetNorwayForecast {
+	properties: {
+		timeseries: {
+			time: string;
+			data: {
+				instant: {
+					details: { air_temperature: number; relative_humidity: number; wind_speed: number };
+				};
+				next_1_hours?: { summary: { symbol_code: string } };
+				next_6_hours?: { summary: { symbol_code: string } };
+			};
+		}[];
+	};
+}
+
+/** "lightrainshowers_day" -> the WMO code closest to it, -1 if unknown. */
+export function wmoOfSymbol(symbol: string): number {
+	const name = symbol.split("_")[0];
+	if (name.includes("thunder")) return 95;
+	const sky: Record<string, number> = {
+		clearsky: 0,
+		fair: 1,
+		partlycloudy: 2,
+		cloudy: 3,
+		fog: 45
+	};
+	if (name in sky) return sky[name];
+	const [, strength, kind, showers] =
+		/^(light|heavy)?(rain|sleet|snow)(showers)?$/.exec(name) ?? [];
+	if (!kind) return -1;
+	const step = strength === "light" ? 0 : strength === "heavy" ? 2 : 1;
+	if (kind === "rain") return showers ? 80 + step : 61 + step * 2;
+	if (kind === "snow") return showers ? (step === 2 ? 86 : 85) : 71 + step * 2;
+	// Sleet has no code of its own.
+	return showers ? (step === 2 ? 86 : 85) : step === 2 ? 67 : 66;
+}
+
+/** MET does not say the place's time zone: the sun's hour is close enough. */
+export const offsetOfLongitude = (lon: number) => Math.round(lon / 15) * 3600;
+
+export interface MetPlace extends Place {
+	fahrenheit: boolean;
+	utcOffset: number;
+}
+
+/** MET Norway's answer as the Forecast the panel draws. Throws on another shape. */
+export function readMetNorway(data: MetNorwayForecast, place: MetPlace, at: number): Forecast {
+	const { utcOffset, fahrenheit } = place;
+	const series = data?.properties?.timeseries;
+	if (typeof series?.[0]?.data?.instant?.details?.air_temperature !== "number") {
+		throw new Error("Invalid MET Norway response shape");
+	}
+	const degrees = (c: number) => Math.round(fahrenheit ? (c * 9) / 5 + 32 : c);
+	const points = series.flatMap((entry) => {
+		const symbol = (entry.data.next_1_hours ?? entry.data.next_6_hours)?.summary.symbol_code;
+		if (!symbol) return [];
+		const time = new Date(Date.parse(entry.time) + utcOffset * 1000).toISOString().slice(0, 16);
+		const hour = Number(time.slice(11, 13));
+		return {
+			start: Date.parse(entry.time),
+			time,
+			details: entry.data.instant.details,
+			temperature: degrees(entry.data.instant.details.air_temperature),
+			code: wmoOfSymbol(symbol),
+			// Cloud and rain come without "_day" or "_night".
+			isDay: /_(night|polartwilight)$/.test(symbol)
+				? false
+				: symbol.endsWith("_day") || (hour >= 6 && hour < 19)
+		};
+	});
+	const current = points.filter((point) => point.start <= at).pop() ?? points[0];
+	if (!current) throw new Error("Invalid MET Norway response shape");
+	const days = new Map<string, typeof points>();
+	for (const point of points) {
+		const date = point.time.slice(0, 10);
+		days.set(date, [...(days.get(date) ?? []), point]);
+	}
+	const fromNoon = (time: string) => Math.abs(hourOf(time) - 12);
+	return {
+		source: "met-norway",
+		city: place.city,
+		at,
+		utcOffset,
+		south: place.lat < 0,
+		temperature: current.temperature,
+		feelsLike: current.temperature,
+		code: current.code,
+		windKmh: Math.round(current.details.wind_speed * 3.6),
+		humidity: Math.round(current.details.relative_humidity),
+		hourly: points.map(({ time, temperature, code, isDay }) => ({
+			time,
+			temperature,
+			code,
+			isDay
+		})),
+		daily: [...days].slice(0, 6).map(([date, list]) => ({
+			date,
+			code: list.reduce((a, b) => (fromNoon(b.time) < fromNoon(a.time) ? b : a)).code,
+			min: Math.min(...list.map((point) => point.temperature)),
+			max: Math.max(...list.map((point) => point.temperature)),
+			sunrise: "",
+			sunset: ""
+		}))
 	};
 }

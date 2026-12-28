@@ -43,7 +43,8 @@ export const ONBOARDING_DEFAULTS: Record<string, string> = {
 	"bloom-theme-mode": "dark",
 	"bloom-notch-mode": "fixed",
 	"bloom-dock-mode": "smart",
-	"bloom-search-hotkey": "alt+space"
+	"bloom-search-hotkey": "alt+space",
+	"bloom-status-widgets": '{"left":["weather"],"right":["battery"]}'
 };
 
 /** The settings in use, for the keys of `ONBOARDING_DEFAULTS`. */

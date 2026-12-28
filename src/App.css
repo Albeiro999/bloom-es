@@ -536,6 +536,23 @@ img {
 	margin-top: -5.5px;
 }
 
+/* No internet. After the privacy dot when both show. */
+.offline-dot {
+	position: absolute;
+	top: 50%;
+	left: calc(100% + 4px);
+	margin-top: -5.5px;
+	color: #ff9f0a;
+}
+
+.privacy-dot + .offline-dot {
+	left: calc(100% + 18px);
+}
+
+.light-mode .offline-dot {
+	color: #b35c00;
+}
+
 /* Focus mode is on: a click turns it off. */
 .focus-moon {
 	position: absolute;
@@ -572,6 +589,79 @@ img {
 
 .panel-frame > * {
 	pointer-events: auto;
+}
+
+/* The name of every panel, at the foot of the open one. */
+.bloom.has-tabs .panel-frame {
+	bottom: 30px;
+}
+
+.bloom.has-tabs .calendar-timer-content {
+	height: calc(100% - 66px);
+}
+
+.panel-tabs {
+	position: absolute;
+	inset: auto 10px 0;
+	z-index: 3;
+	display: flex;
+	justify-content: center;
+	gap: 2px;
+	height: 30px;
+}
+
+.panel-tabs button {
+	min-width: 0;
+	height: 24px;
+	padding: 0 9px;
+	overflow: hidden;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	font: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.panel-tabs button:hover {
+	color: var(--bloom-text, white);
+}
+
+.panel-tabs button[aria-current] {
+	background: color-mix(in srgb, var(--bloom-text, white) 11%, transparent);
+	color: var(--bloom-text, white);
+}
+
+.bloom:focus {
+	outline: none;
+}
+
+.bloom:focus-visible,
+.panel-tabs button:focus-visible,
+.passive-feature:focus-visible {
+	outline: 2px solid color-mix(in srgb, var(--bloom-text, white) 85%, transparent);
+	outline-offset: -2px;
+}
+
+/* What its menu takes from the Dock's (see Dock.css). */
+.screen {
+	--pop-shadow: 0 2px 24px -4px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.2);
+	--pop-active: color-mix(in srgb, var(--bloom-text, white) 11%, transparent);
+	--pop-pressed: color-mix(in srgb, var(--bloom-text, white) 17%, transparent);
+}
+
+.light-mode .screen {
+	--pop-shadow: 0 2px 24px -4px rgba(24, 34, 58, 0.3), 0 1px 4px rgba(24, 34, 58, 0.1);
+}
+
+.screen > .context-menu {
+	pointer-events: auto;
+	font-family:
+		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
 }
 
 .panel-failed {
@@ -2548,6 +2638,20 @@ img {
 	.shelf-tile-preview img {
 		animation: none;
 	}
+}
+
+/* Windows is saving battery: what only decorates stays still. */
+html[data-battery-saver="true"]
+	:is(
+		.premium-title.marquee,
+		.cmp-marquee,
+		.agent-logo-wrap,
+		.agent-shine > span,
+		.agent-shine > span > span,
+		.edge-surface-anim > span,
+		.wx-scene *
+	) {
+	animation-play-state: paused !important;
 }
 
 /* With a Windows contrast theme the colors are the system's: what is on, open or today

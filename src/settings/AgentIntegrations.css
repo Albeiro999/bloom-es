@@ -89,3 +89,11 @@
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 }
+
+/* The old connection works, but this is the button to press. */
+.settings-container .settings-button.agent-update,
+.settings-container .settings-button.agent-update:hover:enabled {
+	background: var(--bloom-accent, #007aff);
+	color: var(--bloom-on-accent, #fff);
+	font-weight: 600;
+}

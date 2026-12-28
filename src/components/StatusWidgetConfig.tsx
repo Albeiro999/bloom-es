@@ -28,6 +28,7 @@ import {
 	MemoryStick,
 	HardDrive,
 	ArrowUpDown,
+	Keyboard,
 	X,
 	ArrowLeftRight,
 	ChevronUp,
@@ -55,7 +56,8 @@ const WIDGET_DEFS: WidgetDef[] = [
 	{ id: "cpu", labelKey: "settings.widgets.cpu", icon: Cpu, color: "currentColor" },
 	{ id: "ram", labelKey: "settings.widgets.ram", icon: MemoryStick, color: "currentColor" },
 	{ id: "disk", labelKey: "settings.widgets.disk", icon: HardDrive, color: "currentColor" },
-	{ id: "net", labelKey: "settings.widgets.net", icon: ArrowUpDown, color: "currentColor" }
+	{ id: "net", labelKey: "settings.widgets.net", icon: ArrowUpDown, color: "currentColor" },
+	{ id: "keyboard", labelKey: "settings.widgets.keyboard", icon: Keyboard, color: "currentColor" }
 ];
 
 const DEFAULT_CONFIG: WidgetConfig = {

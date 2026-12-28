@@ -1,9 +1,11 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import type { PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { conditionKeyForCode, useForecast, weatherIconForCode } from "../hooks/useWeather";
 import { useFlag } from "../hooks/useFlag";
-import { getLocale, t, useTranslation } from "../i18n";
+import { getFormatLocale, t, useTranslation } from "../i18n";
+import { useSettingsSync } from "../hooks/useSettingsSync";
+import { systemRegion, WIND_LABELS, windSpeed, windUnit } from "../regional";
 import { hourOf, lookAhead, type DayPoint, type Forecast, type HourPoint } from "../weather";
 import { WeatherScene } from "./WeatherScene";
 import "./WeatherPanel.css";
@@ -84,7 +86,7 @@ function Days({ days, now }: { days: DayPoint[]; now: number }) {
 	const low = Math.min(...days.map(({ min }) => min));
 	const span = Math.max(1, Math.max(...days.map(({ max }) => max)) - low);
 	const place = (value: number) => `${Math.min(1, Math.max(0, (value - low) / span)) * 100}%`;
-	const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: "short" });
+	const weekday = new Intl.DateTimeFormat(getFormatLocale(), { weekday: "short" });
 	return (
 		<ol className="wx-days" aria-label={t("weather.panel.days")}>
 			{days.map(({ date, code, min, max }, i) => {
@@ -124,10 +126,11 @@ function Days({ days, now }: { days: DayPoint[]; now: number }) {
 const OLD_MS = 60 * 60 * 1000;
 
 function Now({ forecast, today, clock24h }: NowProps) {
+	const wind = useWindUnit();
 	const { city, at, temperature, code, feelsLike, windKmh, humidity } = forecast;
 	const high = t("weather.panel.high", { value: degrees(today.max) });
 	const low = t("weather.panel.low", { value: degrees(today.min) });
-	const readAt = new Date(at).toLocaleTimeString(getLocale(), {
+	const readAt = new Date(at).toLocaleTimeString(getFormatLocale(), {
 		hour: "numeric",
 		minute: "2-digit",
 		hour12: !clock24h
@@ -149,7 +152,12 @@ function Now({ forecast, today, clock24h }: NowProps) {
 					{degrees(today.min)}
 				</li>
 				<li>{t("weather.panel.feelsLike", { value: degrees(feelsLike) })}</li>
-				<li>{t("weather.panel.wind", { value: windKmh })}</li>
+				<li>
+					{t("weather.panel.windSpeed", {
+						speed: windSpeed(windKmh, wind),
+						unit: WIND_LABELS[wind]
+					})}
+				</li>
 				<li>{t("weather.panel.humidity", { value: humidity })}</li>
 			</ul>
 			{Date.now() - at > OLD_MS && (
@@ -157,6 +165,17 @@ function Now({ forecast, today, clock24h }: NowProps) {
 			)}
 		</>
 	);
+}
+
+function useWindUnit() {
+	const [setting, setSetting] = useState(() => localStorage.getItem("bloom-weather-wind-unit"));
+	useSettingsSync({
+		"bloom-weather-wind-unit": {
+			set: (value: unknown) => setSetting(String(value)),
+			defaultValue: "auto"
+		}
+	});
+	return windUnit(setting, systemRegion()?.wind_unit ?? null);
 }
 
 interface NowProps {
@@ -191,8 +210,8 @@ export function WeatherPanel({ onOpenSettings }: WeatherPanelProps) {
 			<WeatherScene
 				code={forecast?.code ?? 1}
 				hour={ahead?.hour ?? clock.getHours() + clock.getMinutes() / 60}
-				sunrise={today ? hourOf(today.sunrise) : 6}
-				sunset={today ? hourOf(today.sunset) : 18.5}
+				sunrise={today?.sunrise ? hourOf(today.sunrise) : 6}
+				sunset={today?.sunset ? hourOf(today.sunset) : 18.5}
 				south={forecast?.south ?? true}
 			/>
 			{forecast && ahead && today ? (
@@ -205,9 +224,15 @@ export function WeatherPanel({ onOpenSettings }: WeatherPanelProps) {
 					<button
 						type="button"
 						className="wx-source"
-						onClick={() => void openUrl("https://open-meteo.com/")}
+						onClick={() =>
+							void openUrl(
+								forecast.source === "met-norway" ? "https://www.met.no/" : "https://open-meteo.com/"
+							)
+						}
 					>
-						{t("weather.panel.source")}
+						{t(
+							forecast.source === "met-norway" ? "weather.panel.sourceMet" : "weather.panel.source"
+						)}
 					</button>
 				</>
 			) : (

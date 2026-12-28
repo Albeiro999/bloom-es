@@ -832,3 +832,68 @@ body {
 		--bloom-blur: 0px;
 	}
 }
+
+/* A program calling for attention: one pulse, and a line until it is looked at. */
+.dock-icon-wrapper.is-calling > .dock-icon {
+	animation: dock-call 700ms ease;
+}
+
+.dock-icon-wrapper.is-calling > .dock-icon::after {
+	content: "";
+	position: absolute;
+	inset: auto 7px -7px;
+	height: 3px;
+	border-radius: 2px;
+	background: #ff9f0a;
+}
+
+@keyframes dock-call {
+	40% {
+		scale: 1.22;
+	}
+}
+
+/* Keyboard focus on the bar. */
+.dock [data-dock-nav]:focus {
+	outline: none;
+}
+
+.dock [data-dock-nav]:focus-visible,
+.dock.dock-keyboard [data-dock-nav]:focus {
+	outline: 2px solid color-mix(in srgb, var(--bloom-text, white) 85%, transparent);
+	outline-offset: 2px;
+	border-radius: 10px;
+}
+
+.dock-toast.has-action {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	pointer-events: auto;
+}
+
+.dock-toast button {
+	padding: 4px 10px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--pop-active);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+/* Windows is saving battery: no endless motion and no glows. */
+html[data-battery-saver="true"] :is(*, *::before, *::after) {
+	animation-iteration-count: 1 !important;
+}
+
+html[data-battery-saver="true"] .active-indicator,
+html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-icon::before {
+	box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-icon-wrapper.is-calling > .dock-icon {
+		animation: none;
+	}
+}

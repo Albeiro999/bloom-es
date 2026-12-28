@@ -6,6 +6,7 @@ import { SettingRow } from "./SettingRow";
 import { AgentAlert, AgentLogo } from "../components/AgentAlert";
 import { AGENT_NAMES, type Agent, type AgentAlertKind } from "../agentAlerts";
 import { t, useTranslation } from "../i18n";
+import { errorMessage } from "../errorMessages";
 import "./AgentIntegrations.css";
 
 interface Integration {
@@ -46,7 +47,8 @@ export function AgentIntegrations({
 					if (!disposed) setStatus(value);
 				})
 				.catch((e) => {
-					if (!disposed) setError(String(e));
+					console.error("Could not read the agent integrations:", e);
+					if (!disposed) setError(errorMessage(e, t("agentIntegrations.failed")));
 				});
 		void refresh();
 		const timer = setInterval(() => void refresh(), 3000);
@@ -77,11 +79,16 @@ export function AgentIntegrations({
 			}
 			setMessage(installing ? "" : integration.agent);
 		} catch (e) {
-			setError(String(e));
+			console.error("Could not set up the agent:", e);
+			setError(errorMessage(e, t("agentIntegrations.failed")));
 		} finally {
 			setBusy(false);
 		}
 	};
+	// The backend's reason is its own English: it goes to the console.
+	useEffect(() => {
+		if (status?.error) console.error("Agent bridge:", status.error);
+	}, [status?.error]);
 	const setupIntegration = status?.integrations.find(
 		(integration) =>
 			integration.installed &&
@@ -107,7 +114,8 @@ export function AgentIntegrations({
 			});
 			setMessage("preview");
 		} catch (e) {
-			setError(String(e));
+			console.error("Could not send the test alert:", e);
+			setError(errorMessage(e, t("agentIntegrations.failed")));
 		}
 	};
 	return (
@@ -208,7 +216,9 @@ export function AgentIntegrations({
 										{needsUpdate
 											? agent === "opencode"
 												? t("agentIntegrations.updateOpenCode")
-												: t("agentIntegrations.updateActivity")
+												: installed
+													? t("agentIntegrations.oldConnection")
+													: t("agentIntegrations.updateActivity")
 											: installed
 												? verifiedAt != null
 													? t("agentIntegrations.connected")
@@ -232,12 +242,14 @@ export function AgentIntegrations({
 								)}
 								<button
 									type="button"
-									className="settings-button"
+									className={needsUpdate ? "settings-button agent-update" : "settings-button"}
 									disabled={busy || !!status.error}
 									onClick={() => void configure(integration)}
 								>
 									{needsUpdate
-										? t("agentIntegrations.update")
+										? installed
+											? t("agentIntegrations.updateConnection")
+											: t("agentIntegrations.update")
 										: installed
 											? t("agentIntegrations.disconnect")
 											: agent === "codex"
@@ -303,7 +315,7 @@ export function AgentIntegrations({
 			)}
 			{(error || status?.error) && (
 				<p className="agent-note is-error" role="alert">
-					{error || status?.error}
+					{error || errorMessage(status?.error, t("agentIntegrations.failed"))}
 				</p>
 			)}
 			<p className="agent-note">

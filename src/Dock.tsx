@@ -22,6 +22,7 @@ import {
 	Cpu,
 	Eye,
 	EyeOff,
+	File,
 	Flower,
 	Flower2,
 	FolderOpen,
@@ -50,9 +51,18 @@ import {
 	Trash2,
 	Undo2,
 	X,
+	Zap,
 	type LucideIcon
 } from "lucide-react";
+import { emitTo } from "@tauri-apps/api/event";
 import { listen } from "./tauriEvent";
+import { errorCode, errorMessage } from "./errorMessages";
+import { wheelSteps } from "./hudSide";
+import { dockStep } from "./dockKeyboard";
+import { jumpRows, type JumpListData } from "./dockJumpList";
+import { WHEEL_VOLUME_STEP, sessionsOf } from "./dockWheel";
+import { useBatterySaver } from "./hooks/useBatterySaver";
+import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./Dock.css";
@@ -318,7 +328,7 @@ type Over = {
 } &
 	// `hung` is a window of its program that stopped answering.
 	(
-		| { kind: "menu"; target: MenuTarget; hung?: number }
+		| { kind: "menu"; target: MenuTarget; hung?: number; jumps?: JumpListData }
 		| { kind: "folder"; extra: DockExtra }
 		| { kind: "group"; id: string }
 		| { kind: "flower"; app: AppInfo }
@@ -377,7 +387,7 @@ const Dock = memo(function Dock() {
 					pinsRef.current = previous;
 					setPinnedApps(previous);
 				}
-				showActionError(t("dock.toast.actionFailed"));
+				showActionError(error);
 			});
 	};
 	const [activeApps, setActiveApps] = useState<AppInfo[]>([]);
@@ -472,6 +482,17 @@ const Dock = memo(function Dock() {
 	const [dockFolderStack, setDockFolderStack] = useState(
 		() => localStorage.getItem("bloom-dock-folder-stack") === "true"
 	);
+	const [middleClick, setMiddleClick] = useState(
+		() => localStorage.getItem("bloom-dock-middle-click") || "new"
+	);
+	const jumpList = useFlag("bloom-dock-jumplist-enabled", true);
+	const batterySaver = useBatterySaver();
+	useEffect(() => {
+		// Pictures left over from before a reload of this window.
+		invoke("clear_live_thumbnails", {
+			targetLabel: getCurrentWebviewWindow().label
+		}).catch(() => {});
+	}, []);
 	const [startIcon, setStartIcon] = useState(
 		() => localStorage.getItem("bloom-start-icon") || "default"
 	);
@@ -526,7 +547,7 @@ const Dock = memo(function Dock() {
 	const [isExpanded, setIsExpanded] = useState(false);
 	const [startupAnimating, setStartupAnimating] = useState(false);
 	const [customIcons, setCustomIcons] = useState<Record<string, string>>({});
-	const [toast, setToast] = useState<string | null>(null);
+	const [toast, setToast] = useState<{ text: string; action?: () => void } | null>(null);
 	const iconPickerTargetRef = useRef<string | null>(null);
 	const toastTimerRef = useRef<any>(null);
 	const dockRef = useRef<HTMLDivElement>(null);
@@ -576,7 +597,17 @@ const Dock = memo(function Dock() {
 
 	const isCurrentlyHovered = isDockHovered || isEdgeHovered;
 	const [interactionState, setInteractionState] = useState<"active" | "grace" | "none">("none");
-	const isAnyInteraction = isCurrentlyHovered || !!over || popupOpen || nativeMenuOpen;
+	/** The bar has the keyboard (Win+T). */
+	const [keyboard, setKeyboard] = useState(false);
+	const isAnyInteraction =
+		isCurrentlyHovered || !!over || popupOpen || nativeMenuOpen || keyboard || !!toast?.action;
+	/** Counts the calls for attention, to bring a hidden bar out for a moment. */
+	const [alertPeek, setAlertPeek] = useState(0);
+	useEffect(() => {
+		if (!alertPeek) return;
+		const timer = setTimeout(() => setAlertPeek(0), 2500);
+		return () => clearTimeout(timer);
+	}, [alertPeek]);
 
 	const previewTimerRef = useRef<any>(null);
 	/** The last picture of each window and when it was last used, to show at once. */
@@ -603,6 +634,7 @@ const Dock = memo(function Dock() {
 		focusMode ||
 		(!onboardingReveal &&
 			!startupAnimating &&
+			!alertPeek &&
 			((effectiveDockMode === "smart" && isOverlapped && interactionState === "none") ||
 				(effectiveDockMode === "peek" && interactionState === "none")));
 	const dockEnabled = useFlag("bloom-dock-enabled", true);
@@ -694,11 +726,23 @@ const Dock = memo(function Dock() {
 				// Above the bar it takes clicks only where the preview of the windows
 				// or the icons under the lens reach.
 				const previews = previewData ? dockRef.current.querySelectorAll(".dock-preview") : [];
+				// A toast with a button has to take the click too.
+				const button = toast?.action ? document.querySelector(".dock-toast") : null;
+				const toastBox = button?.getBoundingClientRect();
 				const top = Math.round(
 					Math.min(
 						rect.y - lensLift,
+						...(toastBox ? [toastBox.y - 10] : []),
 						...Array.from(previews, (preview) => preview.getBoundingClientRect().y)
 					)
+				);
+				const left = Math.min(
+					Math.round(rect.x) - (previewData ? 500 : 0),
+					...(toastBox ? [Math.round(toastBox.left)] : [])
+				);
+				const right = Math.max(
+					Math.round(rect.x) + Math.round(rect.width) + (previewData ? 500 : 0),
+					...(toastBox ? [Math.round(toastBox.right)] : [])
 				);
 				const content = dockRef.current.querySelector<HTMLElement>(".dock-reorder-container");
 				const style = getComputedStyle(dockRef.current);
@@ -711,9 +755,9 @@ const Dock = memo(function Dock() {
 					: null;
 				const geometry = {
 					rect: {
-						x: Math.round(rect.x) - (previewData ? 500 : 0),
+						x: left,
 						y: top,
-						width: Math.round(rect.width) + (previewData ? 1000 : 0),
+						width: right - left,
 						height: Math.round(rect.bottom) - top
 					},
 					overlapRect: overlap
@@ -751,6 +795,7 @@ const Dock = memo(function Dock() {
 		isHidden,
 		isExpanded,
 		previewData,
+		toast,
 		lensLift,
 		monitorId,
 		viewportWidth,
@@ -974,6 +1019,10 @@ const Dock = memo(function Dock() {
 		"bloom-dock-separator-enabled": { set: setDockSeparatorEnabled, defaultValue: true },
 		"bloom-dock-adaptive": { set: setDockAdaptive, defaultValue: false },
 		"bloom-dock-task-view": { set: setDockTaskView, defaultValue: false },
+		"bloom-dock-middle-click": {
+			set: (v) => setMiddleClick(String(v)),
+			defaultValue: "new"
+		},
 		"bloom-dock-folder-stack": { set: setDockFolderStack, defaultValue: false },
 		"bloom-start-icon": { set: setStartIcon, defaultValue: "default" },
 		"bloom-scale": { set: setScale, defaultValue: 1 },
@@ -1007,11 +1056,22 @@ const Dock = memo(function Dock() {
 	// The program in front. While a menu or a popup of the Dock has the keyboard,
 	// it is still the one the user was in.
 	const holdsKeyboard = useRef(false);
-	holdsKeyboard.current = !!over || popupOpen || nativeMenuOpen;
+	holdsKeyboard.current = !!over || popupOpen || nativeMenuOpen || keyboard;
+	const frontRef = useRef(frontWindow);
+	frontRef.current = frontWindow;
+	/** The windows calling for attention. */
+	const [calling, setCalling] = useState<ReadonlySet<number>>(new Set());
+	const flashAlerts = useFlag("bloom-dock-flash-alerts", true);
+	const stopCalling = (gone: (hwnd: number) => boolean) =>
+		setCalling((now) => {
+			const next = [...now].filter((hwnd) => !gone(hwnd));
+			return next.length === now.size ? now : new Set(next);
+		});
 	useEffect(() => {
 		let heard = false;
 		const unlisten = listen<number>("active-window-changed", ({ payload }) => {
 			heard = true;
+			stopCalling((hwnd) => hwnd === payload);
 			if (!holdsKeyboard.current) setFrontWindow(payload);
 		});
 		invoke<number>("get_active_window_hwnd")
@@ -1114,6 +1174,8 @@ const Dock = memo(function Dock() {
 			const open = new Set(
 				running.flatMap((app) => windowsOf(app).map((hwnd) => `${app.path}-${hwnd}`))
 			);
+			const openWindows = new Set(running.flatMap(windowsOf));
+			stopCalling((hwnd) => !openWindows.has(hwnd));
 			for (const key of windowIconKeysRef.current) {
 				if (open.has(key)) continue;
 				windowIconKeysRef.current.delete(key);
@@ -1247,10 +1309,7 @@ const Dock = memo(function Dock() {
 				setCustomIcons((prev) => ({ ...prev, [target]: newIcon }));
 			} catch (err) {
 				console.error("Failed to set custom icon:", err);
-				const msg = t("dock.toast.setIconFailed");
-				if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-				setToast(msg);
-				toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+				showActionError(errorMessage(err, t("dock.toast.setIconFailed")), true);
 			}
 		};
 		reader.readAsDataURL(file);
@@ -1291,7 +1350,7 @@ const Dock = memo(function Dock() {
 			// the card only when that window disappears from the dock.
 		} catch (err) {
 			console.error("Failed to close window:", err);
-			showActionError(t("dock.toast.actionFailed"));
+			showActionError(err);
 		}
 	};
 
@@ -1322,7 +1381,7 @@ const Dock = memo(function Dock() {
 		} catch (e) {
 			stopLaunch(itemKey(app));
 			console.error(`Failed to interact with ${app.name}:`, e);
-			showActionError(null);
+			showOpenError(app, e);
 		}
 	};
 
@@ -1332,7 +1391,7 @@ const Dock = memo(function Dock() {
 			await invoke("launch_new_instance", { appPath: app.path, appName: app.name });
 		} catch (e) {
 			console.error(`Failed to launch a new instance of ${app.name}:`, e);
-			showActionError(null);
+			showOpenError(app, e);
 		}
 	};
 
@@ -1364,7 +1423,11 @@ const Dock = memo(function Dock() {
 		if (e.button !== 1) return;
 		e.preventDefault();
 		e.stopPropagation();
-		handleNewInstance(app);
+		const hwnds = windowsOf(app);
+		if (middleClick !== "close" || app.is_background || !hwnds.length)
+			return void handleNewInstance(app);
+		const hwnd = hwnds.includes(frontWindow) ? frontWindow : hwnds[0];
+		invoke("close_window", { hwnd }).catch(showActionError);
 	};
 
 	/** Pins apps at `index` among the stored pins (the end by default),
@@ -1437,13 +1500,28 @@ const Dock = memo(function Dock() {
 	const popupRef = useRef<HTMLDivElement>(null);
 	const trayPopupRef = useRef<HTMLDivElement>(null);
 
-	// Backend errors are English: log them, show the generic text. `localized`
+	const showToast = (text: string, action?: () => void) => {
+		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+		setToast({ text, action });
+		// With a button it stays long enough to be reached.
+		toastTimerRef.current = setTimeout(() => setToast(null), action ? 8000 : 5000);
+	};
+
+	// Backend errors are English: log them, say what their code means. `localized`
 	// marks a message already translated by the caller.
 	const showActionError = (error: unknown, localized = false) => {
 		if (!localized && error) console.error(error);
-		if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-		setToast(localized && typeof error === "string" ? error : t("dock.toast.actionFailed"));
-		toastTimerRef.current = setTimeout(() => setToast(null), 5000);
+		showToast(localized && typeof error === "string" ? error : errorMessage(error));
+	};
+
+	/** Opening failed: a pin whose program is gone offers to leave the Dock. */
+	const showOpenError = (app: AppInfo, error: unknown) => {
+		if (errorCode(error) !== "ERR_NOT_FOUND" || !app.is_pinned || app.path === "start")
+			return showActionError(error);
+		showToast(errorMessage(error), () => {
+			setToast(null);
+			void togglePin(app);
+		});
 	};
 
 	// An app can register several tray icons (NVIDIA Settings and its GPU
@@ -1533,10 +1611,23 @@ const Dock = memo(function Dock() {
 		if (target.kind === "dock") anchor.x = e.clientX;
 		const opened: Over = { kind: "menu", key, target, ...anchor };
 		setOver(opened);
-		if (target.kind === "app") {
-			void hungWindow(windowsOf(target.app)).then((hung) => {
-				if (hung) setOver((now) => (now === opened ? { ...opened, hung } : now));
-			});
+		if (target.kind !== "app") return;
+		// Whatever arrives later is for this opening of the menu only.
+		const add = (extra: { hung?: number; jumps?: JumpListData }) =>
+			setOver((now) =>
+				now?.kind === "menu" && now.target === target ? { ...now, ...extra } : now
+			);
+		const { app } = target;
+		void hungWindow(windowsOf(app)).then((hung) => {
+			if (hung) add({ hung });
+		});
+		if (jumpList && app.path !== "start" && app.path !== "bloom-settings") {
+			invoke<JumpListData>("get_jump_list", {
+				appId: isIdentifier(app.path) ? app.path : null,
+				exePath: fileOfApp(app) ?? app.path
+			})
+				.then((jumps) => add({ jumps }))
+				.catch(() => {});
 		}
 	};
 
@@ -1657,7 +1748,7 @@ const Dock = memo(function Dock() {
 
 	const emptyRecycleBin = () => {
 		invoke("empty_recycle_bin")
-			.catch(() => showActionError(null))
+			.catch(showActionError)
 			.finally(() => setDockExtrasRevision((r) => r + 1));
 	};
 
@@ -1716,6 +1807,7 @@ const Dock = memo(function Dock() {
 	const menuGroups = ({
 		target,
 		hung,
+		jumps,
 		...place
 	}: Extract<Over, { kind: "menu" }>): DockMenuItem[][] => {
 		const system = (rows: [string, string, LucideIcon][]) =>
@@ -1922,6 +2014,25 @@ const Dock = memo(function Dock() {
 		const hwnds = windowsOf(app);
 		const hidden = hiddenBackgroundPaths.includes(app.path.toLowerCase());
 		const file = fileOfApp(app);
+		const { recent, tasks } = jumpRows(jumps);
+		const jumpGroup = (
+			id: string,
+			title: string,
+			icon: LucideIcon,
+			items: typeof recent
+		): DockMenuItem[] =>
+			items.map((item, index) => ({
+				id: `${id}-${index}`,
+				title: index ? undefined : title,
+				label: item.title,
+				icon,
+				run: () =>
+					invoke("launch_jump_list_item", {
+						path: item.path,
+						args: item.args,
+						workingDir: item.working_dir
+					}).catch(showActionError)
+			}));
 		// Windows' own desktop and Bloom are not theirs to end.
 		const canEnd = !/(^|[\\/])(explorer|bloom)(\.exe)?$|^com\.sehaz\.bloom$|^bloom-settings$/i.test(
 			app.path
@@ -1941,6 +2052,8 @@ const Dock = memo(function Dock() {
 					]
 				: [],
 			bloom,
+			jumpGroup("recent", t("dock.jumpList.recent"), File, recent),
+			jumpGroup("task", t("dock.jumpList.actions"), Zap, tasks),
 			[
 				...(app.is_pinned && customIcons[iconKey]
 					? [
@@ -2009,7 +2122,7 @@ const Dock = memo(function Dock() {
 								id: "new",
 								label: t("dock.menu.openNewInstance"),
 								icon: AppWindow,
-								hint: t("dock.menu.middleClick"),
+								hint: middleClick === "new" ? t("dock.menu.middleClick") : undefined,
 								run: () => void handleNewInstance(app)
 							}
 						]
@@ -2051,6 +2164,10 @@ const Dock = memo(function Dock() {
 							label: tCount("dock.menu.closeWindows", hwnds.length),
 							icon: X,
 							danger: true,
+							hint:
+								middleClick === "close" && hwnds.length === 1
+									? t("dock.menu.middleClick")
+									: undefined,
 							run: () => void closeWindows(hwnds)
 						}
 					]
@@ -2073,6 +2190,7 @@ const Dock = memo(function Dock() {
 		const unlisten = listen("dock-dismiss-menu", () => {
 			closeMenu();
 			closePopup();
+			setKeyboard(false);
 		});
 		return () => {
 			unlisten.then((f) => f());
@@ -2569,15 +2687,14 @@ const Dock = memo(function Dock() {
 			if (!drag || !point) return;
 			if (drag.pinning) {
 				const stored = storedIndex(insertionIndex(point.x, pinnedCenters()));
-				const pins = await invoke<AppInfo[]>("dock_pins_for_dropped", { items }).catch(() => null);
-				if (!pins) fail(null);
-				else if (pins.length) pin(pins, stored);
+				const pins = await invoke<AppInfo[]>("dock_pins_for_dropped", { items }).catch(fail);
+				if (pins?.length) pin(pins, stored);
 				return;
 			}
 			const app = appFor(keyAt(point.x, point.y));
 			const files = droppedFiles(items);
 			if (!app || !files.length) return;
-			invoke("open_files_with_app", { appPath: app.path, files }).catch(() => fail(null));
+			invoke("open_files_with_app", { appPath: app.path, files }).catch((error) => fail(error));
 		};
 		const unlisten = listen<DockDragEvent>("dock-drag", ({ payload }) => {
 			if (payload.kind === "enter") {
@@ -2727,6 +2844,20 @@ const Dock = memo(function Dock() {
 		else if (!strayed.current && isTremble(info)) void handleAppClick(app);
 	};
 
+	const livePeek = useFlag("bloom-dock-live-peek", false);
+	const peekedRef = useRef<number | null>(null);
+	/** Asks the overlay of this display to show a window at real size, or to stop. */
+	const peekWindow = (hwnd: number | null) => {
+		const next = livePeek && !batterySaver ? hwnd : null;
+		if (next === peekedRef.current) return;
+		peekedRef.current = next;
+		const overlay = getCurrentWebviewWindow().label.replace(/^dock/, "overlay");
+		emitTo(overlay, "bloom-live-peek", { hwnd: next }).catch(() => {});
+	};
+	useEffect(() => {
+		if (!previewData || barGone) now.current.peekWindow(null);
+	}, [previewData, barGone]);
+
 	// The icons get the same functions every time, so only the ones that change
 	// are drawn; these find what the Dock does now.
 	const doing = {
@@ -2740,7 +2871,8 @@ const Dock = memo(function Dock() {
 		handleMiddleClick,
 		openMenu,
 		handleClosePreview,
-		showActionError
+		showActionError,
+		peekWindow
 	};
 	const now = useRef(doing);
 	now.current = doing;
@@ -2783,7 +2915,8 @@ const Dock = memo(function Dock() {
 				setHoveredApp(null);
 				setPreviewData(null);
 			},
-			closeWindow: (hwnd) => void now.current.handleClosePreview(hwnd)
+			closeWindow: (hwnd) => void now.current.handleClosePreview(hwnd),
+			peekWindow: (hwnd) => now.current.peekWindow(hwnd)
 		};
 	}, []);
 
@@ -2797,6 +2930,8 @@ const Dock = memo(function Dock() {
 		const handleBlur = () => {
 			closeMenu();
 			closePopup();
+			// Another program is in front: the keyboard is its.
+			setKeyboard(false);
 		};
 		window.addEventListener("blur", handleBlur);
 		return () => window.removeEventListener("blur", handleBlur);
@@ -2890,6 +3025,163 @@ const Dock = memo(function Dock() {
 		return () => clearTimeout(previewTimerRef.current);
 	}, [hoveredApp, isDragging, dockItems, dockPreviewEnabled, over]);
 
+	// ── Keyboard ──
+	/** The icon the arrows are on, and the only one Tab reaches. */
+	const [navKey, setNavKey] = useState<string | null>(null);
+	const navKeyRef = useRef(navKey);
+	navKeyRef.current = navKey;
+	const navItems = () =>
+		Array.from(dockRef.current?.querySelectorAll<HTMLElement>("[data-dock-nav]") ?? []);
+	const focusNav = () => {
+		const items = navItems();
+		const item = items.find((el) => el.dataset.dockNav === navKeyRef.current) ?? items[0];
+		item?.focus({ preventScroll: true });
+	};
+	const overlaid = !!over || popupOpen;
+	// Borrowed while nothing over the bar holds it, so closing a menu comes back to
+	// its icon; letting go of it gives it back to the program in front before.
+	useEffect(() => {
+		if (keyboard && !overlaid) return borrowKeyboard(focusNav);
+	}, [keyboard, overlaid]);
+	// The focused icon can go: its program closed.
+	useEffect(() => {
+		if (keyboard && !overlaid && !dockRef.current?.contains(document.activeElement)) focusNav();
+	}, [dockItems, dockExtras, dockGroups]);
+	useEffect(() => {
+		if (barGone) setKeyboard(false);
+	}, [barGone]);
+	const focusModeRef = useRef(focusMode);
+	focusModeRef.current = focusMode;
+	useEffect(() => {
+		const unlisten = listen("dock-keyboard-focus", () => {
+			if (focusModeRef.current) return;
+			setKeyboard(true);
+			focusNav();
+		});
+		return () => {
+			void unlisten.then((stop) => stop());
+		};
+	}, []);
+	const handleKeyDown = (e: React.KeyboardEvent) => {
+		if (!keyboard || overlaid) return;
+		const items = navItems();
+		const item = (e.target as HTMLElement).closest<HTMLElement>("[data-dock-nav]");
+		if (e.key === "Escape") {
+			e.preventDefault();
+			(document.activeElement as HTMLElement | null)?.blur();
+			return setKeyboard(false);
+		}
+		if (e.key === "Tab") return e.preventDefault();
+		// A real button clicks itself. The menu key and Shift+F10 need nothing here.
+		if ((e.key === "Enter" || e.key === " ") && item && !(item instanceof HTMLButtonElement)) {
+			e.preventDefault();
+			if (!e.repeat) item.click();
+			return;
+		}
+		const next = dockStep(e.key, item ? items.indexOf(item) : -1, items.length);
+		if (next === null) return;
+		e.preventDefault();
+		items[next].focus({ preventScroll: true });
+	};
+
+	// ── Calls for attention ──
+	const dockItemsRef = useRef(dockItems);
+	dockItemsRef.current = dockItems;
+	useEffect(() => {
+		const unlisten = listen<{ hwnd: number; flashing: boolean }>("window-flash", ({ payload }) => {
+			const { hwnd, flashing } = payload;
+			if (!flashing) return stopCalling((other) => other === hwnd);
+			if (hwnd === frontRef.current) return;
+			setCalling((now) => (now.has(hwnd) ? now : new Set(now).add(hwnd)));
+			if (
+				localStorage.getItem("bloom-dock-flash-alerts") !== "false" &&
+				dockItemsRef.current.some((app) => windowsOf(app).includes(hwnd))
+			)
+				setAlertPeek((n) => n + 1);
+		});
+		return () => {
+			void unlisten.then((stop) => stop());
+		};
+	}, []);
+	const isCalling = (app: AppInfo) =>
+		flashAlerts && !focusMode && windowsOf(app).some((hwnd) => calling.has(hwnd));
+
+	// ── Wheel ──
+	const wheelVolume = useFlag("bloom-dock-wheel-volume", false);
+	const [volumeNote, setVolumeNote] = useState<{ key: string; percent: number } | null>(null);
+	useEffect(() => {
+		if (!volumeNote) return;
+		const timer = setTimeout(() => setVolumeNote(null), 1200);
+		return () => clearTimeout(timer);
+	}, [volumeNote]);
+	/** One run of the wheel over the same place: its level and what it changes. */
+	const wheelRef = useRef<{
+		key: string;
+		at: number;
+		rest: number;
+		steps: number;
+		level?: number;
+		pids: number[];
+	} | null>(null);
+	const sendVolume = useTrailingThrottle((pids: number[] | null, volume: number) => {
+		if (!pids) invoke("set_volume", { volume }).catch(() => {});
+		else for (const pid of pids) invoke("set_app_volume", { pid, volume }).catch(() => {});
+	}, 60);
+	const turnVolume = (key: string) => {
+		const gesture = wheelRef.current;
+		if (!gesture || gesture.key !== key || gesture.level === undefined || !gesture.steps) return;
+		gesture.level = Math.min(1, Math.max(0, gesture.level + gesture.steps * WHEEL_VOLUME_STEP));
+		gesture.steps = 0;
+		// The master volume has its own bar on screen (volume-change).
+		if (key) setVolumeNote({ key, percent: Math.round(gesture.level * 100) });
+		sendVolume(key ? gesture.pids : null, gesture.level);
+	};
+	const handleWheel = (e: React.WheelEvent) => {
+		if (!wheelVolume || over || popupOpen) return;
+		const target = e.target as Element;
+		const icon = target.closest<HTMLElement>("[data-dock-key]");
+		// The previews scroll, and the other icons have no volume.
+		if (target.closest(".dock-preview") || (!icon && target.closest(".dock-icon-wrapper, button")))
+			return;
+		const key = icon?.dataset.dockKey ?? "";
+		const app = key ? dockItems.find((item) => itemKey(item) === key) : undefined;
+		if (key && !app) return;
+		let gesture = wheelRef.current;
+		if (!gesture || gesture.key !== key || e.timeStamp - gesture.at > 600) {
+			const started = { key, at: e.timeStamp, rest: 0, steps: 0, pids: [] as number[] };
+			gesture = wheelRef.current = started;
+			const ready = (level: number) => {
+				if (wheelRef.current !== started) return;
+				wheelRef.current.level = level;
+				turnVolume(key);
+			};
+			if (app) {
+				invoke<{ pid: number; process_path: string | null; volume: number }[]>("get_audio_sessions")
+					.then((sessions) => {
+						const own = sessionsOf(app, sessions);
+						started.pids = own.map((session) => session.pid);
+						if (own.length) ready(own[0].volume);
+					})
+					.catch(() => {});
+			} else {
+				invoke<{ volume: number }>("get_volume_state")
+					.then((state) => ready(state.volume))
+					.catch(() => {});
+			}
+		}
+		const [steps, rest] = wheelSteps(gesture.rest, e.deltaY);
+		gesture.at = e.timeStamp;
+		gesture.rest = rest;
+		gesture.steps += steps;
+		if (!steps) return;
+		if (app) {
+			// Its name shows the level: the windows' preview would cover it.
+			clearTimeout(previewTimerRef.current);
+			setPreviewData(null);
+		}
+		turnVolume(key);
+	};
+
 	/** Marks the program in front (see .is-front in Dock.css). */
 	const frontClass = (app: AppInfo) =>
 		dockActiveStyle !== "none" && windowsOf(app).includes(frontWindow)
@@ -2939,6 +3231,19 @@ const Dock = memo(function Dock() {
 
 	const renderApp = (app: AppInfo, marks: string, dots: boolean) => {
 		const key = itemKey(app);
+		const badge = dockBadges ? (badgeCounts[key] ?? 0) : 0;
+		const calls = isCalling(app);
+		const label = [
+			app.name,
+			dots &&
+				(app.is_background
+					? t("ui.dock.runningInBackground")
+					: tCount("ui.dock.countOpenWindows", app.all_hwnds?.length ?? 1)),
+			badge > 0 && tCount("dock.badge.unread", badge),
+			calls && t("dock.a11y.attention")
+		]
+			.filter(Boolean)
+			.join(", ");
 		return (
 			<DockAppItem
 				key={key}
@@ -2948,18 +3253,46 @@ const Dock = memo(function Dock() {
 				bloom={isBloomItself(app)}
 				look={lookOf(app)}
 				tone={dockIconTone}
-				marks={`${frontClass(app)}${dropTargetKey === key ? " dock-drop-target" : ""}${marks}`}
+				marks={`${frontClass(app)}${dropTargetKey === key ? " dock-drop-target" : ""}${calls ? " is-calling" : ""}${marks}`}
 				front={windowsOf(app).includes(frontWindow)}
 				raised={raised(key)}
 				launching={isLaunching(key)}
 				named={named(key)}
 				preview={previewData?.id === key ? previewData.previews : null}
 				dots={dots}
-				badge={dockBadges ? (badgeCounts[key] ?? 0) : 0}
+				badge={badge}
+				label={label}
+				tabbable={key === tabKey}
+				note={
+					volumeNote?.key === key
+						? t("dock.wheel.level", { name: app.name, percent: volumeNote.percent })
+						: undefined
+				}
 				actions={itemActions}
 			/>
 		);
 	};
+
+	// In the order of the bar: Tab reaches the first until the arrows move.
+	const extraKeys = dockExtras.map((extra) => extra.id);
+	const navKeys = [
+		startItem && itemKey(startItem),
+		dockTaskView && "task-view",
+		...(dockExtrasPosition === "left" ? extraKeys : []),
+		...pinnedItems.map(itemKey),
+		...dockGroups.map((group) => `group:${group.id}`),
+		...unpinnedItems.map(itemKey),
+		...(dockExtrasPosition === "right" ? extraKeys : []),
+		dockShowHiddenIcons && "tray-overflow",
+		"desktop"
+	].filter(Boolean) as string[];
+	const tabKey = navKey && navKeys.includes(navKey) ? navKey : navKeys[0];
+	const navProps = (key: string, label: string) => ({
+		"data-dock-nav": key,
+		role: "button",
+		"aria-label": label,
+		tabIndex: key === tabKey ? 0 : -1
+	});
 
 	const catalog = dockIconStyle === "bloom" ? flowerCatalog() : null;
 	const renderExtra = (extra: DockExtra) => (
@@ -2969,6 +3302,7 @@ const Dock = memo(function Dock() {
 			animate={{ opacity: 1, scale: 1 }}
 			className={`dock-icon-wrapper${raisedClass(extra.id)}`}
 			data-extra-id={extra.id}
+			{...navProps(extra.id, dockExtraDisplayName(extra))}
 			onContextMenu={(e) => openMenu(e, extra.id, { kind: "extra", extra })}
 			onMouseEnter={() => setHoveredApp(extra.id)}
 			onMouseLeave={() => {
@@ -3037,6 +3371,7 @@ const Dock = memo(function Dock() {
 				animate={{ opacity: 1, scale: 1 }}
 				className={`dock-icon-wrapper${raisedClass(groupKey)}${dropTargetKey === groupKey ? " dock-drop-target" : ""}`}
 				data-group-id={group.id}
+				{...navProps(groupKey, group.name)}
 				onContextMenu={(e) => openMenu(e, groupKey, { kind: "group", group })}
 				onMouseEnter={() => setHoveredApp(groupKey)}
 				onMouseLeave={() => {
@@ -3108,7 +3443,15 @@ const Dock = memo(function Dock() {
 					ref={dockRef}
 					onUpdate={() => updateDockRectRef.current()}
 					onAnimationComplete={() => updateDockRectRef.current()}
-					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""}`}
+					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""} ${keyboard ? "dock-keyboard" : ""}`}
+					onKeyDown={handleKeyDown}
+					onFocus={(e) => {
+						const item = (e.target as Element).closest<HTMLElement>("[data-dock-nav]");
+						if (item) setNavKey(item.dataset.dockNav!);
+					}}
+					// The mouse takes over.
+					onPointerDown={() => setKeyboard(false)}
+					onWheel={handleWheel}
 					onMouseEnter={() => setIsDockHovered(true)}
 					onMouseMove={
 						lensOn
@@ -3182,6 +3525,7 @@ const Dock = memo(function Dock() {
 											scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
 										}}
 										className={`dock-icon-wrapper${raisedClass(itemKey(startItem))}`}
+										{...navProps(itemKey(startItem), t("dock.tooltip.start"))}
 										onContextMenu={(e) =>
 											openMenu(e, itemKey(startItem), { kind: "app", app: startItem })
 										}
@@ -3215,6 +3559,7 @@ const Dock = memo(function Dock() {
 										initial={{ opacity: 0, scale: 0 }}
 										animate={{ opacity: 1, scale: 1 }}
 										className={`dock-icon-wrapper${raisedClass("task-view")}`}
+										{...navProps("task-view", t("ui.dock.taskView"))}
 										onContextMenu={(e) => openMenu(e, "task-view", { kind: "task-view" })}
 										onClick={(e) => {
 											e.stopPropagation();
@@ -3286,6 +3631,8 @@ const Dock = memo(function Dock() {
 										ref={trayButtonRef}
 										className="dock-icon-wrapper dock-tray-toggle"
 										type="button"
+										data-dock-nav="tray-overflow"
+										tabIndex={tabKey === "tray-overflow" ? 0 : -1}
 										aria-label={t("dock.tray.title")}
 										aria-expanded={showTrayPopup}
 										aria-haspopup="dialog"
@@ -3316,6 +3663,8 @@ const Dock = memo(function Dock() {
 					{isExpanded && !isHidden && (
 						<button
 							type="button"
+							data-dock-nav="desktop"
+							tabIndex={tabKey === "desktop" ? 0 : -1}
 							className="dock-desktop-corner"
 							aria-label={t("dock.menu.showDesktop")}
 							title={t("dock.menu.showDesktop")}
@@ -3519,14 +3868,19 @@ const Dock = memo(function Dock() {
 			<AnimatePresence>
 				{toast && (
 					<m.div
-						className="dock-toast"
+						className={`dock-toast${toast.action ? " has-action" : ""}`}
 						role="status"
 						initial={{ opacity: 0, y: 10 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 10 }}
 						transition={{ duration: 0.2 }}
 					>
-						{toast}
+						{toast.text}
+						{toast.action && (
+							<button type="button" onClick={toast.action}>
+								{t("ui.dock.removeFromDock")}
+							</button>
+						)}
 					</m.div>
 				)}
 			</AnimatePresence>

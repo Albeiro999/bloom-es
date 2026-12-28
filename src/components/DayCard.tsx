@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { BloomApp } from "../bloomIcons/types";
 import { partOfDay, type PartOfDay } from "../dayGreeting";
 import { useForecast, weatherIconForCode } from "../hooks/useWeather";
-import { getLocale, t, useTranslation } from "../i18n";
+import { getFormatLocale, t, useTranslation } from "../i18n";
 import { remindersOn, type Reminder } from "../reminders";
 import { lookAhead } from "../weather";
 import { BloomBadge } from "./BloomBadge";
@@ -65,7 +65,7 @@ export function DayCard({ weather, clock24h, reminders, onClose }: DayCardProps)
 	const part = partOfDay(now);
 	const left = reminders && remindersOn(reminders, now).filter(({ at }) => at > now.getTime());
 	const time = (at: number) =>
-		new Date(at).toLocaleTimeString(getLocale(), {
+		new Date(at).toLocaleTimeString(getFormatLocale(), {
 			hour: "numeric",
 			minute: "2-digit",
 			hour12: !clock24h
@@ -80,7 +80,7 @@ export function DayCard({ weather, clock24h, reminders, onClose }: DayCardProps)
 					<span>
 						<strong>{t(`notch.day.${part}`)}</strong>
 						<span className="day-date">
-							{now.toLocaleDateString(getLocale(), {
+							{now.toLocaleDateString(getFormatLocale(), {
 								weekday: "long",
 								day: "numeric",
 								month: "long"

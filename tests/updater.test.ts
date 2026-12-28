@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+	canInstallDirectly,
 	compareVersions,
 	findNewRelease,
 	hasNews,
@@ -112,4 +113,30 @@ test("What's new opens once for each 4.x, not for its fixes", () => {
 	expect(hasNews("4.0.0", "4.0.0")).toBe(false);
 	expect(hasNews("4.0.0", "4.0.1")).toBe(false);
 	expect(hasNews("4.0.1", "4.1.0")).toBe(true);
+});
+
+describe("canInstallDirectly", () => {
+	const globals = globalThis as { window?: unknown };
+	const before = globals.window;
+	afterEach(() => {
+		globals.window = before;
+	});
+	const backend = (invoke: () => Promise<unknown>) => {
+		globals.window = { __TAURI_INTERNALS__: { invoke } };
+	};
+
+	test("only when the signed updater has that version or a later one", async () => {
+		backend(async () => ({ available: true, version: "4.2.0" }));
+		expect(await canInstallDirectly("4.2.0")).toBe(true);
+		expect(await canInstallDirectly("4.1.0")).toBe(true);
+		expect(await canInstallDirectly("4.3.0")).toBe(false);
+		backend(async () => ({ available: false }));
+		expect(await canInstallDirectly("4.2.0")).toBe(false);
+	});
+	test("and not when it fails", async () => {
+		backend(async () => {
+			throw new Error("no key");
+		});
+		expect(await canInstallDirectly("4.2.0")).toBe(false);
+	});
 });

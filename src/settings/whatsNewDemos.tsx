@@ -32,7 +32,7 @@ import { DayCard } from "../components/DayCard";
 import { partOfDay } from "../dayGreeting";
 import type { AppInfo } from "../dockApps";
 import { lensScale } from "../dockLens";
-import { getLocale, t } from "../i18n";
+import { getFormatLocale, t } from "../i18n";
 import { ThemeScene } from "./ThemeScene";
 import { paintOf, THEMES } from "./themes";
 import { hotkeyLabel } from "./types";
@@ -280,7 +280,7 @@ export function SearchDemo({ live, settings }: DemoProps) {
 export function RemindersDemo({ live, settings }: DemoProps) {
 	const text = t("settings.news.demo.reminder");
 	const step = useSteps(live, [typing(text, 1500), 3200]);
-	const time = new Date(2026, 0, 1, 18).toLocaleTimeString(getLocale(), {
+	const time = new Date(2026, 0, 1, 18).toLocaleTimeString(getFormatLocale(), {
 		hour: "numeric",
 		minute: "2-digit",
 		hour12: !settings.timeFormat24h
@@ -532,7 +532,7 @@ export function ControlDemo({ live }: DemoProps) {
 
 export function PrivacyDemo({ live, settings }: DemoProps) {
 	const step = useSteps(live, [1300, 2600, 2600]);
-	const time = new Date(2026, 0, 1, 10, 24).toLocaleTimeString(getLocale(), {
+	const time = new Date(2026, 0, 1, 10, 24).toLocaleTimeString(getFormatLocale(), {
 		hour: "numeric",
 		minute: "2-digit",
 		hour12: !settings.timeFormat24h

@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
+import { useKeyboardLayout } from "../hooks/useKeyboardLayout";
 import { findMyCity } from "../hooks/useWeather";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
@@ -41,6 +42,7 @@ import { claimSearchHotkey } from "../searchHotkey";
 import { ModeSegments } from "../settings/controls";
 import { hotkeyLabel } from "../settings/types";
 import { hexToHsl } from "../theme";
+import type { WidgetConfig } from "./StatusWidgetConfig";
 import { padRect, type RegionRect } from "../windowRegion";
 import { BloomFlower } from "./BloomFlower";
 import { StyleCards } from "./StyleCards";
@@ -147,6 +149,45 @@ function CityRow() {
 				{t(state === "busy" ? "settings.plus.about.checking" : "settings.plus.weather.find")}
 			</button>
 		</div>
+	);
+}
+
+const WIDGETS_KEY = "bloom-status-widgets";
+
+/** For who writes in more than one language: which one, beside the clock. */
+function KeyboardRow({
+	widgets,
+	onChange
+}: {
+	widgets: string;
+	onChange: (widgets: string) => void;
+}) {
+	const [keyboard] = useKeyboardLayout(true);
+	if (!keyboard || keyboard.count < 2) return null;
+	const { left, right } = JSON.parse(widgets) as WidgetConfig;
+	const on = [...left, ...right].includes("keyboard");
+	const without = (side: string[]) => side.filter((id) => id !== "keyboard");
+	return (
+		<label>
+			<span>
+				<b>{t("onboarding.preferences.keyboard")}</b>
+				<small>{t("onboarding.preferences.keyboardText")}</small>
+			</span>
+			<input
+				type="checkbox"
+				role="switch"
+				className="onboarding-switch"
+				checked={on}
+				onChange={() =>
+					onChange(
+						JSON.stringify({
+							left: without(left),
+							right: on ? without(right) : [...right, "keyboard"]
+						})
+					)
+				}
+			/>
+		</label>
 	);
 }
 
@@ -497,6 +538,10 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 									/>
 								</label>
 								<CityRow />
+								<KeyboardRow
+									widgets={values[WIDGETS_KEY]}
+									onChange={(widgets) => choose({ [WIDGETS_KEY]: widgets })}
+								/>
 							</div>
 						)}
 					</m.div>

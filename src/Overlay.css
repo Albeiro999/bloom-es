@@ -157,3 +157,8 @@ body,
 	border-radius: 2px;
 	transition: width 0.3s ease;
 }
+
+/* Windows is saving battery: nothing keeps moving just for looks. */
+html[data-battery-saver="true"] :is(*, *::before, *::after) {
+	animation-iteration-count: 1 !important;
+}

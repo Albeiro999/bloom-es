@@ -68,6 +68,8 @@ export const CONTROL_BUTTON_IDS = [
 
 export const MAX_CONTROL_BUTTONS = 8;
 export const DEFAULT_CONTROL_BUTTONS = "focus,battery,tray,bell,settings,restart";
+/** The ones a new installation starts with. Who already uses Bloom keeps theirs. */
+export const FRESH_CONTROL_BUTTONS = "focus,battery,tray,bell,settings,power";
 
 /** Known button ids, no repeats, at most the maximum, in the saved order. */
 export function cleanControlButtons(val: string | null): string {

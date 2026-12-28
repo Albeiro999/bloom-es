@@ -7,6 +7,7 @@ import {
 	ChevronRight,
 	Coffee,
 	Crop,
+	EthernetPort,
 	LayoutGrid,
 	Leaf,
 	Lock,
@@ -18,6 +19,7 @@ import {
 	Power,
 	RotateCw,
 	Settings,
+	Signal,
 	Sun,
 	SunDim,
 	SunMedium,
@@ -32,6 +34,7 @@ import {
 	type LucideIcon
 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { NetworkStatus } from "../hooks/useNetworkStatus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { wheelSteps } from "../hudSide";
 import { t, tCount, useTranslation } from "../i18n";
@@ -52,6 +55,8 @@ type ButtonId = (typeof CONTROL_BUTTON_IDS)[number];
 export interface ControlCenterProps {
 	/** Null until the first reading. */
 	wifi: { enabled: boolean; connected: boolean; ssid: string | null } | null;
+	/** What the PC is connected through. Null while it is not known. */
+	network: NetworkStatus | null;
 	bluetooth: { enabled: boolean; connectedNames: string[] };
 	dockMode: string;
 	notchMode: string;
@@ -226,6 +231,7 @@ function NetworkCard({
 	name,
 	status,
 	on,
+	pressable = true,
 	hint,
 	openLabel,
 	onToggle,
@@ -235,6 +241,8 @@ function NetworkCard({
 	name: string;
 	status: string;
 	on: boolean;
+	/** Whether a click turns it on or off. */
+	pressable?: boolean;
 	hint: string;
 	openLabel: string;
 	onToggle: () => void;
@@ -252,7 +260,7 @@ function NetworkCard({
 			<button
 				type="button"
 				className="cc-card-toggle"
-				aria-pressed={on}
+				aria-pressed={pressable ? on : undefined}
 				title={hint}
 				onClick={onToggle}
 			>
@@ -404,7 +412,7 @@ function PowerActions({ onClose }: { onClose: () => void }) {
 
 export function ControlCenter(props: ControlCenterProps) {
 	useTranslation();
-	const { wifi, bluetooth, volume, brightness } = props;
+	const { wifi, network, bluetooth, volume, brightness } = props;
 	const [buttons, setButtons] = useState(() =>
 		parseButtons(localStorage.getItem("bloom-control-buttons") ?? DEFAULT_CONTROL_BUTTONS)
 	);
@@ -538,6 +546,9 @@ export function ControlCenter(props: ControlCenterProps) {
 		volume === 0 ? VolumeX : volume < 0.33 ? Volume : volume < 0.67 ? Volume1 : Volume2;
 	const BrightnessIcon = brightness < 34 ? SunDim : brightness < 67 ? SunMedium : Sun;
 	const names = bluetooth.connectedNames;
+	const cut = network !== null && !network.internet;
+	const cable = network?.kind === "ethernet";
+	const openNetworkSettings = () => run("open_app", { appName: "ms-settings:network" });
 
 	if (sheet) {
 		return (
@@ -579,24 +590,43 @@ export function ControlCenter(props: ControlCenterProps) {
 			</div>
 
 			<div className="cc-row">
-				<NetworkCard
-					icon={wifi && !wifi.enabled ? WifiOff : Wifi}
-					name="Wi-Fi"
-					status={
-						!wifi
-							? "…"
-							: !wifi.enabled
-								? t("notch.commandCenter.off")
-								: wifi.connected
-									? (wifi.ssid ?? t("notch.commandCenter.connected"))
-									: t("notch.commandCenter.notConnected")
-					}
-					on={wifi?.enabled ?? false}
-					hint={t("ui.app.leftClickToToggleRightClickForNetworks")}
-					openLabel={t("ui.app.wiFiNetworks")}
-					onToggle={props.onToggleWifi}
-					onOpen={props.onOpenWifi}
-				/>
+				{cable || network?.kind === "cellular" ? (
+					<NetworkCard
+						icon={cable ? EthernetPort : Signal}
+						name={t(cable ? "notch.commandCenter.cable" : "notch.commandCenter.mobile")}
+						status={t(cut ? "notch.commandCenter.noInternet" : "notch.commandCenter.connected")}
+						on={!cut}
+						pressable={false}
+						hint={t("notch.commandCenter.networkSettings")}
+						// The Wi-Fi of a laptop on a cable stays at hand.
+						openLabel={t(
+							wifi?.enabled ? "ui.app.wiFiNetworks" : "notch.commandCenter.networkSettings"
+						)}
+						onToggle={openNetworkSettings}
+						onOpen={wifi?.enabled ? props.onOpenWifi : openNetworkSettings}
+					/>
+				) : (
+					<NetworkCard
+						icon={wifi && !wifi.enabled ? WifiOff : Wifi}
+						name="Wi-Fi"
+						status={
+							!wifi
+								? "…"
+								: cut && (wifi.connected || !wifi.enabled)
+									? t("notch.commandCenter.noInternet")
+									: !wifi.enabled
+										? t("notch.commandCenter.off")
+										: wifi.connected
+											? (wifi.ssid ?? t("notch.commandCenter.connected"))
+											: t("notch.commandCenter.notConnected")
+						}
+						on={wifi?.enabled ?? false}
+						hint={t("ui.app.leftClickToToggleRightClickForNetworks")}
+						openLabel={t("ui.app.wiFiNetworks")}
+						onToggle={props.onToggleWifi}
+						onOpen={props.onOpenWifi}
+					/>
+				)}
 				<NetworkCard
 					icon={Bluetooth}
 					name="Bluetooth"
@@ -652,7 +682,10 @@ export function ControlCenter(props: ControlCenterProps) {
 									more?.();
 								}}
 							>
-								<Icon size={16} strokeWidth={2.1} />
+								<span className="cc-button-face">
+									<Icon size={16} strokeWidth={2.1} />
+								</span>
+								<span className="cc-button-name">{t(`notch.commandCenter.short.${id}`)}</span>
 							</button>
 						);
 					})}

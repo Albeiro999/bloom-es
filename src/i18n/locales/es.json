@@ -71,7 +71,14 @@
 			"profilesRuleApp": "Programa",
 			"profilesRuleFrom": "Desde",
 			"profilesRuleTo": "Hasta",
-			"profilesRuleRemove": "Quitar regla"
+			"profilesRuleRemove": "Quitar regla",
+			"hideFromCapture": "Ocultar Bloom al compartir pantalla",
+			"hideFromCaptureDesc": "Los demás no lo ven, y tampoco sale en tus propias capturas. No es una protección total",
+			"hideFromCaptureFailed": "Windows no pudo ocultar Bloom.",
+			"batterySaver": "Aflojar con ahorro de batería",
+			"batterySaverDesc": "Bloom hace menos mientras Windows ahorra batería",
+			"setupFailed": "No se pudo abrir la bienvenida. Prueba de nuevo.",
+			"tryAgain": "Prueba de nuevo en un momento."
 		},
 		"appearance": {
 			"animatedAurora": "Aurora",
@@ -139,7 +146,20 @@
 				"pill": "Píldora",
 				"glow": "Luz",
 				"none": "Nada"
-			}
+			},
+			"flashAlerts": "Avisar cuando un programa te llama",
+			"flashAlertsDesc": "Su ícono resalta cuando Windows lo haría parpadear en la barra de tareas",
+			"jumplist": "Recientes con clic derecho",
+			"jumplistDesc": "Los archivos recientes y las acciones de cada programa, como en la barra de Windows",
+			"wheelVolume": "Volumen con la rueda",
+			"wheelVolumeDesc": "Gira la rueda del mouse sobre el Dock para cambiar el volumen",
+			"middleClick": "Clic con la rueda sobre un programa",
+			"middleClickNew": "Ventana nueva",
+			"middleClickClose": "Cerrar",
+			"livePreview": "Vistas previas en vivo",
+			"livePreviewDesc": "La ventana se mueve dentro de su vista previa. Si está minimizada, se ve una imagen fija",
+			"livePeek": "Verla a tamaño real",
+			"livePeekDesc": "Deja el puntero sobre una vista previa para ver la ventana en su tamaño real"
 		},
 		"notch": {
 			"behavior": "Cuándo se muestra",
@@ -186,7 +206,16 @@
 			"visualizer": "Visualizador de audio",
 			"visualizerDesc": "Barras que se mueven con la música",
 			"mediaAllDisplays": "Música en todas las Islas",
-			"mediaAllDisplaysDesc": "Apagado, solo se ve en la pantalla principal"
+			"mediaAllDisplaysDesc": "Apagado, solo se ve en la pantalla principal",
+			"wheel": "Rueda del mouse sobre la Isla",
+			"wheelDesc": "Qué hace al girarla",
+			"wheelPanels": "Paneles",
+			"wheelVolume": "Volumen",
+			"offlineBadge": "Marca de sin internet",
+			"offlineBadgeDesc": "La Isla muestra cuando la PC no tiene internet",
+			"notices": "Avisos",
+			"noticesDesc": "Lo que la Isla muestra sola",
+			"noticesNote": "Los recordatorios y el temporizador siempre suenan, porque los pusiste tú."
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -195,7 +224,8 @@
 			"ram": "RAM",
 			"disk": "Disco",
 			"net": "Red",
-			"date": "Fecha"
+			"date": "Fecha",
+			"keyboard": "Idioma del teclado"
 		},
 		"overlays": {
 			"volume": "Barra de volumen",
@@ -227,7 +257,25 @@
 			"exportDialogTitle": "Exportar ajustes de Bloom",
 			"importDialogTitle": "Importar ajustes de Bloom",
 			"esCredit": "Optimizado y mejorado por",
-			"esAuthorTitle": "Bloom Plus de Albeiro999 en GitHub"
+			"esAuthorTitle": "Bloom Plus de Albeiro999 en GitHub",
+			"backup": {
+				"title": "Copia completa",
+				"desc": "Ajustes, programas fijados, grupos y tus íconos, para llevarlos a otra PC",
+				"export": "Exportar",
+				"import": "Importar",
+				"withPersonal": "Incluir notas y recordatorios al exportar",
+				"review": "Revisa esta copia antes de aplicarla",
+				"settings_one": "{{count}} ajuste",
+				"settings_other": "{{count}} ajustes",
+				"icons_one": "{{count}} ícono propio",
+				"icons_other": "{{count}} íconos propios",
+				"present": "Programas que están en esta PC",
+				"missing": "Programas que faltan en esta PC",
+				"skipMissing": "Omitir los programas que faltan",
+				"includePersonal": "Incluir notas y recordatorios",
+				"confirm": "Aplicar",
+				"failed": "No se pudo hacer la copia completa. Prueba de nuevo."
+			}
 		},
 		"dialogs": {
 			"resetTitle": "¿Restablecer los ajustes de Bloom?",
@@ -285,7 +333,9 @@
 				"type": "Escribe tu ciudad",
 				"find": "Buscarla por mi conexión",
 				"findDesc": "Le pregunta a GeoJS dónde está tu conexión a internet, una vez al día. Al borrar la ciudad se apaga",
-				"findFailed": "No se pudo encontrar. Escribe tu ciudad arriba"
+				"findFailed": "No se pudo encontrar. Escribe tu ciudad arriba",
+				"wind": "Velocidad del viento",
+				"windAuto": "Como en Windows"
 			},
 			"privacy": {
 				"title": "Indicador de privacidad",
@@ -445,7 +495,11 @@
 				"reportCopied": "Informe copiado",
 				"reportCopiedDesc": "Pégalo donde pidas ayuda",
 				"reportFailed": "No se pudo copiar. Inténtalo de nuevo.",
-				"original": "Bloom original"
+				"original": "Bloom original",
+				"install": "Instalar",
+				"installing": "Instalando…",
+				"downloading": "Descargando… {{progress}} %",
+				"installFailed": "No se pudo instalar. Descárgala desde GitHub."
 			},
 			"day": {
 				"title": "Saludo del día",
@@ -601,14 +655,19 @@
 				"geoNames": "Nombres y lugares de las ciudades, CC BY 4.0",
 				"geoJs": "La ciudad de una conexión",
 				"lrclib": "Letras sincronizadas",
-				"inter": "La tipografía, SIL Open Font License 1.1"
+				"inter": "La tipografía, SIL Open Font License 1.1",
+				"metNorway": "Datos de clima de respaldo, CC BY 4.0"
 			},
 			"brands": "Los nombres, logotipos e íconos de programas y servicios son de sus dueños. Bloom los muestra solo para reconocerlos y no está asociado con ninguno.",
 			"licenses": "Licencias",
 			"licensesText": "Bloom Plus es software libre con licencia GPL-3.0 y está hecho con el trabajo de todos estos proyectos. Cada nombre abre su página.",
 			"npm": "Interfaz",
 			"crates": "Motor",
-			"seeSource": "ver su página"
+			"seeSource": "ver su página",
+			"weatherBackup": {
+				"title": "Clima de respaldo",
+				"text": "A MET Norway (api.met.no): las coordenadas de tu ciudad, solo mientras Open-Meteo no responde. Se apaga al apagar el clima"
+			}
 		}
 	},
 	"dock": {
@@ -671,6 +730,16 @@
 		"badge": {
 			"unread_one": "{{count}} sin leer",
 			"unread_other": "{{count}} sin leer"
+		},
+		"jumpList": {
+			"recent": "Recientes",
+			"actions": "Acciones"
+		},
+		"a11y": {
+			"attention": "necesita tu atención"
+		},
+		"wheel": {
+			"level": "{{name}} · {{percent}} %"
 		}
 	},
 	"notch": {
@@ -685,7 +754,11 @@
 			"charging": "Cargando",
 			"onBattery": "Con batería",
 			"updateTo": "Ya salió Bloom Plus {{version}}.\nHaz clic para descargarlo.",
-			"focusOff": "La concentración está activada: sin avisos y con el Dock guardado.\nHaz clic para desactivarla."
+			"focusOff": "La concentración está activada: sin avisos y con el Dock guardado.\nHaz clic para desactivarla.",
+			"capsLock": "Bloq Mayús está activado",
+			"keyboardNext": "{{name}}\nHaz clic para pasar al siguiente.",
+			"offline": "Sin conexión a internet.\nHaz clic para abrir los ajustes de red de Windows.",
+			"island": "Isla, {{time}}"
 		},
 		"music": {
 			"artAlt": "Carátula",
@@ -778,7 +851,26 @@
 			"noOutputs": "No se encontraron salidas de audio",
 			"micMuted": "Micrófono apagado",
 			"nightLight": "Luz nocturna",
-			"power": "Apagar o reiniciar"
+			"power": "Apagar o reiniciar",
+			"cable": "Cable",
+			"mobile": "Datos móviles",
+			"noInternet": "Sin internet",
+			"networkSettings": "Abrir los ajustes de red de Windows",
+			"short": {
+				"focus": "Concentración",
+				"battery": "Ahorro",
+				"tray": "Bandeja",
+				"bell": "Avisos",
+				"settings": "Ajustes",
+				"restart": "Reiniciar",
+				"mic": "Micrófono",
+				"awake": "Despierta",
+				"dark": "Oscuro",
+				"capture": "Captura",
+				"lock": "Bloquear",
+				"night": "Nocturna",
+				"power": "Apagar"
+			}
 		},
 		"system": {
 			"title": "Sistema",
@@ -984,6 +1076,25 @@
 			"everyMonth": "El {{day}} de cada mes",
 			"remove": "Borrar recordatorio",
 			"everyYear": "El {{day}} de cada año"
+		},
+		"tabs": {
+			"label": "Paneles",
+			"calendar": "Calendario",
+			"command-center": "Controles",
+			"weather": "Clima",
+			"system": "Sistema",
+			"devices": "Dispositivos",
+			"notes": "Notas",
+			"clipboard": "Portapapeles"
+		},
+		"menu": {
+			"label": "Opciones de la Isla",
+			"mode": "Cómo se muestra",
+			"hideHour": "Esconder una hora",
+			"show": "Volver a mostrarla",
+			"focusOn": "Activar la concentración",
+			"focusOff": "Desactivar la concentración",
+			"settings": "Ajustes de Bloom"
 		}
 	},
 	"weather": {
@@ -1009,7 +1120,6 @@
 			"high": "Máx {{value}}",
 			"low": "Mín {{value}}",
 			"feelsLike": "Sensación {{value}}",
-			"wind": "Viento {{value}} km/h",
 			"humidity": "Humedad {{value}} %",
 			"hours": "Próximas horas",
 			"days": "Próximos días",
@@ -1020,7 +1130,9 @@
 			"failed": "No se pudo cargar el clima.",
 			"retry": "Reintentar",
 			"readAt": "Actualizado: {{time}}",
-			"source": "Datos del clima: Open-Meteo"
+			"source": "Datos del clima: Open-Meteo",
+			"windSpeed": "Viento {{speed}} {{unit}}",
+			"sourceMet": "Clima: MET Norway"
 		}
 	},
 	"overlay": {
@@ -1406,7 +1518,10 @@
 		"restart": "Reiniciar {{agent}}",
 		"configurationNote": "Conectar agrega los hooks o el plugin de Bloom a la configuración de tu agente y conserva los que ya tenías. Reinicia el agente después de conectar o desconectar. Solo sesiones locales de Windows.",
 		"activityNote": "Tus mensajes, las respuestas y lo que reciben las herramientas nunca se reenvían.",
-		"previewProject": "tu-proyecto"
+		"previewProject": "tu-proyecto",
+		"oldConnection": "Usa la conexión antigua, más lenta",
+		"updateConnection": "Actualizar conexión",
+		"failed": "No funcionó. Prueba de nuevo."
 	},
 	"agentActivity": {
 		"thinking": "Pensando",
@@ -1511,7 +1626,9 @@
 			},
 			"city": "Ciudad para el clima",
 			"cityText": "Bloom no la busca por su cuenta",
-			"cityFailed": "No se pudo encontrar. Escríbela después en Ajustes"
+			"cityFailed": "No se pudo encontrar. Escríbela después en Ajustes",
+			"keyboard": "Idioma del teclado",
+			"keyboardText": "Junto al reloj; un clic lo cambia"
 		},
 		"finish": {
 			"title": "Todo listo",
@@ -1532,5 +1649,24 @@
 		"progress": "Paso {{step}} de {{total}}",
 		"loadError": "No se pudieron leer tus ajustes: {{reason}}",
 		"saveError": "No se pudo guardar. Inténtalo de nuevo: {{reason}}"
+	},
+	"errors": {
+		"inUse": "Está en uso. Cierra sus archivos y prueba de nuevo.",
+		"notFound": "Ya no está en esta PC.",
+		"accessDenied": "Windows no lo permitió. Prueba como administrador.",
+		"busy": "Bloom todavía está terminando otra cosa. Prueba de nuevo en un momento."
+	},
+	"notices": {
+		"charger": "Enchufar o desenchufar el cargador",
+		"lowBattery": "Batería baja",
+		"devices": "Conectar o quitar un dispositivo",
+		"music": "Una canción nueva, con la Isla escondida",
+		"capsLock": "Bloq Mayús, con el idioma del teclado junto al reloj",
+		"update": "Una versión nueva de Bloom",
+		"agents": "Lo que hacen tus agentes de programación",
+		"transfers": "Descargas y copias",
+		"captures": "Una captura nueva",
+		"greeting": "El saludo del día",
+		"hide": "No mostrar más"
 	}
 }

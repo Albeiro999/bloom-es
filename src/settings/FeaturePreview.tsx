@@ -1,4 +1,4 @@
-import { t, useTranslation, getLocale } from "../i18n";
+import { t, useTranslation, getFormatLocale } from "../i18n";
 import { useEffect, useState, type CSSProperties } from "react";
 import { m } from "framer-motion";
 import {
@@ -123,7 +123,7 @@ function NotchPreview({
 						? 230
 						: 180;
 	const lowBattery = 15 <= settings.lowBatteryThreshold;
-	const clock = new Date(2024, 0, 1, 15, 42).toLocaleTimeString(getLocale(), {
+	const clock = new Date(2024, 0, 1, 15, 42).toLocaleTimeString(getFormatLocale(), {
 		hour: "2-digit",
 		minute: "2-digit",
 		hour12: !settings.timeFormat24h

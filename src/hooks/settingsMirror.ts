@@ -11,7 +11,7 @@ const LOCAL_ONLY_KEYS = new Set([
 	"bloom-announcement-cache-at",
 	// Notch shelf contents; persisted only when bloom-shelf-persist is on.
 	"bloom-shelf-items",
-	// Clipboard history; persisted only when bloom-clipboard-persist is on.
+	// Clipboard history of older versions, until App moves it to its encrypted file.
 	"bloom-clipboard-history",
 	// What the search opened before, to rank it; never leaves this window.
 	"bloom-search-history",

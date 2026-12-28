@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+
 export interface UpdateCheckResult {
 	available: boolean;
 	version?: string;
@@ -76,4 +78,17 @@ export async function findNewRelease(current: string): Promise<NewRelease | null
 	});
 	if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
 	return pickNewerRelease(await res.json(), current);
+}
+
+/**
+ * Whether the signed updater can put `version`, or a later one, in by itself. It
+ * cannot in a build without its key: then the download from GitHub is the way.
+ */
+export async function canInstallDirectly(version: string): Promise<boolean> {
+	try {
+		const found = await invoke<UpdateCheckResult>("check_for_updates", { force: true });
+		return !!found?.available && !!found.version && compareVersions(found.version, version) >= 0;
+	} catch {
+		return false;
+	}
 }
