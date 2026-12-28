@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import {
 	Activity,
+	Bell,
 	Calendar,
 	Clock,
 	CloudSun,
@@ -11,15 +12,20 @@ import {
 	Mic,
 	MicVocal,
 	MousePointerClick,
+	Mouse,
 	Music,
 	SlidersHorizontal,
 	Sparkles,
 	Sunrise,
 	SunSnow,
+	Wind,
+	WifiOff,
 	X
 } from "lucide-react";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
 import { findMyCity } from "../hooks/useWeather";
+import { NOTICES, type NoticeId } from "../focusMode";
+import { WIND_LABELS } from "../regional";
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
 import { ControlButtons } from "./ControlButtons";
@@ -27,7 +33,7 @@ import { EdgeDelayRange, lastPanel, ModeSegments, Segments, Switch } from "./con
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
 import { MAX_CONTROL_BUTTONS } from "./types";
-import type { NotchPanelChoice, useSettings } from "./useSettings";
+import type { ExtraKey, NotchPanelChoice, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
 
@@ -140,6 +146,42 @@ function MyCityRow() {
 	);
 }
 
+/** Every notice the Island shows by itself, and its switch. */
+function Notices({ settings }: { settings: Settings }) {
+	// Those that already had a row elsewhere share its field, so both switches agree.
+	const own: Partial<Record<NoticeId, readonly [boolean, () => void]>> = {
+		update: [settings.showUpdateIndicator, settings.toggleUpdateIndicator],
+		agents: [settings.agentAlertsEnabled, settings.toggleAgentAlerts],
+		transfers: [settings.notchTransfersEnabled, settings.toggleNotchTransfers],
+		captures: [settings.capturesEnabled, settings.toggleCaptures],
+		greeting: [settings.dayGreeting, settings.toggleDayGreeting]
+	};
+	return (
+		<SettingRow
+			previewId="notices"
+			icon={Bell}
+			label={t("settings.notch.notices")}
+			desc={t("settings.notch.noticesDesc")}
+			more={
+				<>
+					{NOTICES.map((notice) => {
+						const [checked, toggle] = own[notice.id] ?? [
+							settings.extras[notice.key as ExtraKey] === "true",
+							() => settings.toggleExtra(notice.key as ExtraKey)
+						];
+						return (
+							<SettingRow key={notice.id} label={t(`notices.${notice.id}`)}>
+								<Switch checked={checked} onChange={toggle} />
+							</SettingRow>
+						);
+					})}
+					<p className="setting-note">{t("settings.notch.noticesNote")}</p>
+				</>
+			}
+		/>
+	);
+}
+
 export function NotchTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { notchMode, statusWidgets, enabledPanelCount } = settings;
@@ -213,6 +255,21 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					</select>
 				</SettingRow>
 				<SettingRow
+					previewId="notch-wheel"
+					icon={Mouse}
+					label={t("settings.notch.wheel")}
+					desc={t("settings.notch.wheelDesc")}
+				>
+					<Segments
+						value={settings.extras["bloom-notch-wheel-mode"]}
+						options={[
+							{ value: "panels", label: t("settings.notch.wheelPanels") },
+							{ value: "volume", label: t("settings.notch.wheelVolume") }
+						]}
+						onChange={(mode) => void settings.setExtra("bloom-notch-wheel-mode", mode)}
+					/>
+				</SettingRow>
+				<SettingRow
 					previewId="status-widgets"
 					icon={Clock}
 					label={t("settings.plus.widgets.title")}
@@ -238,6 +295,18 @@ export function NotchTab({ settings }: { settings: Settings }) {
 				>
 					<Switch checked={settings.privacyIndicator} onChange={settings.togglePrivacyIndicator} />
 				</SettingRow>
+				<SettingRow
+					previewId="offline-badge"
+					icon={WifiOff}
+					label={t("settings.notch.offlineBadge")}
+					desc={t("settings.notch.offlineBadgeDesc")}
+				>
+					<Switch
+						checked={settings.extras["bloom-notch-offline-badge"] === "true"}
+						onChange={() => settings.toggleExtra("bloom-notch-offline-badge")}
+					/>
+				</SettingRow>
+				<Notices settings={settings} />
 			</div>
 
 			<h2 className="setting-group-label">{t("ui.notchTab.panels")}</h2>
@@ -502,6 +571,20 @@ export function NotchTab({ settings }: { settings: Settings }) {
 						]}
 						onChange={settings.toggleTempUnit}
 					/>
+				</SettingRow>
+				<SettingRow previewId="weather-wind" icon={Wind} label={t("settings.plus.weather.wind")}>
+					<select
+						className="settings-select"
+						value={settings.extras["bloom-weather-wind-unit"]}
+						onChange={(e) => void settings.setExtra("bloom-weather-wind-unit", e.target.value)}
+					>
+						<option value="auto">{t("settings.plus.weather.windAuto")}</option>
+						{Object.entries(WIND_LABELS).map(([unit, label]) => (
+							<option key={unit} value={unit}>
+								{label}
+							</option>
+						))}
+					</select>
 				</SettingRow>
 			</div>
 		</>

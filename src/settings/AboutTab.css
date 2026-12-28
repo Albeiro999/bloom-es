@@ -50,3 +50,16 @@
 		transform: rotate(1turn);
 	}
 }
+
+.backup-option {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	cursor: pointer;
+}
+
+.backup-apps {
+	max-height: 140px;
+	overflow: auto;
+	margin: 0;
+}

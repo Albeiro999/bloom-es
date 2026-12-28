@@ -1,10 +1,14 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
 	askIpPlace,
 	mayAskIpPlace,
 	hourOf,
 	lookAhead,
+	isStale,
+	offsetOfLongitude,
 	readForecast,
+	readMetNorway,
+	wmoOfSymbol,
 	type OpenMeteoForecast
 } from "../src/weather";
 
@@ -100,4 +104,79 @@ test("the connection is only asked about with permission", () => {
 	expect(
 		mayAskIpPlace({ "bloom-weather-city": "Oruro", "bloom-weather-ip-allowed": "false" })
 	).toBe(false);
+});
+
+test("a reading is asked again when old, or of another place or unit", () => {
+	const reading = { at: 1000, key: "a", temperature: 1, code: 0, isDay: true };
+	expect(isStale(null, "a", 1000, 60)).toBe(true);
+	expect(isStale(reading, "a", 1059, 60)).toBe(false);
+	expect(isStale(reading, "a", 1060, 60)).toBe(true);
+	expect(isStale(reading, "b", 1001, 60)).toBe(true);
+	// A clock set back does not keep it forever.
+	expect(isStale(reading, "a", 500, 60)).toBe(true);
+});
+
+test("MET Norway's symbols as WMO codes", () => {
+	const of = (symbols: string[]) => symbols.map(wmoOfSymbol);
+	expect(of(["clearsky_day", "fair_night", "partlycloudy_polartwilight", "cloudy", "fog"])).toEqual(
+		[0, 1, 2, 3, 45]
+	);
+	expect(of(["lightrain", "rain", "heavyrainshowers_day", "lightsnow", "sleet"])).toEqual([
+		61, 63, 82, 71, 66
+	]);
+	expect(of(["lightssleetshowersandthunder_day", "something"])).toEqual([95, -1]);
+});
+
+describe("readMetNorway", () => {
+	const entry = (time: string, temperature: number, symbol_code: string) => ({
+		time,
+		data: {
+			instant: {
+				details: { air_temperature: temperature, relative_humidity: 40.4, wind_speed: 5 }
+			},
+			next_1_hours: { summary: { symbol_code } }
+		}
+	});
+	const data = {
+		properties: {
+			timeseries: [
+				entry("2026-12-25T15:00:00Z", 10, "rain"),
+				entry("2026-12-25T16:00:00Z", 12, "clearsky_day"),
+				// Already the next day in UTC, still the 25th at the place.
+				entry("2026-12-26T02:00:00Z", 2, "clearsky_night")
+			]
+		}
+	};
+	const place = { lat: -16.5, lon: -68, city: "La Paz", fahrenheit: false, utcOffset: -14400 };
+	const at = Date.parse("2026-12-25T15:30:00Z");
+
+	test("maps to the panel's forecast, by the place's own days", () => {
+		const forecast = readMetNorway(data, place, at);
+		expect(forecast).toMatchObject({
+			source: "met-norway",
+			south: true,
+			temperature: 10,
+			feelsLike: 10,
+			code: 63,
+			windKmh: 18,
+			humidity: 40
+		});
+		expect(forecast.hourly[0]).toEqual({
+			time: "2026-12-25T11:00",
+			temperature: 10,
+			code: 63,
+			isDay: true
+		});
+		expect(forecast.hourly[2].isDay).toBe(false);
+		expect(forecast.daily).toEqual([
+			{ date: "2026-12-25", code: 0, min: 2, max: 12, sunrise: "", sunset: "" }
+		]);
+	});
+	test("in Fahrenheit, with the offset of the longitude", () => {
+		expect(offsetOfLongitude(-68)).toBe(-18000);
+		expect(readMetNorway(data, { ...place, fahrenheit: true }, at).temperature).toBe(50);
+	});
+	test("throws on another shape", () => {
+		expect(() => readMetNorway({} as never, place, at)).toThrow();
+	});
 });

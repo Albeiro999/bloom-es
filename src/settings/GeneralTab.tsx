@@ -7,13 +7,16 @@ import {
 	Compass,
 	Languages,
 	Layers,
+	Leaf,
 	LogOut,
 	Power,
 	RefreshCw,
-	RotateCcw
+	RotateCcw,
+	ScreenShareOff
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t, useTranslation } from "../i18n";
+import { errorMessage } from "../errorMessages";
 import { LanguageOptions, translated } from "./LanguageOptions";
 import { ProfilesSection } from "./ProfilesSection";
 import { Range, Switch } from "./controls";
@@ -25,6 +28,14 @@ const TRANSLATING_URL = "https://github.com/Albeiro999/bloom-es/blob/plus/TRANSL
 export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
 	const { locale } = useTranslation();
 	const [setupError, setSetupError] = useState("");
+	const [hideError, setHideError] = useState("");
+	const toggleHide = () => {
+		setHideError("");
+		void settings.toggleHideFromCapture().catch((error) => {
+			console.error("Could not hide from capture:", error);
+			setHideError(errorMessage(error, t("settings.general.hideFromCaptureFailed")));
+		});
+	};
 	const openSetup = async () => {
 		setSetupError("");
 		try {
@@ -32,7 +43,13 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 				throw new Error(t("ui.generalTab.saveBeforeSetup"));
 			await invoke("open_onboarding");
 		} catch (error) {
-			setSetupError(error instanceof Error ? error.message : String(error));
+			console.error("Could not open the welcome:", error);
+			// An Error is the one thrown above, already in the user's language.
+			setSetupError(
+				error instanceof Error
+					? error.message
+					: errorMessage(error, t("settings.general.setupFailed"))
+			);
 		}
 	};
 
@@ -101,6 +118,33 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 					<Switch
 						checked={settings.showUpdateIndicator}
 						onChange={settings.toggleUpdateIndicator}
+					/>
+				</SettingRow>
+				<SettingRow
+					previewId="hide-from-capture"
+					icon={ScreenShareOff}
+					label={t("settings.general.hideFromCapture")}
+					desc={t("settings.general.hideFromCaptureDesc")}
+				>
+					<Switch
+						checked={settings.extras["bloom-hide-from-capture"] === "true"}
+						onChange={toggleHide}
+					/>
+				</SettingRow>
+				{hideError && (
+					<p className="setting-warning" role="alert">
+						{hideError}
+					</p>
+				)}
+				<SettingRow
+					previewId="battery-saver-auto"
+					icon={Leaf}
+					label={t("settings.general.batterySaver")}
+					desc={t("settings.general.batterySaverDesc")}
+				>
+					<Switch
+						checked={settings.extras["bloom-battery-saver-auto"] === "true"}
+						onChange={() => settings.toggleExtra("bloom-battery-saver-auto")}
 					/>
 				</SettingRow>
 			</div>

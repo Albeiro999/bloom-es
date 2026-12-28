@@ -39,6 +39,8 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("general", "24-hour-time", "settings.general.time24h", "settings.general.time24hDesc", "hora reloj am pm clock"),
 	row("general", "low-battery-alert", "settings.general.lowBattery", "settings.plus.lowBatteryDesc", "aviso porcentaje carga battery"),
 	row("general", "update-indicator", "settings.general.updateIndicator", "settings.general.updateIndicatorDesc", "actualizaciones aviso update punto verde"),
+	row("general", "hide-from-capture", "settings.general.hideFromCapture", "settings.general.hideFromCaptureDesc", "ocultar compartir pantalla grabar captura privacidad hide screen share recording"),
+	row("general", "battery-saver-auto", "settings.general.batterySaver", "settings.general.batterySaverDesc", "ahorro bateria energia rendimiento battery saver power"),
 	row("general", "automatic-profiles", "settings.general.profiles", "settings.plus.profiles.desc", "reglas horario trabajo casa juegos profiles games"),
 	row("general", "welcome-to-bloom", "settings.plus.setup.title", "settings.plus.setup.desc", "bienvenida guia tutorial ayuda"),
 	row("general", "restart-bloom", "settings.general.restart", "settings.general.restartDesc", "reinicio restart"),
@@ -60,9 +62,12 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("notch", "notch-behavior", "settings.notch.behavior", undefined, "comportamiento mostrar ocultar fijo inteligente oculto esconder hide"),
 	row("notch", "peek-delay", "settings.notch.peekDelay", "settings.plus.peekDelayDesc", "retraso espera demora tiempo delay"),
 	row("notch", "default-panel", "settings.plus.opening.title", "settings.plus.opening.desc", "predeterminado inicial ultimo recordar clic default"),
+	row("notch", "notch-wheel", "settings.notch.wheel", "settings.notch.wheelDesc", "rueda raton mouse gestos desplazar volumen paneles scroll wheel gestures"),
 	row("notch", "status-widgets", "settings.plus.widgets.title", undefined, "widgets cpu ram memoria disco red bateria clima temperatura"),
 	row("notch", "status-always", "settings.plus.widgets.always", "settings.plus.widgets.alwaysDesc", "siempre fecha dia bateria clima reloj cerrada always date"),
 	row("notch", "privacy-dot", "settings.plus.privacy.title", "settings.plus.privacy.desc", "seguridad espia naranja verde privacy"),
+	row("notch", "offline-badge", "settings.notch.offlineBadge", "settings.notch.offlineBadgeDesc", "internet sin conexion red cable offline network"),
+	row("notch", "notices", "settings.notch.notices", "settings.notch.noticesDesc", "avisos notificaciones cargador bateria dispositivos musica mayus silenciar notices alerts charger caps lock"),
 	row("notch", "calendar-timer", "settings.notch.calendar", "settings.notch.calendarDesc", "fecha dia agenda calendar"),
 	row("notch", "notch-timer", "settings.notch.timer", "settings.notch.timerDesc", "pomodoro cronometro cuenta regresiva alarma timer"),
 	row("notch", "timer-sound", "settings.notch.timerSound", "settings.notch.timerSoundDesc", "alarma aviso recordatorio temporizador sound"),
@@ -86,6 +91,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("notch", "weather-city", "settings.plus.weather.city", "settings.plus.weather.cityFor", "clima tiempo ubicacion lugar city location"),
 	row("notch", "weather-my-city", "settings.plus.weather.find", "settings.plus.weather.findDesc", "clima ubicacion automatica ip internet location automatic"),
 	row("notch", "weather-unit", "settings.plus.weather.unit", undefined, "celsius fahrenheit temperatura clima unit"),
+	row("notch", "weather-wind", "settings.plus.weather.wind", undefined, "viento velocidad millas kilometros metros clima wind speed mph"),
 
 	row("dock", "bloom-dock", "settings.dock.enabled", "settings.dock.enabledDesc", "barra tareas activar apagar taskbar"),
 	row("dock", "behavior", "settings.dock.behavior", undefined, "comportamiento mostrar ocultar fijo inteligente oculto esconder barra tareas hide taskbar"),
@@ -99,6 +105,12 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("dock", "badges", "settings.dock.badges", "settings.dock.badgesDesc", "no leidos mensajes notificaciones contador numero globos globitos badges"),
 	row("dock", "app-separator", "ui.dockTab.appSeparator", "ui.dockTab.showADividerBeforeUnpinnedApps", "linea divisor separator"),
 	row("dock", "show-app-previews", "settings.dock.previews", "settings.dock.previewsDesc", "miniaturas ventanas previews thumbnails"),
+	row("dock", "dock-live-preview", "settings.dock.livePreview", "settings.dock.livePreviewDesc", "miniaturas video en vivo movimiento live previews thumbnails"),
+	row("dock", "dock-live-peek", "settings.dock.livePeek", "settings.dock.livePeekDesc", "ver ventana tamano real asomar peek full size"),
+	row("dock", "dock-flash-alerts", "settings.dock.flashAlerts", "settings.dock.flashAlertsDesc", "parpadea llama aviso atencion naranja flash attention blink"),
+	row("dock", "dock-jumplist", "settings.dock.jumplist", "settings.dock.jumplistDesc", "recientes archivos clic derecho jump list recent files"),
+	row("dock", "dock-middle-click", "settings.dock.middleClick", undefined, "boton del medio rueda cerrar ventana nueva middle click"),
+	row("dock", "dock-wheel-volume", "settings.dock.wheelVolume", "settings.dock.wheelVolumeDesc", "rueda mouse sonido audio scroll wheel volume"),
 	row("dock", "show-background-apps", "ui.dockTab.showBackgroundApps", "ui.dockTab.keepAppsInTheDockWhenTheyCloseToThe", "segundo plano programas background"),
 	row("dock", "show-hidden-icons", "settings.dock.showHiddenIcons", "settings.dock.showHiddenIconsDesc", "bandeja sistema flecha tray"),
 	row("dock", "win-number-shortcuts", "settings.dock.winNumber", "settings.dock.winNumberDesc", "atajos teclado numeros windows shortcuts"),
@@ -138,7 +150,8 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("about", "about-privacy", "settings.privacy.title", "settings.privacy.desc", "datos telemetria creditos licencia open meteo geonames lrclib inter privacidad telemetry credits"),
 	row("about", "about-support", "settings.plus.about.report", "settings.plus.about.reportDesc", "ayuda problema error diagnostico support"),
 	row("about", "export-settings", "settings.about.export", "settings.about.exportDesc", "respaldo copia seguridad guardar backup"),
-	row("about", "import-settings", "settings.about.import", "settings.about.importDesc", "respaldo copia seguridad restaurar cargar backup")
+	row("about", "import-settings", "settings.about.import", "settings.about.importDesc", "respaldo copia seguridad restaurar cargar backup"),
+	row("about", "full-backup", "settings.about.backup.title", "settings.about.backup.desc", "todo completa otra pc mudar migrar iconos fijados notas full copy move transfer")
 ];
 
 export interface SettingsHit {

@@ -9,14 +9,17 @@ import {
 	Copy,
 	Eye,
 	EyeOff,
+	History,
 	Keyboard,
 	LayoutGrid,
 	LayoutPanelLeft,
 	Layers,
+	MousePointerClick,
 	Palette,
 	PanelBottom,
 	Plus,
 	Sparkles,
+	Volume2,
 	X,
 	ZoomIn
 } from "lucide-react";
@@ -34,11 +37,11 @@ import {
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
 import { ACTIVE_STYLES } from "../dockIconStyle";
-import { EdgeDelayRange, ModeSegments, Switch } from "./controls";
+import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
 import { IconTonePicker } from "./IconTonePicker";
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
-import type { useSettings } from "./useSettings";
+import type { ExtraKey, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
 
@@ -444,6 +447,10 @@ export function DockTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { dockEnabled, dockMode, dockIconStyle, dockExtrasPosition } = settings;
 	const isFixed = dockMode === "fixed";
+	const extra = (key: ExtraKey) => ({
+		checked: settings.extras[key] === "true",
+		onChange: () => settings.toggleExtra(key)
+	});
 
 	return (
 		<>
@@ -594,8 +601,65 @@ export function DockTab({ settings }: { settings: Settings }) {
 							icon={AppWindow}
 							label={t("settings.dock.previews")}
 							desc={t("settings.dock.previewsDesc")}
+							on={settings.dockPreviewEnabled}
+							more={
+								<>
+									<SettingRow
+										previewId="dock-live-preview"
+										label={t("settings.dock.livePreview")}
+										desc={t("settings.dock.livePreviewDesc")}
+									>
+										<Switch {...extra("bloom-dock-live-preview")} />
+									</SettingRow>
+									<SettingRow
+										previewId="dock-live-peek"
+										label={t("settings.dock.livePeek")}
+										desc={t("settings.dock.livePeekDesc")}
+									>
+										<Switch {...extra("bloom-dock-live-peek")} />
+									</SettingRow>
+								</>
+							}
 						>
 							<Switch checked={settings.dockPreviewEnabled} onChange={settings.toggleDockPreview} />
+						</SettingRow>
+						<SettingRow
+							previewId="dock-flash-alerts"
+							icon={Bell}
+							label={t("settings.dock.flashAlerts")}
+							desc={t("settings.dock.flashAlertsDesc")}
+						>
+							<Switch {...extra("bloom-dock-flash-alerts")} />
+						</SettingRow>
+						<SettingRow
+							previewId="dock-jumplist"
+							icon={History}
+							label={t("settings.dock.jumplist")}
+							desc={t("settings.dock.jumplistDesc")}
+						>
+							<Switch {...extra("bloom-dock-jumplist-enabled")} />
+						</SettingRow>
+						<SettingRow
+							previewId="dock-middle-click"
+							icon={MousePointerClick}
+							label={t("settings.dock.middleClick")}
+						>
+							<Segments
+								value={settings.extras["bloom-dock-middle-click"]}
+								options={[
+									{ value: "new", label: t("settings.dock.middleClickNew") },
+									{ value: "close", label: t("settings.dock.middleClickClose") }
+								]}
+								onChange={(v) => void settings.setExtra("bloom-dock-middle-click", v)}
+							/>
+						</SettingRow>
+						<SettingRow
+							previewId="dock-wheel-volume"
+							icon={Volume2}
+							label={t("settings.dock.wheelVolume")}
+							desc={t("settings.dock.wheelVolumeDesc")}
+						>
+							<Switch {...extra("bloom-dock-wheel-volume")} />
 						</SettingRow>
 						<SettingRow
 							previewId="show-background-apps"

@@ -389,6 +389,15 @@ export function set(key: string, value: string) {
 
 // ── What Bloom asks the backend ──
 
+const keyboard = () => ({
+	tag: document.documentElement.lang,
+	short_label: document.documentElement.lang.slice(0, 2).toUpperCase(),
+	display_name: "",
+	count: 1,
+	ime_mode: null,
+	caps_lock: false
+});
+
 let dockRect: RegionRect = { x: 0, y: 0, width: 0, height: 0 };
 let dockHovered = false;
 
@@ -586,6 +595,53 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		gpu_percent: 9
 	}),
 	check_for_updates: () => ({ available: false }),
+
+	// Windows' own formats, chosen so the page looks as it always has.
+	get_system_locale_defaults: () => ({
+		locale_tag: document.documentElement.lang,
+		use_24h: false,
+		first_day_of_week: 0,
+		temp_unit: "c",
+		wind_unit: "kmh"
+	}),
+	get_jump_list: ({ exePath }) => ({
+		recent:
+			exePath === NOTEPAD.path || exePath === CODE.path
+				? DOCUMENTS.filter((name) => name.includes("."))
+						.slice(0, 3)
+						.map((name, i) => ({
+							title: name,
+							path: exePath,
+							args: file(name, i).path,
+							working_dir: "",
+							icon_path: null,
+							category: "recent"
+						}))
+				: [],
+		frequent: [],
+		tasks: []
+	}),
+	launch_jump_list_item: ({ path }) => launch(path),
+	get_keyboard_layout: keyboard,
+	cycle_keyboard_layout: keyboard,
+	get_network_status: () => ({ kind: "wifi", internet: true, name: text.wifiHome }),
+	get_battery_saver_active: () => false,
+	set_hide_from_capture: () => null,
+	// Refused, so the Dock keeps its still picture.
+	register_live_thumbnail: () => {
+		throw new Error("no live thumbnails on a web page");
+	},
+	update_live_thumbnail: () => null,
+	unregister_live_thumbnail: () => null,
+	clear_live_thumbnails: () => null,
+	fetch_weather_met_norway: () => {
+		throw new Error("the page's weather never fails");
+	},
+	export_full_backup: () => null,
+	inspect_full_backup: () => null,
+	apply_full_backup: () => null,
+	load_clipboard_history: () => [],
+	save_clipboard_history: () => null,
 	agent_alert_status: () => ({
 		error: null,
 		integrations: ["claude", "codex", "opencode"].map((agent) => ({

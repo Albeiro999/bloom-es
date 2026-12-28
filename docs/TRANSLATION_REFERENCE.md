@@ -104,6 +104,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.general.profilesRuleFrom` | From |
 | `settings.general.profilesRuleTo` | To |
 | `settings.general.profilesRuleRemove` | Remove rule |
+| `settings.general.hideFromCapture` | Hide Bloom when sharing the screen |
+| `settings.general.hideFromCaptureDesc` | Others do not see it, and neither do your own screenshots. It is not total protection |
+| `settings.general.hideFromCaptureFailed` | Windows could not hide Bloom. |
+| `settings.general.batterySaver` | Go easy on battery saver |
+| `settings.general.batterySaverDesc` | Bloom does less while Windows is saving battery |
+| `settings.general.setupFailed` | Couldn't open the welcome. Try again. |
+| `settings.general.tryAgain` | Try again in a moment. |
 
 ## Settings → Appearance
 
@@ -179,6 +186,19 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.perMonitorAppsDesc` | Each Dock shows the apps open on its display; pinned ones are on all of them |
 | `settings.dock.activeStyle` | App in use |
 | `settings.dock.activeStyleDesc` | How the Dock marks the app you are using |
+| `settings.dock.flashAlerts` | Alert when an app calls you |
+| `settings.dock.flashAlertsDesc` | Its icon stands out when Windows would flash it on the taskbar |
+| `settings.dock.jumplist` | Recent files on right click |
+| `settings.dock.jumplistDesc` | Each app's recent files and actions, as on the Windows taskbar |
+| `settings.dock.wheelVolume` | Volume with the wheel |
+| `settings.dock.wheelVolumeDesc` | Turn the mouse wheel over the Dock to change the volume |
+| `settings.dock.middleClick` | Middle click on an app |
+| `settings.dock.middleClickNew` | New window |
+| `settings.dock.middleClickClose` | Close |
+| `settings.dock.livePreview` | Live previews |
+| `settings.dock.livePreviewDesc` | The window moves inside its preview. A minimized one shows a still picture |
+| `settings.dock.livePeek` | See it full size |
+| `settings.dock.livePeekDesc` | Rest the pointer on a preview to see the window at its real size |
 
 ## Settings → Dock → Icon Tones
 
@@ -248,6 +268,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.visualizerDesc` | Bars that move with the music |
 | `settings.notch.mediaAllDisplays` | Music on every Island |
 | `settings.notch.mediaAllDisplaysDesc` | Off, it only shows on the main display |
+| `settings.notch.wheel` | Mouse wheel on the Island |
+| `settings.notch.wheelDesc` | What turning the wheel does |
+| `settings.notch.wheelPanels` | Panels |
+| `settings.notch.wheelVolume` | Volume |
+| `settings.notch.offlineBadge` | No internet mark |
+| `settings.notch.offlineBadgeDesc` | The Island shows when the PC is offline |
+| `settings.notch.notices` | Notices |
+| `settings.notch.noticesDesc` | What the Island shows by itself |
+| `settings.notch.noticesNote` | Reminders and the timer always sound, because you set them. |
 
 ## Settings → Widgets
 
@@ -260,6 +289,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.widgets.disk` | Disk |
 | `settings.widgets.net` | Network |
 | `settings.widgets.date` | Date |
+| `settings.widgets.keyboard` | Keyboard language |
 
 ## Settings → Overlays
 
@@ -298,6 +328,27 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.about.importDialogTitle` | Import Bloom settings |
 | `settings.about.esCredit` | Optimized and improved by |
 | `settings.about.esAuthorTitle` | Bloom Plus by Albeiro999 on GitHub |
+
+## Settings → About → Backup
+
+| Reference key | English text |
+| --- | --- |
+| `settings.about.backup.title` | Full copy |
+| `settings.about.backup.desc` | Settings, pinned apps, groups and your icons, to take to another PC |
+| `settings.about.backup.export` | Export |
+| `settings.about.backup.import` | Import |
+| `settings.about.backup.withPersonal` | Include notes and reminders when exporting |
+| `settings.about.backup.review` | Review this copy before applying it |
+| `settings.about.backup.settings_one` | {{count}} setting |
+| `settings.about.backup.settings_other` | {{count}} settings |
+| `settings.about.backup.icons_one` | {{count}} custom icon |
+| `settings.about.backup.icons_other` | {{count}} custom icons |
+| `settings.about.backup.present` | Apps that are on this PC |
+| `settings.about.backup.missing` | Apps that are missing on this PC |
+| `settings.about.backup.skipMissing` | Skip the missing apps |
+| `settings.about.backup.includePersonal` | Include notes and reminders |
+| `settings.about.backup.confirm` | Apply |
+| `settings.about.backup.failed` | Couldn't do the full copy. Try again. |
 
 ## Settings → Dialogs
 
@@ -390,6 +441,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.weather.find` | Find it by my connection |
 | `settings.plus.weather.findDesc` | Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off |
 | `settings.plus.weather.findFailed` | Couldn't find it. Type your city above |
+| `settings.plus.weather.wind` | Wind speed |
+| `settings.plus.weather.windAuto` | Like Windows |
 
 ## Settings → Plus → Privacy
 
@@ -590,6 +643,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.about.reportCopiedDesc` | Paste it where you ask for help |
 | `settings.plus.about.reportFailed` | Couldn't copy it. Try again. |
 | `settings.plus.about.original` | Original Bloom |
+| `settings.plus.about.install` | Install |
+| `settings.plus.about.installing` | Installing… |
+| `settings.plus.about.downloading` | Downloading… {{progress}}% |
+| `settings.plus.about.installFailed` | Couldn't install it. Download it from GitHub. |
 
 ## Settings → Plus → Day
 
@@ -819,6 +876,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.privacy.creditOf.geoJs` | The city of a connection |
 | `settings.privacy.creditOf.lrclib` | Synced lyrics |
 | `settings.privacy.creditOf.inter` | The typeface, SIL Open Font License 1.1 |
+| `settings.privacy.creditOf.metNorway` | Backup weather data, CC BY 4.0 |
+
+## Settings → Privacy → Weather Backup
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.weatherBackup.title` | Backup weather |
+| `settings.privacy.weatherBackup.text` | To MET Norway (api.met.no): the coordinates of your city, only while Open-Meteo does not answer. Turning the weather off turns it off |
 
 ## Dock → Tray
 
@@ -906,6 +971,25 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `dock.badge.unread_one` | {{count}} unread |
 | `dock.badge.unread_other` | {{count}} unread |
 
+## Dock → Jump List
+
+| Reference key | English text |
+| --- | --- |
+| `dock.jumpList.recent` | Recent |
+| `dock.jumpList.actions` | Actions |
+
+## Dock → A11y
+
+| Reference key | English text |
+| --- | --- |
+| `dock.a11y.attention` | needs attention |
+
+## Dock → Wheel
+
+| Reference key | English text |
+| --- | --- |
+| `dock.wheel.level` | {{name}} · {{percent}}% |
+
 ## Notch → Status
 
 | Reference key | English text |
@@ -921,6 +1005,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.status.onBattery` | On battery |
 | `notch.status.updateTo` | Bloom Plus {{version}} is out.<br>Click to download it. |
 | `notch.status.focusOff` | Focus mode is on: no notices and the Dock hidden.<br>Click to turn it off. |
+| `notch.status.capsLock` | Caps Lock is on |
+| `notch.status.keyboardNext` | {{name}}<br>Click for the next one. |
+| `notch.status.offline` | No internet connection.<br>Click to open Windows' network settings. |
+| `notch.status.island` | Island, {{time}} |
 
 ## Notch → Music controls
 
@@ -1035,6 +1123,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.micMuted` | Microphone off |
 | `notch.commandCenter.nightLight` | Night light |
 | `notch.commandCenter.power` | Power |
+| `notch.commandCenter.cable` | Cable |
+| `notch.commandCenter.mobile` | Mobile data |
+| `notch.commandCenter.noInternet` | No internet |
+| `notch.commandCenter.networkSettings` | Open Windows' network settings |
+
+## Notch → Command Center → Short
+
+| Reference key | English text |
+| --- | --- |
+| `notch.commandCenter.short.focus` | Focus |
+| `notch.commandCenter.short.battery` | Saver |
+| `notch.commandCenter.short.tray` | Tray |
+| `notch.commandCenter.short.bell` | Notices |
+| `notch.commandCenter.short.settings` | Settings |
+| `notch.commandCenter.short.restart` | Restart |
+| `notch.commandCenter.short.mic` | Mic |
+| `notch.commandCenter.short.awake` | Awake |
+| `notch.commandCenter.short.dark` | Dark |
+| `notch.commandCenter.short.capture` | Capture |
+| `notch.commandCenter.short.lock` | Lock |
+| `notch.commandCenter.short.night` | Night |
+| `notch.commandCenter.short.power` | Power |
 
 ## Notch → System
 
@@ -1299,6 +1409,31 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.reminders.remove` | Delete reminder |
 | `notch.reminders.everyYear` | Every year on {{day}} |
 
+## Notch → Tabs
+
+| Reference key | English text |
+| --- | --- |
+| `notch.tabs.label` | Panels |
+| `notch.tabs.calendar` | Calendar |
+| `notch.tabs.command-center` | Controls |
+| `notch.tabs.weather` | Weather |
+| `notch.tabs.system` | System |
+| `notch.tabs.devices` | Devices |
+| `notch.tabs.notes` | Notes |
+| `notch.tabs.clipboard` | Clipboard |
+
+## Notch → Menu
+
+| Reference key | English text |
+| --- | --- |
+| `notch.menu.label` | Island options |
+| `notch.menu.mode` | How it shows |
+| `notch.menu.hideHour` | Hide for an hour |
+| `notch.menu.show` | Show it again |
+| `notch.menu.focusOn` | Turn on focus mode |
+| `notch.menu.focusOff` | Turn off focus mode |
+| `notch.menu.settings` | Bloom settings |
+
 ## Weather → Conditions
 
 | Reference key | English text |
@@ -1327,7 +1462,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `weather.panel.high` | High {{value}} |
 | `weather.panel.low` | Low {{value}} |
 | `weather.panel.feelsLike` | Feels like {{value}} |
-| `weather.panel.wind` | Wind {{value}} km/h |
 | `weather.panel.humidity` | Humidity {{value}}% |
 | `weather.panel.hours` | Next hours |
 | `weather.panel.days` | Next days |
@@ -1339,6 +1473,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `weather.panel.retry` | Try again |
 | `weather.panel.readAt` | Updated at {{time}} |
 | `weather.panel.source` | Weather data by Open-Meteo |
+| `weather.panel.windSpeed` | Wind {{speed}} {{unit}} |
+| `weather.panel.sourceMet` | Weather: MET Norway |
 
 ## Overlays → Volume
 
@@ -1804,6 +1940,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `agentIntegrations.configurationNote` | Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Works only with local Windows sessions. |
 | `agentIntegrations.activityNote` | Your messages, the answers and what the tools receive are never forwarded. |
 | `agentIntegrations.previewProject` | your-project |
+| `agentIntegrations.oldConnection` | Uses the old, slower connection |
+| `agentIntegrations.updateConnection` | Update connection |
+| `agentIntegrations.failed` | That didn't work. Try again. |
 
 ## Agent Activity
 
@@ -1933,6 +2072,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `onboarding.preferences.city` | City for the weather |
 | `onboarding.preferences.cityText` | Bloom doesn't look for it on its own |
 | `onboarding.preferences.cityFailed` | Couldn't find it. Type it later in Settings |
+| `onboarding.preferences.keyboard` | Keyboard language |
+| `onboarding.preferences.keyboardText` | Beside the clock; a click changes it |
 
 ## Welcome and setup → Preferences → Modes
 
@@ -1968,3 +2109,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `onboarding.progress` | Step {{step}} of {{total}} |
 | `onboarding.loadError` | Couldn't read your settings: {{reason}} |
 | `onboarding.saveError` | Couldn't save that. Try again: {{reason}} |
+
+## Errors
+
+| Reference key | English text |
+| --- | --- |
+| `errors.inUse` | It is in use. Close its files and try again. |
+| `errors.notFound` | It is no longer on this PC. |
+| `errors.accessDenied` | Windows did not allow it. Try again as administrator. |
+| `errors.busy` | Bloom is still finishing something else. Try again in a moment. |
+
+## Notices
+
+| Reference key | English text |
+| --- | --- |
+| `notices.charger` | Plugging or unplugging the charger |
+| `notices.lowBattery` | Low battery |
+| `notices.devices` | Connecting or removing a device |
+| `notices.music` | A new song, with the Island hidden |
+| `notices.capsLock` | Caps Lock, with the keyboard language beside the clock |
+| `notices.update` | A new version of Bloom |
+| `notices.agents` | What your coding agents do |
+| `notices.transfers` | Downloads and copies |
+| `notices.captures` | A new screenshot |
+| `notices.greeting` | The good morning |
+| `notices.hide` | Don't show this again |

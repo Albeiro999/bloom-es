@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "r
 import { useFlag } from "../hooks/useFlag";
 import { useFlip } from "../hooks/useFlip";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
-import { getLocale, t, useTranslation } from "../i18n";
+import { getFormatLocale, t, useTranslation } from "../i18n";
 import {
 	everyText,
 	readDraft,
@@ -27,7 +27,7 @@ const REGRET_MS = 4500;
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 function timeText(at: number, clock24h: boolean): string {
-	const time = new Date(at).toLocaleTimeString(getLocale(), {
+	const time = new Date(at).toLocaleTimeString(getFormatLocale(), {
 		hour: "numeric",
 		minute: "2-digit",
 		hour12: !clock24h
@@ -40,10 +40,10 @@ function timeText(at: number, clock24h: boolean): string {
 function dayText(at: number, now: number): string {
 	const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY_MS);
 	if (Math.abs(days) < 2) {
-		const relative = new Intl.RelativeTimeFormat(getLocale(), { numeric: "auto" });
+		const relative = new Intl.RelativeTimeFormat(getFormatLocale(), { numeric: "auto" });
 		return capital(relative.format(days, "day"));
 	}
-	const date = new Date(at).toLocaleDateString(getLocale(), {
+	const date = new Date(at).toLocaleDateString(getFormatLocale(), {
 		weekday: "short",
 		day: "numeric",
 		month: "short",
@@ -59,7 +59,7 @@ function draftWhen(at: number, now: number, clock24h: boolean): string {
 	const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY_MS);
 	if (days < 2) return `${dayText(at, now)}, ${time}`;
 	if (days < 31 && new Date(at).getMonth() === new Date(now).getMonth()) return time;
-	const date = new Date(at).toLocaleDateString(getLocale(), {
+	const date = new Date(at).toLocaleDateString(getFormatLocale(), {
 		day: "numeric",
 		month: "short",
 		year: days > 330 ? "numeric" : undefined
@@ -87,7 +87,7 @@ function DayPage({ at }: { at: number }) {
 	const date = new Date(at);
 	return (
 		<span className="rem-page" aria-hidden="true">
-			<small>{date.toLocaleDateString(getLocale(), { weekday: "short" }).slice(0, 3)}</small>
+			<small>{date.toLocaleDateString(getFormatLocale(), { weekday: "short" }).slice(0, 3)}</small>
 			<b key={date.getDate()}>{date.getDate()}</b>
 		</span>
 	);

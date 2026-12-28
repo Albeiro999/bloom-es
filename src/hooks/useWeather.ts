@@ -20,10 +20,14 @@ import { t, useTranslation } from "../i18n";
 import {
 	askIpPlace,
 	FORECAST_FIELDS,
+	isStale,
 	mayAskIpPlace,
+	offsetOfLongitude,
 	readForecast,
+	readMetNorway,
 	type Forecast,
-	type Place
+	type Place,
+	type Reading
 } from "../weather";
 import { getBootSettings } from "./settingsBus";
 import { useSettingsSync } from "./useSettingsSync";
@@ -92,6 +96,31 @@ export function conditionKeyForCode(code: number): string {
 }
 
 const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+/** Looking at the Island asks again for a reading older than this. */
+const LOOKED_AT_MS = 30 * 60 * 1000;
+/** How often the age is checked, and how long a failed request is left alone. */
+const TICK_MS = 5 * 60 * 1000;
+const RETRY_MS = 30 * 60 * 1000;
+
+// Without the `bloom-` prefix, as the IP place: not settings.
+const READING_KEY = "weather-reading";
+const OFFSET_KEY = "weather-utc-offset";
+
+const keyOf = (place: Place, unit: string) => `${place.lat},${place.lon},${unit}`;
+
+function savedReading(): Reading | null {
+	try {
+		return JSON.parse(localStorage.getItem(READING_KEY) ?? "null");
+	} catch {
+		return null;
+	}
+}
+
+/** How far from UTC the place was the last time Open-Meteo said. */
+function savedOffset({ lat, lon }: Place): number {
+	const [where, offset] = (localStorage.getItem(OFFSET_KEY) ?? "").split("|");
+	return where === `${lat},${lon}` ? Number(offset) : offsetOfLongitude(lon);
+}
 
 // Where the IP address says the PC is, asked at most once a day. It is not a
 // setting: without the `bloom-` prefix it stays out of settings.json, exports
@@ -221,19 +250,53 @@ async function askOpenMeteo(place: Place, unit: string, fields: string) {
 	if (typeof data?.current?.temperature_2m !== "number") {
 		throw new Error("Invalid weather API response shape");
 	}
+	localStorage.setItem(OFFSET_KEY, `${place.lat},${place.lon}|${data.utc_offset_seconds}`);
 	return data;
 }
 
-function readingOf(current: {
-	temperature_2m: number;
-	weather_code: number;
-	is_day: number;
-}): WeatherState {
-	const weatherConditionKey = conditionKeyForCode(current.weather_code);
+/** The second service, asked from Rust: it wants the program to say its name. */
+async function askMetNorway(place: Place, unit: string): Promise<Forecast> {
+	const raw = await invoke<string>("fetch_weather_met_norway", {
+		lat: place.lat,
+		lon: place.lon
+	});
+	return readMetNorway(
+		JSON.parse(raw),
+		{ ...place, fahrenheit: unit === "fahrenheit", utcOffset: savedOffset(place) },
+		Date.now()
+	);
+}
+
+async function askReading(place: Place, unit: string): Promise<Reading> {
+	const stamp = { at: Date.now(), key: keyOf(place, unit) };
+	try {
+		const { current } = await askOpenMeteo(
+			place,
+			unit,
+			"&current=temperature_2m,weather_code,is_day"
+		);
+		return { ...stamp, ...readingOf(current) };
+	} catch (e) {
+		console.warn("Open-Meteo failed, asking MET Norway:", e);
+		const { temperature, code, hourly } = await askMetNorway(place, unit);
+		return { ...stamp, temperature, code, isDay: hourly[0].isDay };
+	}
+}
+
+function readingOf(current: { temperature_2m: number; weather_code: number; is_day: number }) {
 	return {
 		temperature: Math.round(current.temperature_2m),
+		code: current.weather_code,
+		isDay: current.is_day === 1
+	};
+}
+
+function stateOf({ temperature, code, isDay }: Reading): WeatherState {
+	const weatherConditionKey = conditionKeyForCode(code);
+	return {
+		temperature,
 		weatherConditionKey,
-		weatherIcon: getWeatherIcon(weatherConditionKey, current.is_day === 1)
+		weatherIcon: getWeatherIcon(weatherConditionKey, isDay)
 	};
 }
 
@@ -255,7 +318,8 @@ async function persistWeather(temp: number | null, condition: string): Promise<v
 	}
 }
 
-export function useWeather(enabled: boolean) {
+/** `active`: the Island is open or under the pointer. */
+export function useWeather(enabled: boolean, active = false) {
 	useTranslation();
 	const [temperature, setTemperature] = useState<number | null>(() => {
 		const cached = localStorage.getItem("bloom-weather-cached-temp");
@@ -292,30 +356,38 @@ export function useWeather(enabled: boolean) {
 		persistWeather(reading.temperature, reading.weatherConditionKey);
 	}, []);
 
-	// Core fetch + refresh logic
-	const doFetch = useCallback(async () => {
-		if (!enabledRef.current) return;
-		const myId = ++requestId.current;
+	const failedAt = useRef(0);
 
-		try {
-			const place = await resolvePlace();
-			if (!place) {
-				// Nothing to show; the Weather panel invites to choose a city.
-				if (myId === requestId.current) setTemperature(null);
-				return;
+	// Asks only if the reading is older than `maxAge`, or of another place or unit.
+	const doFetch = useCallback(
+		async (maxAge = REFRESH_INTERVAL_MS) => {
+			if (!enabledRef.current) return;
+			const myId = ++requestId.current;
+
+			try {
+				const place = await resolvePlace();
+				if (!place) {
+					// Nothing to show; the Weather panel invites to choose a city.
+					if (myId === requestId.current) setTemperature(null);
+					return;
+				}
+				const unit = tempUnitRef.current;
+				let reading = savedReading();
+				if (isStale(reading, keyOf(place, unit), Date.now(), maxAge)) {
+					reading = await askReading(place, unit);
+					localStorage.setItem(READING_KEY, JSON.stringify(reading));
+				}
+				if (myId !== requestId.current) return;
+				failedAt.current = 0;
+				apply(stateOf(reading!));
+				if (place.city) setCityName(place.city);
+			} catch (e) {
+				failedAt.current = Date.now();
+				console.warn("Weather fetch failed:", e);
 			}
-			const data = await askOpenMeteo(
-				place,
-				tempUnitRef.current,
-				"&current=temperature_2m,weather_code,is_day"
-			);
-			if (myId !== requestId.current) return;
-			apply(readingOf(data.current));
-			if (place.city) setCityName(place.city);
-		} catch (e) {
-			console.warn("Weather fetch failed:", e);
-		}
-	}, [apply]);
+		},
+		[apply]
+	);
 
 	useEffect(() => {
 		if (!enabled) return;
@@ -336,20 +408,28 @@ export function useWeather(enabled: boolean) {
 	});
 
 	// Listen for instant refresh from Settings
-	useEffect(() => (enabled ? onPlaceChange(doFetch) : undefined), [enabled, doFetch]);
+	useEffect(() => (enabled ? onPlaceChange(() => void doFetch()) : undefined), [enabled, doFetch]);
 
-	// Now, when the unit changes, every hour and when the internet comes back
+	// Now and when the unit changes, once an hour, and when the internet comes back
 	useEffect(() => {
 		if (!enabled) return;
-		doFetch();
-		const interval = setInterval(doFetch, REFRESH_INTERVAL_MS);
+		void doFetch();
+		const tick = () => {
+			if (Date.now() - failedAt.current >= RETRY_MS) void doFetch();
+		};
+		const interval = setInterval(tick, TICK_MS);
 		// Bloom often starts before the Wi-Fi connects.
-		window.addEventListener("online", doFetch);
+		const online = () => void doFetch();
+		window.addEventListener("online", online);
 		return () => {
 			clearInterval(interval);
-			window.removeEventListener("online", doFetch);
+			window.removeEventListener("online", online);
 		};
 	}, [enabled, tempUnit, doFetch]);
+
+	useEffect(() => {
+		if (enabled && active) void doFetch(LOOKED_AT_MS);
+	}, [enabled, active, doFetch]);
 
 	return {
 		temperature,
@@ -399,10 +479,22 @@ export function useForecast(): [ForecastState, () => void] {
 		// Numbers of another place or unit must not stay while the new ones come.
 		if (!same) show({ status: "loading" });
 		try {
-			const data = await askOpenMeteo(place, unit, FORECAST_FIELDS);
-			kept = { key, forecast: readForecast(data, place.city, Date.now()) };
-			const reading = readingOf(data.current);
-			readingListeners.forEach((listener) => listener(reading));
+			let forecast: Forecast;
+			let isDay: boolean;
+			try {
+				const data = await askOpenMeteo(place, unit, FORECAST_FIELDS);
+				forecast = readForecast(data, place.city, Date.now());
+				isDay = data.current.is_day === 1;
+			} catch (e) {
+				console.warn("Open-Meteo failed, asking MET Norway:", e);
+				forecast = await askMetNorway(place, unit);
+				isDay = forecast.hourly[0].isDay;
+			}
+			kept = { key, forecast };
+			const { temperature, code } = forecast;
+			const reading: Reading = { at: Date.now(), key, temperature, code, isDay };
+			localStorage.setItem(READING_KEY, JSON.stringify(reading));
+			readingListeners.forEach((listener) => listener(stateOf(reading)));
 			show({ status: "ready", forecast: kept.forecast });
 		} catch (e) {
 			console.warn("Forecast fetch failed:", e);

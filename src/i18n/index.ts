@@ -1,12 +1,25 @@
 import { useTranslation as useReactTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { translator, resolveLanguage, switchLocale, type LocaleCode } from "./runtime";
+import { loadRegion, systemRegion } from "../regional";
 export { LOCALES, resolveLanguage, normalizeLanguageSetting } from "./runtime";
 export type { LocaleCode, LanguageSetting } from "./runtime";
 
 export const t = translator.t;
 export const tCount = translator.tCount;
 export const getLocale = translator.getLocale;
+
+/** For dates and numbers: the PC's own tag ("en-GB", "es-BO") when it is of the language shown. */
+export function getFormatLocale(): string {
+	const locale = getLocale();
+	try {
+		const tag = new Intl.Locale(systemRegion()?.locale_tag ?? "");
+		if (tag.language === locale.split("-")[0]) return tag.toString();
+	} catch {
+		/* no tag, or not a valid one */
+	}
+	return locale;
+}
 
 export async function setLocale(locale: LocaleCode) {
 	if (!(await switchLocale(locale))) return;
@@ -32,7 +45,9 @@ export async function initI18n() {
 	} catch {
 		/* storage unavailable */
 	}
-	await setLocale(resolveLanguage(setting));
+	// The region's formats are wanted for the first drawing, but never worth waiting for.
+	const region = Promise.race([loadRegion(), new Promise((done) => setTimeout(done, 150))]);
+	await Promise.all([setLocale(resolveLanguage(setting)), region]);
 }
 
 /** Subscribe even in memoized components; catalogs are read before the language changes. */

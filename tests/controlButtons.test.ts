@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	CONTROL_BUTTON_IDS,
 	DEFAULT_CONTROL_BUTTONS,
+	FRESH_CONTROL_BUTTONS,
 	MAX_CONTROL_BUTTONS,
 	cleanControlButtons
 } from "../src/settings/types";
@@ -18,6 +19,7 @@ describe("control center buttons", () => {
 		expect(cleanControlButtons(null)).toBe("");
 	});
 	test("the factory buttons are all known", () => {
-		expect(cleanControlButtons(DEFAULT_CONTROL_BUTTONS)).toBe(DEFAULT_CONTROL_BUTTONS);
+		for (const buttons of [DEFAULT_CONTROL_BUTTONS, FRESH_CONTROL_BUTTONS])
+			expect(cleanControlButtons(buttons)).toBe(buttons);
 	});
 });

@@ -1,4 +1,4 @@
-import { t, tCount, useTranslation, getLocale } from "../i18n";
+import { t, tCount, useTranslation, getFormatLocale } from "../i18n";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
@@ -43,7 +43,7 @@ export function Calendar({
 }) {
 	useTranslation();
 	const monthNames = Array.from({ length: 12 }, (_, month) =>
-		new Date(2024, month, 1).toLocaleString(getLocale(), { month: "long" })
+		new Date(2024, month, 1).toLocaleString(getFormatLocale(), { month: "long" })
 	);
 	const [today, setToday] = useState(() => new Date());
 	const lastWheel = useRef(0);
@@ -232,10 +232,10 @@ export function Calendar({
 			<div
 				ref={gridRef}
 				className="calendar-grid"
-				aria-label={month.toLocaleDateString(getLocale(), { month: "long", year: "numeric" })}
+				aria-label={month.toLocaleDateString(getFormatLocale(), { month: "long", year: "numeric" })}
 			>
 				{Array.from({ length: 7 }, (_, index) =>
-					new Intl.DateTimeFormat(getLocale(), { weekday: "short" }).format(
+					new Intl.DateTimeFormat(getFormatLocale(), { weekday: "short" }).format(
 						new Date(2024, 0, 7 + index + (mondayFirst ? 1 : 0))
 					)
 				).map((day, index) => (
@@ -260,7 +260,7 @@ export function Calendar({
 							</div>
 						);
 					}
-					const date = new Date(at).toLocaleDateString(getLocale(), {
+					const date = new Date(at).toLocaleDateString(getFormatLocale(), {
 						weekday: "long",
 						day: "numeric",
 						month: "long"

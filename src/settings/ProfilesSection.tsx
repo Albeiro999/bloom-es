@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { AppWindow, Clock, Plus, Trash2, X } from "lucide-react";
 import type { AppInfo } from "../dockApps";
 import { t, useTranslation } from "../i18n";
+import { errorMessage } from "../errorMessages";
 import {
 	NORMAL_PROFILE_ID,
 	isValidTime,
@@ -204,7 +205,9 @@ export function ProfilesSection({
 			setName("");
 			setError("");
 		} catch (reason) {
-			setError(t("settings.general.profilesSaveFailed", { error: String(reason) }));
+			console.error("Could not save the profile:", reason);
+			const why = errorMessage(reason, t("settings.general.tryAgain"));
+			setError(t("settings.general.profilesSaveFailed", { error: why }));
 		}
 	};
 

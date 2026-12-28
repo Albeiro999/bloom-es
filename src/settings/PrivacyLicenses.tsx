@@ -9,6 +9,7 @@ import "./PrivacyLicenses.css";
 /** Everything that leaves the PC, and the setting that stops it. */
 const LEAVES = [
 	{ id: "weather", icon: CloudSun, to: ["notch", "status-widgets"] },
+	{ id: "weatherBackup", icon: CloudSun, to: ["notch", "status-widgets"] },
 	{ id: "place", icon: LocateFixed, to: ["notch", "weather-my-city"] },
 	{ id: "lyrics", icon: MicVocal, to: ["notch", "synced-lyrics"] },
 	{ id: "updates", icon: RefreshCw, to: ["general", "update-indicator"] },
@@ -17,6 +18,7 @@ const LEAVES = [
 
 const CREDITS = [
 	["Open-Meteo", "openMeteo", "https://open-meteo.com/"],
+	["MET Norway", "metNorway", "https://api.met.no/"],
 	["GeoNames", "geoNames", "https://www.geonames.org/"],
 	["GeoJS", "geoJs", "https://www.geojs.io/"],
 	["LRCLIB", "lrclib", "https://lrclib.net/"],

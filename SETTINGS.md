@@ -63,6 +63,15 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-folder-stack`          | `"true"` / `"false"`             | `"false"`     | Clicking a folder in the dock extras (known or custom) opens a popup with its newest files instead of opening Explorer. Ctrl+click always opens Explorer.                        |
 | `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 40). A click opens them all, or unfolds the group to choose one when it has `"folder":true`, as new groups do; right-click it to change that. Dropping a pinned icon on the middle of another makes a group, and `pins` keeps what was dragged in, to pin it again when it leaves. |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-dock-flash-alerts` | `"true"` / `"false"` | `"true"` | Mark the icon of an app that asks for attention (what the taskbar would flash). |
+| `bloom-dock-jumplist-enabled` | `"true"` / `"false"` | `"true"` | Recent files and the app's own actions on right click. Follows Windows' switch for recent items. |
+| `bloom-dock-wheel-volume` | `"true"` / `"false"` | `"false"` | The mouse wheel over the Dock changes the volume. |
+| `bloom-dock-middle-click` | `"new"` / `"close"` | `"new"` | What a middle click on an app does. |
+| `bloom-dock-live-preview` | `"true"` / `"false"` | `"true"` | Window previews move; a still picture when that is not possible or the window is minimized. |
+| `bloom-dock-live-peek` | `"true"` / `"false"` | `"false"` | Resting on a preview shows the window at its real size. |
+
 ### Profiles
 
 Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the program of the foreground window, any case: its executable or, for a Store or web app, its AppUserModelID, such as `microsoft.windowscalculator_8wekyb3d8bbwe!app`). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had goes back to its default), and only values that differ are written. Turning the feature off while a profile is in effect, or deleting that profile, returns to Normal once. Never part of a profile: `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
@@ -81,6 +90,19 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | `bloom-notch-edge-delay` | milliseconds `"0"`–`"2000"`      | `"200"`   | In smart/peek mode, how long the cursor must rest against the top screen edge before the notch peeks. `"0"` reveals instantly. |
 | `bloom-privacy-indicator` | `"true"` / `"false"`            | `"false"` | Show a small microphone (orange) or camera (green) in the notch while an app uses it.                                       |
 | `bloom-captures-enabled` | `"true"` / `"false"`             | `"false"` | Show each new screenshot in the notch, to open it, copy its text, keep it on the shelf or drag it out.                         |
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-notch-wheel-mode` | `"panels"` / `"volume"` | `"panels"` | What the mouse wheel does over the Island. |
+| `bloom-notch-offline-badge` | `"true"` / `"false"` | `"true"` | Show on the Island that there is no internet. |
+| `bloom-notice-charger` | `"true"` / `"false"` | `"true"` | Notice when the charger is plugged or unplugged. |
+| `bloom-notice-low-battery` | `"true"` / `"false"` | `"true"` | Low battery notice. |
+| `bloom-notice-devices` | `"true"` / `"false"` | `"true"` | Notice when a device connects or leaves. |
+| `bloom-notice-music` | `"true"` / `"false"` | `"true"` | Notice of a new song while the Island is hidden. |
+| `bloom-notice-caps-lock` | `"true"` / `"false"` | `"true"` | Caps Lock notice, with the keyboard language beside the clock. Reminders and the timer always sound. |
+| `bloom-notch-hidden-until` | string (number) | `"0"` | Unix time in ms until which the Island stays hidden; written by its right-click menu. |
+| `bloom-hide-from-capture` | `"true"` / `"false"` | `"false"` | Keep Bloom out of screen sharing, recordings and your own screenshots. Not total protection. |
+| `bloom-battery-saver-auto` | `"true"` / `"false"` | `"true"` | Do less while Windows' battery saver is on. |
 
 ### Search
 
@@ -125,6 +147,10 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | `bloom-weather-cached-condition` | string                       | (none)      | Cached weather condition text (e.g. "Partly Cloudy").                              |
 | `bloom-temp-unit`                | `"celsius"` / `"fahrenheit"` | `"celsius"` | Temperature display unit.                                                          |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-weather-wind-unit` | `"auto"` / `"kmh"` / `"mph"` / `"ms"` | `"auto"` | Wind speed in the Weather panel; `auto` follows Windows. When Open-Meteo does not answer, the weather comes from MET Norway. |
+
 ### Modules
 
 | Key                         | Type                              | Default  | Description                                                                                              |
@@ -143,7 +169,7 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | `bloom-notch-notes-enabled` | `"true"` / `"false"` | `"false"` | Show the Quick notes panel in the notch. |
 | `bloom-notes-text` | string (max 5000 characters) | (unset) | Text of the Quick notes panel. Saved while typing; no control in Settings. |
 | `bloom-notch-clipboard-enabled` | `"true"` / `"false"` | `"false"` | Show the Clipboard history panel in the notch: the last 20 copied texts (texts over 2000 characters are not saved), pasted with a click. Nothing is collected while it is off. Copies that apps mark as private (password managers) are never read. |
-| `bloom-clipboard-persist` | `"true"` / `"false"` | `"false"` | Keep the clipboard history across restarts (in the webview's local storage, not in `settings.json`). Off = the history lives only in memory. |
+| `bloom-clipboard-persist` | `"true"` / `"false"` | `"false"` | Keep the clipboard history across restarts (in a file encrypted for the Windows user, not in `settings.json`; it replaces the old `bloom-clipboard-history`, which is gone). Off = the history lives only in memory. |
 | `bloom-music-mode-enabled`  | `"true"` / `"false"`              | `"true"` | Enable interactive music media widget.                                                                   |
 | `bloom-music-compact-notch` | `"true"` / `"false"`              | `"true"` | Show compact music display (visualizer + artwork) in collapsed notch.                                    |
 | `bloom-notch-remember-panel` | `"true"` / `"false"` | `"true"` | Click opens the last-used panel when on; when off, click opens `bloom-notch-default-panel`. Settings shows both keys as one choice, Island → When you open it. |
@@ -207,7 +233,7 @@ Both HUDs stay vertical; the position only chooses the screen edge, and both can
 | Key                    | Type        | Default                                    | Description                                                                                                 |
 | ---------------------- | ----------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `bloom-notch-status-always` | `"true"` / `"false"` | `"false"` | Keep those widgets beside the clock all the time, not only while the pointer is over the notch. A song on screen still takes their place. |
-| `bloom-status-widgets` | JSON string | `{"left":["weather"],"right":["battery"]}` | Widget layout in collapsed notch. Available: `"date"`, `"weather"`, `"battery"`, `"cpu"`, `"ram"`, `"disk"`, `"net"`. |
+| `bloom-status-widgets` | JSON string | `{"left":["weather"],"right":["battery"]}` | Widget layout in collapsed notch. Available: `"date"`, `"weather"`, `"battery"`, `"cpu"`, `"ram"`, `"disk"`, `"net"`, `"keyboard"`. |
 
 Example:
 

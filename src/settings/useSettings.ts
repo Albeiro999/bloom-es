@@ -17,6 +17,7 @@ import type { UpdateCheckResult } from "../updater";
 import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { saveSettings } from "../saveSettings";
+import { errorMessage } from "../errorMessages";
 import { settleRemovals } from "../hooks/useUndoableRemoval";
 import { claimSearchHotkey, isHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
@@ -89,6 +90,34 @@ import {
 	type MonitorSelectionMode
 } from "../monitors";
 
+/** Newer settings, kept as their stored strings. Value: the default. */
+const EXTRAS = {
+	"bloom-dock-flash-alerts": "true",
+	"bloom-dock-jumplist-enabled": "true",
+	"bloom-dock-wheel-volume": "false",
+	"bloom-dock-middle-click": "new",
+	"bloom-dock-live-preview": "true",
+	"bloom-dock-live-peek": "false",
+	"bloom-notch-wheel-mode": "panels",
+	"bloom-notch-offline-badge": "true",
+	"bloom-notice-charger": "true",
+	"bloom-notice-low-battery": "true",
+	"bloom-notice-devices": "true",
+	"bloom-notice-music": "true",
+	"bloom-notice-caps-lock": "true",
+	"bloom-hide-from-capture": "false",
+	"bloom-battery-saver-auto": "true",
+	"bloom-weather-wind-unit": "auto"
+} as const;
+export type ExtraKey = keyof typeof EXTRAS;
+const EXTRA_KEYS = Object.keys(EXTRAS) as ExtraKey[];
+
+/** For the full copy of About, which is not handed this hook. */
+export const backupHooks = {
+	flush: async () => true,
+	reload: async () => {}
+};
+
 function readBool(val: string | null): boolean {
 	return val === "true";
 }
@@ -140,6 +169,14 @@ export function useSettings() {
 		await waitForPendingSaves(() => saveQueue.current);
 		return !saveFailed.current;
 	}, []);
+	const [extras, setExtras] = useState(
+		() =>
+			Object.fromEntries(
+				EXTRA_KEYS.map((key) => [key, localStorage.getItem(key) ?? EXTRAS[key]])
+			) as Record<ExtraKey, string>
+	);
+	const keepExtra = (key: ExtraKey, value: string) =>
+		setExtras((known) => ({ ...known, [key]: value }));
 	const [autostart, setAutostart] = useState(false);
 	const [agentAlertsEnabled, setAgentAlertsEnabled] = useState(
 		() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false"
@@ -452,6 +489,7 @@ export function useSettings() {
 				if (val !== null) setter(transform(val));
 			};
 
+			for (const key of EXTRA_KEYS) apply(getVal(key), (v: string) => keepExtra(key, v), String);
 			apply(getVal("bloom-weather-enabled"), setWeatherEnabled, readBool);
 			apply(getVal("bloom-agent-alerts-enabled"), setAgentAlertsEnabled, readBool);
 			apply(getVal("bloom-calendar-enabled"), setCalendarEnabled, readBool);
@@ -636,8 +674,9 @@ export function useSettings() {
 				console.error(`Failed to save ${Object.keys(entries).join(", ")}:`, error);
 				saveFailed.current = true;
 				sessionStorage.setItem("bloom-settings-save-error", "true");
-				sessionStorage.setItem("bloom-settings-save-error-detail", String(error));
-				setSaveErrorDetail(String(error));
+				const detail = errorMessage(error, "");
+				sessionStorage.setItem("bloom-settings-save-error-detail", detail);
+				setSaveErrorDetail(detail);
 				setSaveError(true);
 				window.setTimeout(() => window.location.reload(), 0);
 				return false;
@@ -674,8 +713,9 @@ export function useSettings() {
 				console.error(`Failed to save ${key}:`, error);
 				saveFailed.current = true;
 				sessionStorage.setItem("bloom-settings-save-error", "true");
-				sessionStorage.setItem("bloom-settings-save-error-detail", String(error));
-				setSaveErrorDetail(String(error));
+				const detail = errorMessage(error, "");
+				sessionStorage.setItem("bloom-settings-save-error-detail", detail);
+				setSaveErrorDetail(detail);
 				setSaveError(true);
 				window.setTimeout(() => window.location.reload(), 0);
 				return false;
@@ -718,6 +758,15 @@ export function useSettings() {
 
 	// ── Sync settings from other windows ──
 	useSettingsSync({
+		...Object.fromEntries(
+			EXTRA_KEYS.map((key) => [
+				key,
+				{
+					set: (value: unknown) => keepExtra(key, String(value)),
+					defaultValue: EXTRAS[key]
+				}
+			])
+		),
 		"bloom-agent-alerts-enabled": { set: setAgentAlertsEnabled, defaultValue: true },
 		"bloom-dock-mode": {
 			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
@@ -1059,6 +1108,31 @@ export function useSettings() {
 			unlisten.then((fn) => fn());
 		};
 	}, []);
+
+	const setExtra = (key: ExtraKey, value: string) => {
+		keepExtra(key, value);
+		return saveSetting(key, value);
+	};
+	const toggleExtra = (key: ExtraKey) => void setExtra(key, String(extras[key] !== "true"));
+
+	/** Rejects, with the switch back as it was, when Windows does not allow it. */
+	const toggleHideFromCapture = async () => {
+		const enabled = extras["bloom-hide-from-capture"] !== "true";
+		if (!(await setExtra("bloom-hide-from-capture", String(enabled)))) return;
+		try {
+			await invoke("set_hide_from_capture", { enabled });
+		} catch (error) {
+			await setExtra("bloom-hide-from-capture", String(!enabled));
+			throw error;
+		}
+	};
+
+	backupHooks.flush = flushPendingSaves;
+	backupHooks.reload = async () => {
+		// As after an import: from the file, as its events may still be on their way.
+		await loadAllSettings(null);
+		await applySearchHotkey();
+	};
 
 	// ── Autostart ──
 	const toggleAutostart = async () => {
@@ -1864,6 +1938,10 @@ export function useSettings() {
 	};
 
 	return {
+		extras,
+		setExtra,
+		toggleExtra,
+		toggleHideFromCapture,
 		agentAlertsEnabled,
 		toggleAgentAlerts: () => {
 			void saveSetting("bloom-agent-alerts-enabled", String(!agentAlertsEnabled));
