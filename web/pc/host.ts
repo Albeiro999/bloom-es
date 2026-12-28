@@ -546,7 +546,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	get_disk_space: () => 412,
 	get_network_speed: () => [18000, 420000],
 	get_system_snapshot: () => ({
-		cpu_percent: 6 + Math.random() * 6,
+		cpu_percent: Math.round(6 + Math.random() * 6),
 		cpu_cores: 8,
 		memory_used_bytes: 6.1e9,
 		memory_total_bytes: 16e9,
@@ -574,7 +574,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	"plugin:opener|open_url": ({ url }) => page.open(url),
 	"plugin:clipboard-manager|write_text": ({ text }) => {
 		void navigator.clipboard?.writeText(text).catch(() => {});
-		emit("clipboard-changed", text);
+		emit("clipboard-changed", { text });
 	},
 	"plugin:autostart|is_enabled": () => true,
 	"plugin:app|version": () => __BLOOM_VERSION__,
