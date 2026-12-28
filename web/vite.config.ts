@@ -28,7 +28,23 @@ export default defineConfig({
 		},
 		{
 			name: "bloom-version",
-			transformIndexHtml: (html) => html.replaceAll("%VERSION%", version)
+			transformIndexHtml: (html) => ({
+				html: html.replaceAll("%VERSION%", version),
+				// A page that the browser kept from before an update asks for files that are gone:
+				// it asks for itself again, once a minute at most.
+				tags: [
+					{
+						tag: "script",
+						injectTo: "head-prepend",
+						children: `addEventListener("error", ({ target }) => {
+	const key = "renewed" + location.pathname;
+	if (!/^(SCRIPT|LINK)$/.test(target.tagName) || Date.now() - (sessionStorage[key] || 0) < 6e4) return;
+	sessionStorage[key] = Date.now();
+	location.reload();
+}, true);`
+					}
+				]
+			})
 		}
 	],
 	server: { port: 1440, strictPort: true, fs: { allow: [path.dirname(root)] } },
