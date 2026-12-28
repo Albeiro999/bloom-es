@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type ReactNode
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion, useIsPresent } from "framer-motion";
-import { File, Folder, SquareArrowOutUpRight } from "lucide-react";
+import { File, Folder, LayoutGrid, SquareArrowOutUpRight } from "lucide-react";
 import { layoutRect } from "../dockGeometry";
 import { stepGrid, stepIndex } from "../dockMenuNav";
 import { t, useTranslation } from "../i18n";
@@ -22,11 +29,23 @@ const FAN_STEP = 42;
 /** Height of a grid row with its gap, and of the rest of its card. */
 const GRID_STEP = 83.5;
 const GRID_REST = 52;
+/** The name above the apps of a group. */
+const NAME_HEIGHT = 34;
 const MARGIN = 8;
+
+/** A group of apps, instead of the files of a folder. */
+export interface AppFolder {
+	name: string;
+	apps: { path: string; name: string; icon: ReactNode }[];
+	onOpen: (path: string) => void;
+	onOpenAll: () => void;
+	onRename: (name: string) => void;
+}
 
 interface FolderStackProps {
 	/** Path of the dock extra; the backend only lists folders the Dock shows. */
-	folderPath: string;
+	folderPath?: string;
+	group?: AppFolder;
 	/** Horizontal center of the folder icon, in window pixels. */
 	anchorX: number;
 	/** Distance from the window's bottom edge to the popup, in window pixels. */
@@ -40,9 +59,11 @@ interface FolderStackProps {
 	onLayout: (rect: RegionRect) => void;
 }
 
-/** The newest files of a folder: fanned out from its icon while they are few, in a grid when not. */
+/** The newest files of a folder: fanned out from its icon while they are few, in a grid when not.
+ * The apps of a group are always in the grid, under its name. */
 export function FolderStack({
 	folderPath,
+	group,
 	anchorX,
 	bottom,
 	mono,
@@ -60,7 +81,15 @@ export function FolderStack({
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
 
+	const [name, setName] = useState(group?.name ?? "");
+	const rename = () => {
+		const next = name.trim();
+		if (next && next !== group?.name) group?.onRename(next);
+		else setName(group?.name ?? "");
+	};
+
 	useEffect(() => {
+		if (!folderPath) return;
 		let disposed = false;
 		invoke<FolderEntry[]>("list_folder_entries", { path: folderPath, limit: MAX_ITEMS })
 			.then((list) => {
@@ -75,10 +104,12 @@ export function FolderStack({
 	}, [folderPath]);
 
 	const room = window.innerHeight - bottom - MARGIN;
-	const count = entries?.length ?? 0;
-	const grid = count > Math.min(FAN_MAX, Math.floor(room / FAN_STEP) - 1);
+	const count = group ? group.apps.length : (entries?.length ?? 0);
+	const grid = !!group || count > Math.min(FAN_MAX, Math.floor(room / FAN_STEP) - 1);
 	// A fifth column when four would have to be scrolled.
-	const columns = count > 4 * Math.floor((room - GRID_REST) / GRID_STEP) ? 5 : 4;
+	const rest = GRID_REST + (group ? NAME_HEIGHT : 0);
+	const wide = count > 4 * Math.floor((room - rest) / GRID_STEP) ? 5 : 4;
+	const columns = group ? Math.max(2, Math.min(wide, count)) : wide;
 
 	// The fan starts with its first icon right over the folder's; the grid is
 	// centered on it. Both stay inside the window.
@@ -86,20 +117,23 @@ export function FolderStack({
 		MARGIN,
 		Math.min(anchorX - (grid ? width / 2 : 19), window.innerWidth - width - MARGIN)
 	);
-	useLayoutEffect(() => setWidth(rootRef.current!.offsetWidth), [entries, failed]);
+	useLayoutEffect(() => setWidth(rootRef.current!.offsetWidth), [entries, failed, count]);
 
 	useLayoutEffect(() => {
 		if (width) onLayout(layoutRect(rootRef.current!));
-	}, [entries, failed, left, width]);
+	}, [entries, failed, left, width, count]);
 
 	useEffect(() => {
 		if (present) return borrowKeyboard(() => rootRef.current?.focus());
+		// A press outside closes it before the name loses the focus.
+		rename();
 	}, [present]);
 
 	useEffect(() => {
 		if (!present) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.key === "Escape") return onCloseRef.current();
+			if (e.target instanceof HTMLInputElement) return;
 			const buttons = Array.from(rootRef.current?.querySelectorAll("button") ?? []);
 			const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
 			// The fan grows upwards: its first item is the one at the bottom.
@@ -114,7 +148,7 @@ export function FolderStack({
 		// Presses on a dock extra are handled by its own click (toggle / switch).
 		const onMouseDown = (e: MouseEvent) => {
 			const target = e.target as Element | null;
-			if (target?.closest?.(".folder-stack button, .folder-stack-grid, [data-extra-id]")) return;
+			if (target?.closest?.(".folder-stack button, .folder-stack-grid, [data-extra-id], [data-group-id]")) return;
 			onCloseRef.current();
 		};
 		window.addEventListener("keydown", onKeyDown);
@@ -127,10 +161,11 @@ export function FolderStack({
 
 	const openPath = (path: string) => {
 		onClose();
+		if (group) return group.onOpen(path);
 		invoke("open_dock_extra", { kind: "custom", path }).catch(onError);
 	};
 
-	const item = (path: string, name: string, icon: React.ReactNode, i: number, className = "") => (
+	const item = (path: string, name: string, icon: ReactNode, i: number, className = "") => (
 		<button
 			type="button"
 			key={path}
@@ -145,7 +180,9 @@ export function FolderStack({
 		</button>
 	);
 
-	const message = failed
+	const message = group
+		? null
+		: failed
 		? t("ui.dock.folderError")
 		: !entries
 			? t("ui.dock.folderLoading")
@@ -166,6 +203,20 @@ export function FolderStack({
 			exit={{ opacity: 0, transition: { duration: 0.11 } }}
 			onClick={(e) => e.stopPropagation()}
 		>
+			{group && (
+				<input
+					className="folder-stack-title"
+					aria-label={t("settings.dock.groupName")}
+					value={name}
+					maxLength={40}
+					spellCheck={false}
+					onChange={(e) => setName(e.target.value)}
+					onBlur={rename}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") e.currentTarget.blur();
+					}}
+				/>
+			)}
 			{message ? (
 				<div
 					className={`folder-stack-message${entries || failed ? "" : " is-loading"}`}
@@ -175,7 +226,10 @@ export function FolderStack({
 				</div>
 			) : (
 				<div className="folder-stack-items" style={{ "--columns": columns } as CSSProperties}>
-					{entries!.map((entry, i) =>
+					{group?.apps.map((app, i) =>
+						item(app.path, app.name, <span className="folder-stack-icon">{app.icon}</span>, i)
+					)}
+					{entries?.map((entry, i) =>
 						item(
 							entry.path,
 							entry.name,
@@ -191,12 +245,26 @@ export function FolderStack({
 					)}
 				</div>
 			)}
-			{item(
-				folderPath,
-				t("ui.dock.openInExplorer"),
-				<SquareArrowOutUpRight size={16} strokeWidth={1.75} />,
-				count || 1,
-				"is-explorer"
+			{folderPath &&
+				item(
+					folderPath,
+					t("ui.dock.openInExplorer"),
+					<SquareArrowOutUpRight size={16} strokeWidth={1.75} />,
+					count || 1,
+					"is-explorer"
+				)}
+			{group && (
+				<button
+					type="button"
+					className="folder-stack-item is-explorer"
+					onClick={() => {
+						onClose();
+						group.onOpenAll();
+					}}
+				>
+					<LayoutGrid size={16} strokeWidth={1.75} />
+					<span className="folder-stack-name">{t("ui.dock.openAll")}</span>
+				</button>
 			)}
 		</motion.div>
 	);

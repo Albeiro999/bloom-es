@@ -111,7 +111,7 @@
 			"startIcon": "Start Menu Icon",
 			"startIconCustom": "Custom icon",
 			"groups": "App groups",
-			"groupsDesc": "Open several apps with one click",
+			"groupsDesc": "Several apps under one icon. You can also drop one icon on another in the Dock",
 			"groupName": "Group name",
 			"groupCreate": "Create group",
 			"groupApps_one": "{{count}} app",
@@ -1098,7 +1098,6 @@
 			"open": "Open",
 			"eject": "Eject",
 			"emptyRecycleBin": "Empty Recycle Bin",
-			"openGroup": "Open group",
 			"removeGroup": "Remove group",
 			"groupAppMissing": "Couldn't open: {{name}}",
 			"openInExplorer": "Open in File Explorer",
@@ -1118,7 +1117,12 @@
 			"computerManagement": "Computer Management",
 			"taskManager": "Task Manager",
 			"taskbarSettings": "Taskbar Settings",
-			"windowsSettings": "Windows Settings"
+			"windowsSettings": "Windows Settings",
+			"openAll": "Open all",
+			"groupAsFolder": "Unfold on click",
+			"groupAtOnce": "Open all on click",
+			"newFolder": "New folder",
+			"groupFull": "That group has no more room"
 		},
 		"dockExtras": {
 			"desktop": "Desktop",

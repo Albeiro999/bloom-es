@@ -152,7 +152,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.startIcon` | Start Menu Icon |
 | `settings.dock.startIconCustom` | Custom icon |
 | `settings.dock.groups` | App groups |
-| `settings.dock.groupsDesc` | Open several apps with one click |
+| `settings.dock.groupsDesc` | Several apps under one icon. You can also drop one icon on another in the Dock |
 | `settings.dock.groupName` | Group name |
 | `settings.dock.groupCreate` | Create group |
 | `settings.dock.groupApps_one` | {{count}} app |
@@ -1412,7 +1412,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.open` | Open |
 | `ui.dock.eject` | Eject |
 | `ui.dock.emptyRecycleBin` | Empty Recycle Bin |
-| `ui.dock.openGroup` | Open group |
 | `ui.dock.removeGroup` | Remove group |
 | `ui.dock.groupAppMissing` | Couldn't open: {{name}} |
 | `ui.dock.openInExplorer` | Open in File Explorer |
@@ -1433,6 +1432,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.taskManager` | Task Manager |
 | `ui.dock.taskbarSettings` | Taskbar Settings |
 | `ui.dock.windowsSettings` | Windows Settings |
+| `ui.dock.openAll` | Open all |
+| `ui.dock.groupAsFolder` | Unfold on click |
+| `ui.dock.groupAtOnce` | Open all on click |
+| `ui.dock.newFolder` | New folder |
+| `ui.dock.groupFull` | That group has no more room |
 
 ## Dock folders
 

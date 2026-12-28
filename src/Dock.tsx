@@ -63,7 +63,16 @@ import { LENS_OVERFLOW, createDockLens } from "./dockLens";
 import { FLOWERS_KEY, parseFlowers, withFlower, type FlowerChoice } from "./bloomIcons/flowers";
 import { bloomLook, bloomLookOf, programKey } from "./bloomIcons/match";
 import { BloomBadge } from "./components/BloomBadge";
-import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
+import {
+	addGroupRaw,
+	addPins,
+	openGroupApps,
+	parseGroups,
+	pinDrag,
+	removeGroupRaw,
+	updateGroupRaw,
+	type DockGroup
+} from "./dockGroups";
 import {
 	DOCK_MONITOR_MODES_KEY,
 	DOCK_PER_MONITOR_APPS_KEY,
@@ -262,8 +271,8 @@ type MenuTarget =
 	| { kind: "task-view" }
 	| { kind: "dock" };
 
-/** What floats over the bar, one at a time: a menu, a folder's files or the
- * flowers to choose from. */
+/** What floats over the bar, one at a time: a menu, a folder's files, a group's
+ * apps or the flowers to choose from. */
 type Over = {
 	/** The icon it opened from, which stays raised meanwhile. */
 	key: string;
@@ -275,6 +284,7 @@ type Over = {
 	(
 		| { kind: "menu"; target: MenuTarget; hung?: number }
 		| { kind: "folder"; extra: DockExtra }
+		| { kind: "group"; id: string }
 		| { kind: "flower"; app: AppInfo }
 	);
 
@@ -1097,7 +1107,9 @@ const Dock = memo(function Dock() {
 	};
 
 	// Apps de grupos que no están fijadas ni abiertas: pedir su ícono una vez por ruta.
-	const groupPathsKey = dockGroups.flatMap((g) => g.apps.slice(0, 4)).join("\n");
+	const groupPathsKey = dockGroups
+		.flatMap((g) => (g.folder ? g.apps : g.apps.slice(0, 4)))
+		.join("\n");
 	useEffect(() => {
 		if (!groupPathsKey) return;
 		for (const path of new Set(groupPathsKey.split("\n"))) {
@@ -1427,7 +1439,14 @@ const Dock = memo(function Dock() {
 		);
 
 	const groupAppIcon = (path: string) =>
-		customIcons[path] || iconsRef.current[path] || findGroupApp(path)?.icon || undefined;
+		customIcons[path] ||
+		iconsRef.current[path] ||
+		findGroupApp(path)?.icon ||
+		(path === "bloom-settings" ? "/bloom-settings-sliders.png" : undefined);
+
+	const groupAppName = (group: DockGroup, path: string) =>
+		(findGroupApp(path) ?? group.pins?.find((pin) => pin.path === path))?.name ??
+		(path.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
 
 	// Opens every app in the group; one toast lists the ones that failed.
 	const openGroup = async (group: DockGroup) => {
@@ -1465,10 +1484,45 @@ const Dock = memo(function Dock() {
 		showActionError(t("ui.dock.groupAppMissing", { name: names.join(", ") }), true);
 	};
 
-	const removeGroup = (group: DockGroup) => {
-		const next = removeGroupRaw(localStorage.getItem("bloom-dock-groups"), group.id);
+	const saveGroups = (next: string) => {
 		setDockGroups(parseGroups(next));
 		saveSetting("bloom-dock-groups", next);
+	};
+	const updateGroup = (group: DockGroup) =>
+		saveGroups(updateGroupRaw(localStorage.getItem("bloom-dock-groups"), group));
+
+	const removeGroup = (group: DockGroup) => {
+		// The icons that were dragged in go back first: nothing gets lost halfway.
+		if (group.pins) insertPins(group.pins);
+		saveGroups(removeGroupRaw(localStorage.getItem("bloom-dock-groups"), group.id));
+	};
+
+	/** Puts a pinned icon in a group, or makes one with the icon it was dropped on. */
+	const groupPin = (app: AppInfo, onto: string) => {
+		const pins = pinsRef.current;
+		const dragged = pins?.find((pin) => itemKey(pin) === itemKey(app));
+		if (!pins || !dragged) return;
+		const group = dockGroups.find((g) => `group:${g.id}` === onto);
+		const under = pins.find((pin) => itemKey(pin) === onto);
+		if (group) {
+			const next = addPins(group, [dragged]);
+			if (!next) return showActionError(t("ui.dock.groupFull"), true);
+			updateGroup(next);
+		} else if (under) {
+			const id = `group-${Date.now().toString(36)}`;
+			const empty = { id, name: t("ui.dock.newFolder"), apps: [], folder: true };
+			saveGroups(
+				addGroupRaw(localStorage.getItem("bloom-dock-groups"), addPins(empty, [under, dragged])!)
+			);
+		} else return;
+		updatePins(pins.filter((pin) => pin !== dragged && pin !== under));
+	};
+
+	const handleGroupClick = (group: DockGroup, e: React.MouseEvent<HTMLElement>) => {
+		if (!group.folder) return void openGroup(group);
+		const key = `group:${group.id}`;
+		if (over?.kind === "group" && over.key === key) return closeMenu();
+		setOver({ kind: "group", key, id: group.id, ...anchorOver(e.currentTarget) });
 	};
 
 	const changeFlower = (app: AppInfo, choice: FlowerChoice) => {
@@ -1630,8 +1684,14 @@ const Dock = memo(function Dock() {
 				],
 				[
 					{
+						id: "folder",
+						label: t(group.folder ? "ui.dock.groupAtOnce" : "ui.dock.groupAsFolder"),
+						icon: group.folder ? AppWindow : FolderOpen,
+						run: () => updateGroup({ ...group, folder: !group.folder })
+					},
+					{
 						id: "open",
-						label: t("ui.dock.openGroup"),
+						label: t("ui.dock.openAll"),
 						icon: LayoutGrid,
 						run: () => void openGroup(group)
 					}
@@ -2389,11 +2449,65 @@ const Dock = memo(function Dock() {
 		}
 	};
 
+	// A pinned icon being dragged: resting on the middle of another one, or on a
+	// group, marks it, and dropping it then puts them together. Going past that
+	// middle changes the order.
+	const pinRowRef = useRef<HTMLDivElement>(null);
+	const pinOnto = useRef<{ key: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+	const leaveOnto = () => {
+		if (pinOnto.current) clearTimeout(pinOnto.current.timer);
+		pinOnto.current = null;
+		setDropTargetKey(null);
+	};
+	const movePin = (app: AppInfo, to: number) => {
+		const keys = pinnedItems.map(itemKey).filter((key) => key !== itemKey(app));
+		keys.splice(to, 0, itemKey(app));
+		handleReorder(keys);
+	};
+	const pinDragAt = (app: AppInfo, x: number) => {
+		// Where they rest: on screen they may still be sliding there.
+		const items = Array.from(pinRowRef.current?.children ?? []) as HTMLElement[];
+		if (!items.length) return null;
+		const start = pinRowRef.current!.getBoundingClientRect().left - items[0].offsetLeft;
+		return pinDrag(
+			items.map((item) => ({ left: start + item.offsetLeft, width: item.offsetWidth })),
+			pinnedItems.findIndex((pin) => itemKey(pin) === itemKey(app)),
+			x
+		);
+	};
+	const handlePinDrag = (app: AppInfo, info: PanInfo) => {
+		const drag = pinDragAt(app, info.point.x);
+		if (!drag) return;
+		const under = drag.onto === null ? undefined : pinnedItems[drag.onto];
+		const group = Array.from(document.querySelectorAll<HTMLElement>("[data-group-id]")).find(
+			(element) => {
+				const { left, right } = element.getBoundingClientRect();
+				return info.point.x >= left && info.point.x <= right;
+			}
+		);
+		const key = group
+			? `group:${group.dataset.groupId}`
+			: under && under.path.toLowerCase() !== app.path.toLowerCase()
+				? itemKey(under)
+				: null;
+		if (key !== (pinOnto.current?.key ?? null)) {
+			leaveOnto();
+			if (key) pinOnto.current = { key, timer: setTimeout(() => setDropTargetKey(key), 250) };
+		}
+		if (!key) movePin(app, drag.to);
+	};
+
 	const handleDragEnd = (app: AppInfo, info: PanInfo) => {
+		const onto = pinOnto.current?.key === dropTargetKey ? dropTargetKey : null;
+		// Let go before the mark showed, or in one quick move: it wanted that place.
+		const drag = !onto && (strayed.current || !isTremble(info)) ? pinDragAt(app, info.point.x) : null;
+		leaveOnto();
+		if (drag) movePin(app, drag.onto ?? drag.to);
 		setIsDragging(false);
 		setPressedApp(null);
-		const moved = pinnedItems.map(itemKey).join() !== orderBefore.current;
-		if (moved && pinsRef.current) updatePins(pinsRef.current);
+		const moved = drag || pinnedItems.map(itemKey).join() !== orderBefore.current;
+		if (onto) groupPin(app, onto);
+		else if (moved && pinsRef.current) updatePins(pinsRef.current);
 		else if (!strayed.current && isTremble(info)) void handleAppClick(app);
 		reorderingPins.current = false;
 		const refresh = refreshAfterReorder.current;
@@ -2688,6 +2802,32 @@ const Dock = memo(function Dock() {
 		</motion.div>
 	);
 
+	const overGroup =
+		over?.kind === "group" ? dockGroups.find((group) => group.id === over.id) : undefined;
+
+	const renderGroupApp = (group: DockGroup, path: string) => {
+		const icon = groupAppIcon(path);
+		if (dockIconStyle === "bloom") {
+			return (
+				<BloomBadge
+					key={path}
+					look={bloomLook(
+						groupAppName(group, path),
+						findGroupApp(path)?.executable ?? path,
+						flowers
+					)}
+					icon={icon}
+					tone={dockIconTone}
+				/>
+			);
+		}
+		return icon ? (
+			<img key={path} src={icon} alt="" draggable={false} />
+		) : (
+			<div key={path} className="dock-group-placeholder" />
+		);
+	};
+
 	const renderGroup = (group: DockGroup) => {
 		const groupKey = `group:${group.id}`;
 		return (
@@ -2697,7 +2837,8 @@ const Dock = memo(function Dock() {
 				initial={{ opacity: 0, scale: 0 }}
 				animate={{ opacity: 1, scale: 1 }}
 				exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-				className="dock-icon-wrapper"
+				className={`dock-icon-wrapper${dropTargetKey === groupKey ? " dock-drop-target" : ""}`}
+				data-group-id={group.id}
 				onContextMenu={(e) => openMenu(e, groupKey, { kind: "group", group })}
 				onMouseEnter={() => setHoveredApp(groupKey)}
 				onMouseLeave={() => {
@@ -2706,7 +2847,7 @@ const Dock = memo(function Dock() {
 				}}
 				onClick={(e) => {
 					e.stopPropagation();
-					openGroup(group);
+					handleGroupClick(group, e);
 				}}
 			>
 				{renderTooltip(groupKey, group.name)}
@@ -2716,26 +2857,7 @@ const Dock = memo(function Dock() {
 						role="img"
 						aria-label={group.name}
 					>
-						{group.apps.slice(0, 4).map((path) => {
-							if (dockIconStyle === "bloom") {
-								const app = findGroupApp(path);
-								const name = app?.name ?? (path.split(/[\\/]/).pop() ?? "").replace(/\.[^.]*$/, "");
-								return (
-									<BloomBadge
-										key={path}
-										look={bloomLook(name, app?.executable ?? path, flowers)}
-										icon={groupAppIcon(path)}
-										tone={dockIconTone}
-									/>
-								);
-							}
-							const icon = groupAppIcon(path);
-							return icon ? (
-								<img key={path} src={icon} alt="" draggable={false} />
-							) : (
-								<div key={path} className="dock-group-placeholder" />
-							);
-						})}
+						{group.apps.slice(0, 4).map((path) => renderGroupApp(group, path))}
 					</div>
 				</motion.div>
 			</motion.div>
@@ -2904,7 +3026,9 @@ const Dock = memo(function Dock() {
 									as="div"
 									axis="x"
 									values={pinnedItems.map(itemKey)}
-									onReorder={handleReorder}
+									// handlePinDrag does it: Framer would swap two icons before one is over the other.
+									onReorder={() => {}}
+									ref={pinRowRef}
 									className="dock-reorder-group"
 								>
 									{pinnedItems.map((app, pinIndex) => (
@@ -2923,6 +3047,7 @@ const Dock = memo(function Dock() {
 											}}
 											onDrag={(_, info) => {
 												if (!isTremble(info)) strayed.current = true;
+												if (strayed.current) handlePinDrag(app, info);
 											}}
 											onDragEnd={(_, info) => handleDragEnd(app, info)}
 											onContextMenu={(e) => openMenu(e, itemKey(app), { kind: "app", app })}
@@ -3117,6 +3242,29 @@ const Dock = memo(function Dock() {
 					<FolderStack
 						key={`folder:${over.key}`}
 						folderPath={over.extra.path}
+						anchorX={over.x}
+						bottom={over.bottom}
+						mono={dockIconStyle === "mono"}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onError={showActionError}
+						onLayout={setOverRect}
+					/>
+				)}
+				{over?.kind === "group" && overGroup && (
+					<FolderStack
+						key={`group:${over.key}`}
+						group={{
+							name: overGroup.name,
+							apps: overGroup.apps.map((path) => ({
+								path,
+								name: groupAppName(overGroup, path),
+								icon: renderGroupApp(overGroup, path)
+							})),
+							onOpen: (path) => void openGroup({ ...overGroup, apps: [path] }),
+							onOpenAll: () => void openGroup(overGroup),
+							onRename: (name) => updateGroup({ ...overGroup, name })
+						}}
 						anchorX={over.x}
 						bottom={over.bottom}
 						mono={dockIconStyle === "mono"}

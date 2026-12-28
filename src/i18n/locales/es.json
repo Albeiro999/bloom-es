@@ -100,7 +100,7 @@
 			"startIcon": "Ícono de Inicio",
 			"startIconCustom": "Ícono personalizado",
 			"groups": "Grupos de apps",
-			"groupsDesc": "Abre varias apps con un solo clic",
+			"groupsDesc": "Varias apps en un solo ícono. También puedes soltar un ícono sobre otro en el Dock",
 			"groupName": "Nombre del grupo",
 			"groupCreate": "Crear grupo",
 			"groupApps_one": "{{count}} app",
@@ -1098,7 +1098,6 @@
 			"open": "Abrir",
 			"eject": "Expulsar",
 			"emptyRecycleBin": "Vaciar papelera",
-			"openGroup": "Abrir grupo",
 			"removeGroup": "Quitar grupo",
 			"groupAppMissing": "No se pudo abrir: {{name}}",
 			"openInExplorer": "Abrir en el Explorador",
@@ -1118,7 +1117,12 @@
 			"computerManagement": "Administración de equipos",
 			"taskManager": "Administrador de tareas",
 			"taskbarSettings": "Configuración de la barra de tareas",
-			"windowsSettings": "Configuración de Windows"
+			"windowsSettings": "Configuración de Windows",
+			"openAll": "Abrir todos",
+			"groupAsFolder": "Desplegar al hacer clic",
+			"groupAtOnce": "Abrir todos al hacer clic",
+			"newFolder": "Carpeta nueva",
+			"groupFull": "En ese grupo ya no entra nada más"
 		},
 		"dockExtras": {
 			"desktop": "Escritorio",

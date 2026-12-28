@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
 	addGroupRaw,
+	addPins,
 	MAX_GROUP_APPS,
 	openGroupApps,
 	parseGroups,
+	pinDrag,
 	removeGroupRaw,
 	serializeGroups,
-	updateGroupRaw
+	updateGroupRaw,
+	withGroupApps
 } from "../src/dockGroups";
 
 describe("parseGroups", () => {
@@ -107,5 +110,44 @@ describe("openGroupApps", () => {
 	});
 	test("si todas abren, no hay fallos", async () => {
 		expect(await openGroupApps(["a"], async () => {})).toEqual([]);
+	});
+});
+
+describe("carpetas", () => {
+	const pin = (path: string) => ({ name: path, path, icon: null, is_running: false });
+	const empty = { id: "a", name: "N", apps: [], folder: true };
+
+	test("un grupo guardado antes sigue abriendo todo; uno nuevo se despliega", () => {
+		const [old, fresh] = parseGroups(
+			JSON.stringify([
+				{ id: "a", name: "N", apps: ["x"] },
+				{ id: "b", name: "M", apps: ["y"], folder: true, pins: [pin("y"), 3] }
+			])
+		);
+		expect(old).toEqual({ id: "a", name: "N", apps: ["x"] });
+		expect(fresh.folder).toBe(true);
+		expect(fresh.pins).toEqual([pin("y")]);
+	});
+	test("lo arrastrado vuelve al Dock cuando sale", () => {
+		const group = addPins(empty, [pin("x"), pin("y")])!;
+		expect(group.apps).toEqual(["x", "y"]);
+		const { group: left, freed } = withGroupApps(group, ["X", "z"]);
+		expect(left).toMatchObject({ id: "a", folder: true, apps: ["X", "z"], pins: [{ path: "x" }] });
+		expect(freed.map((app) => app.path)).toEqual(["y"]);
+	});
+	test("un grupo lleno no recibe más, y lo repetido no se duplica", () => {
+		const apps = Array.from({ length: MAX_GROUP_APPS }, (_, i) => `app${i}`);
+		expect(addPins({ ...empty, apps }, [pin("otra")])).toBeNull();
+		expect(addPins({ ...empty, apps }, [pin("APP0")])!.apps).toEqual(apps);
+	});
+	test("en el medio de otro ícono agrupa; más allá, ordena", () => {
+		const boxes = [0, 50, 100, 150].map((left) => ({ left, width: 40 }));
+		expect(pinDrag(boxes, 0, 20)).toEqual({ to: 0, onto: null });
+		expect(pinDrag(boxes, 0, 55)).toEqual({ to: 0, onto: null });
+		expect(pinDrag(boxes, 0, 70)).toEqual({ to: 0, onto: 1 });
+		expect(pinDrag(boxes, 0, 85)).toEqual({ to: 1, onto: null });
+		expect(pinDrag(boxes, 0, 500)).toEqual({ to: 3, onto: null });
+		expect(pinDrag(boxes, 3, 105)).toEqual({ to: 2, onto: null });
+		expect(pinDrag(boxes, 3, -5)).toEqual({ to: 0, onto: null });
 	});
 });

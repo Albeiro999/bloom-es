@@ -200,6 +200,42 @@
 	padding: 0 11px;
 }
 
+.folder-stack-title {
+	flex: none;
+	box-sizing: border-box;
+	width: 100%;
+	/* As wide as the apps under it, not as an input wants to be. */
+	min-width: 0;
+	contain: inline-size;
+	height: 28px;
+	margin-bottom: 6px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	text-align: center;
+	text-overflow: ellipsis;
+}
+
+.folder-stack-title:hover,
+.folder-stack-title:focus {
+	outline: none;
+	background: var(--pop-active);
+}
+
+.folder-stack-title:focus {
+	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.folder-stack-icon > :is(img, .dock-group-placeholder) {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
 .folder-stack-icon svg {
 	width: 78%;
 	height: 78%;

@@ -33,7 +33,14 @@ import {
 	type DockIconStyle
 } from "../dockIconStyle";
 import { parseBadges } from "../dockBadges";
-import { addGroupRaw, removeGroupRaw, updateGroupRaw } from "../dockGroups";
+import type { AppInfo } from "../dockApps";
+import {
+	addGroupRaw,
+	parseGroups,
+	removeGroupRaw,
+	updateGroupRaw,
+	withGroupApps
+} from "../dockGroups";
 import {
 	addProfileRaw,
 	removeProfileRaw,
@@ -1454,18 +1461,32 @@ export function useSettings() {
 
 	const handleCreateDockGroup = (name: string, apps: string[]) => {
 		const id = `group-${Date.now().toString(36)}`;
-		const next = addGroupRaw(dockGroups, { id, name, apps });
+		const next = addGroupRaw(dockGroups, { id, name, apps, folder: true });
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);
 	};
 
-	const handleUpdateDockGroup = (id: string, name: string, apps: string[]) => {
-		const next = updateGroupRaw(dockGroups, { id, name, apps });
+	/** Dragged icons that leave a group are pinned again. */
+	const returnPins = async (freed: AppInfo[]) => {
+		if (!freed.length) return;
+		const pins = await invoke<AppInfo[]>("load_pinned_apps", { raw: true });
+		await invoke("save_pinned_apps", {
+			apps: [...pins, ...freed.filter((app) => !pins.some((pin) => pin.path === app.path))]
+		});
+	};
+
+	const handleUpdateDockGroup = async (id: string, name: string, apps: string[]) => {
+		const old = parseGroups(dockGroups).find((group) => group.id === id);
+		if (!old) return;
+		const { group, freed } = withGroupApps({ ...old, name }, apps);
+		await returnPins(freed);
+		const next = updateGroupRaw(dockGroups, group);
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);
 	};
 
-	const handleRemoveDockGroup = (id: string) => {
+	const handleRemoveDockGroup = async (id: string) => {
+		await returnPins(parseGroups(dockGroups).find((group) => group.id === id)?.pins ?? []);
 		const next = removeGroupRaw(dockGroups, id);
 		setDockGroups(next);
 		saveSetting("bloom-dock-groups", next);

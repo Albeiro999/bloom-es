@@ -60,7 +60,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-extras-folders`        | comma-separated ids              | `"downloads"` | Known folders in the dock extras: any of `desktop`, `downloads`, `documents`, `pictures`, `music`, `videos`, or `"none"` for no folders.                                         |
 | `bloom-dock-extras-custom-folders` | JSON array                       | `"[]"`        | User-added folders, e.g. `[{"name":"Projects","path":"D:\\Projects"}]`. Folders that no longer exist are skipped until they return.                                              |
 | `bloom-dock-folder-stack`          | `"true"` / `"false"`             | `"false"`     | Clicking a folder in the dock extras (known or custom) opens a popup with its newest files instead of opening Explorer. Ctrl+click always opens Explorer.                        |
-| `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 40). Click opens them all. |
+| `bloom-dock-groups`                | JSON array                       | `"[]"`        | App groups shown in the dock after the pinned apps, e.g. `[{"id":"g1","name":"Study","apps":["C:\\Apps\\word.exe"]}]`. `apps` are pinned app paths (max 40). A click opens them all, or unfolds the group to choose one when it has `"folder":true`, as new groups do; right-click it to change that. Dropping a pinned icon on the middle of another makes a group, and `pins` keeps what was dragged in, to pin it again when it leaves. |
 
 ### Profiles
 
