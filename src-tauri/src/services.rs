@@ -692,6 +692,10 @@ unsafe extern "system" fn focus_event_proc(
     let hwnd_raw = hwnd.0 as isize;
     if let Some(map) = crate::state::FOCUS_TIMESTAMPS.get() {
         if let Ok(mut guard) = map.lock() {
+            // Windows that closed only leave when it grows.
+            if guard.len() >= 128 {
+                guard.retain(|&hwnd, _| IsWindow(Some(HWND(hwnd as *mut _))).as_bool());
+            }
             guard.insert(hwnd_raw, crate::utils::get_now_ms());
         }
     }
@@ -1771,7 +1775,9 @@ fn set_away(reason: u8, holds: bool) {
     let Some(app) = DISPLAY_MONITOR_HANDLE.get() else {
         return;
     };
-    if !left {
+    if left {
+        std::thread::spawn(crate::system::close_counters);
+    } else {
         wake_cursor_worker();
         wake_visualizer();
         if let Some(tx) = COMMAND_SENDER.get() {
@@ -6276,6 +6282,7 @@ pub fn trigger_app_scan() {
             CoUninitialize();
         }
 
+        crate::launcher::note_programs(&apps);
         if let Some(c) = INSTALLED_APPS_CACHE.get() {
             if let Ok(mut lock) = c.lock() {
                 *lock = apps;
@@ -7132,33 +7139,39 @@ pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> B
 }
 
 /// The executable name of a process Bloom can't open, such as one running as
-/// SYSTEM, from the system's process list, which needs no access to it.
+/// SYSTEM. Windows says it without giving access to the process.
 unsafe fn process_exe_name(process_id: u32) -> Option<String> {
-    use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
+    use windows::Wdk::System::SystemInformation::{
+        NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
     };
-    let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
-    };
-    let mut found = None;
-    let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
-    while more {
-        if entry.th32ProcessID == process_id {
-            let len = entry
-                .szExeFile
-                .iter()
-                .position(|&c| c == 0)
-                .unwrap_or(entry.szExeFile.len());
-            found = Some(String::from_utf16_lossy(&entry.szExeFile[..len]));
-            break;
-        }
-        more = Process32NextW(snapshot, &mut entry).is_ok();
+    use windows::Win32::Foundation::UNICODE_STRING;
+    const SYSTEM_PROCESS_ID_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(88);
+    #[repr(C)]
+    struct ProcessIdInformation {
+        process_id: usize,
+        image: UNICODE_STRING,
     }
-    let _ = CloseHandle(snapshot);
-    found
+    // Its path as the system knows it: \Device\HarddiskVolume3\Windows\...
+    let mut path = [0u16; 1024];
+    let mut info = ProcessIdInformation {
+        process_id: process_id as usize,
+        image: UNICODE_STRING {
+            Length: 0,
+            MaximumLength: std::mem::size_of_val(&path) as u16,
+            Buffer: windows::core::PWSTR(path.as_mut_ptr()),
+        },
+    };
+    NtQuerySystemInformation(
+        SYSTEM_PROCESS_ID_INFORMATION,
+        (&raw mut info).cast(),
+        std::mem::size_of::<ProcessIdInformation>() as u32,
+        std::ptr::null_mut(),
+    )
+    .ok()
+    .ok()?;
+    let path = String::from_utf16_lossy(&path[..usize::from(info.image.Length) / 2]);
+    let name = path.rsplit('\\').next().unwrap_or_default();
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 pub fn unregister_appbar_native(hwnd: HWND) {

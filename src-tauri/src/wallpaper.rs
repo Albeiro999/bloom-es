@@ -1,6 +1,7 @@
 //! Average color of the desktop wallpaper, for the Island glow ("wallpaper").
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use windows::core::{Interface, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
@@ -215,32 +216,35 @@ fn read_small(path: &std::path::Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// Folder of the running Wallpaper Engine executable.
-fn we_exe_dir() -> Option<std::path::PathBuf> {
+fn is_wallpaper_engine(exe: &str) -> bool {
+    exe.eq_ignore_ascii_case("wallpaper64.exe") || exe.eq_ignore_ascii_case("wallpaper32.exe")
+}
+
+/// Looks for Wallpaper Engine among all the programs that are running.
+fn find_we_process() -> Option<u32> {
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
         };
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
         let mut pid = None;
-        if Process32FirstW(snapshot, &mut entry).is_ok() {
-            loop {
-                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
-                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
-                if name.eq_ignore_ascii_case("wallpaper64.exe")
-                    || name.eq_ignore_ascii_case("wallpaper32.exe")
-                {
-                    pid = Some(entry.th32ProcessID);
-                    break;
-                }
-                if Process32NextW(snapshot, &mut entry).is_err() {
-                    break;
-                }
+        while more && pid.is_none() {
+            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+            if is_wallpaper_engine(&String::from_utf16_lossy(&entry.szExeFile[..len])) {
+                pid = Some(entry.th32ProcessID);
             }
+            more = Process32NextW(snapshot, &mut entry).is_ok();
         }
         let _ = CloseHandle(snapshot);
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid?).ok()?;
+        pid
+    }
+}
+
+fn we_dir_of(pid: u32) -> Option<std::path::PathBuf> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
         let mut size = buf.len() as u32;
         let queried = QueryFullProcessImageNameW(
@@ -251,9 +255,26 @@ fn we_exe_dir() -> Option<std::path::PathBuf> {
         );
         let _ = CloseHandle(process);
         queried.ok()?;
-        let exe = String::from_utf16_lossy(&buf[..size as usize]);
-        std::path::Path::new(&exe).parent().map(|p| p.to_path_buf())
+        let exe = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..size as usize]));
+        let name = exe.file_name()?.to_str()?;
+        is_wallpaper_engine(name).then(|| exe.parent().map(|p| p.to_path_buf()))?
     }
+}
+
+/// Folder of the running Wallpaper Engine executable. Its process is looked for
+/// once a minute at most, or when the one found has ended.
+fn we_exe_dir() -> Option<std::path::PathBuf> {
+    static FOUND: Mutex<Option<(Instant, Option<u32>)>> = Mutex::new(None);
+    let mut found = FOUND.lock().ok()?;
+    if let Some((at, pid)) = *found {
+        let dir = pid.and_then(we_dir_of);
+        if at.elapsed() < Duration::from_secs(60) && (pid.is_none() || dir.is_some()) {
+            return dir;
+        }
+    }
+    let pid = find_we_process();
+    *found = Some((Instant::now(), pid));
+    we_dir_of(pid?)
 }
 
 /// The preview image of the wallpaper currently shown by Wallpaper Engine.

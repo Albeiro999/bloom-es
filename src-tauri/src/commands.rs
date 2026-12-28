@@ -1298,6 +1298,8 @@ pub async fn focus_app_windows(hwnds: Vec<isize>, toggle: Option<bool>) {
 /// class icon, which had cached helper programs' icons (VSCodium's for
 /// Windhawk) for good.
 const ICON_CACHE_FILE: &str = "icons_cache_v2.json";
+/// More than the programs of a full PC, in both sizes.
+const MAX_CACHED_ICONS: usize = 800;
 const OLD_ICON_CACHE_FILES: &[&str] = &["icons_cache.json"];
 
 fn get_cache_key(path: &str, name: Option<&str>) -> String {
@@ -1970,7 +1972,7 @@ pub fn schedule_icon_cache_save(app: AppHandle) {
                 let cache_path = dir.join(ICON_CACHE_FILE);
                 if let Some(c) = crate::state::ICON_CACHE.get() {
                     let snapshot = if let Ok(lock) = c.lock() {
-                        serde_json::to_string(&*lock).unwrap_or_default()
+                        serde_json::to_string(&lock.all()).unwrap_or_default()
                     } else {
                         String::new()
                     };
@@ -2076,13 +2078,13 @@ pub async fn get_app_icon(
                 map = existing;
             }
         }
-        std::sync::Mutex::new(map)
+        std::sync::Mutex::new(crate::state::RecentTexts::new(MAX_CACHED_ICONS, map))
     });
 
     // Strategy 1: Check persistent in-memory cache
-    if let Ok(c) = cache.lock() {
+    if let Ok(mut c) = cache.lock() {
         if let Some(icon) = c.get(&memo_key) {
-            return Ok(Some(icon.clone()));
+            return Ok(Some(icon));
         }
     }
 
@@ -3618,11 +3620,10 @@ pub(crate) fn app_display_name(exe_path: &str, aumid: Option<&str>) -> String {
 /// info ("Google Chrome"), falling back to the prettified file stem. Results are
 /// cached by path because the mixer polls while it is open.
 pub(crate) unsafe fn friendly_process_name(path: &str) -> String {
-    let cache = PROCESS_NAME_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
-    if let Ok(guard) = cache.lock() {
-        if let Some(name) = guard.get(path) {
-            return name.clone();
-        }
+    let cache = PROCESS_NAME_CACHE
+        .get_or_init(|| std::sync::Mutex::new(crate::state::RecentTexts::new(512, HashMap::new())));
+    if let Some(name) = cache.lock().ok().and_then(|mut names| names.get(path)) {
+        return name;
     }
     let name = friendly_process_name_uncached(path);
     if let Ok(mut guard) = cache.lock() {
@@ -4459,10 +4460,73 @@ fn counts_for_network_speed(flags: u8, oper_up: bool, if_type: u32) -> bool {
 
 #[tauri::command]
 pub fn get_network_speed() -> Result<(u64, u64), String> {
-    use std::sync::{Mutex, OnceLock};
-    use std::time::Instant;
-    static LAST_SAMPLE: OnceLock<Mutex<Option<(Instant, u64, u64)>>> = OnceLock::new();
+    static LAST_SAMPLE: std::sync::Mutex<Option<NetworkSample>> = std::sync::Mutex::new(None);
+    let mut last = LAST_SAMPLE.lock().map_err(|e| e.to_string())?;
+    network_speed(&mut last, std::time::Instant::now(), network_totals)
+}
 
+/// Bytes sent and received up to `at`, and the speeds told then.
+struct NetworkSample {
+    at: std::time::Instant,
+    totals: (u64, u64),
+    speed: (u64, u64),
+}
+
+/// Upload and download speed since the `last` sample. Several widgets ask on
+/// their own: one that asks right after another gets the same answer, instead of
+/// what went through in that instant.
+fn network_speed(
+    last: &mut Option<NetworkSample>,
+    now: std::time::Instant,
+    read_totals: impl FnOnce() -> Result<(u64, u64), String>,
+) -> Result<(u64, u64), String> {
+    let since = last.as_ref().map(|last| now.duration_since(last.at));
+    if let (Some(last), Some(since)) = (last.as_ref(), since) {
+        if since < std::time::Duration::from_millis(800) {
+            return Ok(last.speed);
+        }
+    }
+    let totals = read_totals()?;
+    let speed = match (last.as_ref(), since) {
+        (Some(last), Some(since)) => {
+            let rate = |current: u64, previous: u64| {
+                let bytes = u128::from(current.saturating_sub(previous));
+                (bytes * 1000 / since.as_millis()).min(u128::from(u64::MAX)) as u64
+            };
+            (rate(totals.0, last.totals.0), rate(totals.1, last.totals.1))
+        }
+        _ => (0, 0),
+    };
+    *last = Some(NetworkSample {
+        at: now,
+        totals,
+        speed,
+    });
+    Ok(speed)
+}
+
+#[cfg(test)]
+mod network_sample_tests {
+    use super::{network_speed, NetworkSample};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn asking_twice_in_a_row_gives_the_same_speed() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut last: Option<NetworkSample> = None;
+        let mut ask = |ms, totals| network_speed(&mut last, after(ms), || Ok(totals)).unwrap();
+        assert_eq!(ask(0, (1_000, 5_000)), (0, 0));
+        assert_eq!(ask(2_000, (3_000, 15_000)), (1_000, 5_000));
+        // 50 ms later there are no new bytes: that isn't a speed of zero.
+        assert_eq!(ask(2_050, (3_000, 15_000)), (1_000, 5_000));
+        // And it didn't shorten the time of the next one.
+        assert_eq!(ask(3_000, (4_000, 15_000)), (1_000, 0));
+    }
+}
+
+/// Bytes sent and received by the PC's adapters since they started.
+fn network_totals() -> Result<(u64, u64), String> {
     let (mut total_in, mut total_out) = (0u64, 0u64);
     unsafe {
         // GetIfTable2 allocates the table and writes its address here.
@@ -4496,23 +4560,7 @@ pub fn get_network_speed() -> Result<(u64, u64), String> {
         windows::Win32::NetworkManagement::IpHelper::FreeMibTable(table_ptr as *const _);
     }
 
-    let now = Instant::now();
-    let mut last = LAST_SAMPLE
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let speed = if let Some((previous, sent, recv)) = *last {
-        let elapsed_ms = now.duration_since(previous).as_millis().max(1);
-        let rate = |current: u64, previous: u64| {
-            ((current.saturating_sub(previous) as u128 * 1000) / elapsed_ms).min(u64::MAX as u128)
-                as u64
-        };
-        (rate(total_out, sent), rate(total_in, recv))
-    } else {
-        (0, 0)
-    };
-    *last = Some((now, total_out, total_in));
-    Ok(speed)
+    Ok((total_out, total_in))
 }
 
 #[tauri::command]
