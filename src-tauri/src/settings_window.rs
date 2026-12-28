@@ -1,13 +1,17 @@
 //! A closed settings window must not keep a WebView2 renderer alive.
 //! Call with_window from a worker, never a synchronous Windows event handler.
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 static CREATION_LOCK: Mutex<()> = Mutex::new(());
 
 fn settings_icon() -> Result<tauri::image::Image<'static>, String> {
-    tauri::image::Image::from_bytes(include_bytes!("../../public/bloom-settings-sliders.png"))
-        .map_err(|e| e.to_string())
+    static ICON: OnceLock<Result<tauri::image::Image<'static>, String>> = OnceLock::new();
+    ICON.get_or_init(|| {
+        tauri::image::Image::from_bytes(include_bytes!("../../public/bloom-settings-sliders.png"))
+            .map_err(|e| e.to_string())
+    })
+    .clone()
 }
 
 /// Use the internal launch target for our own settings HWND, never a title match.

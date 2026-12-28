@@ -2247,9 +2247,12 @@ pub async fn get_app_icon(
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
     let ck_clone = memo_key.clone();
-    let file_icon = crate::com::ICONS.run(move || unsafe {
-        use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
-        use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
+    let file_icon = crate::com::ICONS
+        .run(move || unsafe {
+            use windows::Win32::UI::Shell::{
+                SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
+            };
+            use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 
             let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
                 (
@@ -2330,8 +2333,8 @@ pub async fn get_app_icon(
                 }
             }
             icon_data
-    })
-    .await?;
+        })
+        .await?;
 
     if file_icon.is_some() {
         schedule_icon_cache_save(app);
@@ -2487,8 +2490,8 @@ async fn taskbar_pins_for_new_user(
     let pins = crate::com::SHELL
         .run(move || crate::taskbar_pins::read(&shortcut_folder))
         .await
-    .ok()
-    .filter(|pins| !pins.is_empty())?;
+        .ok()
+        .filter(|pins| !pins.is_empty())?;
 
     let _guard = PINNED_FILE_LOCK.lock().ok()?;
     // The dock and the settings preview can both get here first.
@@ -2799,6 +2802,20 @@ pub fn hide_native_osd() {
     }
 }
 
+/// Mica behind a window. Windows 10 has none and refuses both attributes.
+fn apply_mica(hwnd: HWND) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWINDOWATTRIBUTE,
+    };
+    // The first Windows 11 (21H2) only knows this undocumented attribute.
+    const DWMWA_MICA_EFFECT: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(1029);
+    let set = |attribute, value: i32| unsafe {
+        DwmSetWindowAttribute(hwnd, attribute, (&raw const value).cast(), 4)
+    };
+    let _ =
+        set(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW.0).or_else(|_| set(DWMWA_MICA_EFFECT, 1));
+}
+
 #[tauri::command]
 pub fn open_settings_window(app: AppHandle) {
     // WebView2 creation must run off the Windows UI thread, including tray callbacks.
@@ -2808,7 +2825,9 @@ pub fn open_settings_window(app: AppHandle) {
                 return;
             }
             if created {
-                let _ = window_vibrancy::apply_mica(win, None);
+                if let Ok(hwnd) = win.hwnd() {
+                    apply_mica(hwnd);
+                }
                 crate::services::watch_webview_process(&app, win);
             }
             let _ = win.show();
