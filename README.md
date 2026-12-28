@@ -6,7 +6,7 @@
 
 **Un Notch y un Dock para Windows, ahora completamente en español.**
 
-[![Descargar clásica](https://img.shields.io/badge/Descargar-versi%C3%B3n%20cl%C3%A1sica-2ea043?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![Descargar clásica](https://img.shields.io/badge/Descargar-versi%C3%B3n%20cl%C3%A1sica-2ea043?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20)
 [![Descargar Plus](https://img.shields.io/badge/Descargar-Bloom%20Plus-8957e5?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases?q=Bloom+Plus&expanded=true)
 [![Compilación](https://img.shields.io/github/actions/workflow/status/Albeiro999/bloom-es/build-es.yml?branch=main&label=Compilaci%C3%B3n&style=for-the-badge)](https://github.com/Albeiro999/bloom-es/actions)
 [![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-blue?style=for-the-badge)](LICENSE)
@@ -38,7 +38,7 @@ Hay **dos versiones**. Elegí una: se instala **una sola** (cada una reemplaza a
 | | **Clásica** | **Bloom Plus** |
 |---|---|---|
 | Para quién | Querés Bloom simple, tal cual | Querés más funciones útiles, sin perder lo simple |
-| Descarga | **[Última versión clásica](https://github.com/Albeiro999/bloom-es/releases/latest)** → `bloom_3.10.2_x64-setup.exe` | **[Última Bloom Plus](https://github.com/Albeiro999/bloom-es/releases?q=Bloom+Plus&expanded=true)** → `Bloom-Plus_3.10.2_x64-setup.exe` |
+| Descarga | **[Última versión clásica](https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20)** → `bloom_3.10.2_x64-setup.exe` | **[Última Bloom Plus](https://github.com/Albeiro999/bloom-es/releases?q=Bloom+Plus&expanded=true)** → `Bloom-Plus_3.10.2_x64-setup.exe` |
 | Todo en español, Dock y Notch | ✅ | ✅ |
 | Funciones nuevas (abajo) | — | ✅ (todas **apagadas** de fábrica, se activan en Ajustes) |
 
