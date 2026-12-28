@@ -20,7 +20,7 @@ import {
 	X,
 	ZoomIn
 } from "lucide-react";
-import { t, tCount, useTranslation } from "../i18n";
+import { getLocale, t, tCount, useTranslation } from "../i18n";
 import type { AppInfo } from "../dockApps";
 import { MAX_GROUP_APPS, parseGroups, type DockGroup } from "../dockGroups";
 import {
@@ -79,7 +79,7 @@ function GroupForm({
 				const key = app.path.toLowerCase();
 				if (!byPath.has(key)) byPath.set(key, app);
 			}
-			setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, "es")));
+			setApps([...byPath.values()].sort((a, b) => a.name.localeCompare(b.name, getLocale())));
 			setLoading(false);
 		});
 		return () => {

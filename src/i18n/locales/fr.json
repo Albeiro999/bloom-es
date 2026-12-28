@@ -54,11 +54,11 @@
 			"restart": "Redémarrer Bloom",
 			"restartDesc": "Redémarrer tous les composants",
 			"quit": "Quitter Bloom",
-			"quitDesc": "Fermer complètement l’application"
+			"quitDesc": "Ferme Bloom et rétablit la barre des tâches Windows"
 		},
 		"dock": {
 			"enabled": "Bloom Dock",
-			"enabledDesc": "Remplacer la barre des tâches Windows",
+			"enabledDesc": "Prend la place de la barre des tâches Windows, qui revient si vous le désactivez",
 			"behavior": "Comportement",
 			"previews": "Afficher les aperçus des apps",
 			"previewsDesc": "Afficher les miniatures des fenêtres au survol",
@@ -311,9 +311,8 @@
 			"couldnTOpenTheFile": "Impossible d’ouvrir le fichier"
 		},
 		"bluetoothPanel": {
-			"type": "Saisissez ",
-			"onTheDeviceThenPressEnterOnIt": " sur l’appareil, puis appuyez sur Entrée.",
-			"doesTheDeviceShow": "L’appareil affiche-t-il ",
+			"typePin": "Saisissez {{pin}} sur l’appareil, puis appuyez sur Entrée.",
+			"deviceShowsPin": "L’appareil affiche-t-il {{pin}}?",
 			"yesPair": "Oui, associer",
 			"no": "Non",
 			"pinShownOnTheDevice": "Code PIN affiché sur l’appareil",
@@ -612,7 +611,7 @@
 		"stopped": "Arrêté",
 		"description": "{{agent}} · {{project}} : {{status}}",
 		"sessions": "Sessions d’agents",
-		"showSessions_one": "Afficher 1 session d’agent",
+		"showSessions_one": "Afficher {{count}} session d’agent",
 		"showSessions_other": "Afficher {{count}} sessions d’agents",
 		"hideSessions": "Masquer les sessions d’agents",
 		"unreadBadge_one": "{{count}} session d’agent à vérifier. Sélectionner la première session.",

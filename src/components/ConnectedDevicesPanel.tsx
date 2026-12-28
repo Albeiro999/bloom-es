@@ -168,8 +168,8 @@ export function ConnectedDevicesPanel({
 	const renderLevels = (entry: DeviceEntry) => {
 		if (entry.buds) {
 			const parts: [string, BudLevel][] = [];
-			if (entry.buds.left) parts.push(["L", entry.buds.left]);
-			if (entry.buds.right) parts.push(["R", entry.buds.right]);
+			if (entry.buds.left) parts.push([t("ui.app.budLeft"), entry.buds.left]);
+			if (entry.buds.right) parts.push([t("ui.app.budRight"), entry.buds.right]);
 			if (entry.buds.case) parts.push([t("ui.app.case"), entry.buds.case]);
 			return (
 				<div className="bh-meters">

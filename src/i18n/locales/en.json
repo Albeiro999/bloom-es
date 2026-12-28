@@ -28,7 +28,7 @@
 			"appearance": "Appearance",
 			"notch": "Island",
 			"dock": "Dock",
-			"overlays": "Overlays",
+			"overlays": "Volume and brightness",
 			"integrations": "Integrations",
 			"about": "About",
 			"whatsnew": "What's new"
@@ -38,33 +38,33 @@
 			"display": "Display",
 			"notch": "Island",
 			"weather": "Weather",
-			"updates": "Software Updates",
+			"updates": "Software updates",
 			"data": "Data"
 		},
 		"general": {
 			"language": "Language",
-			"languageDesc": "Bloom's display language",
-			"languageSystem": "System default",
+			"languageDesc": "The language Bloom is shown in",
+			"languageSystem": "Same as Windows",
 			"languagePartial": "Partly translated",
 			"languageMissing": "{{percent}}% translated so far; the rest shows in English.",
 			"languageHelp": "Help translate Bloom",
-			"launchAtLogin": "Launch at Login",
-			"launchAtLoginDesc": "Open Bloom automatically",
-			"updateIndicator": "Update Indicator",
-			"updateIndicatorDesc": "A green dot beside the clock when there is an update",
-			"time24h": "24-Hour Time",
+			"launchAtLogin": "Open at sign-in",
+			"launchAtLoginDesc": "Bloom starts along with Windows",
+			"updateIndicator": "New version alert",
+			"updateIndicatorDesc": "A green dot next to the clock when there's an update",
+			"time24h": "24-hour time",
 			"time24hDesc": "18:30 instead of 6:30 PM",
-			"lowBattery": "Low Battery Alert",
-			"reset": "Reset to Defaults",
-			"resetDesc": "Restore all settings and restart Bloom",
+			"lowBattery": "Low battery alert",
+			"reset": "Reset to defaults",
+			"resetDesc": "Puts every setting back to how it came and restarts Bloom",
 			"restart": "Restart Bloom",
-			"restartDesc": "Reinitialize all components",
+			"restartDesc": "Closes Bloom and opens it again",
 			"quit": "Quit Bloom",
-			"quitDesc": "Exit application completely",
+			"quitDesc": "Closes Bloom and brings back the Windows taskbar",
 			"profiles": "Automatic profiles",
 			"profilesEmpty": "No profiles yet. Set Bloom up the way you want and save it below.",
 			"profilesName": "Profile name",
-			"profilesSaveFailed": "Could not save the profile: {{error}}",
+			"profilesSaveFailed": "Couldn't save the profile: {{error}}",
 			"profilesActive": "Active",
 			"profilesNormal": "Normal",
 			"profilesDelete": "Delete profile",
@@ -79,28 +79,28 @@
 		},
 		"dock": {
 			"enabled": "Bloom Dock",
-			"enabledDesc": "Replace Windows taskbar",
-			"behavior": "Behavior",
-			"previews": "Show App Previews",
-			"previewsDesc": "Show window thumbnails on hover",
-			"showHiddenIcons": "Show Hidden Tray Icons",
-			"showHiddenIconsDesc": "Add a dock button; unpinned background apps move there",
-			"iconOnly": "Icon Only",
-			"iconOnlyDesc": "Remove icon background and padding",
+			"enabledDesc": "Takes the place of the Windows taskbar, which comes back when you turn it off",
+			"behavior": "When to show it",
+			"previews": "Window previews",
+			"previewsDesc": "Thumbnails of an app's windows when you point at it",
+			"showHiddenIcons": "Hidden tray icons",
+			"showHiddenIconsDesc": "Adds a button to the Dock; background apps that aren't pinned move there",
+			"iconOnly": "Icon only",
+			"iconOnlyDesc": "Removes the background and padding of the icons",
 			"iconStyle": "Icon style",
-			"iconStyleDesc": "As they come, in black and white, or each app with its own Bloom flower",
+			"iconStyleDesc": "As they come, in black and white, or each app as its own Bloom flower",
 			"iconStyleSystem": "System",
 			"iconStyleMono": "Black and white",
 			"iconStyleBloom": "Bloom",
 			"badges": "Unread badges",
 			"badgesDesc": "A red number on apps with unread messages, like WhatsApp or Discord",
-			"winNumber": "Win+Number Shortcuts",
-			"winNumberDesc": "Open pinned apps with Win+1 through Win+9",
-			"folderStack": "Fan of files",
-			"folderStackDesc": "A click shows its newest files; Ctrl + click opens it in Explorer",
-			"adaptive": "Adaptive Mode",
-			"adaptiveDesc": "With a fixed Dock, takes the full width when a window is maximized",
-			"startIcon": "Start Menu Icon",
+			"winNumber": "Win + number shortcuts",
+			"winNumberDesc": "Win + 1 through Win + 9 open your pinned apps",
+			"folderStack": "Fan out folders",
+			"folderStackDesc": "Click a folder to see its newest files, or Ctrl + click to open it in File Explorer",
+			"adaptive": "Adaptive mode",
+			"adaptiveDesc": "A fixed Dock takes the full width while a window is maximized",
+			"startIcon": "Start icon",
 			"startIconCustom": "Custom icon",
 			"groups": "App groups",
 			"groupsDesc": "Open several apps with one click",
@@ -131,24 +131,24 @@
 			}
 		},
 		"notch": {
-			"behavior": "Island Behavior",
-			"peekDelay": "Peek Delay",
-			"peekDelayed": "Rest on the top edge for {{ms}}ms to reveal",
+			"behavior": "When to show it",
+			"peekDelay": "Edge delay",
+			"peekDelayed": "Keep the pointer at the top edge for {{ms}} ms to show it",
 			"calendar": "Calendar",
 			"calendarDesc": "The month at a glance",
 			"timer": "Timer and Pomodoro",
 			"timerDesc": "Under the calendar, with work and break cycles",
 			"timerSound": "Alert sound",
 			"timerSoundDesc": "When the timer ends and with each reminder",
-			"music": "Music Mode",
+			"music": "Music mode",
 			"musicDesc": "The song that is playing, with its controls",
 			"compact": "With the Island closed",
-			"compactDesc": "Shows the artwork and the visualizer",
-			"mediaLayout": "Media Layout",
+			"compactDesc": "Shows the album art and the visualizer",
+			"mediaLayout": "Player layout",
 			"glow": "Island glow",
-			"glowDesc": "A coloured light when you open it",
+			"glowDesc": "A colored light when you open it",
 			"glowAlbum": "Album art",
-			"glowAccent": "Windows accent",
+			"glowAccent": "Windows color",
 			"glowWallpaper": "Wallpaper",
 			"glowRed": "Red",
 			"glowOrange": "Orange",
@@ -158,23 +158,23 @@
 			"glowGreen": "Green",
 			"glowWhite": "White",
 			"glowReactive": "Pulse with the music",
-			"glowReactiveDesc": "The glow follows the volume of the music",
-			"glowAlways": "Always show glow",
+			"glowReactiveDesc": "The glow follows the volume of the song",
+			"glowAlways": "Always on",
 			"glowAlwaysDesc": "Even when no music is playing",
-			"compactGlow": "Compact Glow",
-			"compactGlowDesc": "Around the thumbnail, with the Island closed",
-			"weather": "Temperature beside the clock",
+			"compactGlow": "Album art glow",
+			"compactGlowDesc": "Around the thumbnail, while the Island is closed",
+			"weather": "Temperature next to the clock",
 			"cityClear": "Clear city",
 			"notes": "Quick notes",
 			"notesDesc": "Jot something down without opening another app",
 			"clipboard": "Clipboard history",
-			"clipboardDesc": "Keeps the last 20 texts you copied and pastes them with a click",
-			"clipboardPersist": "Remember after restart",
-			"clipboardPersistDesc": "When off, the history is lost when Bloom closes",
+			"clipboardDesc": "Keeps the last 20 texts you copied, ready to paste with a click",
+			"clipboardPersist": "Keep after a restart",
+			"clipboardPersistDesc": "When this is off, the history is erased as Bloom closes",
 			"transfers": "Downloads and copies",
-			"transfersDesc": "Their progress, with the Island closed",
+			"transfersDesc": "Their progress, while the Island is closed",
 			"visualizer": "Audio visualizer",
-			"visualizerDesc": "Animated bars that follow the music"
+			"visualizerDesc": "Bars that move with the music"
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -182,7 +182,7 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disk",
-			"net": "Net"
+			"net": "Network"
 		},
 		"overlays": {
 			"volume": "Volume bar",
@@ -201,31 +201,31 @@
 		"about": {
 			"version": "Version {{version}}",
 			"authorTitle": "sehaz on GitHub",
-			"export": "Export Settings",
-			"exporting": "Exporting...",
+			"export": "Export settings",
+			"exporting": "Exporting…",
 			"exported": "Exported!",
-			"exportDesc": "Save settings to a file",
-			"import": "Import Settings",
-			"importing": "Importing...",
+			"exportDesc": "Saves a copy of your settings to a file",
+			"import": "Import settings",
+			"importing": "Importing…",
 			"imported": "Imported!",
-			"importDesc": "Load settings from a file",
-			"exportDialogTitle": "Export Bloom Settings",
-			"importDialogTitle": "Import Bloom Settings",
-			"esCredit": "Optimized and improved in Spanish by",
-			"esAuthorTitle": "bloom-es by Albeiro999 on GitHub"
+			"importDesc": "Replaces your settings with the ones in a file",
+			"exportDialogTitle": "Export Bloom settings",
+			"importDialogTitle": "Import Bloom settings",
+			"esCredit": "Optimized and improved by",
+			"esAuthorTitle": "Bloom Plus by Albeiro999 on GitHub"
 		},
 		"dialogs": {
-			"resetTitle": "Reset Bloom to Defaults",
+			"resetTitle": "Reset Bloom to defaults?",
 			"resetBody": "Every setting goes back to how it came and Bloom restarts. Your pinned apps, groups, icons, flowers, notes and reminders stay.",
-			"resetConfirm": "Reset and Restart",
-			"exportTitle": "Export Bloom Settings",
-			"importTitle": "Import Bloom Settings"
+			"resetConfirm": "Reset and restart",
+			"exportTitle": "Export Bloom settings",
+			"importTitle": "Import Bloom settings"
 		},
 		"plus": {
-			"whatsNewCopy": "Everything this version brings, ready to try right here.",
+			"whatsNewCopy": "Everything in this version, ready to try right here",
 			"search": {
 				"title": "Search",
-				"desc": "Opens apps, files and the web, and does quick sums",
+				"desc": "Finds apps, files and the web, and does quick math",
 				"hotkey": "Shortcut",
 				"hotkeyDesc": "Opens Search from any app",
 				"inUse": "Another app already uses that shortcut. Pick a different one.",
@@ -240,25 +240,25 @@
 					"winAltSpace": "Win + Alt + Space",
 					"ctrlShiftSpace": "Ctrl + Shift + Space"
 				},
-				"replaced": "Another program already had the previous shortcut, so the search opens with this one."
+				"replaced": "Another app was already using the previous shortcut, so Search now opens with this one."
 			},
 			"reminders": {
 				"title": "Reminders",
-				"desc": "Write “call home tomorrow at 6” and the Island lets you know"
+				"desc": "Type “call home tomorrow at 6” and the Island will remind you"
 			},
 			"lyrics": {
 				"title": "Synced lyrics",
-				"desc": "Shows the line being sung. To find it, sends the title, artist and length to lrclib.net."
+				"desc": "Shows the line being sung. To find the lyrics, Bloom sends the title, artist and length to lrclib.net."
 			},
 			"weather": {
 				"desc": "The next hours and days, over the Andes",
 				"panel": "Weather panel",
-				"placeIt": "Add “Weather” to “Beside the clock” to see it",
+				"placeIt": "Add “Weather” under “Next to the clock” to see it",
 				"city": "City",
-				"cityDesc": "Clear it to use the one of your connection",
+				"cityDesc": "Clear it to use the city of your internet connection",
 				"auto": "Automatic",
-				"autoDesc": "The one of your internet connection; type another if it isn't yours",
-				"unit": "Degrees"
+				"autoDesc": "Taken from your internet connection; type another city if it's not yours",
+				"unit": "Temperature unit"
 			},
 			"privacy": {
 				"title": "Privacy dot",
@@ -266,12 +266,12 @@
 			},
 			"captures": {
 				"title": "Screenshots",
-				"desc": "Take one with Win + Shift + S and the Island offers to copy its text or drag it out"
+				"desc": "Take one with Win + Shift + S, and the Island lets you copy its text or drag it anywhere"
 			},
 			"controls": {
-				"title": "Command Center buttons",
-				"desc": "Pick up to {{max}} and drag them into order",
-				"shownLabel": "Buttons in the Control center",
+				"title": "Control Center buttons",
+				"desc": "Pick up to {{max}} and drag to reorder them",
+				"shownLabel": "Buttons in the Control Center",
 				"hiddenLabel": "Available buttons",
 				"names": {
 					"focus": "Focus",
@@ -287,14 +287,14 @@
 					"lock": "Lock screen"
 				},
 				"add": "Add",
-				"remove": "Take away",
-				"full": "There is no more room. Take one away first.",
+				"remove": "Remove",
+				"full": "There's no room left. Remove one first.",
 				"placed": "{{name}}: {{place}} of {{total}}",
-				"removed": "{{name}}: taken away"
+				"removed": "{{name}}: removed"
 			},
 			"dockLens": {
 				"title": "Magnifier",
-				"desc": "Icons grow as the pointer passes over them"
+				"desc": "Icons grow as the pointer moves over them"
 			},
 			"options": "Options for {{name}}",
 			"previewPlayer": "Player",
@@ -302,55 +302,55 @@
 			"peekDelayDesc": "How long the pointer has to stay there",
 			"modes": {
 				"island": {
-					"fixed": "Always in sight; windows leave it room",
-					"smart": "Hides when a window needs its place",
-					"peek": "Shows when you take the pointer to the top edge"
+					"fixed": "Always visible; windows make room for it",
+					"smart": "Hides when a window needs its space",
+					"peek": "Shows when you move the pointer to the top edge"
 				},
 				"dock": {
-					"fixed": "Always in sight; windows leave it room",
-					"smart": "Hides when a window needs its place",
-					"peek": "Shows when you take the pointer to the bottom edge"
+					"fixed": "Always visible; windows make room for it",
+					"smart": "Hides when a window needs its space",
+					"peek": "Shows when you move the pointer to the bottom edge"
 				}
 			},
 			"lowBatteryDesc": "The Island lets you know at this level",
 			"profiles": {
-				"desc": "Changes settings and pinned apps by the time of day or the app you use",
-				"note": "What you change while a profile is active is not kept when it switches. A setting you never changed keeps its Normal value.",
+				"desc": "Switches settings and pinned apps by the time of day or the app you're using",
+				"note": "Changes you make while a profile is active are lost when Bloom switches to another one. Settings a profile never changed keep their Normal value.",
 				"normalDesc": "Your usual settings, when no rule applies",
 				"atTime": "At a time",
-				"withApp": "With a program",
-				"choose": "Choose a program",
+				"withApp": "With an app",
+				"choose": "Choose an app",
 				"names": "Work, Home, Games…",
-				"save": "Save how Bloom is now",
+				"save": "Save Bloom as it is now",
 				"when": "Choose when it turns on"
 			},
 			"setup": {
-				"title": "First-time setup",
-				"desc": "Go through the welcome and the quick guide again"
+				"title": "Initial setup",
+				"desc": "See the welcome and the quick guide again"
 			},
 			"opening": {
 				"title": "When you open it",
-				"desc": "The panel a click on the Island shows",
-				"last": "The last one used"
+				"desc": "The panel you see when you click the Island",
+				"last": "Last one used"
 			},
 			"widgets": {
-				"title": "Beside the clock",
-				"none": "Nothing yet"
+				"title": "Next to the clock",
+				"none": "Nothing here yet"
 			},
 			"mediaLayout": {
-				"classic": "Large artwork beside the controls",
+				"classic": "Large album art next to the controls",
 				"compact": "Narrower, with the controls below"
 			},
 			"glow": {
 				"color": "Color",
-				"needsColor": "Choose a color: the artwork only lights up with music"
+				"needsColor": "Choose a color: the album art only glows while music is playing"
 			},
 			"filesGroup": "Files and screenshots",
 			"lookGroup": "Look",
 			"appsGroup": "Apps",
 			"extrasGroup": "Extras",
 			"find": {
-				"label": "Search the settings",
+				"label": "Search settings",
 				"placeholder": "Search",
 				"shortcut": "Ctrl F",
 				"none": "No setting matches “{{query}}”",
@@ -366,25 +366,25 @@
 					"adaptive": "Windows color"
 				},
 				"color": "Color",
-				"colorDesc": "It tints the background and the buttons",
+				"colorDesc": "Tints the background and the buttons",
 				"pick": "Choose a color",
 				"saturation": "Intensity",
-				"saturationDesc": "How much color the background has",
+				"saturationDesc": "How colorful the background is",
 				"brightness": "Lightness",
-				"brightnessDesc": "The text turns dark by itself on a light background",
+				"brightnessDesc": "On a light background, the text turns dark on its own",
 				"opacity": "Opacity",
-				"opacityDesc": "How much it covers what is behind",
+				"opacityDesc": "How much it hides what's behind it",
 				"blur": "Glass blur",
-				"blurDesc": "In the menus and previews of the Dock",
+				"blurDesc": "In the Dock's menus and previews",
 				"animated": "Animated background",
-				"animatedDesc": "A slow light behind the Island and the Dock",
+				"animatedDesc": "A slow-moving light behind the Island and the Dock",
 				"still": "Still",
 				"shine": "Edge shine",
 				"shineDesc": "A soft reflection around the Island and the Dock",
 				"corners": "Rounded corners",
 				"cornersDesc": "At the top of the screen, like on a phone",
 				"size": "Size",
-				"sizeDesc": "Of the Island, the Dock and this window",
+				"sizeDesc": "For the Island, the Dock and this window",
 				"smaller": "Smaller",
 				"bigger": "Bigger",
 				"colorGroup": "Color and glass"
@@ -394,114 +394,114 @@
 				"basedOn": "Based on Bloom, made with love by",
 				"license": "Free software under the GPL-3.0 license",
 				"source": "Source code",
-				"check": "Look for a new version",
-				"checkDesc": "Bloom also tells you on the Island when there is one",
-				"checkAction": "Search",
-				"checking": "Searching…",
+				"check": "Check for updates",
+				"checkDesc": "The Island also tells you when there's a new version",
+				"checkAction": "Check",
+				"checking": "Checking…",
 				"latest": "You have the latest version",
-				"found": "Bloom Plus {{version}} is ready",
+				"found": "Bloom Plus {{version}} is available",
 				"foundDesc": "It installs over this one and keeps your settings",
 				"download": "Download",
-				"offline": "Couldn't ask GitHub",
+				"offline": "Couldn't reach GitHub",
 				"offlineDesc": "Check your connection and try again",
 				"retry": "Try again",
-				"releases": "Every version",
-				"releasesDesc": "What changed in each one, and their downloads",
+				"releases": "All versions",
+				"releasesDesc": "What changed in each one, with its download",
 				"support": "Help",
-				"report": "Copy a report for support",
-				"reportDesc": "Version, Windows, screens and settings. Never your notes, city, folders or programs.",
+				"report": "Copy a support report",
+				"reportDesc": "Version, Windows, screens and settings. Never your notes, city, folders or apps.",
 				"reportCopied": "Report copied",
 				"reportCopiedDesc": "Paste it where you ask for help",
 				"reportFailed": "Couldn't copy it. Try again.",
 				"original": "Original Bloom"
 			},
 			"day": {
-				"title": "Good morning",
-				"desc": "Once a day, when you start using the PC: the date, the weather and your reminders"
+				"title": "Daily greeting",
+				"desc": "Once a day, when you start using your PC: the date, the weather and your reminders"
 			}
 		},
 		"themes": {
 			"title": "Themes",
-			"desc": "One click changes the color of the Island, the Dock and their windows",
+			"desc": "Change the color of the Island, the Dock and their windows with one click",
 			"bloomMood": "The original",
 			"uyuniMood": "Salt and sky",
 			"illimaniMood": "Snow over La Paz",
-			"titicacaMood": "Water on the move",
-			"yungasMood": "Green in the mist",
-			"coloradaMood": "A red that beats",
+			"titicacaMood": "Water in motion",
+			"yungasMood": "Green through the mist",
+			"coloradaMood": "A living red",
 			"tiwanakuMood": "Stone at sunrise",
 			"own": "Yours",
 			"ownMood": "The one you made"
 		},
 		"news": {
-			"hero": "Turn on what you like. Everything new is off at first.",
+			"hero": "Turn on whatever you like. Everything new starts off.",
 			"icons": {
 				"title": "Bloom icons",
-				"line": "Every program blooms with its own colors and symbol. These are yours."
+				"line": "Every app blooms with its own colors and symbol. These are yours."
 			},
 			"flower": {
-				"title": "Change its flower",
-				"line": "Right-click a program in the Dock and choose its symbol and color."
+				"title": "Pick another flower",
+				"line": "Right-click an app in the Dock and choose its symbol and color."
 			},
 			"themes": {
-				"title": "Six places of Bolivia",
+				"title": "Six places in Bolivia",
 				"line": "From the Salar to Tiwanaku: one click and everything changes color."
 			},
 			"search": {
 				"title": "Search",
-				"line": "Press {{keys}} and type: programs, files, sums or the web."
+				"line": "Press {{keys}} and type: apps, files, math or the web."
 			},
 			"reminders": {
 				"title": "Reminders",
-				"line": "Write them the way you talk. The Island tells you on time."
+				"line": "Write them the way you talk. The Island reminds you right on time."
 			},
 			"captures": {
 				"title": "Screenshots you can read",
-				"line": "Win + Shift + S, and the Island copies the text in the picture."
+				"line": "Press Win + Shift + S, and the Island copies the text in the picture."
 			},
 			"weather": {
 				"title": "Weather over the Andes",
-				"line": "The next hours and days, with the Illimani behind. Move the pointer over it."
+				"line": "The next hours and days, with Illimani in the background. Move the pointer over it."
 			},
 			"lyrics": {
 				"title": "Synced lyrics",
-				"line": "Each line on the Island, right when it is sung."
+				"line": "Each line on the Island, just as it's sung."
 			},
 			"lens": {
 				"title": "Dock magnifier",
-				"line": "The icons grow as you come near. Try it here."
+				"line": "Icons grow as you get closer. Try it here."
 			},
 			"control": {
-				"title": "Control center",
+				"title": "Control Center",
 				"line": "Big volume and brightness, and the buttons you choose."
 			},
 			"privacy": {
 				"title": "Privacy dot",
-				"line": "Orange: something is using the microphone. Green: the camera."
+				"line": "Orange: an app is using the microphone. Green: the camera."
 			},
 			"also": {
 				"title": "And also",
-				"menus": "New Dock menus, with icons and keyboard",
-				"folders": "Folders that open like a fan",
+				"menus": "New Dock menus, with icons and keyboard support",
+				"folders": "Folders that fan out",
 				"notes": "Notes with checkboxes",
 				"clipboard": "A clipboard you can search",
 				"find": "Search in Settings, with Ctrl + F",
-				"light": "Lighter: what is out of sight takes a rest",
-				"all": "Every change"
+				"light": "Lighter: what you can't see doesn't run",
+				"all": "All changes"
 			},
 			"demo": {
-				"program": "Program",
+				"program": "App",
 				"calculator": "Calculator",
 				"calendar": "Calendar",
 				"searchSum": "15% of 200",
 				"searchTimer": "timer 10 min",
 				"timer": "10-minute timer",
-				"reminder": "tomorrow at 6 call home",
+				"reminder": "call home tomorrow at 6",
 				"reminderText": "Call home",
 				"tomorrow": "Tomorrow, {{time}}",
 				"done": "Done",
 				"sheetTitle": "Team meeting",
-				"sheetText": "Thursday 18:30, room 2",
+				"sheetText": "Thursday 6:30 PM, room 2",
 				"copyText": "Copy text",
 				"copied": "Copied",
 				"city": "La Paz",
@@ -514,8 +514,8 @@
 				"start": "Start"
 			},
 			"greeting": {
-				"title": "Good morning",
-				"line": "Once a day, as you start: the date, the weather and your reminders."
+				"title": "Daily greeting",
+				"line": "Once a day, when you start: the date, the weather and your reminders."
 			}
 		}
 	},
@@ -526,49 +526,49 @@
 			"iconLabel": "{{name}}, tray icon {{index}}"
 		},
 		"menu": {
-			"openNewInstance": "Open New Instance",
+			"openNewInstance": "Open new window",
 			"pin": "Pin to Dock",
 			"unpin": "Unpin from Dock",
-			"changeIcon": "Change Icon…",
-			"resetIcon": "Reset Icon",
-			"hideInBackground": "Hide from Dock when in Background",
-			"showInBackground": "Show in Dock when in Background",
-			"addApp": "Add App to Dock…",
-			"bloomOptions": "Bloom Options",
+			"changeIcon": "Change icon…",
+			"resetIcon": "Reset icon",
+			"hideInBackground": "Hide from Dock when in background",
+			"showInBackground": "Show in Dock when in background",
+			"addApp": "Add app to Dock…",
+			"bloomOptions": "Bloom options",
 			"quitApp": "Quit {{name}}",
-			"closeWindows_one": "Close Window",
-			"closeWindows_other": "Close {{count}} Windows",
+			"closeWindows_one": "Close window",
+			"closeWindows_other": "Close {{count}} windows",
 			"middleClick": "Middle-click",
-			"ctrlClick": "Ctrl+click",
-			"changeFlower": "Change Flower…",
+			"ctrlClick": "Ctrl + click",
+			"changeFlower": "Change flower…",
 			"notResponding": "Not responding",
-			"endProgram": "End Program",
-			"endProgramConfirm": "Sure? Unsaved work will be lost"
+			"endProgram": "End task",
+			"endProgramConfirm": "Are you sure? Unsaved work will be lost"
 		},
 		"options": {
 			"openSettings": "Open Settings",
 			"restart": "Restart Bloom",
-			"clearIconCache": "Clear Icon Cache",
-			"showHiddenBackground": "Show Hidden Background Apps",
+			"clearIconCache": "Reload icons",
+			"showHiddenBackground": "Show hidden background apps",
 			"quit": "Quit Bloom"
 		},
 		"addApp": {
-			"searchPlaceholder": "Search apps...",
+			"searchPlaceholder": "Search apps…",
 			"noResults": "No results",
-			"emptyHint": "Running apps show up here — search to pin anything else",
+			"emptyHint": "Running apps show up here. Search to pin any other",
 			"running": "Running",
 			"allApps": "All apps"
 		},
 		"tooltip": {
 			"start": "Start",
-			"closeWindow": "Close Window"
+			"closeWindow": "Close window"
 		},
 		"toast": {
-			"setIconFailed": "Failed to set icon",
-			"actionFailed": "Could not complete this action.",
+			"setIconFailed": "Couldn't change the icon",
+			"actionFailed": "Couldn't complete this action.",
 			"respondingAgain": "It's responding again."
 		},
-		"actionFailed": "Could not complete this action.",
+		"actionFailed": "Couldn't complete this action.",
 		"badge": {
 			"unread_one": "{{count}} unread",
 			"unread_other": "{{count}} unread"
@@ -577,26 +577,26 @@
 	"notch": {
 		"status": {
 			"weatherTooltip": "{{condition}} — {{city}}",
-			"cpuUsage": "CPU Usage",
-			"ramUsage": "RAM Usage",
-			"freeDiskSpace": "Free Disk Space",
-			"networkSpeed": "Network Speed",
-			"updateAvailable": "Update Available",
-			"lowBattery": "Low Battery",
+			"cpuUsage": "CPU usage",
+			"ramUsage": "RAM usage",
+			"freeDiskSpace": "Free disk space",
+			"networkSpeed": "Network speed",
+			"updateAvailable": "Update available",
+			"lowBattery": "Low battery",
 			"charging": "Charging",
-			"onBattery": "On Battery",
+			"onBattery": "On battery",
 			"updateTo": "Bloom Plus {{version}} is out.\nClick to download it."
 		},
 		"music": {
-			"artAlt": "Art",
+			"artAlt": "Album art",
 			"volume": "Volume",
-			"audioOutput": "Audio Output"
+			"audioOutput": "Audio output"
 		},
 		"transfers": {
 			"download": "{{mb}} MB · {{speed}} MB/s",
 			"downloadNoSpeed": "{{mb}} MB",
 			"percent": "{{percent}}%",
-			"copying": "File operation",
+			"copying": "Copying files",
 			"finished": "Download finished"
 		},
 		"pomodoro": {
@@ -606,7 +606,7 @@
 			"longBreak": "Long break",
 			"round": "Round {{n}}/{{total}}",
 			"next": "Next phase",
-			"hint": "Pomodoro: 25 minutes of work and 5 of rest, four rounds"
+			"hint": "Pomodoro: 25 minutes of work and a 5-minute break, four rounds"
 		},
 		"calendar": {
 			"start": "Start",
@@ -633,7 +633,7 @@
 		},
 		"clipboard": {
 			"title": "Clipboard",
-			"empty": "Copy some text and it shows up here",
+			"empty": "Text you copy shows up here",
 			"clear": "Clear history",
 			"search": "Search what you copied",
 			"nothingFound": "Nothing like “{{query}}”",
@@ -646,23 +646,23 @@
 			"closeSearch": "Close search"
 		},
 		"commandCenter": {
-			"toggleHint": "Left-click to toggle, Right-click for Settings",
+			"toggleHint": "Click to turn on or off, right-click for Settings",
 			"wifi": "Wi-Fi",
 			"on": "On",
 			"off": "Off",
 			"connected": "Connected",
 			"notConnected": "Not connected",
 			"bluetooth": "Bluetooth",
-			"focusDnd": "Focus / DND: {{state}}",
+			"focusDnd": "Focus mode: {{state}}",
 			"focusHint": "{{state}} — Right-click for Windows notifications",
-			"energySaver": "Energy Saver: {{state}} — Click to open Settings",
-			"systemTray": "System Tray",
-			"notificationCenter": "Notification Center",
-			"bloomSettings": "Bloom Settings",
+			"energySaver": "Energy saver: {{state}} — Click to open Settings",
+			"systemTray": "System tray",
+			"notificationCenter": "Notification center",
+			"bloomSettings": "Bloom settings",
 			"restartBloom": "Restart Bloom",
 			"volume": "Volume",
 			"brightness": "Brightness",
-			"label": "Control center",
+			"label": "Control Center",
 			"hidden": "Hidden",
 			"dockLabel": "Dock",
 			"islandLabel": "Island",
@@ -688,7 +688,7 @@
 			"freeOfTotal": "free of {{total}}",
 			"download": "↓ {{value}}",
 			"upload": "↑ {{value}}",
-			"quiet": "Quiet",
+			"quiet": "Idle",
 			"active": "Active",
 			"busy": "Busy"
 		},
@@ -730,11 +730,11 @@
 			"actions": {
 				"screenshot": {
 					"label": "Take a screenshot",
-					"detail": "Pick the part of the screen you want"
+					"detail": "Select the part of the screen you want"
 				},
 				"lock": {
 					"label": "Lock the PC",
-					"detail": "Asks for your PIN or password to come back"
+					"detail": "You'll need your PIN or password to get back in"
 				},
 				"darkMode": {
 					"label": "Turn on dark mode",
@@ -749,16 +749,16 @@
 				"keepAwake": {
 					"label": "Keep the PC awake",
 					"off": "Let the PC sleep again",
-					"detail": "The screen stays on until you say so"
+					"detail": "The screen stays on until you turn this off"
 				},
 				"emptyBin": {
 					"label": "Empty the Recycle Bin",
-					"detail": "Windows asks before deleting"
+					"detail": "Windows asks before deleting anything"
 				},
 				"focusMode": {
 					"label": "Turn on focus mode",
 					"off": "Turn off focus mode",
-					"detail": "No alerts, and the Dock out of the way"
+					"detail": "No alerts, and the Dock stays out of the way"
 				},
 				"bloomSettings": {
 					"label": "Bloom settings",
@@ -770,15 +770,15 @@
 				},
 				"signOut": {
 					"label": "Sign out",
-					"detail": "Closes your apps and goes back to the welcome screen"
+					"detail": "Closes your apps and goes back to the sign-in screen"
 				},
 				"restart": {
 					"label": "Restart the PC",
-					"detail": "Closes everything and turns it on again"
+					"detail": "Closes everything and starts up again"
 				},
 				"shutDown": {
 					"label": "Shut down the PC",
-					"detail": "Closes everything and turns it off"
+					"detail": "Closes everything and turns off the PC"
 				}
 			},
 			"pages": {
@@ -825,7 +825,7 @@
 				"security": "Windows Security",
 				"recovery": "Recovery"
 			},
-			"confirm": "Sure? Press again to confirm"
+			"confirm": "Are you sure? Press again to confirm"
 		},
 		"privacy": {
 			"camera": "Camera: {{apps}}",
@@ -838,8 +838,8 @@
 			"copyText": "Copy text",
 			"reading": "Reading…",
 			"copied": "Copied",
-			"noText": "No text in it",
-			"failed": "Could not read it",
+			"noText": "No text found",
+			"failed": "Couldn't read the text",
 			"keep": "Keep on the shelf",
 			"close": "Close"
 		},
@@ -853,7 +853,7 @@
 		"reminders": {
 			"title": "Reminders",
 			"placeholder": "Remind me…",
-			"full": "Finish one to add more",
+			"full": "Finish one to add another",
 			"when": "When?",
 			"inAnHour": "In 1 hour",
 			"thisAfternoon": "This afternoon",
@@ -863,7 +863,7 @@
 			"afternoon": "Afternoon",
 			"evening": "Evening",
 			"empty": "Nothing pending",
-			"emptyDay": "Nothing on this day",
+			"emptyDay": "Nothing for this day",
 			"example": "call Ana tomorrow at 6",
 			"allDays": "Back to all reminders",
 			"now": "Now",
@@ -884,18 +884,18 @@
 	"weather": {
 		"conditions": {
 			"clear": "Clear",
-			"mostlyClear": "Mostly Clear",
-			"partlyCloudy": "Partly Cloudy",
+			"mostlyClear": "Mostly clear",
+			"partlyCloudy": "Partly cloudy",
 			"overcast": "Overcast",
-			"fog": "Foggy",
+			"fog": "Fog",
 			"drizzle": "Drizzle",
-			"freezingDrizzle": "Freezing Drizzle",
-			"rain": "Rainy",
-			"freezingRain": "Freezing Rain",
-			"snow": "Snowy",
-			"showers": "Rain Showers",
-			"snowShowers": "Snow Showers",
-			"thunderstorm": "Stormy",
+			"freezingDrizzle": "Freezing drizzle",
+			"rain": "Rain",
+			"freezingRain": "Freezing rain",
+			"snow": "Snow",
+			"showers": "Rain showers",
+			"snowShowers": "Snow showers",
+			"thunderstorm": "Thunderstorm",
 			"unknown": "Unknown"
 		},
 		"panel": {
@@ -910,26 +910,26 @@
 			"days": "Next days",
 			"dayRange": "{{day}}: {{condition}}, {{min}} to {{max}}",
 			"loading": "Loading the weather…",
-			"noPlace": "Which sky should Bloom show?",
+			"noPlace": "Which city's weather do you want to see?",
 			"choosePlace": "Choose a city",
-			"failed": "The weather could not be loaded.",
+			"failed": "Couldn't load the weather.",
 			"retry": "Try again",
-			"readAt": "As of {{time}}"
+			"readAt": "Updated at {{time}}"
 		}
 	},
 	"overlay": {
 		"volume": {
 			"mute": "Mute",
 			"unmute": "Unmute",
-			"mixer": "App volume mixer",
-			"loading": "Loading...",
-			"sessionsError": "Couldn't read audio sessions",
-			"noApps": "No apps with audio"
+			"mixer": "Volume mixer",
+			"loading": "Loading…",
+			"sessionsError": "Couldn't see which apps are playing sound",
+			"noApps": "No apps are playing sound"
 		},
 		"update": {
-			"checking": "Checking for updates...",
-			"downloading": "Downloading update... {{percent}}%",
-			"installing": "Installing update..."
+			"checking": "Checking for updates…",
+			"downloading": "Downloading update… {{percent}}%",
+			"installing": "Installing update…"
 		}
 	},
 	"ui": {
@@ -939,21 +939,21 @@
 			"previousPanel": "Previous panel",
 			"nextPanel": "Next panel",
 			"openMusic": "Open music",
-			"leftClickToToggleRightClickForNetworks": "Left-click to toggle, Right-click for networks",
+			"leftClickToToggleRightClickForNetworks": "Click to turn on or off, right-click for networks",
 			"wiFiNetworks": "Wi-Fi networks",
-			"leftClickToToggleRightClickForDevices": "Left-click to toggle, Right-click for devices",
+			"leftClickToToggleRightClickForDevices": "Click to turn on or off, right-click for devices",
 			"connectedCount_one": "{{count}} connected",
 			"connectedCount_other": "{{count}} connected",
 			"bluetoothDevices": "Bluetooth devices",
-			"doNotDisturbOpenWindowsNotificationSettings": "Do Not Disturb — Open Windows notification settings",
-			"muteVolume": "Mute volume",
-			"restoreVolume": "Restore volume",
-			"minimizeBrightness": "Minimize brightness",
-			"restoreBrightness": "Restore brightness",
+			"doNotDisturbOpenWindowsNotificationSettings": "Do not disturb — Open Windows notification settings",
+			"muteVolume": "Mute",
+			"restoreVolume": "Unmute",
+			"minimizeBrightness": "Lowest brightness",
+			"restoreBrightness": "Previous brightness",
 			"typeToSetDuration": "Type to set duration",
-			"setTimerDurationAsMinutesAndSecondsForExample1230": "Set timer duration as minutes and seconds, for example 1230 for 12 minutes 30 seconds",
-			"dropFilesOrSelectedTextHere": "Drop files or selected text here",
-			"textValue1Chars": "Text · {{value1}} chars",
+			"setTimerDurationAsMinutesAndSecondsForExample1230": "Set the timer in minutes and seconds; for example, 1230 for 12 minutes 30 seconds",
+			"dropFilesOrSelectedTextHere": "Drop files or text here to keep them handy for a while",
+			"textValue1Chars": "Text · {{value1}} characters",
 			"removeFromShelf": "Remove from shelf",
 			"openShelfCount_one": "Open shelf: {{count}} item",
 			"openShelfCount_other": "Open shelf: {{count}} items",
@@ -963,18 +963,17 @@
 			"unplugged": "Unplugged",
 			"disconnected": "Disconnected",
 			"case": "Case",
-			"shelfIsFullShelfMaxItemsRemoveAnItemFirst": "Shelf is full ({{SHELF_MAX_ITEMS}}) — remove an item first",
-			"shelfIsFullAddedRoomOfValue2Items": "Shelf is full — added {{room}} of {{value2}} items",
+			"shelfIsFullShelfMaxItemsRemoveAnItemFirst": "The shelf is full ({{SHELF_MAX_ITEMS}}). Remove an item first",
+			"shelfIsFullAddedRoomOfValue2Items": "The shelf is full. Added {{room}} of {{value2}} items",
 			"copiedToClipboard": "Copied to clipboard",
-			"fileNoLongerExistsRemovedFromShelf": "File no longer exists — removed from shelf",
+			"fileNoLongerExistsRemovedFromShelf": "The file no longer exists, so it was removed from the shelf",
 			"couldnTOpenTheFile": "Couldn't open the file",
 			"budLeft": "L",
 			"budRight": "R"
 		},
 		"bluetoothPanel": {
-			"type": "Type ",
-			"onTheDeviceThenPressEnterOnIt": " on the device, then press Enter on it.",
-			"doesTheDeviceShow": "Does the device show ",
+			"typePin": "Type {{pin}} on the device, then press Enter.",
+			"deviceShowsPin": "Does the device show {{pin}}?",
 			"yesPair": "Yes, pair",
 			"no": "No",
 			"pinShownOnTheDevice": "PIN shown on the device",
@@ -996,7 +995,7 @@
 			"refreshAndTryAgain": "Refresh and try again",
 			"bloomCanConnectHeadphonesAndSpeakersOnly": "Bloom can connect headphones and speakers only",
 			"theDeviceDidnTAnswerInTime": "The device didn't answer in time",
-			"pairingWasCancelled": "Pairing was cancelled",
+			"pairingWasCancelled": "Pairing was canceled",
 			"couldnTPairWithThisDevice": "Couldn't pair with this device",
 			"putTheDeviceInPairingModeFirst": "Put the device in pairing mode first",
 			"disconnecting": "Disconnecting…",
@@ -1006,8 +1005,8 @@
 			"calendarPageUpAndPageDownChangeMonthHoldShift": "Calendar. Page Up and Page Down change month; hold Shift to change year. Home returns to today.",
 			"month": "Month",
 			"year": "Year",
-			"doneChoosingMonth": "Done choosing month",
-			"changeMonthOrYearScrollToBrowseShiftScrollChanges": "Change month or year. Scroll to browse; Shift + scroll changes year.",
+			"doneChoosingMonth": "Done choosing the month",
+			"changeMonthOrYearScrollToBrowseShiftScrollChanges": "Change the month or year. Scroll to browse; Shift + scroll changes the year.",
 			"browseMonths": "Browse months",
 			"previousMonth": "Previous month",
 			"nextMonth": "Next month",
@@ -1020,7 +1019,7 @@
 			"minutesMin": "{{minutes}} min",
 			"hoursHRestMin": "{{hours}} h {{rest}} min",
 			"hoursH": "{{hours}} h",
-			"chargingValue1ToFull": "Charging · {{value1}} to full",
+			"chargingValue1ToFull": "Charging · {{value1}} until full",
 			"value1Left": "{{value1}} left",
 			"onBattery": "On battery",
 			"headphoneJack": "Headphone jack",
@@ -1028,7 +1027,7 @@
 			"eachBudAndTheCase": "Each bud and the case"
 		},
 		"wifiPanel": {
-			"thisNetworkNeedsASignInWindowsHandles": "This network needs a sign-in Windows handles.",
+			"thisNetworkNeedsASignInWindowsHandles": "This network needs you to sign in through Windows.",
 			"password": "Password",
 			"forget": "Forget",
 			"wiFiIsOff": "Wi-Fi is off",
@@ -1053,7 +1052,7 @@
 			"openNetwork": "Open"
 		},
 		"connectedDevices": {
-			"needsCharging": "Needs charging",
+			"needsCharging": "Low battery",
 			"thisPc": "This PC",
 			"audio": "Audio",
 			"phoneWatch": "Phone & watch",
@@ -1064,7 +1063,7 @@
 		"deviceLooks": {
 			"headphones": "Headphones",
 			"earbuds": "Earbuds",
-			"stemBuds": "Stem buds",
+			"stemBuds": "Earbuds with stems",
 			"neckband": "Neckband",
 			"speaker": "Speaker",
 			"earbudsUsbC": "Earbuds (USB-C)",
@@ -1072,7 +1071,7 @@
 			"microphone": "Microphone"
 		},
 		"dock": {
-			"runningInBackground": "Running in background",
+			"runningInBackground": "Running in the background",
 			"countOpenWindows_one": "{{count}} open window",
 			"countOpenWindows_other": "{{count}} open windows",
 			"taskView": "Task View",
@@ -1091,14 +1090,14 @@
 			"hideTaskView": "Hide Task View",
 			"trayMenuValue1": "Tray menu {{value1}}",
 			"appTrayMenu": "App tray menu",
-			"installedApps": "Installed Apps",
+			"installedApps": "Installed apps",
 			"powerOptions": "Power Options",
 			"deviceManager": "Device Manager",
 			"networkConnections": "Network Connections",
 			"diskManagement": "Disk Management",
 			"computerManagement": "Computer Management",
 			"taskManager": "Task Manager",
-			"taskbarSettings": "Taskbar Settings",
+			"taskbarSettings": "Taskbar settings",
 			"windowsSettings": "Windows Settings"
 		},
 		"dockExtras": {
@@ -1108,28 +1107,28 @@
 			"pictures": "Pictures",
 			"music": "Music",
 			"videos": "Videos",
-			"removableDisk": "Removable Disk",
-			"localDisk": "Local Disk",
-			"networkDrive": "Network Drive",
-			"dvdDrive": "DVD Drive",
-			"ramDisk": "RAM Disk",
+			"removableDisk": "Removable disk",
+			"localDisk": "Local disk",
+			"networkDrive": "Network drive",
+			"dvdDrive": "DVD drive",
+			"ramDisk": "RAM disk",
 			"drive": "Drive"
 		},
 		"aboutTab": {
 			"sehaz": "sehaz",
-			"exportFailedTryAgain": "Export failed. Try again.",
-			"importFailedCheckTheFileAndTryAgain": "Import failed. Check the file and try again."
+			"exportFailedTryAgain": "Couldn't export your settings. Try again.",
+			"importFailedCheckTheFileAndTryAgain": "Couldn't import your settings. Check the file and try again."
 		},
 		"dockTab": {
-			"showBackgroundApps": "Show Background Apps",
-			"keepAppsInTheDockWhenTheyCloseToThe": "Keep apps in the dock when they close to the system tray",
-			"appSeparator": "App Separator",
-			"showADividerBeforeUnpinnedApps": "Show a divider before unpinned apps",
-			"showTheTaskViewButtonBesideStart": "Show the Task View button beside Start",
-			"dockExtras": "Dock Extras",
-			"showDrivesFoldersAndTheRecycleBinBesideTheApps": "Show drives, folders and the Recycle Bin beside the apps",
+			"showBackgroundApps": "Background apps",
+			"keepAppsInTheDockWhenTheyCloseToThe": "They stay in the Dock when they close to the system tray",
+			"appSeparator": "Separator",
+			"showADividerBeforeUnpinnedApps": "A line before the apps that aren't pinned",
+			"showTheTaskViewButtonBesideStart": "A button next to Start",
+			"dockExtras": "Dock extras",
+			"showDrivesFoldersAndTheRecycleBinBesideTheApps": "Drives, folders and the Recycle Bin next to your apps",
 			"drives": "Drives",
-			"fixedRemovableAndConnectedNetworkDrives": "Fixed, removable and connected network drives",
+			"fixedRemovableAndConnectedNetworkDrives": "Hard disks, USB drives and network drives",
 			"recycleBin": "Recycle Bin",
 			"specialFolders": "Folders",
 			"customFolders": "Other folders",
@@ -1142,30 +1141,30 @@
 			"batteryAlert": "Battery alert",
 			"resting": "Resting",
 			"deviceAlert": "Device alert",
-			"1mb": "1MB",
+			"1mb": "1 MB",
 			"musicModeIsOff": "Music mode is off",
-			"flashDrive": "Flash drive",
+			"flashDrive": "USB drive",
 			"pluggedIn": "Plugged in",
-			"updateIndicator": "Update indicator",
+			"updateIndicator": "New version alert",
 			"featurePreview": "Feature preview",
 			"preview": "Preview",
 			"replayPreview": "Replay preview"
 		},
 		"generalTab": {
-			"saveBeforeSetup": "Save your settings successfully before opening setup."
+			"saveBeforeSetup": "Your last change couldn't be saved. Try again before opening the setup."
 		},
 		"notchTab": {
 			"atLeastOnePanel": "The Island needs at least one panel",
 			"panels": "Panels",
-			"mondayFirstCalendar": "Monday-first Calendar",
-			"commandCenter": "Command Center",
+			"mondayFirstCalendar": "Start the week on Monday",
+			"commandCenter": "Control Center",
 			"quickTogglesWiFiAndBluetooth": "Quick toggles, Wi-Fi and Bluetooth",
 			"system": "System",
-			"systemPanelDesc": "Live CPU, memory, storage, network and graphics",
-			"connectedDevices": "Connected Devices",
-			"batteriesAndAudioOfYourConnectedDevices": "Batteries and audio of your connected devices",
+			"systemPanelDesc": "CPU, memory, disk, network and graphics, live",
+			"connectedDevices": "Connected devices",
+			"batteriesAndAudioOfYourConnectedDevices": "The battery and audio of each one",
 			"keepItems": "Keep the shelf",
-			"keepShelfItemsAfterBloomCloses": "What you left on it is still there when Bloom opens again"
+			"keepShelfItemsAfterBloomCloses": "The shelf holds files for a while. What you leave there is still there when Bloom reopens"
 		},
 		"previewDock": {
 			"dockIsOff": "Dock is off",
@@ -1183,7 +1182,7 @@
 			"playSampleTrack": "Play sample track",
 			"nextSampleTrack": "Next sample track",
 			"sampleVolume": "Sample volume",
-			"showClassicMediaLayout": "Show classic media layout",
+			"showClassicMediaLayout": "Show the classic player layout",
 			"showClassicLayout": "Show classic layout",
 			"playing": "Playing",
 			"paused": "Paused",
@@ -1191,22 +1190,22 @@
 			"showSampleVolume": "Show sample volume",
 			"sampleAudioOutput": "Sample audio output",
 			"speakersSampleOutput": "Speakers · Sample output",
-			"showCompactMediaLayout": "Show compact media layout",
+			"showCompactMediaLayout": "Show the compact player layout",
 			"showCompactLayout": "Show compact layout"
 		},
 		"useSettings": {
-			"addAFolderToTheDock": "Add a folder to the dock"
+			"addAFolderToTheDock": "Add a folder to the Dock"
 		},
 		"settings": {
-			"theEssentialsForHowBloomStartsAndRuns": "The essentials for how Bloom starts and runs.",
-			"makeEverySurfaceFeelAtHomeOnYourDesktop": "Make every surface feel at home on your desktop.",
-			"chooseWhatAppearsAtTheTopOfYourScreen": "Choose what appears at the top of your screen.",
-			"shapeTheTaskbarReplacementAroundYourWorkflow": "Shape the taskbar replacement around your workflow.",
-			"keepQuickControlsVisibleOnlyWhenYouNeedThem": "Keep quick controls visible only when you need them.",
+			"theEssentialsForHowBloomStartsAndRuns": "How Bloom starts and behaves",
+			"makeEverySurfaceFeelAtHomeOnYourDesktop": "Colors, transparency and size",
+			"chooseWhatAppearsAtTheTopOfYourScreen": "What lives at the top edge of your screen",
+			"shapeTheTaskbarReplacementAroundYourWorkflow": "Your taskbar, your way",
+			"keepQuickControlsVisibleOnlyWhenYouNeedThem": "The bars that appear when you change them",
 			"connectYourAppsAndServicesToBloom": "Follow your coding agents from the Island",
-			"versionUpdatesAndYourSettingsData": "Version, updates and your settings data.",
-			"changesCouldNotBeSavedYourSavedSettingsHaveBeen": "Changes could not be saved. Your saved settings have been restored.",
-			"dismissSaveError": "Dismiss save error"
+			"versionUpdatesAndYourSettingsData": "Version, updates and a copy of your settings",
+			"changesCouldNotBeSavedYourSavedSettingsHaveBeen": "Couldn't save your changes. Your saved settings are back in place.",
+			"dismissSaveError": "Close this message"
 		},
 		"batteryTooltip": {
 			"restMin": "{{rest}} min",
@@ -1241,7 +1240,7 @@
 		"brightnessOff": "The brightness bar is off",
 		"panels": {
 			"calendar": "Calendar",
-			"command-center": "Command Center",
+			"command-center": "Control Center",
 			"system": "System",
 			"devices": "Devices",
 			"notes": "Notes",
@@ -1263,15 +1262,15 @@
 	"agentIntegrations": {
 		"group": "Agent alerts",
 		"description": "A live activity while your agent works, with alerts when it needs you",
-		"previewLabel": "Agent notification preview",
-		"previewAgent": "Preview agent",
-		"previewEvent": "Preview event",
+		"previewLabel": "Preview of the agent alert",
+		"previewAgent": "Agent to preview",
+		"previewEvent": "Moment to preview",
 		"test": "Try it on the Island",
 		"connectGroup": "Connect your agents",
-		"updateOpenCode": "Update for OpenCode 2 support",
-		"updateActivity": "Update for live activity",
+		"updateOpenCode": "Update to support OpenCode 2",
+		"updateActivity": "Update to see live activity",
 		"connected": "Connected",
-		"awaiting": "Installed · awaiting first event",
+		"awaiting": "Installed, waiting for its first alert",
 		"plugin": "Adds a plugin to its settings",
 		"codexApproval": "Asks for one approval in Codex",
 		"hooks": "Adds hooks to its settings",
@@ -1281,18 +1280,18 @@
 		"setup": "Set up",
 		"connect": "Connect",
 		"loading": "Loading integrations…",
-		"verifyDescription": "When Bloom receives its first event, this shows as connected.",
-		"allowHooks": "Allow Bloom’s hooks",
-		"reviewHooks": "Review the Bloom hooks in Codex Settings or use /hooks in the CLI.",
-		"restartOpenCode": "Restart OpenCode. If you use OpenCode 2’s shared service, stop it with opencode service stop, then reopen OpenCode.",
+		"verifyDescription": "When Bloom gets its first alert, this will say “Connected”.",
+		"allowHooks": "Allow Bloom's hooks",
+		"reviewHooks": "Review Bloom's hooks in the Codex settings, or use /hooks in the terminal.",
+		"restartOpenCode": "Restart OpenCode. If you use the OpenCode 2 shared service, stop it with opencode service stop, then open OpenCode again.",
 		"restartDescription": "Restart the agent to load the integration.",
 		"openCodex": "Open Codex settings",
 		"sendPrompt": "Send a new prompt",
-		"previewSent": "Sent to the Island. It shows when the Island is free and Windows allows notifications.",
-		"disconnected": "{{agent}} disconnected. Restart the agent to apply.",
+		"previewSent": "Sent to the Island. It appears when the Island is free and Windows allows notifications.",
+		"disconnected": "{{agent}} disconnected. Restart the agent to apply the change.",
 		"setupLabel": "{{agent}} setup",
 		"restart": "Restart {{agent}}",
-		"configurationNote": "Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Local Windows sessions only.",
+		"configurationNote": "Connecting adds Bloom's hooks or plugin to your agent's settings and keeps the ones you had. Restart the agent after connecting or disconnecting. Works only with local Windows sessions.",
 		"activityNote": "Your messages, the answers and what the tools receive are never forwarded.",
 		"previewProject": "your-project"
 	},
@@ -1309,22 +1308,22 @@
 		"stopped": "Stopped",
 		"description": "{{agent}} · {{project}}: {{status}}",
 		"sessions": "Agent sessions",
-		"showSessions_one": "Show 1 agent session",
+		"showSessions_one": "Show {{count}} agent session",
 		"showSessions_other": "Show {{count}} agent sessions",
 		"hideSessions": "Hide agent sessions",
-		"unreadBadge_one": "{{count}} agent session needs review. Focus the top session.",
-		"unreadBadge_other": "{{count}} agent sessions need review. Focus the top session.",
+		"unreadBadge_one": "{{count}} agent session needs review. Go to the first one.",
+		"unreadBadge_other": "{{count}} agent sessions need review. Go to the first one.",
 		"attentionBadge_one": "{{count}} agent session needs your attention. Show alert.",
 		"attentionBadge_other": "{{count}} agent sessions need your attention. Show alert."
 	},
 	"flowers": {
-		"title": "Flower of {{name}}",
-		"own": "For this program",
+		"title": "Flower for {{name}}",
+		"own": "For this app",
 		"auto": "Automatic",
 		"real": "Its own icon",
 		"color": "Petal color",
 		"search": "Search {{count}} symbols",
-		"none": "No symbol goes by that name",
+		"none": "No symbol has that name",
 		"colors": {
 			"auto": "Its own colors",
 			"red": "Red",
@@ -1355,64 +1354,64 @@
 	"onboarding": {
 		"welcome": {
 			"title": "Welcome to Bloom Plus",
-			"text": "A Dock and an Island for your Windows desktop. In a minute they are just the way you like them.",
+			"text": "A Dock and an Island for your Windows desktop. Make them yours in a minute.",
 			"start": "Get started"
 		},
 		"island": {
 			"title": "Meet the Island",
-			"text": "It lives at the top of your screen: the time, your music and quick controls, always at hand.",
-			"open": "Click it to open it",
-			"switch": "Turn the wheel over it to go from one panel to the next",
-			"control": "Wi-Fi, sound and Settings are in its Control center"
+			"text": "It lives at the top of your screen, with the time, your music and quick controls always at hand.",
+			"open": "Click to open it",
+			"switch": "Scroll over it to move between panels",
+			"control": "Wi-Fi, sound and Settings are in its Control Center"
 		},
 		"dock": {
 			"title": "Meet the Dock",
-			"text": "Your programs now live down here, instead of on the Windows taskbar.",
-			"windows": "Hover over a program to see its windows",
-			"order": "Drag them to put them in your own order",
-			"menu": "Right-click one to pin it, group it and more"
+			"text": "Your apps now live down here instead of on the Windows taskbar.",
+			"windows": "Point at an app to see its windows",
+			"order": "Drag apps to put them in the order you like",
+			"menu": "Right-click an app to pin it, group it and more"
 		},
 		"controls": {
 			"title": "Volume and brightness",
-			"text": "They come out at the sides when you change them with the keyboard. Give them a try.",
-			"drag": "Drag the bar or turn the wheel over it",
-			"mute": "The speaker mutes the sound and brings it back",
-			"mixer": "The number under the volume opens each program's own"
+			"text": "They slide in from the sides when you change them with the keyboard. Give it a try.",
+			"drag": "Drag the bar or scroll over it",
+			"mute": "Click the speaker to mute, and again to unmute",
+			"mixer": "The number below opens the volume of each app"
 		},
 		"style": {
 			"title": "Choose your style",
-			"text": "A place to start. You can change everything later in Settings.",
+			"text": "It's just a starting point: you can change everything later in Settings.",
 			"minimal": "Minimal",
 			"minimalText": "Bloom as it comes: just the essentials.",
 			"colorful": "Colorful",
-			"colorfulText": "Every program turns into a flower of its own color.",
+			"colorfulText": "Every app turns into a flower in its own color.",
 			"full": "Complete",
-			"fullText": "Adds search, notes, clipboard, reminders, weather and the Dock's magnifier."
+			"fullText": "Adds Search, notes, clipboard, reminders, weather and the Dock magnifier."
 		},
 		"preferences": {
-			"title": "The last details",
-			"text": "This is how Bloom will be on your screen from now on.",
+			"title": "Final touches",
+			"text": "This is how Bloom will look from now on.",
 			"modes": {
-				"fixed": "Always in sight",
+				"fixed": "Always visible",
 				"smart": "Hides when it's in the way",
-				"peek": "Comes out at the edge of the screen"
+				"peek": "Shows when you move the pointer to the edge"
 			}
 		},
 		"finish": {
-			"title": "All set",
-			"text": "Bloom is already at work. Three things worth knowing:",
-			"search": "{{keys}} opens search from any program",
-			"searchTaken": "Another program uses {{keys}}: choose a different shortcut for search in Settings",
-			"settings": "Settings are in the Island's Control center",
+			"title": "You're all set",
+			"text": "Bloom is up and running. Three things worth knowing:",
+			"search": "{{keys}} opens Search from any app",
+			"searchTaken": "Another app uses {{keys}}. Choose a different shortcut for Search in Settings",
+			"settings": "Settings are in the Island's Control Center",
 			"menu": "Right-click the Dock for more options",
-			"quit": "Close Bloom and the Windows taskbar comes back",
+			"quit": "If you quit Bloom, the Windows taskbar comes back",
 			"done": "Let's bloom"
 		},
 		"next": "Continue",
 		"skip": "Skip",
 		"back": "Back",
 		"progress": "Step {{step}} of {{total}}",
-		"loadError": "Your settings couldn't be read: {{reason}}",
-		"saveError": "That couldn't be saved. Please try again: {{reason}}"
+		"loadError": "Couldn't read your settings: {{reason}}",
+		"saveError": "Couldn't save that. Try again: {{reason}}"
 	}
 }

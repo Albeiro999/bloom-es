@@ -81,7 +81,10 @@ Every other message will still appear in English. Do not copy all the English te
 - Translate the values, keeping the keys unchanged. Keep names such as Bloom and Windows unchanged.
 - Keep placeholders exactly as written. For example, `Version {{version}}` must still contain `{{version}}`. Bloom replaces it with the actual version; you can move it to wherever it belongs in your language.
 - Keep labels short: Bloom has small buttons, a compact notch, menus, and popovers. Translate whole messages naturally rather than word by word.
-- Keep the tone clear and direct. Use consistent wording for Dock, Island/Notch, and Command Center. Explain terminology choices when opening your PR so other contributors can review them.
+- Keep the tone clear and direct. Use consistent wording for Dock, Island, and Control Center. Explain terminology choices when opening your PR so other contributors can review them.
+- One word for each thing. In English: *app* (not program), *pointer* (not cursor), *album art* (not artwork or cover), *Control Center*, *Search*, *focus mode*, *delete* for what is gone for good and *remove* for what is only taken out. In Spanish: *programa* (no app), *puntero* (no cursor), *carátula* (no portada), *Mayús* (no Shift), *Centro de control*, *Buscador*, *borrar* y *quitar*. The app speaks neutral Spanish with *tú*.
+- English is US English in sentence case: only names, such as File Explorer or Task View, take capitals.
+- Say what will happen: "Closes Bloom and brings back the Windows taskbar", not "Exit application completely".
 - Do not insert HTML. Messages are displayed as text. Preserve meaningful newlines.
 - Do not submit blank values to hide text. Remove an unfinished entry so English is used.
 - App names, song titles, filenames, network names, and device names come from Windows or the user. Those are not catalog translations. Technical details returned by Windows can also remain in their original language.
