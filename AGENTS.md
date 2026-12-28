@@ -36,8 +36,8 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 
 - `web/` is https://albeiro999.github.io/bloom-es/, in Spanish with voseo. The Island, the Dock and the Settings it shows are the ones in `src/`, each in an iframe (`web/pc/*.html`): `bridge.ts` stands in for Tauri and `host.ts` for the backend, with a pretend PC. A new command that a window calls at start needs its answer in `host.ts`
 - The page is a day: every section has its hour in `data-time`, and the scroll moves the clock, the light and the two flowers (`story.ts`). `hours.ts` is what happens at each hour, `windows.ts` the programs that open from the Dock and `music.ts` the song, made on the spot
-- The 3D is plain WebGL 2 in `web/world/`: `backdrop.ts` (sky, mountain and lake), `glass.ts` (letters and flowers), `pane.ts` (the sheets behind the words) and `garden.ts` (the whole catalog). Without WebGL the page falls back to `fondo.webp` and flat glass; with reduced motion it draws only when something changes
-- The `web` job of `build-es.yml` publishes it to the `gh-pages` branch after each push to `plus`; never edit that branch by hand
+- The 3D is plain WebGL 2 in `web/world/`: `backdrop.ts` (sky, mountain and lake), `glass.ts` (letters and flowers), `pane.ts` (the sheets behind the words) and `garden.ts` (the whole catalog). Without a graphics card, or with a browser told not to use it, the processor draws with fewer pixels and frames (`soft` in `world.ts`): `msedge --disable-gpu` shows it. Without WebGL, or when even that is too slow, the page falls back to `fondo.webp` and flat glass; with reduced motion it draws only when something changes
+- The `web` job of `build-es.yml` publishes it to the `gh-pages` branch after each push to `plus`; never edit that branch by hand. Browsers keep each file for 10 minutes, so a page from before an update reloads itself when one is gone (`vite.config.ts`)
 
 ## Settings
 
