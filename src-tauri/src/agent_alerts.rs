@@ -555,8 +555,11 @@ fn hook_alert(agent: &str, event: &Value) -> Option<Value> {
 /// Hands an alert to the Bloom that is running, and waits for its answer: it
 /// looks at who sent it.
 fn post_alert(port: u16, token: &str, alert: &Value) -> std::io::Result<()> {
+    // Within the PC it takes no time, and with Bloom closed Windows keeps trying
+    // until the limit, with the agent waiting.
+    let mut stream =
+        TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(250))?;
     let limit = Duration::from_secs(2);
-    let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), limit)?;
     stream.set_read_timeout(Some(limit))?;
     stream.set_write_timeout(Some(limit))?;
     let body = alert.to_string();
