@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { escapeStep } from "../src/escape";
 
 const key = (extra = {}) => ({
@@ -11,7 +11,14 @@ const key = (extra = {}) => ({
 const exit = (left: string[] = []) => ({ click: () => void left.push("exit") });
 
 // Without a document there is no inner view: each test says which one there is.
-Object.assign(globalThis, { document: { querySelectorAll: () => [] } });
+const page = globalThis as Record<string, unknown>;
+const before = page.document;
+beforeAll(() => {
+	page.document = { querySelectorAll: () => [] };
+});
+afterAll(() => {
+	page.document = before;
+});
 
 describe("Escape en la Isla", () => {
 	test("sale primero de la vista de adentro", () => {
