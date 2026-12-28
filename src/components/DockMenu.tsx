@@ -2,6 +2,7 @@ import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { layoutRect, menuInputRect } from "../dockGeometry";
+import { keptRow } from "../dockKeyboard";
 import { NOWHERE, menuStep, type MenuPlace } from "../dockMenuNav";
 import type { RegionRect } from "../windowRegion";
 import "./DockMenu.css";
@@ -27,7 +28,9 @@ interface DockMenuProps {
 	label: string;
 	/** Center of the icon it opens from, and distance from the window's bottom, in window pixels. */
 	x: number;
-	bottom: number;
+	bottom?: number;
+	/** Distance from the window's top, for a menu that hangs below its point instead. */
+	top?: number;
 	groups: DockMenuItem[][];
 	/** Brings the keyboard to the dock and calls back once it is there; returns what gives it back. */
 	borrowKeyboard: (focus: () => void) => () => void;
@@ -45,6 +48,7 @@ export function DockMenu({
 	label,
 	x,
 	bottom,
+	top: hangsAt,
 	groups,
 	borrowKeyboard,
 	onClose,
@@ -67,11 +71,20 @@ export function DockMenu({
 	const left = Math.max(MARGIN, Math.min(x - width / 2, window.innerWidth - width - MARGIN));
 	const rows = groups.flat();
 	// Its rows can change while it is open: a window closes, or a program turns out
-	// to have stopped answering. The highlight lets go rather than land on another.
+	// to have stopped answering. The highlight lets go rather than land on another,
+	// and follows its row when others only arrive (the jump list).
 	const rowIds = rows.map((row) => row.id).join();
+	const shownIds = useRef<string[]>([]);
 	useLayoutEffect(() => {
+		const before = shownIds.current;
+		const after = rows.map((row) => row.id);
+		shownIds.current = after;
 		setWidth(rootRef.current!.offsetWidth);
-		setAt(NOWHERE);
+		clearTimeout(crossing.current);
+		setAt((now) => {
+			const row = keptRow(before, after, now.row);
+			return row < 0 ? NOWHERE : { ...now, row };
+		});
 	}, [rowIds]);
 
 	const submenu = at.sub === null ? undefined : rows[at.row]?.items;
@@ -150,7 +163,9 @@ export function DockMenu({
 		const row = document.getElementById(idOf({ row: at.row, sub: null }))!;
 		const { width: subWidth, height } = layoutRect(sub);
 		const wanted = row.offsetTop - scrollRef.current!.scrollTop - 6;
-		const top = Math.max(MARGIN - menu.y, Math.min(wanted, menu.height - height));
+		// Hanging from above, it has the window's height below; else it ends with the menu.
+		const floor = hangsAt === undefined ? menu.height : window.innerHeight - MARGIN - menu.y;
+		const top = Math.max(MARGIN - menu.y, Math.min(wanted, floor - height));
 		const toLeft = menu.x + width + subWidth + MARGIN > window.innerWidth;
 		setFlyout({ top, toLeft });
 		const subX = toLeft ? menu.x - subWidth + 4 : menu.x + width - 4;
@@ -209,7 +224,12 @@ export function DockMenu({
 			aria-label={label}
 			aria-activedescendant={at.row >= 0 ? idOf(at) : undefined}
 			tabIndex={-1}
-			style={{ left, bottom, pointerEvents: present ? undefined : "none" }}
+			style={{
+				left,
+				bottom: hangsAt === undefined ? bottom : undefined,
+				top: hangsAt,
+				pointerEvents: present ? undefined : "none"
+			}}
 			onClick={(e) => e.stopPropagation()}
 			onMouseLeave={() => {
 				// An open submenu stays: only a plain highlight goes out with the mouse.
@@ -218,8 +238,10 @@ export function DockMenu({
 		>
 			<m.div
 				className="menu-panel"
-				style={{ transformOrigin: `${x - left}px calc(100% + ${MARGIN}px)` }}
-				initial={{ opacity: 0, scale: 0.94, y: 4 }}
+				style={{
+					transformOrigin: `${x - left}px ${hangsAt === undefined ? `calc(100% + ${MARGIN}px)` : `-${MARGIN}px`}`
+				}}
+				initial={{ opacity: 0, scale: 0.94, y: hangsAt === undefined ? 4 : -4 }}
 				animate={{ opacity: 1, scale: 1, y: 0 }}
 				exit={{ opacity: 0, transition: { duration: 0.11 } }}
 				transition={{ duration: 0.14, ease: EASE }}
@@ -227,7 +249,7 @@ export function DockMenu({
 				<div
 					ref={scrollRef}
 					className="menu-scroll"
-					style={{ maxHeight: `calc(100vh - ${bottom + MARGIN + 14}px)` }}
+					style={{ maxHeight: `calc(100vh - ${(hangsAt ?? bottom ?? 0) + MARGIN + 14}px)` }}
 				>
 					{list(groups, (row) => ({ row, sub: null }))}
 				</div>

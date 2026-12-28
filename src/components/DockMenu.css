@@ -67,6 +67,13 @@
 	cursor: pointer;
 }
 
+/* A file's name from the jump list can be long. */
+.menu-item > span:not(.menu-asks) {
+	max-width: 260px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .menu-item svg {
 	flex: none;
 	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));

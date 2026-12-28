@@ -99,6 +99,8 @@ export interface DockItemActions {
 	hover: (key: string | null) => void;
 	pickWindow: (hwnd: number) => void;
 	closeWindow: (hwnd: number) => void;
+	/** Shows a window at real size, or stops with null. */
+	peekWindow: (hwnd: number | null) => void;
 }
 
 interface DockAppItemProps {
@@ -122,6 +124,12 @@ interface DockAppItemProps {
 	/** Whether it says that it is running. */
 	dots: boolean;
 	badge: number;
+	/** What a screen reader says of it. */
+	label: string;
+	/** The one of the bar that Tab reaches. */
+	tabbable: boolean;
+	/** Shown in place of its name, for a moment. */
+	note?: string;
 	actions: DockItemActions;
 }
 
@@ -148,6 +156,9 @@ export const DockAppItem = memo(function DockAppItem({
 	preview,
 	dots,
 	badge,
+	label,
+	tabbable,
+	note,
 	actions
 }: DockAppItemProps) {
 	useTranslation();
@@ -172,6 +183,10 @@ export const DockAppItem = memo(function DockAppItem({
 			className={`dock-icon-wrapper${marks}${raised ? " is-raised" : ""}`}
 			aria-current={front || undefined}
 			data-dock-key={id}
+			data-dock-nav={id}
+			role="button"
+			aria-label={label}
+			tabIndex={tabbable ? 0 : -1}
 			data-dock-pinned={app.is_pinned ? "" : undefined}
 			initial={ENTER}
 			animate={ENTERED}
@@ -194,10 +209,11 @@ export const DockAppItem = memo(function DockAppItem({
 						icon={face()}
 						onPick={actions.pickWindow}
 						onClose={actions.closeWindow}
+						onPeek={actions.peekWindow}
 					/>
 				)}
 			</AnimatePresence>
-			{named && <DockName name={app.name} />}
+			{(named || note) && <DockName name={note ?? app.name} />}
 			<div ref={iconRef} className="dock-icon">
 				{face(launching)}
 				<AnimatePresence>
