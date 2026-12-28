@@ -367,6 +367,11 @@
 	white-space: nowrap;
 }
 
+.cc .cc-sheet-list strong {
+	flex: none;
+	font-weight: 600;
+}
+
 .cc .cc-sheet-list button[aria-pressed="true"] {
 	font-weight: 600;
 }

@@ -296,7 +296,9 @@
 					"awake": "Keep awake",
 					"dark": "Dark mode",
 					"capture": "Screenshot",
-					"lock": "Lock screen"
+					"lock": "Lock screen",
+					"night": "Night light",
+					"power": "Power"
 				},
 				"add": "Add",
 				"remove": "Take away",
@@ -692,7 +694,9 @@
 			"lock": "Lock screen",
 			"outputs": "Audio output",
 			"noOutputs": "No audio outputs found",
-			"micMuted": "Microphone off"
+			"micMuted": "Microphone off",
+			"nightLight": "Night light",
+			"power": "Power"
 		},
 		"system": {
 			"title": "System",

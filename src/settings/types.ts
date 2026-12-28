@@ -48,7 +48,9 @@ export const CONTROL_BUTTON_IDS = [
 	"awake",
 	"dark",
 	"capture",
-	"lock"
+	"lock",
+	"night",
+	"power"
 ] as const;
 
 export const MAX_CONTROL_BUTTONS = 8;

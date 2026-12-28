@@ -402,6 +402,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.controls.names.dark` | Dark mode |
 | `settings.plus.controls.names.capture` | Screenshot |
 | `settings.plus.controls.names.lock` | Lock screen |
+| `settings.plus.controls.names.night` | Night light |
+| `settings.plus.controls.names.power` | Power |
 
 ## Settings → Plus → Dock Lens
 
@@ -919,6 +921,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.outputs` | Audio output |
 | `notch.commandCenter.noOutputs` | No audio outputs found |
 | `notch.commandCenter.micMuted` | Microphone off |
+| `notch.commandCenter.nightLight` | Night light |
+| `notch.commandCenter.power` | Power |
 
 ## Notch → System
 

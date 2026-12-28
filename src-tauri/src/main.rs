@@ -15,6 +15,7 @@ mod jack;
 mod launcher;
 mod media_session;
 mod monitors;
+mod night_light;
 mod onboarding;
 mod privacy_watch;
 mod profiles;
@@ -290,6 +291,7 @@ fn main() {
             quick_actions::set_mic_muted,
             quick_actions::set_keep_awake,
             quick_actions::set_windows_dark_mode,
+            night_light::set_night_light,
             quick_actions::start_screenshot,
             quick_actions::lock_windows,
             quick_actions::get_audio_outputs,

@@ -41,6 +41,8 @@ pub struct QuickState {
     pub mic_muted: Option<bool>,
     pub keep_awake: bool,
     pub dark_mode: bool,
+    /// `None` when it can't be controlled.
+    pub night_light: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -72,6 +74,7 @@ pub async fn get_quick_state() -> QuickState {
         mic_muted: with_com(|| Ok(unsafe { mic_muted() })).await.ok().flatten(),
         keep_awake: KEEP_AWAKE.load(Ordering::Relaxed),
         dark_mode: windows_is_dark(),
+        night_light: crate::night_light::read(),
     }
 }
 
