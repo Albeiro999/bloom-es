@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../tauriEvent";
 
 /** What the first steps are showing: one surface, both or none. */
 export type OnboardingSurface = "island" | "dock" | "both" | "none";

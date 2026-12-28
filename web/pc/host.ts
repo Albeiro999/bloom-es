@@ -452,6 +452,8 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		}
 	],
 	get_dock_drives: () => [],
+	get_monitors: () => [],
+	get_window_monitor: () => null,
 	empty_recycle_bin: () => {
 		recycled = false;
 		page.recycle();

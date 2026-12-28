@@ -125,7 +125,9 @@
 				"porcelain": "Porcelana",
 				"night": "Noche",
 				"silver": "Plata"
-			}
+			},
+			"perMonitorApps": "Programas por pantalla",
+			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos"
 		},
 		"notch": {
 			"behavior": "Cuándo se muestra",
@@ -171,7 +173,9 @@
 			"transfers": "Descargas y copias",
 			"transfersDesc": "Su progreso, con la Isla cerrada",
 			"visualizer": "Visualizador de audio",
-			"visualizerDesc": "Barras que siguen la música"
+			"visualizerDesc": "Barras que siguen la música",
+			"mediaAllDisplays": "Música en todas las Islas",
+			"mediaAllDisplaysDesc": "Apagado, solo se ve en la pantalla principal"
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -514,6 +518,21 @@
 				"title": "Saludo del día",
 				"line": "Una vez al día, al empezar: la fecha, el clima y tus recordatorios."
 			}
+		},
+		"displays": {
+			"showOn": "Pantallas",
+			"primaryDisplay": "Solo la principal",
+			"allDisplays": "Todas",
+			"selectedDisplays": "Las que elijas",
+			"displayName": "Pantalla {{number}}",
+			"primaryBadge": "principal",
+			"selectedHint": "Elige al menos una. Mientras tanto se ve en la pantalla principal.",
+			"notchDescription": "En cuáles se ve la Isla",
+			"dockDescription": "En cuáles se ve el Dock"
+		},
+		"behavior": {
+			"useDefault": "Como arriba ({{mode}})",
+			"behaviorFor": "Comportamiento en {{display}}"
 		}
 	},
 	"dock": {

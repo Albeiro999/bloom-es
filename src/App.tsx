@@ -11,7 +11,7 @@ import {
 	memo,
 	type CSSProperties
 } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
@@ -49,6 +49,19 @@ import { CompactMediaPlayer } from "./CompactMediaPlayer";
 import { singleFlight } from "./singleFlight";
 import { useWeather } from "./hooks/useWeather";
 import { useSettingsSync } from "./hooks/useSettingsSync";
+import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
+import {
+	DOCK_MONITOR_MODES_KEY,
+	NOTCH_MEDIA_ALL_DISPLAYS_KEY,
+	NOTCH_MONITOR_MODES_KEY,
+	monitorModeOverride,
+	parseMonitorModes,
+	resolveBehaviorMode,
+	serializeMonitorModes,
+	setMonitorModeOverride,
+	type MonitorModeOverrides
+} from "./monitors";
+import { isNotchWindowLabel } from "./windowRole";
 import { t, tCount, resolveLanguage, setLocale, useTranslation, getLocale } from "./i18n";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useMediaSourceIcon } from "./hooks/useMediaSourceIcon";
@@ -502,6 +515,19 @@ interface MediaInfo {
 	position_updated_at?: number;
 }
 
+const NO_MEDIA_INFO: MediaInfo = {
+	title: "",
+	artist: "",
+	is_playing: false,
+	has_media: false,
+	artwork: undefined,
+	source_app: null,
+	position_ms: 0,
+	duration_ms: 0,
+	seek_enabled: false,
+	position_updated_at: 0
+};
+
 interface WifiStatus {
 	enabled: boolean;
 	connected: boolean;
@@ -729,6 +755,15 @@ function useRegionGatedReveal(
 
 function App() {
 	useTranslation();
+	const monitorContext = useWindowMonitorContext();
+	const isPrimaryNotch = monitorContext ? monitorContext.is_primary : true;
+	const monitorId = monitorContext?.monitor.id ?? null;
+	const [mediaAllDisplays, setMediaAllDisplays] = useState(
+		() => localStorage.getItem(NOTCH_MEDIA_ALL_DISPLAYS_KEY) !== "false"
+	);
+	const mediaAllowedHere = mediaAllDisplays || isPrimaryNotch;
+	const mediaAllowedRef = useRef(mediaAllowedHere);
+	mediaAllowedRef.current = mediaAllowedHere;
 
 	useEffect(() => {
 		return initTheme();
@@ -794,12 +829,16 @@ function App() {
 		if (raw === "auto-hide") return "smart";
 		return raw;
 	});
+	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
+	);
+	const effectiveNotchMode = resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
 			if (!focusModeRef.current) {
 				setShowPowerPulse(true);
-				if (notchMode === "peek") triggerEventPeek(4000);
+				if (effectiveNotchMode === "peek") triggerEventPeek(4000);
 				if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
 				powerPulseTimeoutRef.current = setTimeout(() => {
 					setShowPowerPulse(false);
@@ -807,7 +846,7 @@ function App() {
 			}
 		}
 		prevChargingRef.current = isCharging;
-	}, [isCharging, isReady, notchMode, triggerEventPeek]);
+	}, [isCharging, isReady, effectiveNotchMode, triggerEventPeek]);
 
 	useEffect(() => {
 		// Trigger pulse when dropping below threshold while discharging
@@ -821,7 +860,7 @@ function App() {
 			// pulse later when the mode is turned off.
 			if (!focusModeRef.current) {
 				setShowLowBatteryPulse(true);
-				if (notchMode === "peek") triggerEventPeek(5000);
+				if (effectiveNotchMode === "peek") triggerEventPeek(5000);
 				setTimeout(() => setShowLowBatteryPulse(false), 5000);
 			}
 			lowBatteryPulseShownRef.current = true;
@@ -831,7 +870,7 @@ function App() {
 		if (isCharging || batteryLevel > lowBatteryThreshold) {
 			lowBatteryPulseShownRef.current = false;
 		}
-	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, notchMode, triggerEventPeek]);
+	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, effectiveNotchMode, triggerEventPeek]);
 
 	// Weather state (managed by useWeather hook)
 
@@ -845,7 +884,53 @@ function App() {
 	});
 	const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
 	const [albumArtKey, setAlbumArtKey] = useState(0);
+	const latestMediaRef = useRef<MediaInfo>(NO_MEDIA_INFO);
 	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
+	const applyMediaInfo = useCallback((info: MediaInfo) => {
+		setIsPlaying(info.is_playing);
+		setMediaInfo((prev) => {
+			const prevArt = prev.artwork?.[0];
+			const nextArt = info.artwork?.[0];
+			const artChanged = prevArt !== nextArt;
+			if (
+				prev.title === info.title &&
+				prev.artist === info.artist &&
+				prev.is_playing === info.is_playing &&
+				prev.has_media === info.has_media &&
+				prev.source_app === info.source_app &&
+				prev.player === info.player &&
+				prev.players?.join() === info.players?.join() &&
+				!artChanged &&
+				prev.position_ms === info.position_ms &&
+				prev.duration_ms === info.duration_ms
+			) {
+				return prev;
+			}
+			if (nextArt) {
+				setAlbumArtUrl((prevUrl) => {
+					if (prevUrl !== nextArt) {
+						setAlbumArtKey((k) => k + 1);
+						return nextArt;
+					}
+					return prevUrl;
+				});
+			} else {
+				setAlbumArtUrl(null);
+			}
+			return info;
+		});
+	}, []);
+
+	// Per-display media: when `bloom-notch-media-all-displays` is off, only
+	// the primary notch shows the media widget and media peeks. Other notches
+	// still track the latest session so turning the option back on is immediate.
+	useEffect(() => {
+		if (mediaAllowedHere) {
+			applyMediaInfo(latestMediaRef.current);
+		} else {
+			applyMediaInfo(NO_MEDIA_INFO);
+		}
+	}, [mediaAllowedHere, applyMediaInfo]);
 	const [volume, setVolume] = useState(0.5);
 	const [isMuted, setIsMuted] = useState(false);
 	// Sliders show 0 while muted, matching the overlay HUD.
@@ -881,6 +966,7 @@ function App() {
 	useEffect(() => {
 		setWindowLabel(getCurrentWebviewWindow().label);
 	}, []);
+	const isNotch = isNotchWindowLabel(windowLabel);
 
 	// A newer Bloom Plus on GitHub: the pill says so once, then a green dot stays.
 	const [showUpdateIndicator, setShowUpdateIndicator] = useState(
@@ -888,8 +974,8 @@ function App() {
 	);
 	const newRelease = useNewRelease(windowLabel === "main" && showUpdateIndicator);
 	const [showUpdatePulse, setShowUpdatePulse] = useState(false);
-	const notchModeForUpdateRef = useRef(notchMode);
-	notchModeForUpdateRef.current = notchMode;
+	const notchModeForUpdateRef = useRef(effectiveNotchMode);
+	notchModeForUpdateRef.current = effectiveNotchMode;
 	useEffect(() => {
 		if (!newRelease) return;
 		setShowUpdatePulse(true);
@@ -949,7 +1035,7 @@ function App() {
 	const [cardOnScreen, setCardOnScreen] = useState(false);
 	const [agentSessionsExpanded, setAgentSessionsExpanded] = useState(false);
 	const agentAlerts = useAgentAlerts(
-		windowLabel === "main",
+		isNotch,
 		!isReady ||
 			!isVisible ||
 			startupAnimating ||
@@ -988,6 +1074,10 @@ function App() {
 		if (raw === "auto-hide") return "smart";
 		return raw;
 	});
+	const [dockMonitorModes, setDockMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(DOCK_MONITOR_MODES_KEY))
+	);
+	const dockModeHere = resolveBehaviorMode(dockMode, dockMonitorModes, monitorId, "smart");
 	const [dockEnabled, setDockEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-enabled") !== "false"
 	);
@@ -1063,8 +1153,8 @@ function App() {
 		!cardOnScreen &&
 		bloomMode !== "search" &&
 		transferNotice === null &&
-		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
-			(notchMode === "peek" && interactionState === "none" && !eventPeek));
+		((effectiveNotchMode === "smart" && isOverlapped && interactionState === "none") ||
+			(effectiveNotchMode === "peek" && interactionState === "none" && !eventPeek));
 
 	useEffect(() => {
 		if (isAnyInteraction) {
@@ -1077,23 +1167,23 @@ function App() {
 	}, [isAnyInteraction]);
 
 	useEffect(() => {
-		if (windowLabel === "main") {
+		if (isNotch) {
 			invoke("set_notch_hovered", { hovered: isNotchHovered }).catch(() => {});
 		}
-	}, [isNotchHovered, windowLabel]);
+	}, [isNotchHovered, isNotch]);
 
 	// Tell the backend whether the notch is actually on screen so a hidden
 	// notch (smart/peek mode) stays click-through instead of swallowing clicks
 	// in its footprint.
 	useEffect(() => {
-		if (windowLabel === "main") {
+		if (isNotch) {
 			invoke("set_notch_visible", { visible: isVisible && !isHidden }).catch(() => {});
 		}
-	}, [isVisible, isHidden, windowLabel]);
+	}, [isVisible, isHidden, isNotch]);
 
 	useEffect(() => {
 		const updateRect = () => {
-			if (bloomRef.current && windowLabel === "main") {
+			if (bloomRef.current && isNotch) {
 				// Activity bubbles sit beside the pill and must stay clickable too.
 				const rects = [
 					bloomRef.current,
@@ -1131,7 +1221,7 @@ function App() {
 			window.removeEventListener("resize", updateRect);
 			observer.disconnect();
 		};
-	}, [isExpanded, isHidden, windowLabel, scale]);
+	}, [isExpanded, isHidden, windowLabel, scale, monitorId]);
 
 	useEffect(() => {
 		if (!windowLabel) return;
@@ -1141,6 +1231,8 @@ function App() {
 			setIsReady(true);
 			setIsImpacted(true);
 			setIsExpanded(true);
+			// Built after the main one's: it needs its own drop target.
+			if (isNotchWindowLabel(windowLabel)) invoke("setup_shelf_drop").catch(() => {});
 			return;
 		}
 
@@ -1282,7 +1374,7 @@ function App() {
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
 	const connectedDevices = useConnectedDevices(
-		windowLabel === "main" && settingsDevicesPanelEnabled
+		isNotch && settingsDevicesPanelEnabled
 	);
 	const [settingsTimerSoundEnabled, setSettingsTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
@@ -1472,6 +1564,16 @@ function App() {
 					const mapped = nMode === "auto-hide" ? "smart" : nMode;
 					setNotchMode(mapped);
 				}
+				setNotchMonitorModes(parseMonitorModes(getVal(NOTCH_MONITOR_MODES_KEY, "{}")));
+
+				const rawDockMode = getVal("bloom-dock-mode", "smart") as string;
+				const loadedDockMode = rawDockMode === "auto-hide" ? "smart" : rawDockMode;
+				setDockMode(loadedDockMode);
+				setDockMonitorModes(parseMonitorModes(getVal(DOCK_MONITOR_MODES_KEY, "{}")));
+				setDockEnabled(getVal("bloom-dock-enabled", "true") === "true");
+				setMediaAllDisplays(
+					getVal(NOTCH_MEDIA_ALL_DISPLAYS_KEY, "true") !== "false"
+				);
 
 				if (windowLabel === "main") {
 					const firstRun = localStorage.getItem("bloom-first-run") === null;
@@ -1479,10 +1581,6 @@ function App() {
 						// Startup is an explicit choice in first-time setup.
 						localStorage.setItem("bloom-first-run", "done");
 					}
-					const rawDockMode = getVal("bloom-dock-mode", "smart") as string;
-					const dockMode = rawDockMode === "auto-hide" ? "smart" : rawDockMode;
-					setDockMode(dockMode);
-					setDockEnabled(getVal("bloom-dock-enabled", "true") === "true");
 					const storedVersion = localStorage.getItem("bloom-app-version");
 					let waitForSplash = firstRun || storedVersion === null;
 					if (!waitForSplash) {
@@ -1609,6 +1707,15 @@ function App() {
 				set: (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
 				defaultValue: "fixed"
 			},
+			[NOTCH_MONITOR_MODES_KEY]: {
+				set: (value) => setNotchMonitorModes(parseMonitorModes(value)),
+				defaultValue: "{}"
+			},
+			[DOCK_MONITOR_MODES_KEY]: {
+				set: (value) => setDockMonitorModes(parseMonitorModes(value)),
+				defaultValue: "{}"
+			},
+			[NOTCH_MEDIA_ALL_DISPLAYS_KEY]: { set: setMediaAllDisplays, defaultValue: true },
 			"bloom-status-widgets": {
 				set: (value) => {
 					try {
@@ -1755,7 +1862,9 @@ function App() {
 			return [];
 		}
 	});
+	// Every Island shares the storage: only the main one writes what is kept.
 	useEffect(() => {
+		if (windowLabel !== "main") return;
 		try {
 			if (shelfPersist) {
 				localStorage.setItem("bloom-shelf-items", JSON.stringify(shelfItems));
@@ -1765,7 +1874,7 @@ function App() {
 		} catch {
 			/* storage full or unavailable — shelf just won't persist */
 		}
-	}, [shelfItems, shelfPersist]);
+	}, [windowLabel, shelfItems, shelfPersist]);
 
 	// Clipboard history. The backend reports every copy, so the list fills up even
 	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
@@ -1778,7 +1887,7 @@ function App() {
 	const clipboardEnabledRef = useRef(settingsClipboardPanelEnabled);
 	clipboardEnabledRef.current = settingsClipboardPanelEnabled;
 	useEffect(() => {
-		if (windowLabel !== "main") return;
+		if (!isNotch) return;
 		const unlisten = listen<{ text: string }>("clipboard-changed", ({ payload }) => {
 			if (!clipboardEnabledRef.current) return;
 			setClipboardItems((prev) => pushEntry(prev, payload.text));
@@ -1786,11 +1895,12 @@ function App() {
 		return () => {
 			unlisten.then((f) => f());
 		};
-	}, [windowLabel]);
+	}, [isNotch]);
 	useEffect(() => {
 		if (!settingsClipboardPanelEnabled) setClipboardItems([]);
 	}, [settingsClipboardPanelEnabled]);
 	useEffect(() => {
+		if (windowLabel !== "main") return;
 		try {
 			if (clipboardPersist && settingsClipboardPanelEnabled) {
 				localStorage.setItem("bloom-clipboard-history", JSON.stringify(clipboardItems));
@@ -1800,7 +1910,7 @@ function App() {
 		} catch {
 			/* storage full or unavailable — history just won't persist */
 		}
-	}, [clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
+	}, [windowLabel, clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
 	const pasteClipboardEntry = (text: string) => {
 		releaseNotchHover();
 		invoke("paste_text", { text }).catch(console.error);
@@ -2270,8 +2380,8 @@ function App() {
 		if (announcementShownRef.current === announcement.id) return;
 		announcementShownRef.current = announcement.id;
 		setBloomMode("announcement");
-		if (notchMode === "peek") triggerEventPeek(6000);
-	}, [announcement, announcementDismissed, focusMode, notchMode, triggerEventPeek]);
+		if (effectiveNotchMode === "peek") triggerEventPeek(6000);
+	}, [announcement, announcementDismissed, focusMode, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave the announcement view once it is dismissed (or gone).
 	useEffect(() => {
@@ -2558,10 +2668,10 @@ function App() {
 		const finished = timerOn && isTimerFinished;
 		if (finished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
-			if (notchMode === "peek") triggerEventPeek(6000, true);
+			if (effectiveNotchMode === "peek") triggerEventPeek(6000, true);
 		}
 		prevTimerFinishedRef.current = finished;
-	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
+	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, effectiveNotchMode, triggerEventPeek]);
 
 	const lastTrackRef = useRef<string | null>(null);
 	const lastPlayingRef = useRef<boolean>(false);
@@ -2882,13 +2992,13 @@ function App() {
 		const justStartedPlaying = isPlaying && !lastPlayingRef.current;
 
 		// Peek notch on media events (play start or track change)
-		if (notchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
+		if (effectiveNotchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
 			triggerEventPeek(3000);
 		}
 
 		lastTrackRef.current = mediaInfo.title;
 		lastPlayingRef.current = isPlaying;
-	}, [isPlaying, mediaInfo.title, notchMode, triggerEventPeek]);
+	}, [isPlaying, mediaInfo.title, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave a panel that has just been turned off in Settings.
 	useEffect(() => {
@@ -2933,7 +3043,7 @@ function App() {
 		setDeviceAlert({ ...alert, runId: Date.now() });
 		setDeviceAlertOnScreen(true);
 		setBloomMode("device");
-		if (notchMode === "peek") triggerEventPeek(duration);
+		if (effectiveNotchMode === "peek") triggerEventPeek(duration);
 		if (deviceAlertTimerRef.current) clearTimeout(deviceAlertTimerRef.current);
 		deviceAlertTimerRef.current = setTimeout(() => {
 			const next = deviceAlertQueueRef.current.shift();
@@ -2957,7 +3067,7 @@ function App() {
 	}, []);
 
 	useEffect(() => {
-		if (windowLabel !== "main") return;
+		if (!isNotch) return;
 		const unlistenConnection = listen<BluetoothConnection>(
 			"bluetooth-connection",
 			({ payload }) => {
@@ -3021,7 +3131,7 @@ function App() {
 			unlistenJack.then((f) => f());
 			unlistenBuds.then((f) => f());
 		};
-	}, [windowLabel, showDeviceAlert]);
+	}, [isNotch, showDeviceAlert]);
 
 	// In a dev build, any drawing can be shown from the console, e.g.
 	// __bloomDeviceAlert("stem-buds", "AirPods Pro", true, 82), and a late
@@ -3334,52 +3444,15 @@ function App() {
 		const unlisten = listen<MediaInfo>("media-update", (event) => {
 			const info = event.payload;
 			if (!info) return;
-
-			setMediaInfo((prev) => {
-				// Find if artwork changed by checking the first element
-				const prevArt = prev.artwork?.[0];
-				const nextArt = info.artwork?.[0];
-				const artChanged = prevArt !== nextArt;
-
-				if (
-					prev.title === info.title &&
-					prev.artist === info.artist &&
-					prev.is_playing === info.is_playing &&
-					prev.has_media === info.has_media &&
-					prev.source_app === info.source_app &&
-					prev.player === info.player &&
-					prev.players?.join() === info.players?.join() &&
-					!artChanged &&
-					prev.position_ms === info.position_ms &&
-					prev.duration_ms === info.duration_ms
-				) {
-					return prev;
-				}
-
-				// Update playing state separately for the hook triggers
-				setIsPlaying(info.is_playing);
-
-				if (info.artwork && info.artwork.length > 0) {
-					const newArt = info.artwork[0];
-					setAlbumArtUrl((prev) => {
-						if (prev !== newArt) {
-							setAlbumArtKey((k) => k + 1);
-							return newArt;
-						}
-						return prev;
-					});
-				} else {
-					setAlbumArtUrl(null);
-				}
-
-				return info;
-			});
+			latestMediaRef.current = info;
+			if (!mediaAllowedRef.current) return;
+			applyMediaInfo(info);
 		});
 
 		return () => {
 			unlisten.then((fn) => fn());
 		};
-	}, []);
+	}, [applyMediaInfo]);
 
 	// Media controls via Tauri commands
 	/* Unused saveAndBroadcast removed to fix TS build error */
@@ -3589,11 +3662,24 @@ function App() {
 		handleBrightnessChange(currentBrightness > 0 ? 0 : brightnessLevel.current.before.percent);
 	};
 
+	// Where this display has a mode of its own (Settings), that is the one changed.
 	const changeDockMode = (mode: DisplayMode) => {
+		if (monitorId && monitorModeOverride(dockMonitorModes, monitorId)) {
+			const modes = setMonitorModeOverride(dockMonitorModes, monitorId, mode);
+			setDockMonitorModes(modes);
+			saveSetting(DOCK_MONITOR_MODES_KEY, serializeMonitorModes(modes));
+			return;
+		}
 		setDockMode(mode);
 		saveSetting("bloom-dock-mode", mode);
 	};
 	const changeNotchMode = (mode: DisplayMode) => {
+		if (monitorId && monitorModeOverride(notchMonitorModes, monitorId)) {
+			const modes = setMonitorModeOverride(notchMonitorModes, monitorId, mode);
+			setNotchMonitorModes(modes);
+			saveSetting(NOTCH_MONITOR_MODES_KEY, serializeMonitorModes(modes));
+			return;
+		}
 		setNotchMode(mode);
 		saveSetting("bloom-notch-mode", mode);
 	};
@@ -4039,7 +4125,7 @@ function App() {
 	// state. Sent before paint after every render, but only when the region
 	// changes.
 	useLayoutEffect(() => {
-		if (windowLabel === "main") updateNotchRegion();
+		if (isNotch) updateNotchRegion();
 	});
 
 	// Every panel comes and goes the same way, and a failure inside one leaves the
@@ -4814,8 +4900,8 @@ function App() {
 									<ControlCenter
 										wifi={wifiStatus}
 										bluetooth={{ enabled: bluetoothEnabled, connectedNames: btConnectedNames }}
-										dockMode={dockMode}
-										notchMode={notchMode}
+										dockMode={dockModeHere}
+										notchMode={effectiveNotchMode}
 										focusMode={focusMode}
 										batterySaver={batterySaverEnabled}
 										volume={displayVolume}

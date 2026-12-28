@@ -74,6 +74,17 @@
 			"animatedAurora": "Aurora",
 			"animatedPulse": "Pulse"
 		},
+		"displays": {
+			"showOn": "Displays",
+			"primaryDisplay": "Main only",
+			"allDisplays": "All",
+			"selectedDisplays": "The ones you choose",
+			"displayName": "Display {{number}}",
+			"primaryBadge": "main",
+			"selectedHint": "Choose at least one. Until then it shows on the main display.",
+			"notchDescription": "Where the Island shows",
+			"dockDescription": "Where the Dock shows"
+		},
 		"dock": {
 			"enabled": "Bloom Dock",
 			"enabledDesc": "Replace Windows taskbar",
@@ -125,7 +136,9 @@
 				"porcelain": "Porcelain",
 				"night": "Night",
 				"silver": "Silver"
-			}
+			},
+			"perMonitorApps": "Apps by display",
+			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them"
 		},
 		"notch": {
 			"behavior": "Island Behavior",
@@ -171,7 +184,9 @@
 			"transfers": "Downloads and copies",
 			"transfersDesc": "Their progress, with the Island closed",
 			"visualizer": "Audio visualizer",
-			"visualizerDesc": "Animated bars that follow the music"
+			"visualizerDesc": "Animated bars that follow the music",
+			"mediaAllDisplays": "Music on every Island",
+			"mediaAllDisplaysDesc": "Off, it only shows on the main display"
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -514,6 +529,10 @@
 				"title": "Good morning",
 				"line": "Once a day, as you start: the date, the weather and your reminders."
 			}
+		},
+		"behavior": {
+			"useDefault": "As above ({{mode}})",
+			"behaviorFor": "Behavior on {{display}}"
 		}
 	},
 	"dock": {

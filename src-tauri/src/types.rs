@@ -54,7 +54,6 @@ pub enum SystemCommand {
     MediaPrevious,
     MediaSeek(i64),
     MediaSelect(String),
-    ToggleVisibility(bool),
 }
 
 #[derive(Clone, Copy, Deserialize, Debug)]

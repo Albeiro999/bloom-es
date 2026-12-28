@@ -37,7 +37,7 @@ import {
 	X,
 	type LucideIcon
 } from "lucide-react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./tauriEvent";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./Dock.css";
@@ -49,6 +49,7 @@ import { FolderStack } from "./components/FolderStack";
 import { initTheme } from "./theme";
 import { useFlag } from "./hooks/useFlag";
 import { useSettingsSync } from "./hooks/useSettingsSync";
+import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { dockOverlapSpan, layoutRect, rowFit, shiftInside } from "./dockGeometry";
 import {
@@ -63,6 +64,13 @@ import { FLOWERS_KEY, parseFlowers, withFlower, type FlowerChoice } from "./bloo
 import { bloomLook, bloomLookOf, programKey } from "./bloomIcons/match";
 import { BloomBadge } from "./components/BloomBadge";
 import { openGroupApps, parseGroups, removeGroupRaw, type DockGroup } from "./dockGroups";
+import {
+	DOCK_MONITOR_MODES_KEY,
+	DOCK_PER_MONITOR_APPS_KEY,
+	parseMonitorModes,
+	resolveBehaviorMode,
+	type MonitorModeOverrides
+} from "./monitors";
 
 import {
 	canMatchByProgram,
@@ -322,6 +330,11 @@ function WindowDots({ count, background }: { count: number; background?: boolean
 
 const Dock = memo(function Dock() {
 	const { locale } = useTranslation();
+	const monitorContext = useWindowMonitorContext();
+	const monitorId = monitorContext?.monitor.id ?? null;
+	// The first dock lists what belongs to no other: programs in the tray, and
+	// windows on a display without a dock (see get_active_windows).
+	const isFirstDock = getCurrentWebviewWindow().label === "dock";
 
 	useEffect(() => {
 		return initTheme();
@@ -371,11 +384,18 @@ const Dock = memo(function Dock() {
 		if (raw === "auto-hide") return "smart";
 		return raw;
 	});
+	const [dockMonitorModes, setDockMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(DOCK_MONITOR_MODES_KEY))
+	);
+	const effectiveDockMode = resolveBehaviorMode(dockMode, dockMonitorModes, monitorId, "smart");
 	const [dockPreviewEnabled, setDockPreviewEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-preview-enabled") !== "false"
 	);
 	const [dockShowBackgroundApps, setDockShowBackgroundApps] = useState(
 		() => localStorage.getItem("bloom-dock-show-background-apps") !== "false"
+	);
+	const [dockPerMonitorApps, setDockPerMonitorApps] = useState(
+		() => localStorage.getItem(DOCK_PER_MONITOR_APPS_KEY) !== "false"
 	);
 	const [dockShowHiddenIcons, setDockShowHiddenIcons] = useState(
 		() => localStorage.getItem("bloom-dock-show-hidden-icons") === "true"
@@ -542,8 +562,8 @@ const Dock = memo(function Dock() {
 		focusMode ||
 		(!onboardingReveal &&
 			!startupAnimating &&
-			((dockMode === "smart" && isOverlapped && interactionState === "none") ||
-				(dockMode === "peek" && interactionState === "none")));
+			((effectiveDockMode === "smart" && isOverlapped && interactionState === "none") ||
+				(effectiveDockMode === "peek" && interactionState === "none")));
 	const dockEnabled = useFlag("bloom-dock-enabled", true);
 	// Nothing of the bar shows, so what it draws can wait until it does.
 	const barGone = !dockEnabled || !isReady || isHidden || !isVisible;
@@ -552,7 +572,7 @@ const Dock = memo(function Dock() {
 	// standard maximized window is in the foreground, so the reserved strip no
 	// longer looks like a cut-out around the centered pill.
 	const isAdaptive =
-		dockAdaptive && dockMode === "fixed" && isMaximized && isExpanded && !isHidden && isVisible;
+		dockAdaptive && effectiveDockMode === "fixed" && isMaximized && isExpanded && !isHidden && isVisible;
 	// Nearly full width: 24px margin per side.
 	const adaptiveWidth = viewportWidth - 48;
 
@@ -667,7 +687,17 @@ const Dock = memo(function Dock() {
 			window.removeEventListener("resize", updateRect);
 			observer.disconnect();
 		};
-	}, [pinnedApps, activeApps, isHidden, isExpanded, previewData, lensLift]);
+	}, [
+		pinnedApps,
+		activeApps,
+		isHidden,
+		isExpanded,
+		previewData,
+		lensLift,
+		monitorId,
+		viewportWidth,
+		viewportHeight
+	]);
 
 	useEffect(() => {
 		if (lensOn) return lens.stop;
@@ -722,10 +752,12 @@ const Dock = memo(function Dock() {
 				const mapped = dMode === "auto-hide" ? "smart" : dMode;
 				setDockMode(mapped);
 			}
+			setDockMonitorModes(parseMonitorModes(getVal(DOCK_MONITOR_MODES_KEY, "{}")));
 
 			const preview = getVal("bloom-dock-preview-enabled", "true");
 			setDockPreviewEnabled(preview === "true");
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
+			setDockPerMonitorApps(getVal(DOCK_PER_MONITOR_APPS_KEY, "true") !== "false");
 			setDockShowHiddenIcons(getVal("bloom-dock-show-hidden-icons") === "true");
 			setHiddenBackgroundPaths(
 				parseHiddenBackgroundPaths(getVal("bloom-dock-hidden-background-paths"))
@@ -787,10 +819,18 @@ const Dock = memo(function Dock() {
 			loadInstalledApps();
 		});
 
-		// A profile switch replaces the pinned apps from the backend.
+		// A profile switch, or the dock of another display, changed the pinned apps.
+		// This dock's own saves are announced too: those bring nothing new.
 		const unlistenPinnedApps = listen("pinned-apps-changed", async () => {
 			try {
 				const pinned = await invoke<AppInfo[]>("load_pinned_apps");
+				if (disposed || reorderingPins.current) return;
+				const current = pinsRef.current ?? [];
+				if (
+					pinned.length === current.length &&
+					pinned.every((app, index) => itemKey(app) === itemKey(current[index]))
+				)
+					return;
 				updatePins(
 					pinned.map((a) => ({ ...a, is_pinned: true })),
 					false
@@ -831,9 +871,14 @@ const Dock = memo(function Dock() {
 			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "smart"
 		},
+		[DOCK_MONITOR_MODES_KEY]: {
+			set: (value) => setDockMonitorModes(parseMonitorModes(value)),
+			defaultValue: "{}"
+		},
 		"bloom-focus-mode": setFocusMode,
 		"bloom-dock-preview-enabled": { set: setDockPreviewEnabled, defaultValue: true },
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
+		[DOCK_PER_MONITOR_APPS_KEY]: { set: setDockPerMonitorApps, defaultValue: true },
 		"bloom-dock-show-hidden-icons": { set: setDockShowHiddenIcons, defaultValue: false },
 		"bloom-dock-hidden-background-paths": {
 			set: (value) => setHiddenBackgroundPaths(parseHiddenBackgroundPaths(value)),
@@ -965,7 +1010,13 @@ const Dock = memo(function Dock() {
 				)
 			);
 			observedTrayPathsRef.current = selected.observed;
-			const running = mergeTrayApps(windows, selected.visible);
+			const merged = mergeTrayApps(windows, selected.visible);
+			// Background/tray-only apps belong to the first dock in
+			// per-display list mode; pinned apps stay on every dock.
+			const running =
+				dockPerMonitorApps && !isFirstDock
+					? merged.filter((app) => !app.is_background)
+					: merged;
 			setActiveApps((prev) => (sameRunningApps(prev, running) ? prev : running));
 
 			setActiveOrder((prev) => {
@@ -996,6 +1047,9 @@ const Dock = memo(function Dock() {
 		const unlistenWindowChange = listen("windows-changed", () => {
 			poll();
 		});
+		const unlistenDockApps = listen("dock-apps-changed", () => {
+			poll();
+		});
 
 		// Safety net: even if a window event is missed, converge on the real state
 		const interval = barGone ? undefined : setInterval(poll, 10000);
@@ -1004,8 +1058,9 @@ const Dock = memo(function Dock() {
 			stopped = true;
 			clearInterval(interval);
 			unlistenWindowChange.then((f) => f());
+			unlistenDockApps.then((f) => f());
 		};
-	}, [isDragging, pinnedApps, barGone, dockEnabled]);
+	}, [isDragging, pinnedApps, barGone, dockEnabled, monitorId, dockPerMonitorApps, isFirstDock]);
 
 	const fetchIcon = async (path: string, name?: string, hwnd?: number, large = false) => {
 		// This is an internal launch target, not an executable the shell can resolve.
