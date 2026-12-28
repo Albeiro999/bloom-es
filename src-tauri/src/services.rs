@@ -7780,9 +7780,7 @@ fn recover_from_webview_failure(handle: &AppHandle) {
             return;
         }
         // A crash every minute or so passes the startup check each time.
-        let counted = handle
-            .path()
-            .app_config_dir()
+        let counted = crate::utils::config_dir(&handle)
             .map_err(|error| error.to_string())
             .and_then(|dir| count_restart(&dir));
         if let Err(error) = counted {

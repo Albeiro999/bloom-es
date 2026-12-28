@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 /// Id of the profile that holds the settings from before any other applied.
 const NORMAL_ID: &str = "normal";
@@ -159,14 +159,13 @@ fn is_profile_key(key: &str) -> bool {
 }
 
 fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dir = crate::utils::config_dir(app).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("settings.json"))
 }
 
 fn pinned_path(app: &AppHandle) -> Option<std::path::PathBuf> {
-    app.path()
-        .app_config_dir()
+    crate::utils::config_dir(app)
         .ok()
         .map(|dir| dir.join("pinned_apps.json"))
 }

@@ -7,8 +7,9 @@
 //! tells `captures` about every change.
 
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 use tauri::AppHandle;
 use windows::core::{w, PCWSTR};
@@ -62,10 +63,17 @@ fn should_emit(text: &str, self_write: bool, excluded: bool) -> bool {
     !self_write && !excluded && !text.trim().is_empty() && text.chars().count() <= MAX_CHARS
 }
 
-/// Apps flag private content with `ExcludeClipboardContentFromMonitorProcessing`
-/// (present) or `CanIncludeInClipboardHistory` (a DWORD, 0 = keep out).
-fn is_excluded(exclude_from_monitor: bool, can_include_in_history: Option<u32>) -> bool {
-    exclude_from_monitor || can_include_in_history == Some(0)
+/// Apps flag private content by putting one of these on the clipboard, whatever
+/// it holds. The second is the older one: KeePass and others use it.
+const PRIVATE_MARKS: [PCWSTR; 2] = [
+    w!("ExcludeClipboardContentFromMonitorProcessing"),
+    w!("Clipboard Viewer Ignore"),
+];
+
+/// Whether a copy is private: it has one of `PRIVATE_MARKS`, or a
+/// `CanIncludeInClipboardHistory` (a DWORD) of 0.
+fn is_excluded(has: impl Fn(PCWSTR) -> bool, can_include_in_history: Option<u32>) -> bool {
+    PRIVATE_MARKS.into_iter().any(has) || can_include_in_history == Some(0)
 }
 
 /// UTF-16 up to the first NUL, capped at `MAX_CHARS + 1` characters: one more
@@ -133,10 +141,9 @@ unsafe fn read_text() -> Option<String> {
 
 /// Whether the copy is marked private. The clipboard must be open.
 pub(crate) unsafe fn is_private() -> bool {
-    let exclude = clipboard_format(w!("ExcludeClipboardContentFromMonitorProcessing"));
     let can_include = clipboard_format(w!("CanIncludeInClipboardHistory"));
     is_excluded(
-        IsClipboardFormatAvailable(exclude).is_ok(),
+        |mark| IsClipboardFormatAvailable(clipboard_format(mark)).is_ok(),
         read_dword(can_include),
     )
 }
@@ -382,9 +389,98 @@ pub async fn paste_text(text: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Encrypts (`protect`) or decrypts for this Windows user, who alone can read it.
+fn for_this_user(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(bytes.len()).map_err(|e| e.to_string())?,
+        pbData: bytes.as_ptr().cast_mut(),
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    let flags = CRYPTPROTECT_UI_FORBIDDEN;
+    unsafe {
+        if protect {
+            CryptProtectData(&input, None, None, None, None, flags, &mut output)
+        } else {
+            CryptUnprotectData(&input, None, None, None, None, flags, &mut output)
+        }
+        .map_err(|e| e.to_string())?;
+        let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Ok(result)
+    }
+}
+
+/// One save or load at a time.
+static HISTORY_FILE: Mutex<()> = Mutex::new(());
+
+fn read_history(path: &Path) -> Result<Vec<String>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            let bytes = for_this_user(&bytes, false)?;
+            serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// An empty history leaves no file.
+fn write_history(path: &Path, items: &[String]) -> Result<(), String> {
+    if items.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        };
+    }
+    let bytes = serde_json::to_vec(items).map_err(|e| e.to_string())?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    crate::utils::atomic_write_file(path, &for_this_user(&bytes, true)?)
+}
+
+fn history_path(app: &AppHandle) -> Result<PathBuf, String> {
+    crate::utils::config_dir(app)
+        .map(|dir| dir.join("clipboard_history.dat"))
+        .map_err(|e| e.to_string())
+}
+
+/// The history kept between sessions, newest first as it was saved.
+#[tauri::command(async)]
+pub fn load_clipboard_history(app: AppHandle) -> Result<Vec<String>, String> {
+    let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    read_history(&history_path(&app)?)
+}
+
+#[tauri::command(async)]
+pub fn save_clipboard_history(app: AppHandle, items: Vec<String>) -> Result<(), String> {
+    let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    write_history(&history_path(&app)?, &items)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_history_is_saved_encrypted() {
+        let path = std::env::temp_dir().join(format!("bloom-history-{}.dat", std::process::id()));
+        assert_eq!(read_history(&path), Ok(Vec::new()));
+        let items = vec!["una clave".to_string(), "ñandú 😀".to_string()];
+        write_history(&path, &items).unwrap();
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.windows(5).any(|bytes| bytes == b"clave"));
+        assert_eq!(read_history(&path), Ok(items));
+        std::fs::write(&path, b"not ours").unwrap();
+        assert!(read_history(&path).is_err());
+        write_history(&path, &[]).unwrap();
+        assert!(!path.exists());
+        write_history(&path, &[]).unwrap();
+    }
 
     #[test]
     fn should_emit_ignores_blank_text() {
@@ -410,14 +506,20 @@ mod tests {
 
     #[test]
     fn password_managers_are_excluded() {
-        // ExcludeClipboardContentFromMonitorProcessing present.
-        assert!(is_excluded(true, None));
-        assert!(is_excluded(true, Some(1)));
+        let with =
+            |mark: &'static str| move |name: PCWSTR| unsafe { name.to_string() }.unwrap() == mark;
+        for mark in [
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "Clipboard Viewer Ignore",
+        ] {
+            assert!(is_excluded(with(mark), None));
+            assert!(is_excluded(with(mark), Some(1)));
+        }
         // CanIncludeInClipboardHistory = 0.
-        assert!(is_excluded(false, Some(0)));
+        assert!(is_excluded(|_| false, Some(0)));
         // Plain copy, or an app that explicitly allows history.
-        assert!(!is_excluded(false, None));
-        assert!(!is_excluded(false, Some(1)));
+        assert!(!is_excluded(with("HTML Format"), None));
+        assert!(!is_excluded(|_| false, Some(1)));
     }
 
     #[test]

@@ -81,7 +81,15 @@ fn main() {
             }
             return;
         }
+        Some(mode) if mode == std::ffi::OsStr::new("--agent-hook") => {
+            agent_alerts::run_agent_hook(&args.next().unwrap_or_default().to_string_lossy());
+            return;
+        }
         _ => {}
+    }
+    if let Some(dir) = utils::portable_dir() {
+        // The interface keeps things of its own (localStorage) with WebView2.
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
     }
     unsafe {
         let _ = SetConsoleCtrlHandler(Some(ctrl_handler), true);
@@ -270,6 +278,8 @@ fn main() {
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
             clipboard_history::paste_text,
+            clipboard_history::load_clipboard_history,
+            clipboard_history::save_clipboard_history,
             profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,

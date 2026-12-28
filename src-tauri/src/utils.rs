@@ -75,9 +75,33 @@ static APPBAR_MARKER: OnceLock<PathBuf> = OnceLock::new();
 static RECORDED_APPBAR_HWNDS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
 static TASKBAR_WATCHDOG_STARTED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 
+/// Where a portable Bloom keeps everything: `data`, beside the program, when
+/// there is a `portable.flag` there. None for an installed one.
+pub fn portable_dir() -> Option<&'static std::path::Path> {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| portable_dir_beside(&std::env::current_exe().ok()?))
+        .as_deref()
+}
+
+fn portable_dir_beside(exe: &std::path::Path) -> Option<PathBuf> {
+    let folder = exe.parent()?;
+    let portable = folder.join("portable.flag").is_file();
+    portable.then(|| folder.join("data"))
+}
+
+/// Folder of the settings and of what goes with them.
+pub fn config_dir(app: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+    portable_dir().map_or_else(|| app.path().app_config_dir(), |dir| Ok(dir.into()))
+}
+
+/// Folder of what belongs to this PC and not to the user's settings.
+pub fn local_data_dir(app: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+    portable_dir().map_or_else(|| app.path().app_local_data_dir(), |dir| Ok(dir.into()))
+}
+
 /// Point the crash-recovery marker at this user's app config dir (called from setup).
 pub fn init_taskbar_marker(app: &tauri::AppHandle) {
-    if let Ok(dir) = app.path().app_config_dir() {
+    if let Ok(dir) = crate::utils::config_dir(app) {
         let _ = std::fs::create_dir_all(&dir);
         let _ = TASKBAR_MARKER.set(dir.join("taskbar_hidden.flag"));
         let _ = APPBAR_MARKER.set(dir.join("appbar_cleanup.flag"));
@@ -2289,12 +2313,9 @@ static SETTINGS_PATH: OnceLock<PathBuf> = OnceLock::new();
 /// any window opens.
 pub fn init_settings_cache(app: &tauri::AppHandle) {
     use crate::state::SETTINGS_CACHE;
-    use tauri::Manager;
     let cache =
         SETTINGS_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Some(path) = app
-        .path()
-        .app_config_dir()
+    if let Some(path) = crate::utils::config_dir(app)
         .ok()
         .map(|p| p.join("settings.json"))
     {
@@ -2926,6 +2947,17 @@ mod tests {
         };
         assert!(png.ends_with(b"IEND\xAE\x42\x60\x82"));
         assert_eq!(image::load_from_memory(&png).unwrap().width(), 16);
+    }
+
+    #[test]
+    fn a_flag_beside_the_program_makes_it_portable() {
+        let folder = std::env::temp_dir().join(format!("bloom-portable-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe = folder.join("bloom.exe");
+        assert_eq!(super::portable_dir_beside(&exe), None);
+        std::fs::write(folder.join("portable.flag"), "").unwrap();
+        assert_eq!(super::portable_dir_beside(&exe), Some(folder.join("data")));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

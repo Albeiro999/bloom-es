@@ -13,9 +13,7 @@ struct State {
 }
 
 fn state_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_config_dir()
+    Ok(crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("onboarding.json"))
 }

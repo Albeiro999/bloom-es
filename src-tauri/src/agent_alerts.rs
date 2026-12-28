@@ -75,8 +75,10 @@ struct Owner {
 /// Sessions whose agent process is known, keyed by `agent:session`.
 static OWNERS: Mutex<Option<HashMap<String, (AgentAlert, Owner)>>> = Mutex::new(None);
 
-/// Processes that only relay a hook (shells), never the agent itself.
+/// Processes that only relay a hook (shells, and Bloom called as one), never the
+/// agent itself.
 const RELAY_PROCESSES: &[&str] = &[
+    "bloom.exe",
     "powershell.exe",
     "pwsh.exe",
     "cmd.exe",
@@ -124,6 +126,13 @@ fn find_owner(sender: u32, info: impl Fn(u32) -> Option<(u32, String, u64)>) -> 
         }
     }
     Origin::Unknown
+}
+
+/// The agent already known to run an alert's session.
+fn known_owner(alert: &AgentAlert) -> Option<Owner> {
+    let owners = OWNERS.lock().ok()?;
+    let key = format!("{}:{}", alert.agent, alert.session);
+    owners.as_ref()?.get(&key).map(|(_, owner)| *owner)
 }
 
 /// Registers or forgets the owner of an event's session. Returns true if the
@@ -368,8 +377,7 @@ pub struct AgentBridge {
 }
 
 fn bridge_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
+    crate::utils::config_dir(app)
         .map(|p| p.join("agents"))
         .map_err(|e| e.to_string())
 }
@@ -484,6 +492,113 @@ fn clear_agent_verification(app: &tauri::AppHandle, state: &AgentBridge, agent: 
     }
 }
 
+/// Bloom itself as an agent's hook (`run_agent_hook`), which starts in far less
+/// time than PowerShell. The agents run it through cmd, bash or PowerShell, and
+/// each one reads quotes and backslashes its own way: None where the path would
+/// need them.
+fn native_hook_command(exe: &Path, agent: &str) -> Option<String> {
+    let path = exe.to_str()?.replace('\\', "/");
+    let command = format!("{path} --agent-hook {agent}");
+    let plain = path
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, ':' | '/' | '.' | '_' | '-'));
+    (plain && is_native_hook(&command, agent)).then_some(command)
+}
+
+/// Whether a command is Bloom as a hook, wherever it was when it was installed.
+fn is_native_hook(command: &str, agent: &str) -> bool {
+    let ending = format!("/bloom.exe --agent-hook {agent}");
+    command.to_ascii_lowercase().ends_with(&ending)
+}
+
+/// What a hook of `agent` has to tell, from the event it received. Follows
+/// integrations/agent-hook.ps1.
+fn hook_alert(agent: &str, event: &Value) -> Option<Value> {
+    let text = |key: &str| event[key].as_str().unwrap_or_default();
+    let (kind, activity) = match text("hook_event_name") {
+        "Stop" => ("ready", None),
+        // This fires before the approval decision, including automatic review.
+        "PermissionRequest" if agent == "codex" => ("working", Some("working")),
+        "PermissionRequest" => ("attention", None),
+        "Notification" => match text("notification_type") {
+            "permission_prompt" | "elicitation_dialog" => ("attention", None),
+            _ => return None,
+        },
+        "StopFailure" => ("error", None),
+        "UserPromptSubmit" | "PostToolUse" => ("working", Some("thinking")),
+        "PreToolUse" => {
+            let activity = match text("tool_name").to_ascii_lowercase().as_str() {
+                "edit" | "write" | "apply_patch" => "editing",
+                "read" | "glob" | "grep" | "read_file" | "list_dir" | "search" => "reading",
+                "bash" | "powershell" | "exec_command" => "running",
+                _ => "thinking",
+            };
+            ("working", Some(activity))
+        }
+        "PostToolUseFailure" if event["is_interrupt"] == true => ("stopped", None),
+        "PostToolUseFailure" => ("working", Some("thinking")),
+        "Interrupt" | "SessionEnd" => ("stopped", None),
+        _ => return None,
+    };
+    let session = [text("session_id"), text("thread_id")]
+        .into_iter()
+        .find(|id| !id.is_empty())?;
+    let folder = text("cwd").trim_end_matches(['\\', '/']);
+    let project = folder.rsplit(['\\', '/']).next().unwrap_or_default();
+    let mut alert = json!({"agent": agent, "session": session, "project": project, "kind": kind});
+    if let Some(activity) = activity {
+        alert["activity"] = json!(activity);
+    }
+    Some(alert)
+}
+
+/// Hands an alert to the Bloom that is running, and waits for its answer: it
+/// looks at who sent it.
+fn post_alert(port: u16, token: &str, alert: &Value) -> std::io::Result<()> {
+    let limit = Duration::from_secs(2);
+    let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), limit)?;
+    stream.set_read_timeout(Some(limit))?;
+    stream.set_write_timeout(Some(limit))?;
+    let body = alert.to_string();
+    let request = format!(
+        "POST /agent-alert HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes())?;
+    stream.read_to_end(&mut Vec::new())?;
+    Ok(())
+}
+
+/// `bloom.exe --agent-hook claude`: called by the agent with the event on its
+/// input. Always advisory: it decides nothing, and the agent goes on whether or
+/// not Bloom is running.
+pub fn run_agent_hook(agent: &str) {
+    let tell = || -> Option<()> {
+        let mut event = Vec::new();
+        std::io::stdin().read_to_end(&mut event).ok()?;
+        let mut alert = hook_alert(agent, &serde_json::from_slice(&event).ok()?)?;
+        if let Some(started) = process_started(std::process::id()) {
+            alert["at"] = json!(started);
+        }
+        let installed = || {
+            let roaming = std::env::var_os("APPDATA")?;
+            Some(PathBuf::from(roaming).join("com.sehaz.bloom"))
+        };
+        let portable = crate::utils::portable_dir().map(Path::to_path_buf);
+        let dir = portable.or_else(installed)?;
+        let bridge = std::fs::read(dir.join("agents").join("bridge.json")).ok()?;
+        let bridge: Value = serde_json::from_slice(&bridge).ok()?;
+        let port = u16::try_from(bridge["port"].as_u64()?).ok()?;
+        post_alert(port, bridge["token"].as_str()?, &alert).ok()
+    };
+    if ["claude", "codex"].contains(&agent) {
+        tell();
+    }
+    // Codex Stop requires valid JSON on stdout; {} makes no lifecycle decisions.
+    let _ = std::io::stdout().write_all(b"{}");
+}
+
 // Only remove exact commands generated by Bloom, preserving other handlers in a group.
 fn merge_hooks(
     config: &mut Value,
@@ -506,7 +621,11 @@ fn merge_hooks(
                 .get_mut("hooks")
                 .and_then(Value::as_array_mut)
                 .ok_or("Invalid hook group")?;
-            handlers.retain(|h| h.get("command").and_then(Value::as_str) != Some(command));
+            handlers.retain(|h| {
+                h.get("command")
+                    .and_then(Value::as_str)
+                    .is_none_or(|own| own != command && !is_native_hook(own, agent))
+            });
         }
         groups.retain(|g| g["hooks"].as_array().is_some_and(|h| !h.is_empty()));
     }
@@ -576,14 +695,18 @@ fn has_current_hook(config: &Value, event: &str, command: &str, agent: &str) -> 
     })
 }
 
-fn has_hook(config: &Value, event: &str, command: &str) -> bool {
+fn has_hook(config: &Value, event: &str, is_it: impl Fn(&str) -> bool) -> bool {
     config["hooks"][event].as_array().is_some_and(|groups| {
         groups.iter().any(|g| {
             g["hooks"]
                 .as_array()
-                .is_some_and(|hs| hs.iter().any(|h| h["command"].as_str() == Some(command)))
+                .is_some_and(|hs| hs.iter().any(|h| h["command"].as_str().is_some_and(&is_it)))
         })
     })
+}
+
+fn own_hook_command(agent: &str) -> Option<String> {
+    native_hook_command(&std::env::current_exe().ok()?, agent)
 }
 
 fn hook_command(script: &Path, agent: &str) -> Result<String, String> {
@@ -635,9 +758,12 @@ pub fn agent_alert_status(
             let installed = current_v1 || legacy || current_v2;
             (installed, installed && !(current_v1 && current_v2))
         } else {
-            let command = hook_command(&bridge_dir(&app)?.join("agent-hook.ps1"), agent)?;
+            let script = hook_command(&bridge_dir(&app)?.join("agent-hook.ps1"), agent)?;
+            let command = own_hook_command(agent).unwrap_or_else(|| script.clone());
             let config = serde_json::from_str::<Value>(&content).unwrap_or(Value::Null);
-            let installed = has_hook(&config, "Stop", &command);
+            let installed = has_hook(&config, "Stop", |own| {
+                own == script || is_native_hook(own, agent)
+            });
             let complete = hook_events(agent)
                 .iter()
                 .all(|event| has_current_hook(&config, event, &command, agent));
@@ -674,7 +800,8 @@ pub async fn configure_agent_alert(
         clear_agent_verification(&app, &state, &agent);
         return Ok(());
     }
-    let command = hook_command(&bridge_dir(&app)?.join("agent-hook.ps1"), &agent)?;
+    let script = hook_command(&bridge_dir(&app)?.join("agent-hook.ps1"), &agent)?;
+    let command = own_hook_command(&agent).unwrap_or_else(|| script.clone());
     let original = match std::fs::read(&path) {
         Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -688,6 +815,7 @@ pub async fn configure_agent_alert(
             .map_err(|e| format!("Cannot read {}: {e}", path.display()))?,
         None => json!({}),
     };
+    merge_hooks(&mut config, &script, &agent, false)?;
     merge_hooks(&mut config, &command, &agent, install)?;
     if let Some(bytes) = original {
         // One pre-install backup. Never replace an existing backup.
@@ -830,7 +958,11 @@ fn receive(
             if !stale {
                 let mut owner = None;
                 if alert.kind != "resolved" && alert.kind != "stopped" {
-                    match connection_origin(stream) {
+                    // Looking for it goes through every process of the PC.
+                    let origin = known_owner(&alert)
+                        .filter(|owner| process_alive(*owner))
+                        .map_or_else(|| connection_origin(stream), Origin::Agent);
+                    match origin {
                         Origin::Agent(agent) => owner = Some(agent),
                         // A late hook from an agent that already exited: clear
                         // its session instead of bringing it back.
@@ -1057,6 +1189,85 @@ mod tests {
         assert_eq!(config, original);
     }
     #[test]
+    fn connecting_again_replaces_the_script_and_older_places_of_bloom() {
+        let mut config = json!({});
+        merge_hooks(&mut config, "powershell script", "claude", true).unwrap();
+        let old = "D:/old/bloom.exe --agent-hook claude";
+        config["hooks"]["Stop"][0]["hooks"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type": "command", "command": old}));
+        let native =
+            native_hook_command(Path::new(r"C:\Users\José\bloom\bloom.exe"), "claude").unwrap();
+        assert_eq!(native, "C:/Users/José/bloom/bloom.exe --agent-hook claude");
+        merge_hooks(&mut config, "powershell script", "claude", false).unwrap();
+        merge_hooks(&mut config, &native, "claude", true).unwrap();
+        let mut clean = json!({});
+        merge_hooks(&mut clean, &native, "claude", true).unwrap();
+        assert_eq!(config, clean);
+        // The other agent's stays.
+        assert!(!is_native_hook(&native, "codex"));
+        // These would need quotes.
+        for path in [
+            r"C:\Program Files\bloom.exe",
+            r"C:\a&b\bloom.exe",
+            r"C:\x\other.exe",
+        ] {
+            assert_eq!(native_hook_command(Path::new(path), "codex"), None);
+        }
+    }
+    #[test]
+    fn a_hook_tells_what_the_agent_does() {
+        let tell = |agent: &str, event: Value| hook_alert(agent, &event);
+        let event = json!({
+            "hook_event_name": "PreToolUse", "tool_name": "Edit",
+            "session_id": "s1", "cwd": "C:\\dev\\bloom-es\\"
+        });
+        assert_eq!(
+            tell("claude", event).unwrap(),
+            json!({
+                "agent": "claude", "session": "s1", "project": "bloom-es",
+                "kind": "working", "activity": "editing"
+            })
+        );
+        let named = |name: &str| json!({"hook_event_name": name, "thread_id": "t", "cwd": "/x/y"});
+        let kind = |agent: &str, name: &str| {
+            tell(agent, named(name)).map(|alert| alert["kind"].as_str().unwrap().to_string())
+        };
+        assert_eq!(kind("claude", "PermissionRequest").unwrap(), "attention");
+        assert_eq!(kind("codex", "PermissionRequest").unwrap(), "working");
+        assert_eq!(kind("claude", "Notification"), None);
+        assert_eq!(kind("claude", "Unknown"), None);
+        // Whatever the events are, Bloom takes what is told about them.
+        for agent in ["claude", "codex"] {
+            for name in hook_events(agent) {
+                if let Some(alert) = tell(agent, named(name)) {
+                    let mut alert: AgentAlert = serde_json::from_value(alert).unwrap();
+                    alert.validate().unwrap();
+                }
+            }
+        }
+        assert_eq!(tell("claude", json!({"hook_event_name": "Stop"})), None);
+    }
+    #[test]
+    fn a_posted_alert_reaches_the_receiver() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let alert = read_request(&mut stream, "test-token");
+            stream
+                .write_all(b"HTTP/1.1 204 No Content\r\n\r\n")
+                .unwrap();
+            alert.unwrap()
+        });
+        let mut alert: Value = serde_json::from_str(BODY).unwrap();
+        alert["at"] = json!(5);
+        post_alert(port, "test-token", &alert).unwrap();
+        let received = server.join().unwrap();
+        assert_eq!((received.kind.as_str(), received.at), ("ready", Some(5)));
+    }
+    #[test]
     fn claude_hooks_run_async_and_codex_hooks_keep_a_timeout() {
         for (agent, is_async) in [("claude", true), ("codex", false)] {
             let mut config = json!({});
@@ -1075,7 +1286,7 @@ mod tests {
         assert!(has_current_hook(&config, "PreToolUse", "bloom", "claude"));
         config["hooks"]["PreToolUse"][0]["hooks"][0] =
             json!({"type": "command", "command": "bloom", "timeout": 3});
-        assert!(has_hook(&config, "PreToolUse", "bloom"));
+        assert!(has_hook(&config, "PreToolUse", |own| own == "bloom"));
         assert!(!has_current_hook(&config, "PreToolUse", "bloom", "claude"));
     }
     fn alert(session: &str, kind: &str) -> AgentAlert {
@@ -1217,15 +1428,15 @@ mod tests {
             merge_hooks(&mut config, "bloom", agent, true).unwrap();
             assert!(hook_events(agent)
                 .iter()
-                .all(|event| has_hook(&config, event, "bloom")));
-            assert!(has_hook(&config, "Stop", "my-hook"));
-            assert!(has_hook(&config, "PreToolUse", "bloom"));
-            assert!(has_hook(&config, "SessionEnd", "bloom"));
+                .all(|event| has_hook(&config, event, |own| own == "bloom")));
+            assert!(has_hook(&config, "Stop", |own| own == "my-hook"));
+            assert!(has_hook(&config, "PreToolUse", |own| own == "bloom"));
+            assert!(has_hook(&config, "SessionEnd", |own| own == "bloom"));
             merge_hooks(&mut config, "bloom", agent, false).unwrap();
             assert!(hook_events(agent)
                 .iter()
-                .all(|event| !has_hook(&config, event, "bloom")));
-            assert!(has_hook(&config, "Stop", "my-hook"));
+                .all(|event| !has_hook(&config, event, |own| own == "bloom")));
+            assert!(has_hook(&config, "Stop", |own| own == "my-hook"));
         }
         assert!(same_plugin("known\r\nplugin\r\n", "known\nplugin\n"));
         assert!(!same_plugin("known plugin", "modified plugin"));

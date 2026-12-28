@@ -1317,9 +1317,7 @@ fn get_cache_key(path: &str, name: Option<&str>) -> String {
 }
 
 fn get_custom_icons_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app
-        .path()
-        .app_config_dir()
+    let dir = crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("custom_icons");
     let _ = std::fs::create_dir_all(&dir);
@@ -1968,7 +1966,7 @@ pub fn schedule_icon_cache_save(app: AppHandle) {
         tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
         let last = LAST_ICON_SAVE_REQUEST.load(Ordering::Relaxed);
         if now == last || crate::utils::get_now_ms() - last >= 950 {
-            if let Ok(dir) = app.path().app_config_dir() {
+            if let Ok(dir) = crate::utils::config_dir(&app) {
                 let cache_path = dir.join(ICON_CACHE_FILE);
                 if let Some(c) = crate::state::ICON_CACHE.get() {
                     let snapshot = if let Ok(lock) = c.lock() {
@@ -2042,7 +2040,7 @@ pub async fn get_app_icon(
     hwnd: Option<isize>,
     large: Option<bool>,
 ) -> Result<Option<String>, String> {
-    let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
     let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let cache_key = get_cache_key(&path, name.as_deref());
     // Only the dock asks for 256 px file icons; the tray popup and other lists
@@ -2296,9 +2294,7 @@ pub async fn get_app_icon(
 
 #[tauri::command(async)]
 pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String> {
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("pinned_apps.json");
     if let Some(parent) = path.parent() {
@@ -2410,9 +2406,7 @@ pub async fn refresh_pinned_apps(apps: Vec<AppInfo>) -> Result<Vec<AppInfo>, Str
 
 #[tauri::command]
 pub async fn load_pinned_apps(app: AppHandle, raw: Option<bool>) -> Vec<AppInfo> {
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .unwrap_or_default()
         .join("pinned_apps.json");
     let apps = match std::fs::read_to_string(&path) {
@@ -2520,7 +2514,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
 
 #[tauri::command]
 pub async fn clear_icon_cache(app: AppHandle) -> Result<(), String> {
-    let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
     let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let _ = std::fs::remove_file(&cache_path);
     if let Some(c) = ICON_CACHE.get() {
@@ -4088,7 +4082,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
         return Ok(settings);
     }
     // Nothing saved yet, or the file could not be read at startup.
-    let path = match app.path().app_config_dir() {
+    let path = match crate::utils::config_dir(&app) {
         Ok(p) => p.join("settings.json"),
         Err(_) => return Ok(HashMap::new()),
     };
@@ -4099,7 +4093,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
 /// apart from a missing file since both load as an empty map.
 #[tauri::command(async)]
 pub fn settings_file_readable(app: AppHandle) -> bool {
-    app.path().app_config_dir().ok().is_some_and(|dir| {
+    crate::utils::config_dir(&app).ok().is_some_and(|dir| {
         let path = dir.join("settings.json");
         std::fs::read_to_string(&path)
             .is_ok_and(|content| !crate::utils::settings_content_is_blank(&content))
@@ -4671,9 +4665,7 @@ pub async fn export_settings_to_file(
         return Err("Settings export is only available from the Settings window".into());
     }
     crate::utils::flush_settings_now()?;
-    let source = app
-        .path()
-        .app_config_dir()
+    let source = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if !source.exists() {
@@ -4780,9 +4772,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     // would be lost, and yours with them, on going back to "Normal".
     crate::profiles::release_to_normal(app)?;
 
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if let Some(parent) = path.parent() {
@@ -4886,9 +4876,7 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     // The profiles go too. With one in effect, the pins and groups that stay
     // must be the user's own, which only "Normal" remembers.
     crate::profiles::release_to_normal(&app)?;
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if let Some(parent) = path.parent() {
@@ -4955,9 +4943,7 @@ fn settings_file_changed(mut records: &[u8]) -> bool {
 }
 
 pub fn setup_settings_watcher(app: AppHandle) {
-    use tauri::Manager;
-
-    let config_dir = match app.path().app_config_dir() {
+    let config_dir = match crate::utils::config_dir(&app) {
         Ok(p) => p,
         Err(_) => return,
     };
