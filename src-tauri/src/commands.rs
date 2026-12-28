@@ -448,12 +448,7 @@ fn get_uwp_launch_cmd(exe_path: &str) -> Option<String> {
     // application part after `!` is whatever the package declares ("Claude",
     // not always "App"). Look the real one up; guess `!App` only if that fails.
     if let Some(family) = package_family_from_windows_apps_path(exe_path) {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(
-                None,
-                windows::Win32::System::Com::COINIT_MULTITHREADED,
-            );
-        }
+        let _com = crate::com::ComGuard::mta();
         if let Some(aumid) = find_aumid_by_family(&family) {
             return Some(format!("shell:AppsFolder\\{aumid}"));
         }
@@ -810,14 +805,13 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
         .first()
         .is_none_or(|first| first == window.label());
     tauri::async_runtime::spawn_blocking(move || {
+        // COM is required while enumerating: each window's AppUserModelID is read
+        // through the shell property store.
+        let _com = crate::com::ComGuard::mta();
         let settings_hwnd = app
             .get_webview_window("settings")
             .and_then(|window| window.hwnd().ok())
             .map(|hwnd| hwnd.0 as isize);
-        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
-        // COM is required while enumerating: each window's AppUserModelID is read
-        // through the shell property store.
-        let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
 
         let mut scan: (Vec<AppInfo>, Option<isize>) = (Vec::new(), settings_hwnd);
         unsafe {
@@ -900,12 +894,6 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
                         .unwrap_or(0);
                     ts_b.cmp(&ts_a)
                 });
-            }
-        }
-
-        if com_initialized {
-            unsafe {
-                CoUninitialize();
             }
         }
 
@@ -2053,20 +2041,11 @@ pub async fn get_app_icon(
     if aumid_opt.is_some() || packaged_exe {
         let path_owned = path.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
-            let _ = unsafe {
-                windows::Win32::System::Com::CoInitializeEx(
-                    None,
-                    windows::Win32::System::Com::COINIT_MULTITHREADED,
-                )
-            };
-            let icon = match aumid_opt {
+            let _com = crate::com::ComGuard::mta();
+            match aumid_opt {
                 Some(aumid) => icon_from_aumid(&aumid),
                 None => packaged_exe_icon(&path_owned),
-            };
-            unsafe {
-                windows::Win32::System::Com::CoUninitialize();
             }
-            icon
         })
         .await
         .unwrap_or(None);
@@ -2084,18 +2063,13 @@ pub async fn get_app_icon(
     if let Some(h) = hwnd {
         let path_owned = path.clone();
         let result = tauri::async_runtime::spawn_blocking(move || unsafe {
-            use windows::Win32::System::Com::{
-                CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED,
-            };
-
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let _com = crate::com::ComGuard::mta();
 
             // Browser-hosted PWAs (Store apps, installed web apps) only expose the
             // browser icon on the window itself; resolve the app identity from the
             // window's AppUserModelID (or the process command line as fallback).
             if is_browser_host_process(&path_owned) {
                 if let Some(icon) = pwa_icon_for_window(HWND(h as *mut _), &path_owned) {
-                    CoUninitialize();
                     return Some((icon, true));
                 }
             }
@@ -2109,7 +2083,6 @@ pub async fn get_app_icon(
             if let Some(icon) = crate::utils::get_window_relaunch_icon(h_hwnd)
                 .and_then(|location| crate::utils::icon_location_to_base64(&location))
             {
-                CoUninitialize();
                 return Some((icon, true));
             }
 
@@ -2118,14 +2091,11 @@ pub async fn get_app_icon(
             // runtime's own icon says nothing about the app it runs, so there
             // the window icon stays first; it isn't cached under the runtime's
             // 256 px key, which every app it runs shares.
-            let res = if large && !is_app_runtime(&path_owned) {
+            if large && !is_app_runtime(&path_owned) {
                 None
             } else {
                 window_icon(h_hwnd).map(|icon| (icon, !large))
-            };
-
-            CoUninitialize();
-            res
+            }
         })
         .await
         .unwrap_or(None);
@@ -2144,98 +2114,101 @@ pub async fn get_app_icon(
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
     let ck_clone = memo_key.clone();
-    let file_icon = tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    let extract = move || unsafe {
         use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
         use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let result = {
-            let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
-                (
-                    resolve_shortcut(&path_clone).unwrap_or((path_clone.clone(), String::new())),
-                    true,
-                )
-            } else {
-                ((path_clone.clone(), String::new()), false)
-            };
-
-            // A shortcut can carry its own icon file (Firefox web apps, user edits).
-            let mut icon_data = if is_lnk {
-                get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_base64(&p))
-            } else if path_clone.to_lowercase().ends_with(".url") {
-                // A web app installed as an Internet shortcut names its icon file.
-                crate::utils::url_shortcut_icon_file(&path_clone)
-                    .and_then(|p| image_file_to_base64(&p))
-            } else {
-                None
-            };
-
-            // Chrome/Edge/Brave installed web apps keep the site icon in the browser profile.
-            if icon_data.is_none() {
-                if let Some(pwa_icon_path) = find_browser_pwa_icon(&actual_path, &args) {
-                    icon_data = image_file_to_base64(&pwa_icon_path);
-                }
-            }
-
-            // UWP shortcuts launch `explorer.exe shell:AppsFolder\<AUMID>`.
-            if icon_data.is_none() {
-                if let Some(aumid) = extract_arg(&args, "shell:AppsFolder\\") {
-                    icon_data = icon_from_aumid(&aumid);
-                }
-            }
-
-            // A 256 px icon stays sharp when the dock is scaled above 100%;
-            // SHGetFileInfoW's large icon is only 32x32 and stays as the fallback.
-            if large && icon_data.is_none() {
-                icon_data = shell_item_icon(&actual_path, true);
-            }
-
-            // Without a file icon of its own, a running app keeps its window icon,
-            // as outside the dock. It belongs to that window, so it isn't cached
-            // under the path's 256 px key.
-            let mut cache_result = true;
-            if large && icon_data.is_none() {
-                if let Some(h) = hwnd {
-                    icon_data = window_icon(HWND(h as *mut _));
-                    cache_result = icon_data.is_none();
-                }
-            }
-
-            if icon_data.is_none() {
-                let mut shfi: SHFILEINFOW = std::mem::zeroed();
-                let path_u16: Vec<u16> = actual_path
-                    .encode_utf16()
-                    .chain(std::iter::once(0))
-                    .collect();
-                let res = SHGetFileInfoW(
-                    windows::core::PCWSTR(path_u16.as_ptr()),
-                    Default::default(),
-                    Some(&mut shfi),
-                    std::mem::size_of::<SHFILEINFOW>() as u32,
-                    SHGFI_ICON | SHGFI_LARGEICON,
-                );
-
-                if res != 0 && !shfi.hIcon.is_invalid() {
-                    icon_data = icon_to_base64(shfi.hIcon);
-                    let _ = DestroyIcon(shfi.hIcon);
-                }
-            }
-
-            if let Some(ref base64) = icon_data {
-                if cache_result {
-                    if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
-                        lock.insert(ck_clone, base64.clone());
-                    }
-                }
-            }
-            icon_data
+        let ((actual_path, args), is_lnk) = if path_clone.to_lowercase().ends_with(".lnk") {
+            (
+                resolve_shortcut(&path_clone).unwrap_or((path_clone.clone(), String::new())),
+                true,
+            )
+        } else {
+            ((path_clone.clone(), String::new()), false)
         };
-        CoUninitialize();
-        result
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+
+        // A shortcut can carry its own icon file (Firefox web apps, user edits).
+        let mut icon_data = if is_lnk {
+            get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_base64(&p))
+        } else if path_clone.to_lowercase().ends_with(".url") {
+            // A web app installed as an Internet shortcut names its icon file.
+            crate::utils::url_shortcut_icon_file(&path_clone).and_then(|p| image_file_to_base64(&p))
+        } else {
+            None
+        };
+
+        // Chrome/Edge/Brave installed web apps keep the site icon in the browser profile.
+        if icon_data.is_none() {
+            if let Some(pwa_icon_path) = find_browser_pwa_icon(&actual_path, &args) {
+                icon_data = image_file_to_base64(&pwa_icon_path);
+            }
+        }
+
+        // UWP shortcuts launch `explorer.exe shell:AppsFolder\<AUMID>`.
+        if icon_data.is_none() {
+            if let Some(aumid) = extract_arg(&args, "shell:AppsFolder\\") {
+                icon_data = icon_from_aumid(&aumid);
+            }
+        }
+
+        // A 256 px icon stays sharp when the dock is scaled above 100%;
+        // SHGetFileInfoW's large icon is only 32x32 and stays as the fallback.
+        if large && icon_data.is_none() {
+            icon_data = shell_item_icon(&actual_path, true);
+        }
+
+        // Without a file icon of its own, a running app keeps its window icon,
+        // as outside the dock. It belongs to that window, so it isn't cached
+        // under the path's 256 px key.
+        let mut cache_result = true;
+        if large && icon_data.is_none() {
+            if let Some(h) = hwnd {
+                icon_data = window_icon(HWND(h as *mut _));
+                cache_result = icon_data.is_none();
+            }
+        }
+
+        if icon_data.is_none() {
+            let mut shfi: SHFILEINFOW = std::mem::zeroed();
+            let path_u16: Vec<u16> = actual_path
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let res = SHGetFileInfoW(
+                windows::core::PCWSTR(path_u16.as_ptr()),
+                Default::default(),
+                Some(&mut shfi),
+                std::mem::size_of::<SHFILEINFOW>() as u32,
+                SHGFI_ICON | SHGFI_LARGEICON,
+            );
+
+            if res != 0 && !shfi.hIcon.is_invalid() {
+                icon_data = icon_to_base64(shfi.hIcon);
+                let _ = DestroyIcon(shfi.hIcon);
+            }
+        }
+
+        if let Some(ref base64) = icon_data {
+            if cache_result {
+                if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
+                    lock.insert(ck_clone, base64.clone());
+                }
+            }
+        }
+        icon_data
+    };
+    // A server that is off can hold its icon for a long time; there it holds
+    // nothing but its own thread.
+    let file_icon = if crate::dock_extras::is_remote_path(&path) {
+        tauri::async_runtime::spawn_blocking(move || {
+            let _com = crate::com::ComGuard::mta();
+            extract()
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    } else {
+        crate::com::ICONS.run(extract).await?
+    };
 
     if file_icon.is_some() {
         schedule_icon_cache_save(app);
@@ -2390,20 +2363,11 @@ async fn taskbar_pins_for_new_user(
         return None;
     }
     let shortcut_folder = path.with_file_name("pinned shortcuts");
-    let pins = tauri::async_runtime::spawn_blocking(move || unsafe {
-        use windows::Win32::System::Com::{
-            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
-        };
-        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let pins = crate::taskbar_pins::read(&shortcut_folder);
-        if initialized {
-            CoUninitialize();
-        }
-        pins
-    })
-    .await
-    .ok()
-    .filter(|pins| !pins.is_empty())?;
+    let pins = crate::com::SHELL
+        .run(move || crate::taskbar_pins::read(&shortcut_folder))
+        .await
+        .ok()
+        .filter(|pins| !pins.is_empty())?;
 
     let _guard = PINNED_FILE_LOCK.lock().ok()?;
     // The dock and the settings preview can both get here first.
@@ -2714,6 +2678,20 @@ pub fn hide_native_osd() {
     }
 }
 
+/// Mica behind a window. Windows 10 has none and refuses both attributes.
+fn apply_mica(hwnd: HWND) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWINDOWATTRIBUTE,
+    };
+    // The first Windows 11 (21H2) only knows this undocumented attribute.
+    const DWMWA_MICA_EFFECT: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(1029);
+    let set = |attribute, value: i32| unsafe {
+        DwmSetWindowAttribute(hwnd, attribute, (&raw const value).cast(), 4)
+    };
+    let _ =
+        set(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW.0).or_else(|_| set(DWMWA_MICA_EFFECT, 1));
+}
+
 #[tauri::command]
 pub fn open_settings_window(app: AppHandle) {
     // WebView2 creation must run off the Windows UI thread, including tray callbacks.
@@ -2723,7 +2701,9 @@ pub fn open_settings_window(app: AppHandle) {
                 return;
             }
             if created {
-                let _ = window_vibrancy::apply_mica(win, None);
+                if let Ok(hwnd) = win.hwnd() {
+                    apply_mica(hwnd);
+                }
                 crate::services::watch_webview_process(&app, win);
             }
             let _ = win.show();
@@ -3390,6 +3370,38 @@ unsafe fn opened_process_image_path(pid: u32) -> Option<String> {
 /// kernel names the file by its device (`\Device\HarddiskVolume3\...`);
 /// that is mapped back to a drive letter.
 unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
+    if pid == 0 {
+        return None;
+    }
+    let nt_path = match listed_device_path(pid, &mut [0; 512]) {
+        // The longest path a UNICODE_STRING can hold.
+        Err(STATUS_INFO_LENGTH_MISMATCH) => {
+            listed_device_path(pid, &mut vec![0; (u16::MAX / 2) as usize])
+        }
+        path => path,
+    }
+    .ok()
+    .filter(|path| !path.is_empty())?;
+    // Tray polls look up every window, so the drive map is reused briefly.
+    type DriveMap = Vec<(String, String)>;
+    static DEVICES: std::sync::Mutex<Option<(std::time::Instant, DriveMap)>> =
+        std::sync::Mutex::new(None);
+    let mut cached = DEVICES.lock().ok()?;
+    if cached
+        .as_ref()
+        .is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(10))
+    {
+        *cached = Some((std::time::Instant::now(), dos_devices()));
+    }
+    dos_path_from_device_path(&nt_path, &cached.as_ref()?.1)
+}
+
+/// `STATUS_INFO_LENGTH_MISMATCH` when the path doesn't fit in `buffer`.
+unsafe fn listed_device_path(
+    pid: u32,
+    buffer: &mut [u16],
+) -> Result<String, windows::Win32::Foundation::NTSTATUS> {
     use windows::Wdk::System::SystemInformation::{
         NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
     };
@@ -3407,11 +3419,6 @@ unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
     }
     const SYSTEM_PROCESS_ID_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(88);
 
-    if pid == 0 {
-        return None;
-    }
-    // The longest path a UNICODE_STRING can hold.
-    let mut buffer = vec![0u16; (u16::MAX / 2) as usize];
     let mut info = SystemProcessIdInformation {
         process_id: pid as usize,
         image_name: UnicodeString {
@@ -3426,22 +3433,12 @@ unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
         std::mem::size_of::<SystemProcessIdInformation>() as u32,
         std::ptr::null_mut(),
     );
-    if status.is_err() || info.image_name.length == 0 {
-        return None;
+    if status.is_err() {
+        return Err(status);
     }
-    let nt_path = String::from_utf16_lossy(&buffer[..info.image_name.length as usize / 2]);
-    // Tray polls look up every window, so the drive map is reused briefly.
-    type DriveMap = Vec<(String, String)>;
-    static DEVICES: std::sync::Mutex<Option<(std::time::Instant, DriveMap)>> =
-        std::sync::Mutex::new(None);
-    let mut cached = DEVICES.lock().ok()?;
-    if cached
-        .as_ref()
-        .is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(10))
-    {
-        *cached = Some((std::time::Instant::now(), dos_devices()));
-    }
-    dos_path_from_device_path(&nt_path, &cached.as_ref()?.1)
+    Ok(String::from_utf16_lossy(
+        &buffer[..info.image_name.length as usize / 2],
+    ))
 }
 
 /// Each drive letter with the device it maps to (`C:` → `\Device\HarddiskVolume3`).
@@ -3660,12 +3657,10 @@ unsafe fn for_each_audio_session<F: FnMut(&windows::Win32::Media::Audio::IAudioS
         eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
         DEVICE_STATE_ACTIVE,
     };
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
-    };
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-    let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-    let result = (|| -> Result<(), String> {
+    let _com = crate::com::ComGuard::mta();
+    (|| -> Result<(), String> {
         let enumerator: IMMDeviceEnumerator = CoCreateInstance(
             &windows::Win32::Media::Audio::MMDeviceEnumerator,
             None,
@@ -3703,11 +3698,7 @@ unsafe fn for_each_audio_session<F: FnMut(&windows::Win32::Media::Audio::IAudioS
             }
         }
         Ok(())
-    })();
-    if com_initialized {
-        CoUninitialize();
-    }
-    result
+    })()
 }
 
 /// Active windows with an audio session on the default output device,
@@ -4055,12 +4046,7 @@ pub async fn capture_window_thumbnail(
 
 fn get_radio_state_sync(kind: windows::Devices::Radios::RadioKind) -> Result<bool, String> {
     use windows::Devices::Radios::{Radio, RadioState};
-    unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
-    }
+    let _com = crate::com::ComGuard::mta();
     let radios = Radio::GetRadiosAsync()
         .and_then(|op| op.join())
         .map_err(|e| e.to_string())?;
@@ -4079,12 +4065,7 @@ fn set_radio_state_sync(
     enabled: bool,
 ) -> Result<(), String> {
     use windows::Devices::Radios::{Radio, RadioState};
-    unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
-    }
+    let _com = crate::com::ComGuard::mta();
     let radios = Radio::GetRadiosAsync()
         .and_then(|op| op.join())
         .map_err(|e| e.to_string())?;
@@ -4133,12 +4114,10 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
     tauri::async_runtime::spawn_blocking(|| unsafe {
         use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
         use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator};
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
-        };
+        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-        let com_initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let result = (|| -> Result<VolumeChangeEvent, String> {
+        let _com = crate::com::ComGuard::mta();
+        (|| -> Result<VolumeChangeEvent, String> {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(
                 &windows::Win32::Media::Audio::MMDeviceEnumerator,
                 None,
@@ -4157,11 +4136,7 @@ pub async fn get_volume_state() -> Result<VolumeChangeEvent, String> {
             let is_muted = endpoint.GetMute().map(|m| m.as_bool()).unwrap_or(false);
             CURRENT_VOLUME.store((volume * 100.0) as u32, Ordering::Relaxed);
             Ok(VolumeChangeEvent { volume, is_muted })
-        })();
-        if com_initialized {
-            CoUninitialize();
-        }
-        result
+        })()
     })
     .await
     .map_err(|e| e.to_string())?
@@ -4276,12 +4251,7 @@ pub fn set_brightness(app: AppHandle, brightness: u32) {
 pub async fn get_battery_saver_state() -> Result<bool, String> {
     // Uses Windows Runtime PowerManager — no PowerShell required.
     tauri::async_runtime::spawn_blocking(|| {
-        unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(
-                None,
-                windows::Win32::System::Com::COINIT_MULTITHREADED,
-            );
-        }
+        let _com = crate::com::ComGuard::mta();
         use windows::System::Power::{EnergySaverStatus, PowerManager};
         match PowerManager::EnergySaverStatus() {
             Ok(status) => Ok(status == EnergySaverStatus::On),
@@ -4819,6 +4789,32 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a batch of `FILE_NOTIFY_INFORMATION` records names settings.json.
+/// Bloom keeps other files in the same folder, and each save goes through a
+/// temporary one. An empty batch means Windows dropped the details, so
+/// anything may have changed.
+fn settings_file_changed(mut records: &[u8]) -> bool {
+    loop {
+        // NextEntryOffset, Action and FileNameLength (in bytes), then the name.
+        let Some((header, rest)) = records.split_first_chunk::<12>() else {
+            return true;
+        };
+        let field = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|i| header[at + i])) as usize;
+        let Some(name) = rest.get(..field(8)) else {
+            return true;
+        };
+        let name = name.as_chunks::<2>().0.iter().copied();
+        let name = String::from_utf16_lossy(&name.map(u16::from_le_bytes).collect::<Vec<_>>());
+        if name.eq_ignore_ascii_case("settings.json") {
+            return true;
+        }
+        match field(0) {
+            0 => return false,
+            next => records = records.get(next..).unwrap_or_default(),
+        }
+    }
+}
+
 pub fn setup_settings_watcher(app: AppHandle) {
     use tauri::Manager;
 
@@ -4879,6 +4875,13 @@ pub fn setup_settings_watcher(app: AppHandle) {
                 if success.is_err() {
                     break;
                 }
+                let records = std::slice::from_raw_parts(
+                    notify_buffer.as_ptr() as *const u8,
+                    bytes_returned as usize,
+                );
+                if !settings_file_changed(records) {
+                    continue;
+                }
 
                 // The directory was opened synchronously: ReadDirectoryChangesW
                 // already waited. An OVERLAPPED event on this handle is ignored
@@ -4892,9 +4895,8 @@ pub fn setup_settings_watcher(app: AppHandle) {
                     let Ok(_file_guard) = SETTINGS_FILE_LOCK.lock() else {
                         continue;
                     };
-                    crate::utils::read_settings_file(&settings_path)
-                        .ok()
-                        .map(|new_settings| {
+                    crate::utils::read_settings_changed_outside(&settings_path).map(
+                        |new_settings| {
                             let mut cache = crate::state::SETTINGS_CACHE
                                 .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
                                 .lock()
@@ -4916,7 +4918,8 @@ pub fn setup_settings_watcher(app: AppHandle) {
                             *cache = new_settings.clone();
                             let hud_changed = crate::services::publish_hud_config(&cache);
                             (changed, removed, hud_changed)
-                        })
+                        },
+                    )
                 };
                 if let Some((changed, removed, hud_changed)) = changes {
                     // Both file and cache locks are released before emitting.
@@ -4961,6 +4964,54 @@ pub fn setup_settings_watcher(app: AppHandle) {
             let _ = CloseHandle(dir_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod settings_watcher_tests {
+    use super::settings_file_changed;
+
+    /// Records chained as `ReadDirectoryChangesW` writes them, DWORD-aligned.
+    fn records(names: &[&str]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (index, name) in names.iter().enumerate() {
+            let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let size = (12 + name.len()).next_multiple_of(4);
+            let next = if index + 1 == names.len() { 0 } else { size };
+            let start = bytes.len();
+            for field in [next, 1, name.len()] {
+                bytes.extend((field as u32).to_le_bytes());
+            }
+            bytes.extend(name);
+            bytes.resize(start + size, 0);
+        }
+        bytes
+    }
+
+    #[test]
+    fn only_settings_json_counts() {
+        assert!(settings_file_changed(&records(&["settings.json"])));
+        assert!(settings_file_changed(&records(&["Settings.JSON"])));
+        assert!(!settings_file_changed(&records(&[
+            "icon_cache.json",
+            "settings.json.tmp-12-0",
+            "settings.json.corrupt"
+        ])));
+    }
+
+    #[test]
+    fn an_atomic_save_is_found_at_the_end_of_the_chain() {
+        assert!(settings_file_changed(&records(&[
+            "settings.json.tmp-12-0",
+            "settings.json.tmp-12-0",
+            "a",
+            "settings.json"
+        ])));
+    }
+
+    #[test]
+    fn a_batch_without_details_counts_as_a_change() {
+        assert!(settings_file_changed(&[]));
+    }
 }
 
 #[cfg(test)]
@@ -5725,7 +5776,8 @@ mod preview_title_tests {
 
 #[cfg(test)]
 mod process_path_tests {
-    use super::{dos_path_from_device_path, listed_process_image_path};
+    use super::{dos_path_from_device_path, listed_device_path, listed_process_image_path};
+    use windows::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
 
     #[test]
     fn maps_a_device_path_to_its_drive() {
@@ -5753,6 +5805,12 @@ mod process_path_tests {
             dos_path_from_device_path(r"\Device\HarddiskVolume9\ü.exe", &devices),
             None
         );
+    }
+
+    #[test]
+    fn a_path_longer_than_the_buffer_asks_for_a_bigger_one() {
+        let short = unsafe { listed_device_path(std::process::id(), &mut [0; 4]) };
+        assert_eq!(short, Err(STATUS_INFO_LENGTH_MISMATCH));
     }
 
     #[test]

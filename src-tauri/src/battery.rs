@@ -143,7 +143,7 @@ fn details_sync() -> BatteryDetails {
 #[tauri::command]
 pub async fn get_battery_details() -> Result<BatteryDetails, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let _com = ComGuard::new();
+        let _com = crate::com::ComGuard::mta();
         details_sync()
     })
     .await
@@ -153,43 +153,6 @@ pub async fn get_battery_details() -> Result<BatteryDetails, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, S_OK};
-    use windows::Win32::System::Com::{
-        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED,
-    };
-
-    #[test]
-    fn com_guard_balances_every_initialization() {
-        std::thread::spawn(|| unsafe {
-            for _ in 0..3 {
-                assert!(ComGuard::new().initialized);
-            }
-            // A thread with no COM left initializes afresh (S_OK); a leftover
-            // initialization would make this S_FALSE.
-            assert_eq!(CoInitializeEx(None, COINIT_MULTITHREADED), S_OK);
-            CoUninitialize();
-        })
-        .join()
-        .unwrap();
-    }
-
-    #[test]
-    fn com_guard_leaves_a_failed_initialization_alone() {
-        std::thread::spawn(|| unsafe {
-            assert_eq!(CoInitializeEx(None, COINIT_APARTMENTTHREADED), S_OK);
-            let guard = ComGuard::new();
-            assert!(!guard.initialized);
-            drop(guard);
-            // The thread's own apartment survived the guard.
-            assert_eq!(
-                CoInitializeEx(None, COINIT_MULTITHREADED),
-                RPC_E_CHANGED_MODE
-            );
-            CoUninitialize();
-        })
-        .join()
-        .unwrap();
-    }
 
     fn status(ac: u8, flag: u8, percent: u8, life: u32) -> SYSTEM_POWER_STATUS {
         SYSTEM_POWER_STATUS {

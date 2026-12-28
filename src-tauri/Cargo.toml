@@ -13,7 +13,6 @@ license = "GPL-3.0-only"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "bloom_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -82,7 +81,6 @@ windows = { version = "0.62", features = [
 	"System_Power",
 	"Devices_Power",
 	"Win32_System_Power",
-	"Win32_NetworkManagement_IpHelper",
 	"Win32_NetworkManagement_Ndis",
 	"Win32_NetworkManagement_WiFi",
 	"Win32_NetworkManagement_WNet"
@@ -92,11 +90,10 @@ tauri-plugin-autostart = "2.5.1"
 tauri-plugin-clipboard-manager = "2"
 # Releases use signed raw NSIS/MSI installers, so ZIP extraction is unnecessary.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
-window-vibrancy = "0.7.1"
 wmi = "0.14"
 tokio = { version = "1", features = ["time", "sync"] }
 webview2-com = "0.39"
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "ico", "webp", "gif"] }
 # Reads the thumbnail or text inside Office files for shelf previews.
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 tauri-plugin-drag = "2.1.1"

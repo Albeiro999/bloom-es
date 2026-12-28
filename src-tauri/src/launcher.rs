@@ -19,9 +19,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SYSTEM, FILE_NOTIFY_CHANGE_DIR_NAME,
     FILE_NOTIFY_CHANGE_FILE_NAME,
 };
-use windows::Win32::System::Com::{
-    CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
-};
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{GetCurrentThreadId, WaitForSingleObject};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
@@ -751,23 +749,15 @@ unsafe fn reveal(path: &str) -> windows::core::Result<()> {
 /// Opens the folder of `path` in Explorer with the item selected.
 #[tauri::command]
 pub async fn reveal_path(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if !can_reveal(&path) {
-            return Err("invalid".to_string());
-        }
-        unsafe {
-            // Explorer is asked through COM, which this thread may not have ready.
-            let com_initialized =
-                CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-            let shown = reveal(&path).map_err(|e| e.to_string());
-            if com_initialized {
-                CoUninitialize();
+    crate::com::SHELL
+        .run(move || {
+            if !can_reveal(&path) {
+                return Err("invalid".to_string());
             }
-            shown
-        }
-    })
-    .await
-    .unwrap_or_else(|_| Err("unavailable".to_string()))
+            unsafe { reveal(&path) }.map_err(|e| e.to_string())
+        })
+        .await
+        .unwrap_or_else(|_| Err("unavailable".to_string()))
 }
 
 #[cfg(test)]

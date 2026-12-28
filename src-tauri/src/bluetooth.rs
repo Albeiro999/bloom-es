@@ -33,10 +33,10 @@ use windows::Win32::Media::KernelStreaming::{
     KSPROPERTY_ONESHOT_DISCONNECT, KSPROPERTY_ONESHOT_RECONNECT, KSPROPERTY_TYPE_GET,
 };
 use windows::Win32::System::Com::StructuredStorage::PropVariantToGUID;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, STGM_READ};
 use windows_collections::IIterable;
+
+use crate::com::ComGuard;
 
 const PROP_CONNECTED: &str = "System.Devices.Aep.IsConnected";
 const PROP_CONTAINER: &str = "System.Devices.Aep.ContainerId";
@@ -110,12 +110,6 @@ pub struct BtPairingRequest {
     /// on the device) or "provide" (enter the PIN shown by the device).
     pub kind: &'static str,
     pub pin: Option<String>,
-}
-
-fn com_init() {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-    }
 }
 
 fn props(keys: &[&str]) -> IIterable<HSTRING> {
@@ -337,7 +331,7 @@ fn send_oneshot(filter_id: &str, connect: bool) -> windows::core::Result<()> {
 static CONTAINERS: Mutex<Option<HashMap<String, GUID>>> = Mutex::new(None);
 
 fn list_sync() -> Vec<BtDevice> {
-    com_init();
+    let _com = ComGuard::mta();
     let audio = audio_filters();
     let mut by_container: HashMap<GUID, BtDevice> = HashMap::new();
     let mut unknown_container = Vec::new();
@@ -441,7 +435,7 @@ pub async fn bluetooth_list_devices() -> Result<Vec<BtDevice>, String> {
 #[tauri::command]
 pub async fn bluetooth_set_connected(id: String, connected: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        com_init();
+        let _com = ComGuard::mta();
         let container = CONTAINERS
             .lock()
             .ok()
@@ -509,7 +503,7 @@ fn connected_battery(devices: &[BtDevice], id: &str, name: &str) -> Option<u8> {
 /// the level sent as `bluetooth-battery` once it's known.
 fn follow_up_battery(id: String, name: String) {
     std::thread::spawn(move || {
-        com_init();
+        let _com = ComGuard::mta();
         for wait in [1500, 2000] {
             std::thread::sleep(Duration::from_millis(wait));
             if let Some(battery) = connected_battery(&list_sync(), &id, &name) {
@@ -547,7 +541,7 @@ fn buds_read_recently(name: &str) -> bool {
 #[tauri::command]
 pub async fn bluetooth_refresh_buds() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
-        com_init();
+        let _com = ComGuard::mta();
         for device in list_sync() {
             if device.connected && device.kind == "audio" && !buds_read_recently(&device.name) {
                 follow_up_buds(device.id, device.name);
@@ -567,7 +561,7 @@ fn follow_up_buds(id: String, name: String) {
             .insert(name.clone(), Instant::now());
     }
     std::thread::spawn(move || {
-        com_init();
+        let _com = ComGuard::mta();
         let Some(container) = CONTAINERS
             .lock()
             .ok()
@@ -653,13 +647,13 @@ fn watch(
 pub fn setup_bluetooth_notifications(app: AppHandle) {
     let _ = APP.set(app);
     std::thread::spawn(|| {
-        com_init();
+        let _com = ComGuard::mta();
         // Take a baseline before starting the watchers. Their initial Added
         // callbacks describe devices already connected at startup.
         let baseline = list_sync();
         let (changed_tx, changed_rx) = channel::<()>();
         std::thread::spawn(move || {
-            com_init();
+            let _com = ComGuard::mta();
             let started = Instant::now();
             let mut previous = baseline;
             while changed_rx.recv().is_ok() {
@@ -765,6 +759,7 @@ fn emit_nearby() {
 pub async fn bluetooth_discovery(active: bool) -> Result<(), String> {
     let seq = DISCOVERY_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn_blocking(move || {
+        let _com = ComGuard::mta();
         // Held for the whole call so start and stop never interleave.
         let mut applied = DISCOVERY_APPLIED
             .lock()
@@ -774,7 +769,6 @@ pub async fn bluetooth_discovery(active: bool) -> Result<(), String> {
             return Ok(());
         }
         *applied = seq;
-        com_init();
         if let Ok(mut watchers) = NEARBY_WATCHERS.lock() {
             for watcher in watchers.drain(..) {
                 let _ = watcher.Stop();
@@ -907,7 +901,7 @@ fn pairing_error(status: DevicePairingResultStatus) -> String {
 #[tauri::command]
 pub async fn bluetooth_pair(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        com_init();
+        let _com = ComGuard::mta();
         let info = DeviceInformation::CreateFromIdAsync(&HSTRING::from(id.as_str()))
             .and_then(|op| op.join())
             .map_err(|e| e.message())?;
@@ -965,7 +959,7 @@ pub fn bluetooth_pairing_respond(accept: bool, pin: Option<String>) {
 #[tauri::command]
 pub async fn bluetooth_unpair(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        com_init();
+        let _com = ComGuard::mta();
         let status = DeviceInformation::CreateFromIdAsync(&HSTRING::from(id.as_str()))
             .and_then(|op| op.join())
             .and_then(|info| info.Pairing())

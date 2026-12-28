@@ -174,7 +174,7 @@ fn drive_icon_key(root: &str, serial: Option<u32>) -> String {
 
 /// Whether a path is a UNC path or on a mapped network drive, where touching
 /// it can block for a long time if the server is unreachable.
-fn is_remote_path(path: &str) -> bool {
+pub(crate) fn is_remote_path(path: &str) -> bool {
     if path.starts_with("\\\\") {
         return true;
     }

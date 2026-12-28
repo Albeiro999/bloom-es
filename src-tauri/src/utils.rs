@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose, Engine as _};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use tauri::Manager;
 use windows::core::Interface;
@@ -10,8 +11,9 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::System::Com::StructuredStorage::{CreateStreamOnHGlobal, GetHGlobalFromStream};
 use windows::Win32::System::Com::{
-    CoCreateInstance, IPersistFile, CLSCTX_ALL, CLSCTX_INPROC_SERVER,
+    CoCreateInstance, IPersistFile, CLSCTX_ALL, CLSCTX_INPROC_SERVER, STATFLAG_NONAME, STATSTG,
 };
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 
@@ -1850,17 +1852,32 @@ fn get_window_string_property(hwnd: HWND, pid: u32) -> Option<String> {
     }
 }
 
+/// This thread's WIC factory, created the first time it is needed. WIC lives in
+/// this process and is free-threaded, so the factory outlives the COM guard of
+/// the call that made it.
+unsafe fn wic_factory() -> Option<IWICImagingFactory> {
+    thread_local! {
+        static FACTORY: std::cell::OnceCell<IWICImagingFactory> = const { std::cell::OnceCell::new() };
+    }
+    FACTORY.with(|cell| {
+        if cell.get().is_none() {
+            let factory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+            let _ = cell.set(factory);
+        }
+        cell.get().cloned()
+    })
+}
+
 pub unsafe fn icon_to_base64(hicon: HICON) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory.CreateBitmapFromHICON(hicon).ok()?;
     wic_bitmap_to_base64(&factory, &bitmap)
 }
 
 /// Encodes an `HBITMAP` (as returned by `IShellItemImageFactory::GetImage`) to a base64 PNG.
 pub unsafe fn hbitmap_to_base64(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
             hbitmap,
@@ -1880,8 +1897,7 @@ pub unsafe fn hbitmap_region_to_base64(
     width: i32,
     height: i32,
 ) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
             hbitmap,
@@ -1930,13 +1946,27 @@ unsafe fn wic_bitmap_to_base64(
     encoder.Commit().ok()?;
 
     let hglobal = GetHGlobalFromStream(&stream).ok()?;
-    let ptr = windows::Win32::System::Memory::GlobalLock(hglobal);
-    let size = windows::Win32::System::Memory::GlobalSize(hglobal);
+    // The memory block is larger than the PNG: only the stream knows its length.
+    let mut stat = STATSTG::default();
+    stream.Stat(&mut stat, STATFLAG_NONAME).ok()?;
+    let size = (stat.cbSize as usize).min(GlobalSize(hglobal));
 
-    let data = std::slice::from_raw_parts(ptr as *const u8, size);
+    struct Locked(HGLOBAL);
+    impl Drop for Locked {
+        fn drop(&mut self) {
+            let _ = unsafe { GlobalUnlock(self.0) };
+        }
+    }
+    let ptr = GlobalLock(hglobal) as *const u8;
+    if ptr.is_null() {
+        return None;
+    }
+    let _locked = Locked(hglobal);
+    if size == 0 {
+        return None;
+    }
+    let data = std::slice::from_raw_parts(ptr, size);
     let base64_str = general_purpose::STANDARD.encode(data);
-
-    let _ = windows::Win32::System::Memory::GlobalUnlock(hglobal);
 
     Some(format!("data:image/png;base64,{}", base64_str))
 }
@@ -1988,7 +2018,6 @@ fn settings_file_is_corrupt(read: &std::io::Result<String>) -> bool {
 /// Write a complete file in the same directory and replace the old file only
 /// after the new contents are ready. A crash or write failure leaves the old file.
 pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
     let temp = path.with_file_name(format!(
         "{}.tmp-{}-{}",
@@ -2035,7 +2064,32 @@ pub fn write_settings_file(
     settings: &std::collections::HashMap<String, serde_json::Value>,
 ) -> Result<(), String> {
     let content = serde_json::to_vec(settings).map_err(|e| e.to_string())?;
-    atomic_write_file(path, &content)
+    atomic_write_file(path, &content)?;
+    KNOWN_SETTINGS.store(content_hash(&content), Ordering::Relaxed);
+    Ok(())
+}
+
+/// Hash of the settings.json Bloom last wrote or read, which the cache already
+/// holds. Guarded by `SETTINGS_FILE_LOCK`, like the file.
+static KNOWN_SETTINGS: AtomicU64 = AtomicU64::new(0);
+
+fn content_hash(content: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hasher = DefaultHasher::new();
+    hasher.write(content);
+    hasher.finish()
+}
+
+/// The settings, unless the file still is what Bloom itself last wrote or
+/// read. Call it with `SETTINGS_FILE_LOCK` held.
+pub fn read_settings_changed_outside(path: &std::path::Path) -> Option<SettingsMap> {
+    let hash = content_hash(&std::fs::read(path).unwrap_or_default());
+    if hash == KNOWN_SETTINGS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let settings = read_settings_file(path).ok()?;
+    KNOWN_SETTINGS.store(hash, Ordering::Relaxed);
+    Some(settings)
 }
 
 /// The four webviews may save at once. Keep each read/modify/write transaction
@@ -2632,6 +2686,41 @@ mod tests {
         secondary_taskbar_target, url_shortcut_icon_line,
     };
     use super::{install_folder_owner, parse_icon_location};
+
+    #[test]
+    fn only_settings_changed_outside_are_read_again() {
+        let path = std::env::temp_dir().join(format!("bloom-known-{}.json", std::process::id()));
+        let _guard = crate::state::SETTINGS_FILE_LOCK.lock().unwrap();
+        super::write_settings_file(&path, &[("a".into(), 1.into())].into()).unwrap();
+        let own = std::fs::read(&path).unwrap();
+        assert!(super::read_settings_changed_outside(&path).is_none());
+        std::fs::write(&path, r#"{"a":2}"#).unwrap();
+        assert_eq!(super::read_settings_changed_outside(&path).unwrap()["a"], 2);
+        assert!(super::read_settings_changed_outside(&path).is_none());
+        // Going back to what Bloom wrote is a change too.
+        std::fs::write(&path, own).unwrap();
+        assert_eq!(super::read_settings_changed_outside(&path).unwrap()["a"], 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn an_encoded_icon_ends_where_its_png_does() {
+        use base64::Engine as _;
+        use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
+        let _com = crate::com::ComGuard::mta();
+        let pixels = [0xff20_4080u32; 16 * 16];
+        let png = unsafe {
+            let bitmap = CreateBitmap(16, 16, 1, 32, Some(pixels.as_ptr().cast()));
+            let uri = super::hbitmap_to_base64(bitmap).unwrap();
+            let _ = DeleteObject(bitmap.into());
+            let encoded = uri.strip_prefix("data:image/png;base64,").unwrap();
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .unwrap()
+        };
+        assert!(png.ends_with(b"IEND\xAE\x42\x60\x82"));
+        assert_eq!(image::load_from_memory(&png).unwrap().width(), 16);
+    }
 
     #[test]
     fn a_window_that_stopped_answering_does_not_hold_the_thumbnails() {
