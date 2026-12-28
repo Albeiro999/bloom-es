@@ -28,6 +28,7 @@ import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
 import { t, useTranslation } from "../i18n";
 import { ControlButtons } from "./ControlButtons";
 import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
+import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
 import { HOTKEY_LABEL_KEYS, MAX_CONTROL_BUTTONS, SEARCH_ENGINES, SEARCH_HOTKEYS } from "./types";
 import type { NotchPanelChoice, useSettings } from "./useSettings";
@@ -183,6 +184,7 @@ export function NotchTab({ settings }: { settings: Settings }) {
 				>
 					<ModeSegments value={notchMode} onChange={settings.setNotchModeValue} />
 				</SettingRow>
+				<DisplayRows kind="notch" settings={settings} />
 				<SettingRow
 					previewId="default-panel"
 					icon={MousePointerClick}

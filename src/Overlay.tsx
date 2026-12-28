@@ -13,16 +13,17 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { motion, AnimatePresence } from "framer-motion";
-import { listen, emit } from "@tauri-apps/api/event";
+import { emit } from "@tauri-apps/api/event";
+import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
 import { useSettingsSync } from "./hooks/useSettingsSync";
+import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { getVersion } from "@tauri-apps/api/app";
 import { fillMirror } from "./hooks/settingsMirror";
 import { hasNews } from "./updater";
 import { t, initI18n, resolveLanguage, setLocale, useTranslation } from "./i18n";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { primaryMonitor } from "@tauri-apps/api/window";
 import { FLOWERS_KEY, parseFlowers } from "./bloomIcons/flowers";
 import { parseIconStyle, parseIconTone } from "./dockIconStyle";
 import type { IconLook } from "./search/ProgramIcon";
@@ -354,6 +355,14 @@ function Splash({ scale }: { scale: number }) {
 
 function OverlayApp() {
 	useTranslation();
+	const monitorContext = useWindowMonitorContext();
+	// Splash, updater and onboarding belong to the primary display's overlay;
+	// overlays on other displays only ever show the HUDs. The base overlay is
+	// bound to the primary display at startup, so it may act before the first
+	// monitor context arrives and never misses early updater events.
+	const isPrimaryOverlay = monitorContext
+		? monitorContext.is_primary
+		: getCurrentWebviewWindow().label === "overlay";
 
 	useEffect(() => {
 		return initTheme();
@@ -603,13 +612,14 @@ function OverlayApp() {
 	}, [tryHuds]);
 
 	useEffect(() => {
+		if (!isPrimaryOverlay) return;
 		const unlisten = listen("open-onboarding", () => {
 			void beginOnboarding();
 		});
 		return () => {
 			void unlisten.then((stop) => stop());
 		};
-	}, [beginOnboarding]);
+	}, [beginOnboarding, isPrimaryOverlay]);
 
 	// Load scale from settings
 	useEffect(() => {
@@ -649,7 +659,11 @@ function OverlayApp() {
 	}, []);
 
 	// ── Splash Detection ──
+	const splashInitializedRef = useRef(false);
 	useEffect(() => {
+		if (splashInitializedRef.current) return;
+		splashInitializedRef.current = true;
+		if (!isPrimaryOverlay) return;
 		let disposed = false;
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		const firstRun = localStorage.getItem("bloom-first-run") === null;
@@ -702,7 +716,7 @@ function OverlayApp() {
 			disposed = true;
 			timers.forEach(clearTimeout);
 		};
-	}, [beginOnboarding, hideAllHuds]);
+	}, [beginOnboarding, hideAllHuds, isPrimaryOverlay]);
 
 	// ── Event Listeners ──
 	useEffect(() => {
@@ -710,7 +724,21 @@ function OverlayApp() {
 		document.addEventListener("contextmenu", preventContext);
 
 		const taken = () => splashActiveRef.current && !tryingHudsRef.current;
-		const volPromise = listen("volume-change", (event: any) => {
+		// Every overlay tracks the current volume/brightness so its slider and
+		// mixer stay accurate, but only the overlay the backend targets
+		// (`overlay-volume` / `overlay-brightness`, the display under the
+		// pointer) pops its HUD.
+		const volStatePromise = listen("volume-change", (event: any) => {
+			const { volume: newVolume, is_muted } = event.payload;
+			setVolume(newVolume);
+			setIsMuted(is_muted);
+		});
+		const brightStatePromise = listen("brightness-change", (event: any) => {
+			const { brightness: newBrightness } = event.payload;
+			setBrightness(newBrightness);
+		});
+
+		const volPromise = listen("overlay-volume", (event: any) => {
 			if (taken() || !volumeOverlayEnabled) return;
 			invoke("hide_native_osd");
 			if (isEcho("volume")) return;
@@ -722,7 +750,7 @@ function OverlayApp() {
 			resetVolumeHide();
 		});
 
-		const brightPromise = listen("brightness-change", (event: any) => {
+		const brightPromise = listen("overlay-brightness", (event: any) => {
 			if (taken() || !brightnessOverlayEnabled) return;
 			invoke("hide_native_osd");
 			if (isEcho("brightness")) return;
@@ -735,7 +763,7 @@ function OverlayApp() {
 		const autoUpdatePromise = listen<{ status: string; progress?: number }>(
 			"auto-update-status",
 			(event) => {
-				if (onboardingActiveRef.current) return;
+				if (!isPrimaryOverlay || onboardingActiveRef.current) return;
 				const { status, progress } = event.payload;
 				setUpdateStatus(status);
 				if (progress !== undefined) setUpdateProgress(progress);
@@ -754,6 +782,8 @@ function OverlayApp() {
 		);
 
 		return () => {
+			volStatePromise.then((fn) => fn());
+			brightStatePromise.then((fn) => fn());
 			volPromise.then((fn) => fn());
 			brightPromise.then((fn) => fn());
 			autoUpdatePromise.then((fn) => fn());
@@ -762,6 +792,7 @@ function OverlayApp() {
 	}, [
 		volumeOverlayEnabled,
 		brightnessOverlayEnabled,
+		isPrimaryOverlay,
 		showHudNow,
 		hideAllHuds,
 		resetVolumeHide,
@@ -853,8 +884,8 @@ function OverlayApp() {
 	const anyHudWanted = wantedHuds.volume || wantedHuds.brightness;
 
 	// ── HUD Layout ──
-	// The slots come from the inputs the mouse hook hit-tests with: the
-	// primary monitor's height in physical px and the webview's pixel ratio
+	// The slots come from the inputs the mouse hook hit-tests with: this
+	// overlay's display height in physical px and the webview's pixel ratio
 	// times `bloom-scale` (see `hudStackFits`). The hook reads the monitor
 	// live; this window can only ask for it, so its reads are numbered
 	// (`nextGeometry`) and a HUD comes on screen only once a read that is
@@ -865,12 +896,17 @@ function OverlayApp() {
 		const request = ++geometryReadRef.current;
 		const ratio = window.devicePixelRatio;
 		dispatchGeometry({ type: "request", request, showing });
-		primaryMonitor()
-			.then((monitor) =>
-				dispatchGeometry({ type: "reply", request, height: monitor?.size.height ?? null, ratio })
+		invoke<{ monitor?: { height?: number } } | null>("get_window_monitor")
+			.then((context) =>
+				dispatchGeometry({
+					type: "reply",
+					request,
+					height: context?.monitor?.height ?? null,
+					ratio
+				})
 			)
 			.catch((error) => {
-				console.error("Could not read the primary monitor", error);
+				console.error("Could not read the window's monitor", error);
 				dispatchGeometry({ type: "reply", request, height: null, ratio });
 			});
 	}, []);
@@ -941,6 +977,13 @@ function OverlayApp() {
 			stopRatio();
 		};
 	}, [readMonitor]);
+
+	// Moving this overlay to another display (or its DPI change) changes the
+	// geometry the HUD layout is based on.
+	const monitorId = monitorContext?.monitor.id ?? null;
+	useEffect(() => {
+		if (monitorId) readMonitor(false);
+	}, [monitorId, readMonitor]);
 
 	// Nothing tells a hidden overlay that the primary monitor changed, so
 	// each showing reads it afresh, after moving the window onto it so the

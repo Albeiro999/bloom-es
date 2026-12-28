@@ -100,7 +100,7 @@
 			"startIcon": "Ícono de Inicio",
 			"startIconCustom": "Ícono personalizado",
 			"groups": "Grupos de apps",
-			"groupsDesc": "Abre varias apps con un solo clic",
+			"groupsDesc": "Varias apps en un solo ícono. También puedes soltar un ícono sobre otro en el Dock",
 			"groupName": "Nombre del grupo",
 			"groupCreate": "Crear grupo",
 			"groupApps_one": "{{count}} app",
@@ -125,7 +125,9 @@
 				"porcelain": "Porcelana",
 				"night": "Noche",
 				"silver": "Plata"
-			}
+			},
+			"perMonitorApps": "Programas por pantalla",
+			"perMonitorAppsDesc": "Cada Dock muestra los programas abiertos en su pantalla; los fijados están en todos"
 		},
 		"notch": {
 			"behavior": "Cuándo se muestra",
@@ -171,7 +173,9 @@
 			"transfers": "Descargas y copias",
 			"transfersDesc": "Su progreso, con la Isla cerrada",
 			"visualizer": "Visualizador de audio",
-			"visualizerDesc": "Barras que siguen la música"
+			"visualizerDesc": "Barras que siguen la música",
+			"mediaAllDisplays": "Música en todas las Islas",
+			"mediaAllDisplaysDesc": "Apagado, solo se ve en la pantalla principal"
 		},
 		"widgets": {
 			"weather": "Clima",
@@ -281,7 +285,9 @@
 					"awake": "Mantener despierta",
 					"dark": "Modo oscuro",
 					"capture": "Captura de pantalla",
-					"lock": "Bloquear pantalla"
+					"lock": "Bloquear pantalla",
+					"night": "Luz nocturna",
+					"power": "Apagar o reiniciar"
 				},
 				"add": "Agregar",
 				"remove": "Quitar",
@@ -514,6 +520,21 @@
 				"title": "Saludo del día",
 				"line": "Una vez al día, al empezar: la fecha, el clima y tus recordatorios."
 			}
+		},
+		"displays": {
+			"showOn": "Pantallas",
+			"primaryDisplay": "Solo la principal",
+			"allDisplays": "Todas",
+			"selectedDisplays": "Las que elijas",
+			"displayName": "Pantalla {{number}}",
+			"primaryBadge": "principal",
+			"selectedHint": "Elige al menos una. Mientras tanto se ve en la pantalla principal.",
+			"notchDescription": "En cuáles se ve la Isla",
+			"dockDescription": "En cuáles se ve el Dock"
+		},
+		"behavior": {
+			"useDefault": "Como arriba ({{mode}})",
+			"behaviorFor": "Comportamiento en {{display}}"
 		}
 	},
 	"dock": {
@@ -586,6 +607,9 @@
 		},
 		"music": {
 			"artAlt": "Portada",
+			"player": "Reproductor {{number}}",
+			"openSourceApp": "Abrir la app que está sonando",
+			"position": "Posición",
 			"volume": "Volumen",
 			"audioOutput": "Salida de audio"
 		},
@@ -670,7 +694,9 @@
 			"lock": "Bloquear pantalla",
 			"outputs": "Salida de audio",
 			"noOutputs": "No encontré salidas de audio",
-			"micMuted": "Micrófono apagado"
+			"micMuted": "Micrófono apagado",
+			"nightLight": "Luz nocturna",
+			"power": "Apagar o reiniciar"
 		},
 		"system": {
 			"title": "Sistema",
@@ -1076,7 +1102,6 @@
 			"open": "Abrir",
 			"eject": "Expulsar",
 			"emptyRecycleBin": "Vaciar papelera",
-			"openGroup": "Abrir grupo",
 			"removeGroup": "Quitar grupo",
 			"groupAppMissing": "No se pudo abrir: {{name}}",
 			"openInExplorer": "Abrir en el Explorador",
@@ -1096,7 +1121,12 @@
 			"computerManagement": "Administración de equipos",
 			"taskManager": "Administrador de tareas",
 			"taskbarSettings": "Configuración de la barra de tareas",
-			"windowsSettings": "Configuración de Windows"
+			"windowsSettings": "Configuración de Windows",
+			"openAll": "Abrir todos",
+			"groupAsFolder": "Desplegar al hacer clic",
+			"groupAtOnce": "Abrir todos al hacer clic",
+			"newFolder": "Carpeta nueva",
+			"groupFull": "En ese grupo ya no entra nada más"
 		},
 		"dockExtras": {
 			"desktop": "Escritorio",

@@ -11,12 +11,18 @@ import {
 	memo,
 	type CSSProperties
 } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { batteryTooltip, type BatteryDetails } from "./batteryTooltip";
-import { createRegionSender, measureElements, notchPillBox, type RegionRect } from "./windowRegion";
+import {
+	createRegionSender,
+	measureElements,
+	measureLayoutElements,
+	notchPillBox,
+	type RegionRect
+} from "./windowRegion";
 import "./App.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
@@ -40,10 +46,25 @@ import {
 	HeadphonesIcon
 } from "./icons";
 import { CompactMediaPlayer } from "./CompactMediaPlayer";
+import { singleFlight } from "./singleFlight";
 import { useWeather } from "./hooks/useWeather";
 import { useSettingsSync } from "./hooks/useSettingsSync";
+import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
+import {
+	DOCK_MONITOR_MODES_KEY,
+	NOTCH_MEDIA_ALL_DISPLAYS_KEY,
+	NOTCH_MONITOR_MODES_KEY,
+	monitorModeOverride,
+	parseMonitorModes,
+	resolveBehaviorMode,
+	serializeMonitorModes,
+	setMonitorModeOverride,
+	type MonitorModeOverrides
+} from "./monitors";
+import { isNotchWindowLabel } from "./windowRole";
 import { t, tCount, resolveLanguage, setLocale, useTranslation, getLocale } from "./i18n";
 import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
+import { useMediaSourceIcon } from "./hooks/useMediaSourceIcon";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { effectiveDockMode, peekAllowed } from "./focusMode";
@@ -67,7 +88,8 @@ import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
 import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
 import { SystemPanel } from "./components/SystemPanel";
-import { ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import { AudioOutputs, ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import { MediaSeekBar } from "./components/MediaSeekBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { levelBefore, NO_LEVEL_BEFORE, type LevelBefore } from "./hudSide";
 import { CaptureCard, type Capture } from "./components/CaptureCard";
@@ -97,7 +119,6 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	Inbox,
-	Music,
 	Zap,
 	Search
 } from "lucide-react";
@@ -482,11 +503,30 @@ interface MediaInfo {
 	is_playing: boolean;
 	has_media: boolean;
 	artwork?: string[];
+	/** AppUserModelID of the app playing media, for the album-art fallback. */
+	source_app?: string | null;
+	/** Which of `players` this is. */
+	player?: string | null;
+	/** Every player with something to show. */
+	players?: string[];
 	position_ms?: number;
 	duration_ms?: number;
 	seek_enabled?: boolean;
 	position_updated_at?: number;
 }
+
+const NO_MEDIA_INFO: MediaInfo = {
+	title: "",
+	artist: "",
+	is_playing: false,
+	has_media: false,
+	artwork: undefined,
+	source_app: null,
+	position_ms: 0,
+	duration_ms: 0,
+	seek_enabled: false,
+	position_updated_at: 0
+};
 
 interface WifiStatus {
 	enabled: boolean;
@@ -643,7 +683,7 @@ const MARQUEE_MIN_DURATION = 5; // floor so short titles don't flicker
 
 const TitleMarquee = ({ title }: { title: string }) => {
 	const textRef = useRef<HTMLSpanElement>(null);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const containerRef = useRef<HTMLSpanElement>(null);
 	const [isOverflowing, setIsOverflowing] = useState(false);
 	const [scrollDistance, setScrollDistance] = useState(0);
 	const [scrollDuration, setScrollDuration] = useState(8);
@@ -669,7 +709,7 @@ const TitleMarquee = ({ title }: { title: string }) => {
 	}, [title]);
 
 	return (
-		<div
+		<span
 			ref={containerRef}
 			className="premium-title-wrap"
 			style={{ width: "100%", overflow: "hidden" }}
@@ -686,12 +726,44 @@ const TitleMarquee = ({ title }: { title: string }) => {
 			>
 				{title}
 			</span>
-		</div>
+		</span>
 	);
 };
 
+/**
+ * Reveals a floating bubble only once the window region that includes it has
+ * been applied. Regions travel over async IPC, so a bubble that animates in
+ * immediately is clipped by the old region for the first frames. While hidden
+ * it stays at its initial pose in the DOM, so the region measured on that
+ * render already covers its settled box.
+ */
+function useRegionGatedReveal(
+	visible: boolean,
+	appliedRegionSeq: number,
+	latestRegionSeq: { current: number }
+): boolean {
+	const [armed, setArmed] = useState(false);
+	useEffect(() => {
+		if (!visible) {
+			if (armed) setArmed(false);
+			return;
+		}
+		if (!armed && appliedRegionSeq >= latestRegionSeq.current) setArmed(true);
+	}, [visible, armed, appliedRegionSeq, latestRegionSeq]);
+	return visible && armed;
+}
+
 function App() {
 	useTranslation();
+	const monitorContext = useWindowMonitorContext();
+	const isPrimaryNotch = monitorContext ? monitorContext.is_primary : true;
+	const monitorId = monitorContext?.monitor.id ?? null;
+	const [mediaAllDisplays, setMediaAllDisplays] = useState(
+		() => localStorage.getItem(NOTCH_MEDIA_ALL_DISPLAYS_KEY) !== "false"
+	);
+	const mediaAllowedHere = mediaAllDisplays || isPrimaryNotch;
+	const mediaAllowedRef = useRef(mediaAllowedHere);
+	mediaAllowedRef.current = mediaAllowedHere;
 
 	useEffect(() => {
 		return initTheme();
@@ -757,12 +829,16 @@ function App() {
 		if (raw === "auto-hide") return "smart";
 		return raw;
 	});
+	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
+	);
+	const effectiveNotchMode = resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
 			if (!focusModeRef.current) {
 				setShowPowerPulse(true);
-				if (notchMode === "peek") triggerEventPeek(4000);
+				if (effectiveNotchMode === "peek") triggerEventPeek(4000);
 				if (powerPulseTimeoutRef.current) clearTimeout(powerPulseTimeoutRef.current);
 				powerPulseTimeoutRef.current = setTimeout(() => {
 					setShowPowerPulse(false);
@@ -770,7 +846,7 @@ function App() {
 			}
 		}
 		prevChargingRef.current = isCharging;
-	}, [isCharging, isReady, notchMode, triggerEventPeek]);
+	}, [isCharging, isReady, effectiveNotchMode, triggerEventPeek]);
 
 	useEffect(() => {
 		// Trigger pulse when dropping below threshold while discharging
@@ -784,7 +860,7 @@ function App() {
 			// pulse later when the mode is turned off.
 			if (!focusModeRef.current) {
 				setShowLowBatteryPulse(true);
-				if (notchMode === "peek") triggerEventPeek(5000);
+				if (effectiveNotchMode === "peek") triggerEventPeek(5000);
 				setTimeout(() => setShowLowBatteryPulse(false), 5000);
 			}
 			lowBatteryPulseShownRef.current = true;
@@ -794,7 +870,7 @@ function App() {
 		if (isCharging || batteryLevel > lowBatteryThreshold) {
 			lowBatteryPulseShownRef.current = false;
 		}
-	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, notchMode, triggerEventPeek]);
+	}, [batteryLevel, isCharging, lowBatteryThreshold, isReady, effectiveNotchMode, triggerEventPeek]);
 
 	// Weather state (managed by useWeather hook)
 
@@ -808,6 +884,53 @@ function App() {
 	});
 	const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
 	const [albumArtKey, setAlbumArtKey] = useState(0);
+	const latestMediaRef = useRef<MediaInfo>(NO_MEDIA_INFO);
+	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
+	const applyMediaInfo = useCallback((info: MediaInfo) => {
+		setIsPlaying(info.is_playing);
+		setMediaInfo((prev) => {
+			const prevArt = prev.artwork?.[0];
+			const nextArt = info.artwork?.[0];
+			const artChanged = prevArt !== nextArt;
+			if (
+				prev.title === info.title &&
+				prev.artist === info.artist &&
+				prev.is_playing === info.is_playing &&
+				prev.has_media === info.has_media &&
+				prev.source_app === info.source_app &&
+				prev.player === info.player &&
+				prev.players?.join() === info.players?.join() &&
+				!artChanged &&
+				prev.position_ms === info.position_ms &&
+				prev.duration_ms === info.duration_ms
+			) {
+				return prev;
+			}
+			if (nextArt) {
+				setAlbumArtUrl((prevUrl) => {
+					if (prevUrl !== nextArt) {
+						setAlbumArtKey((k) => k + 1);
+						return nextArt;
+					}
+					return prevUrl;
+				});
+			} else {
+				setAlbumArtUrl(null);
+			}
+			return info;
+		});
+	}, []);
+
+	// Per-display media: when `bloom-notch-media-all-displays` is off, only
+	// the primary notch shows the media widget and media peeks. Other notches
+	// still track the latest session so turning the option back on is immediate.
+	useEffect(() => {
+		if (mediaAllowedHere) {
+			applyMediaInfo(latestMediaRef.current);
+		} else {
+			applyMediaInfo(NO_MEDIA_INFO);
+		}
+	}, [mediaAllowedHere, applyMediaInfo]);
 	const [volume, setVolume] = useState(0.5);
 	const [isMuted, setIsMuted] = useState(false);
 	// Sliders show 0 while muted, matching the overlay HUD.
@@ -843,6 +966,7 @@ function App() {
 	useEffect(() => {
 		setWindowLabel(getCurrentWebviewWindow().label);
 	}, []);
+	const isNotch = isNotchWindowLabel(windowLabel);
 
 	// A newer Bloom Plus on GitHub: the pill says so once, then a green dot stays.
 	const [showUpdateIndicator, setShowUpdateIndicator] = useState(
@@ -850,8 +974,8 @@ function App() {
 	);
 	const newRelease = useNewRelease(windowLabel === "main" && showUpdateIndicator);
 	const [showUpdatePulse, setShowUpdatePulse] = useState(false);
-	const notchModeForUpdateRef = useRef(notchMode);
-	notchModeForUpdateRef.current = notchMode;
+	const notchModeForUpdateRef = useRef(effectiveNotchMode);
+	notchModeForUpdateRef.current = effectiveNotchMode;
 	useEffect(() => {
 		if (!newRelease) return;
 		setShowUpdatePulse(true);
@@ -911,7 +1035,7 @@ function App() {
 	const [cardOnScreen, setCardOnScreen] = useState(false);
 	const [agentSessionsExpanded, setAgentSessionsExpanded] = useState(false);
 	const agentAlerts = useAgentAlerts(
-		windowLabel === "main",
+		isNotch,
 		!isReady ||
 			!isVisible ||
 			startupAnimating ||
@@ -950,6 +1074,10 @@ function App() {
 		if (raw === "auto-hide") return "smart";
 		return raw;
 	});
+	const [dockMonitorModes, setDockMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(DOCK_MONITOR_MODES_KEY))
+	);
+	const dockModeHere = resolveBehaviorMode(dockMode, dockMonitorModes, monitorId, "smart");
 	const [dockEnabled, setDockEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-enabled") !== "false"
 	);
@@ -970,10 +1098,17 @@ function App() {
 	// The pill's target box in window CSS px, and the sender that applies the
 	// notch window's region (holding earlier regions while it shrinks).
 	const pillTargetRef = useRef<RegionRect | null>(null);
+	// Each region sent gets a sequence number; floating bubbles hold their
+	// entrance until the region sent after they mounted has been applied.
+	const sentRegionSeq = useRef(0);
+	const [appliedRegionSeq, setAppliedRegionSeq] = useState(0);
 	const sendNotchRegion = useMemo(
 		() =>
 			createRegionSender((rects) => {
-				invoke("set_window_region", { rects, scale: window.devicePixelRatio }).catch(() => {});
+				const seq = ++sentRegionSeq.current;
+				invoke("set_window_region", { rects, scale: window.devicePixelRatio })
+					.catch(() => {})
+					.finally(() => setAppliedRegionSeq((applied) => Math.max(applied, seq)));
 			}),
 		[]
 	);
@@ -986,10 +1121,13 @@ function App() {
 		if (pillTargetRef.current) wanted.push(pillTargetRef.current);
 		// Each floating part, padded to cover what it paints outside its box: a
 		// tooltip card's shadow reaches 20px out plus a 6px drop, a bubble's
-		// glow less, and the screen corners nothing.
+		// glow less, and the screen corners nothing. Bubbles animate in from a
+		// scaled/slid first frame, so measure their settled layout box —
+		// otherwise the region keeps only that small initial box and clips the
+		// bubble as it grows out beside the pill.
 		wanted.push(
+			...measureLayoutElements([[".activity-bubble", 16]]),
 			...measureElements([
-				[".activity-bubble", 16],
 				[".status-tooltip", 28],
 				[".screen-corner", 0]
 			])
@@ -1015,8 +1153,8 @@ function App() {
 		!cardOnScreen &&
 		bloomMode !== "search" &&
 		transferNotice === null &&
-		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
-			(notchMode === "peek" && interactionState === "none" && !eventPeek));
+		((effectiveNotchMode === "smart" && isOverlapped && interactionState === "none") ||
+			(effectiveNotchMode === "peek" && interactionState === "none" && !eventPeek));
 
 	useEffect(() => {
 		if (isAnyInteraction) {
@@ -1029,23 +1167,23 @@ function App() {
 	}, [isAnyInteraction]);
 
 	useEffect(() => {
-		if (windowLabel === "main") {
+		if (isNotch) {
 			invoke("set_notch_hovered", { hovered: isNotchHovered }).catch(() => {});
 		}
-	}, [isNotchHovered, windowLabel]);
+	}, [isNotchHovered, isNotch]);
 
 	// Tell the backend whether the notch is actually on screen so a hidden
 	// notch (smart/peek mode) stays click-through instead of swallowing clicks
 	// in its footprint.
 	useEffect(() => {
-		if (windowLabel === "main") {
+		if (isNotch) {
 			invoke("set_notch_visible", { visible: isVisible && !isHidden }).catch(() => {});
 		}
-	}, [isVisible, isHidden, windowLabel]);
+	}, [isVisible, isHidden, isNotch]);
 
 	useEffect(() => {
 		const updateRect = () => {
-			if (bloomRef.current && windowLabel === "main") {
+			if (bloomRef.current && isNotch) {
 				// Activity bubbles sit beside the pill and must stay clickable too.
 				const rects = [
 					bloomRef.current,
@@ -1083,7 +1221,7 @@ function App() {
 			window.removeEventListener("resize", updateRect);
 			observer.disconnect();
 		};
-	}, [isExpanded, isHidden, windowLabel, scale]);
+	}, [isExpanded, isHidden, windowLabel, scale, monitorId]);
 
 	useEffect(() => {
 		if (!windowLabel) return;
@@ -1093,6 +1231,8 @@ function App() {
 			setIsReady(true);
 			setIsImpacted(true);
 			setIsExpanded(true);
+			// Built after the main one's: it needs its own drop target.
+			if (isNotchWindowLabel(windowLabel)) invoke("setup_shelf_drop").catch(() => {});
 			return;
 		}
 
@@ -1234,7 +1374,7 @@ function App() {
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
 	const connectedDevices = useConnectedDevices(
-		windowLabel === "main" && settingsDevicesPanelEnabled
+		isNotch && settingsDevicesPanelEnabled
 	);
 	const [settingsTimerSoundEnabled, setSettingsTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
@@ -1346,6 +1486,8 @@ function App() {
 		() => (localStorage.getItem("bloom-media-layout") as "classic" | "compact") || "classic"
 	);
 	const [compactVolumeExpanded, setCompactVolumeExpanded] = useState(false);
+	// The player gives its place to the list of audio outputs.
+	const [choosingOutput, setChoosingOutput] = useState(false);
 	const [lyricsShown, setLyricsShown] = useState(false);
 
 	// Weather hook
@@ -1422,6 +1564,16 @@ function App() {
 					const mapped = nMode === "auto-hide" ? "smart" : nMode;
 					setNotchMode(mapped);
 				}
+				setNotchMonitorModes(parseMonitorModes(getVal(NOTCH_MONITOR_MODES_KEY, "{}")));
+
+				const rawDockMode = getVal("bloom-dock-mode", "smart") as string;
+				const loadedDockMode = rawDockMode === "auto-hide" ? "smart" : rawDockMode;
+				setDockMode(loadedDockMode);
+				setDockMonitorModes(parseMonitorModes(getVal(DOCK_MONITOR_MODES_KEY, "{}")));
+				setDockEnabled(getVal("bloom-dock-enabled", "true") === "true");
+				setMediaAllDisplays(
+					getVal(NOTCH_MEDIA_ALL_DISPLAYS_KEY, "true") !== "false"
+				);
 
 				if (windowLabel === "main") {
 					const firstRun = localStorage.getItem("bloom-first-run") === null;
@@ -1429,10 +1581,6 @@ function App() {
 						// Startup is an explicit choice in first-time setup.
 						localStorage.setItem("bloom-first-run", "done");
 					}
-					const rawDockMode = getVal("bloom-dock-mode", "smart") as string;
-					const dockMode = rawDockMode === "auto-hide" ? "smart" : rawDockMode;
-					setDockMode(dockMode);
-					setDockEnabled(getVal("bloom-dock-enabled", "true") === "true");
 					const storedVersion = localStorage.getItem("bloom-app-version");
 					let waitForSplash = firstRun || storedVersion === null;
 					if (!waitForSplash) {
@@ -1559,6 +1707,15 @@ function App() {
 				set: (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
 				defaultValue: "fixed"
 			},
+			[NOTCH_MONITOR_MODES_KEY]: {
+				set: (value) => setNotchMonitorModes(parseMonitorModes(value)),
+				defaultValue: "{}"
+			},
+			[DOCK_MONITOR_MODES_KEY]: {
+				set: (value) => setDockMonitorModes(parseMonitorModes(value)),
+				defaultValue: "{}"
+			},
+			[NOTCH_MEDIA_ALL_DISPLAYS_KEY]: { set: setMediaAllDisplays, defaultValue: true },
 			"bloom-status-widgets": {
 				set: (value) => {
 					try {
@@ -1705,7 +1862,9 @@ function App() {
 			return [];
 		}
 	});
+	// Every Island shares the storage: only the main one writes what is kept.
 	useEffect(() => {
+		if (windowLabel !== "main") return;
 		try {
 			if (shelfPersist) {
 				localStorage.setItem("bloom-shelf-items", JSON.stringify(shelfItems));
@@ -1715,7 +1874,7 @@ function App() {
 		} catch {
 			/* storage full or unavailable — shelf just won't persist */
 		}
-	}, [shelfItems, shelfPersist]);
+	}, [windowLabel, shelfItems, shelfPersist]);
 
 	// Clipboard history. The backend reports every copy, so the list fills up even
 	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
@@ -1728,7 +1887,7 @@ function App() {
 	const clipboardEnabledRef = useRef(settingsClipboardPanelEnabled);
 	clipboardEnabledRef.current = settingsClipboardPanelEnabled;
 	useEffect(() => {
-		if (windowLabel !== "main") return;
+		if (!isNotch) return;
 		const unlisten = listen<{ text: string }>("clipboard-changed", ({ payload }) => {
 			if (!clipboardEnabledRef.current) return;
 			setClipboardItems((prev) => pushEntry(prev, payload.text));
@@ -1736,11 +1895,12 @@ function App() {
 		return () => {
 			unlisten.then((f) => f());
 		};
-	}, [windowLabel]);
+	}, [isNotch]);
 	useEffect(() => {
 		if (!settingsClipboardPanelEnabled) setClipboardItems([]);
 	}, [settingsClipboardPanelEnabled]);
 	useEffect(() => {
+		if (windowLabel !== "main") return;
 		try {
 			if (clipboardPersist && settingsClipboardPanelEnabled) {
 				localStorage.setItem("bloom-clipboard-history", JSON.stringify(clipboardItems));
@@ -1750,7 +1910,7 @@ function App() {
 		} catch {
 			/* storage full or unavailable — history just won't persist */
 		}
-	}, [clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
+	}, [windowLabel, clipboardItems, clipboardPersist, settingsClipboardPanelEnabled]);
 	const pasteClipboardEntry = (text: string) => {
 		releaseNotchHover();
 		invoke("paste_text", { text }).catch(console.error);
@@ -2220,8 +2380,8 @@ function App() {
 		if (announcementShownRef.current === announcement.id) return;
 		announcementShownRef.current = announcement.id;
 		setBloomMode("announcement");
-		if (notchMode === "peek") triggerEventPeek(6000);
-	}, [announcement, announcementDismissed, focusMode, notchMode, triggerEventPeek]);
+		if (effectiveNotchMode === "peek") triggerEventPeek(6000);
+	}, [announcement, announcementDismissed, focusMode, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave the announcement view once it is dismissed (or gone).
 	useEffect(() => {
@@ -2508,10 +2668,10 @@ function App() {
 		const finished = timerOn && isTimerFinished;
 		if (finished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
-			if (notchMode === "peek") triggerEventPeek(6000, true);
+			if (effectiveNotchMode === "peek") triggerEventPeek(6000, true);
 		}
 		prevTimerFinishedRef.current = finished;
-	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, notchMode, triggerEventPeek]);
+	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, effectiveNotchMode, triggerEventPeek]);
 
 	const lastTrackRef = useRef<string | null>(null);
 	const lastPlayingRef = useRef<boolean>(false);
@@ -2545,6 +2705,15 @@ function App() {
 		musicActivity && (timerActive || !!agentAlert) && !isOpen && isVisible && !isHidden;
 	const showShelfBubble =
 		shelfItems.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
+	const agentBubbleVisible =
+		visibleUnread.length > 0 && !agentSessionsExpanded && !isOpen && isVisible && !isHidden;
+	const musicBubbleRevealed = useRegionGatedReveal(showMusicBubble, appliedRegionSeq, sentRegionSeq);
+	const shelfBubbleRevealed = useRegionGatedReveal(showShelfBubble, appliedRegionSeq, sentRegionSeq);
+	const agentBubbleRevealed = useRegionGatedReveal(
+		agentBubbleVisible,
+		appliedRegionSeq,
+		sentRegionSeq
+	);
 	restingModeRef.current = collapsedMode;
 	bloomModeRef.current = bloomMode;
 
@@ -2823,13 +2992,13 @@ function App() {
 		const justStartedPlaying = isPlaying && !lastPlayingRef.current;
 
 		// Peek notch on media events (play start or track change)
-		if (notchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
+		if (effectiveNotchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
 			triggerEventPeek(3000);
 		}
 
 		lastTrackRef.current = mediaInfo.title;
 		lastPlayingRef.current = isPlaying;
-	}, [isPlaying, mediaInfo.title, notchMode, triggerEventPeek]);
+	}, [isPlaying, mediaInfo.title, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave a panel that has just been turned off in Settings.
 	useEffect(() => {
@@ -2874,7 +3043,7 @@ function App() {
 		setDeviceAlert({ ...alert, runId: Date.now() });
 		setDeviceAlertOnScreen(true);
 		setBloomMode("device");
-		if (notchMode === "peek") triggerEventPeek(duration);
+		if (effectiveNotchMode === "peek") triggerEventPeek(duration);
 		if (deviceAlertTimerRef.current) clearTimeout(deviceAlertTimerRef.current);
 		deviceAlertTimerRef.current = setTimeout(() => {
 			const next = deviceAlertQueueRef.current.shift();
@@ -2898,7 +3067,7 @@ function App() {
 	}, []);
 
 	useEffect(() => {
-		if (windowLabel !== "main") return;
+		if (!isNotch) return;
 		const unlistenConnection = listen<BluetoothConnection>(
 			"bluetooth-connection",
 			({ payload }) => {
@@ -2962,7 +3131,7 @@ function App() {
 			unlistenJack.then((f) => f());
 			unlistenBuds.then((f) => f());
 		};
-	}, [windowLabel, showDeviceAlert]);
+	}, [isNotch, showDeviceAlert]);
 
 	// In a dev build, any drawing can be shown from the console, e.g.
 	// __bloomDeviceAlert("stem-buds", "AirPods Pro", true, 82), and a late
@@ -3275,49 +3444,15 @@ function App() {
 		const unlisten = listen<MediaInfo>("media-update", (event) => {
 			const info = event.payload;
 			if (!info) return;
-
-			setMediaInfo((prev) => {
-				// Find if artwork changed by checking the first element
-				const prevArt = prev.artwork?.[0];
-				const nextArt = info.artwork?.[0];
-				const artChanged = prevArt !== nextArt;
-
-				if (
-					prev.title === info.title &&
-					prev.artist === info.artist &&
-					prev.is_playing === info.is_playing &&
-					prev.has_media === info.has_media &&
-					!artChanged &&
-					prev.position_ms === info.position_ms &&
-					prev.duration_ms === info.duration_ms
-				) {
-					return prev;
-				}
-
-				// Update playing state separately for the hook triggers
-				setIsPlaying(info.is_playing);
-
-				if (info.artwork && info.artwork.length > 0) {
-					const newArt = info.artwork[0];
-					setAlbumArtUrl((prev) => {
-						if (prev !== newArt) {
-							setAlbumArtKey((k) => k + 1);
-							return newArt;
-						}
-						return prev;
-					});
-				} else {
-					setAlbumArtUrl(null);
-				}
-
-				return info;
-			});
+			latestMediaRef.current = info;
+			if (!mediaAllowedRef.current) return;
+			applyMediaInfo(info);
 		});
 
 		return () => {
 			unlisten.then((fn) => fn());
 		};
-	}, []);
+	}, [applyMediaInfo]);
 
 	// Media controls via Tauri commands
 	/* Unused saveAndBroadcast removed to fix TS build error */
@@ -3345,6 +3480,20 @@ function App() {
 			console.error("Failed to skip previous:", e);
 		}
 	}, []);
+
+	// Brings the app playing the displayed media to the front. The backend
+	// targets the very session shown here; repeat clicks while it runs are ignored.
+	const openMediaSource = useMemo(
+		() =>
+			singleFlight(async () => {
+				try {
+					await invoke("open_media_source_app");
+				} catch (e) {
+					console.error("Failed to open the media source app:", e);
+				}
+			}),
+		[]
+	);
 
 	// Slide-push animation for prev/next buttons
 	const prevFront = useAnimation();
@@ -3513,11 +3662,24 @@ function App() {
 		handleBrightnessChange(currentBrightness > 0 ? 0 : brightnessLevel.current.before.percent);
 	};
 
+	// Where this display has a mode of its own (Settings), that is the one changed.
 	const changeDockMode = (mode: DisplayMode) => {
+		if (monitorId && monitorModeOverride(dockMonitorModes, monitorId)) {
+			const modes = setMonitorModeOverride(dockMonitorModes, monitorId, mode);
+			setDockMonitorModes(modes);
+			saveSetting(DOCK_MONITOR_MODES_KEY, serializeMonitorModes(modes));
+			return;
+		}
 		setDockMode(mode);
 		saveSetting("bloom-dock-mode", mode);
 	};
 	const changeNotchMode = (mode: DisplayMode) => {
+		if (monitorId && monitorModeOverride(notchMonitorModes, monitorId)) {
+			const modes = setMonitorModeOverride(notchMonitorModes, monitorId, mode);
+			setNotchMonitorModes(modes);
+			saveSetting(NOTCH_MONITOR_MODES_KEY, serializeMonitorModes(modes));
+			return;
+		}
 		setNotchMode(mode);
 		saveSetting("bloom-notch-mode", mode);
 	};
@@ -3820,6 +3982,7 @@ function App() {
 		return w;
 	};
 
+	const severalPlayers = (mediaInfo.players?.length ?? 0) > 1;
 	const getDynamicHeight = () => {
 		if (!isExpanded || !isVisible || isHidden) {
 			return isImpacted ? 28.9 : 44.2;
@@ -3858,7 +4021,10 @@ function App() {
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
-			let h = mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120;
+			if (choosingOutput) return 170;
+			let h = mediaLayout === "compact" ? 116 : 120;
+			if (hasProgressBar) h += mediaLayout === "compact" ? 16 : 22;
+			if (severalPlayers) h += 8;
 			if (mediaLayout === "compact") {
 				if (compactVolumeExpanded) h += 36;
 			}
@@ -3928,6 +4094,9 @@ function App() {
 			setCompactVolumeExpanded(false);
 		}
 	}, [isHovered, mediaLayout, bloomMode]);
+	useEffect(() => {
+		if (!isOpen || bloomMode !== "music") setChoosingOutput(false);
+	}, [isOpen, bloomMode]);
 
 	// The pill's target geometry: the animation springs toward it, and the
 	// window region below is cut from it, so the region is already at the
@@ -3953,9 +4122,10 @@ function App() {
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
 	// these rectangles the window takes no clicks, whatever its click-through
-	// state. Sent after every render, but only when the region changes.
-	useEffect(() => {
-		if (windowLabel === "main") updateNotchRegion();
+	// state. Sent before paint after every render, but only when the region
+	// changes.
+	useLayoutEffect(() => {
+		if (isNotch) updateNotchRegion();
 	});
 
 	// Every panel comes and goes the same way, and a failure inside one leaves the
@@ -4137,17 +4307,22 @@ function App() {
 									{isOpen && isMusicMode && !isCalendarMode ? (
 										<motion.div
 											key="expanded-music"
-											className="expanded-music-container"
+											className={`expanded-music-container${severalPlayers && !choosingOutput ? " has-players" : ""}`}
 											initial={{ opacity: 0, scale: 0.98 }}
 											animate={{ opacity: 1, scale: 1 }}
 											exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
 											transition={{ type: "spring", stiffness: 500, damping: 30 }}
 										>
-											{mediaLayout === "compact" ? (
+											{choosingOutput ? (
+												<div className="cc cc-in-player" onClick={(e) => e.stopPropagation()}>
+													<AudioOutputs onClose={() => setChoosingOutput(false)} />
+												</div>
+											) : mediaLayout === "compact" ? (
 												<CompactMediaPlayer
 													mediaInfo={mediaInfo}
 													albumArtUrl={albumArtUrl}
 													albumArtKey={albumArtKey}
+													sourceAppIcon={sourceAppIcon}
 													isPlaying={isPlaying}
 													visualizerEnabled={settingsVisualizerEnabled}
 													volume={displayVolume}
@@ -4162,42 +4337,23 @@ function App() {
 													onAnimatePrev={animatePrev}
 													onAnimateNext={animateNext}
 													lyrics={lyrics}
-													onLayoutChange={(layout) => {
-														setMediaLayout(layout);
-														localStorage.setItem("bloom-media-layout", layout);
-														invoke("save_setting", {
-															key: "bloom-media-layout",
-															value: layout
-														}).catch(console.error);
-														window.dispatchEvent(
-															new CustomEvent("settings-changed", {
-																detail: { key: "media-layout", value: layout }
-															})
-														);
-													}}
+													onOpenSource={openMediaSource}
+													onChooseOutput={() => setChoosingOutput(true)}
 												/>
 											) : (
 												<div className="compact-premium-layout">
 													<div className="album-art-section">
-														<motion.div
-															className="premium-album-art"
+														<motion.button
+															type="button"
+															className="premium-album-art media-source-btn"
 															whileHover={{ scale: 1.05 }}
 															whileTap={{ scale: 0.95 }}
+															aria-label={t("notch.music.openSourceApp")}
+															title={t("notch.music.openSourceApp")}
 															onClick={(e) => {
 																e.stopPropagation();
-																setMediaLayout("compact");
-																localStorage.setItem("bloom-media-layout", "compact");
-																invoke("save_setting", {
-																	key: "bloom-media-layout",
-																	value: "compact"
-																}).catch(console.error);
-																window.dispatchEvent(
-																	new CustomEvent("settings-changed", {
-																		detail: { key: "media-layout", value: "compact" }
-																	})
-																);
+																openMediaSource();
 															}}
-															style={{ cursor: "pointer" }}
 														>
 															<AnimatePresence mode="wait" initial={false}>
 																{albumArtUrl ? (
@@ -4220,20 +4376,40 @@ function App() {
 																		exit={{ rotateY: -90, opacity: 0 }}
 																		transition={{ duration: 0.3, ease: "easeInOut" }}
 																	>
-																		<MusicNoteIcon size={32} className="music-placeholder-svg" />
+																		{sourceAppIcon ? (
+																			<img
+																				src={sourceAppIcon}
+																				alt=""
+																				className="media-source-logo"
+																				draggable={false}
+																			/>
+																		) : (
+																			<MusicNoteIcon size={32} className="music-placeholder-svg" />
+																		)}
 																	</motion.div>
 																)}
 															</AnimatePresence>
-														</motion.div>
+														</motion.button>
 													</div>
 
 													<div className="metadata-controls-section-middle">
 														<div className="track-header-row">
-															<div className="track-info-middle">
+															<button
+																type="button"
+																className="track-info-middle media-source-btn"
+																title={t("notch.music.openSourceApp")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	openMediaSource();
+																}}
+															>
 																<TitleMarquee title={mediaInfo.title} />
 																<span className="premium-artist">{mediaInfo.artist}</span>
 																{lyrics}
-															</div>
+																<span className="sr-only">
+																	{t("notch.music.openSourceApp")}
+																</span>
+															</button>
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
 																	<div className="header-visualizer">
@@ -4244,7 +4420,7 @@ function App() {
 																	className="classic-audio-output-btn"
 																	onClick={(e) => {
 																		e.stopPropagation();
-																		invoke("open_sound_settings").catch(() => {});
+																		setChoosingOutput(true);
 																	}}
 																	whileTap={{ scale: 0.9 }}
 																	title={t("notch.music.audioOutput")}
@@ -4374,6 +4550,8 @@ function App() {
 															</motion.button>
 														</div>
 
+														<MediaSeekBar mediaInfo={mediaInfo} isPlaying={isPlaying} />
+
 														<div className="volume-slider-container">
 															<VolumeLowIcon size={12} style={{ opacity: 0.5 }} />
 															<div className="slider-track-premium">
@@ -4397,6 +4575,23 @@ function App() {
 															<VolumeHighIcon size={14} style={{ opacity: 0.5 }} />
 														</div>
 													</div>
+												</div>
+											)}
+											{!choosingOutput && severalPlayers && (
+												<div className="media-players">
+													{mediaInfo.players?.map((player, i) => (
+														<button
+															key={player}
+															type="button"
+															aria-pressed={player === mediaInfo.player}
+															aria-label={t("notch.music.player", { number: i + 1 })}
+															title={t("notch.music.player", { number: i + 1 })}
+															onClick={(e) => {
+																e.stopPropagation();
+																invoke("media_select", { player }).catch(console.error);
+															}}
+														/>
+													))}
 												</div>
 											)}
 										</motion.div>
@@ -4655,7 +4850,16 @@ function App() {
 																								exit={{ rotateY: -90, opacity: 0 }}
 																								transition={{ duration: 0.25, ease: "easeInOut" }}
 																							>
-																								<MusicNoteIcon className="music-placeholder-svg-small" />
+																								{sourceAppIcon ? (
+																									<img
+																										src={sourceAppIcon}
+																										alt=""
+																										className="media-source-logo"
+																										draggable={false}
+																									/>
+																								) : (
+																									<MusicNoteIcon className="music-placeholder-svg-small" />
+																								)}
 																							</motion.div>
 																						)}
 																					</AnimatePresence>
@@ -4696,8 +4900,8 @@ function App() {
 									<ControlCenter
 										wifi={wifiStatus}
 										bluetooth={{ enabled: bluetoothEnabled, connectedNames: btConnectedNames }}
-										dockMode={dockMode}
-										notchMode={notchMode}
+										dockMode={dockModeHere}
+										notchMode={effectiveNotchMode}
 										focusMode={focusMode}
 										batterySaver={batterySaverEnabled}
 										volume={displayVolume}
@@ -5267,34 +5471,30 @@ function App() {
 					</AnimatePresence>
 				</motion.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
-					{visibleUnread.length > 0 &&
-						!agentSessionsExpanded &&
-						!isOpen &&
-						isVisible &&
-						!isHidden && (
-							<motion.button
-								ref={agentBubbleRef}
-								type="button"
-								className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
-								style={{
-									right: "50%",
-									marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
-								}}
-								initial={{ opacity: 0 }}
-								animate={{ opacity: 1 }}
-								exit={{ opacity: 0 }}
-								onAnimationComplete={() => reportNotchRect.current()}
-								aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
-								title={tCount("agentActivity.unreadBadge", visibleUnread.length)}
-								onClick={(event) => {
-									event.stopPropagation();
-									agentAlerts.focus(visibleUnread[0]);
-								}}
-							>
-								<AgentLogo agent={visibleUnread[0].agent} />
-								<span>{visibleUnread.length}</span>
-							</motion.button>
-						)}
+					{agentBubbleVisible && (
+						<motion.button
+							ref={agentBubbleRef}
+							type="button"
+							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
+							style={{
+								right: "50%",
+								marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
+							}}
+							initial={{ opacity: 0 }}
+							animate={{ opacity: agentBubbleRevealed ? 1 : 0 }}
+							exit={{ opacity: 0 }}
+							onAnimationComplete={() => reportNotchRect.current()}
+							aria-label={tCount("agentActivity.unreadBadge", visibleUnread.length)}
+							title={tCount("agentActivity.unreadBadge", visibleUnread.length)}
+							onClick={(event) => {
+								event.stopPropagation();
+								agentAlerts.focus(visibleUnread[0]);
+							}}
+						>
+							<AgentLogo agent={visibleUnread[0].agent} />
+							<span>{visibleUnread.length}</span>
+						</motion.button>
+					)}
 				</AnimatePresence>
 				{/* The shelf's items, as a bubble on the left of the collapsed pill */}
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
@@ -5308,7 +5508,11 @@ function App() {
 							// Anchored at the pill's centre, offset past its left edge.
 							style={{ right: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
-							animate={{ opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }}
+							animate={
+								shelfBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }
+									: { opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }
+							}
 							exit={{ opacity: 0, scale: 0.4, x: 28 }}
 							transition={{
 								type: "spring",
@@ -5344,7 +5548,11 @@ function App() {
 							// Anchored at the pill's centre, offset past its right edge.
 							style={{ left: "50%" }}
 							initial={{ opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }}
-							animate={{ opacity: 1, scale: 1, x: 0, marginLeft: getDynamicWidth() / 2 + 8 }}
+							animate={
+								musicBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0, marginLeft: getDynamicWidth() / 2 + 8 }
+									: { opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }
+							}
 							exit={{ opacity: 0, scale: 0.4, x: -28 }}
 							transition={{
 								type: "spring",
@@ -5361,8 +5569,10 @@ function App() {
 						>
 							{settingsAlbumArtEnabled && albumArtUrl ? (
 								<img src={albumArtUrl} alt="" draggable={false} />
+							) : sourceAppIcon ? (
+								<img src={sourceAppIcon} alt="" className="media-source-logo" draggable={false} />
 							) : (
-								<Music size={14} strokeWidth={2.2} />
+								<MusicNoteIcon size={16} />
 							)}
 						</motion.button>
 					)}

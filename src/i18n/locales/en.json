@@ -74,6 +74,17 @@
 			"animatedAurora": "Aurora",
 			"animatedPulse": "Pulse"
 		},
+		"displays": {
+			"showOn": "Displays",
+			"primaryDisplay": "Main only",
+			"allDisplays": "All",
+			"selectedDisplays": "The ones you choose",
+			"displayName": "Display {{number}}",
+			"primaryBadge": "main",
+			"selectedHint": "Choose at least one. Until then it shows on the main display.",
+			"notchDescription": "Where the Island shows",
+			"dockDescription": "Where the Dock shows"
+		},
 		"dock": {
 			"enabled": "Bloom Dock",
 			"enabledDesc": "Replace Windows taskbar",
@@ -100,7 +111,7 @@
 			"startIcon": "Start Menu Icon",
 			"startIconCustom": "Custom icon",
 			"groups": "App groups",
-			"groupsDesc": "Open several apps with one click",
+			"groupsDesc": "Several apps under one icon. You can also drop one icon on another in the Dock",
 			"groupName": "Group name",
 			"groupCreate": "Create group",
 			"groupApps_one": "{{count}} app",
@@ -125,7 +136,9 @@
 				"porcelain": "Porcelain",
 				"night": "Night",
 				"silver": "Silver"
-			}
+			},
+			"perMonitorApps": "Apps by display",
+			"perMonitorAppsDesc": "Each Dock shows the apps open on its display; pinned ones are on all of them"
 		},
 		"notch": {
 			"behavior": "Island Behavior",
@@ -171,7 +184,9 @@
 			"transfers": "Downloads and copies",
 			"transfersDesc": "Their progress, with the Island closed",
 			"visualizer": "Audio visualizer",
-			"visualizerDesc": "Animated bars that follow the music"
+			"visualizerDesc": "Animated bars that follow the music",
+			"mediaAllDisplays": "Music on every Island",
+			"mediaAllDisplaysDesc": "Off, it only shows on the main display"
 		},
 		"widgets": {
 			"weather": "Weather",
@@ -281,7 +296,9 @@
 					"awake": "Keep awake",
 					"dark": "Dark mode",
 					"capture": "Screenshot",
-					"lock": "Lock screen"
+					"lock": "Lock screen",
+					"night": "Night light",
+					"power": "Power"
 				},
 				"add": "Add",
 				"remove": "Take away",
@@ -514,6 +531,10 @@
 				"title": "Good morning",
 				"line": "Once a day, as you start: the date, the weather and your reminders."
 			}
+		},
+		"behavior": {
+			"useDefault": "As above ({{mode}})",
+			"behaviorFor": "Behavior on {{display}}"
 		}
 	},
 	"dock": {
@@ -586,6 +607,9 @@
 		},
 		"music": {
 			"artAlt": "Art",
+			"position": "Position",
+			"player": "Player {{number}}",
+			"openSourceApp": "Open the app playing this",
 			"volume": "Volume",
 			"audioOutput": "Audio Output"
 		},
@@ -670,7 +694,9 @@
 			"lock": "Lock screen",
 			"outputs": "Audio output",
 			"noOutputs": "No audio outputs found",
-			"micMuted": "Microphone off"
+			"micMuted": "Microphone off",
+			"nightLight": "Night light",
+			"power": "Power"
 		},
 		"system": {
 			"title": "System",
@@ -1076,7 +1102,6 @@
 			"open": "Open",
 			"eject": "Eject",
 			"emptyRecycleBin": "Empty Recycle Bin",
-			"openGroup": "Open group",
 			"removeGroup": "Remove group",
 			"groupAppMissing": "Couldn't open: {{name}}",
 			"openInExplorer": "Open in File Explorer",
@@ -1096,7 +1121,12 @@
 			"computerManagement": "Computer Management",
 			"taskManager": "Task Manager",
 			"taskbarSettings": "Taskbar Settings",
-			"windowsSettings": "Windows Settings"
+			"windowsSettings": "Windows Settings",
+			"openAll": "Open all",
+			"groupAsFolder": "Unfold on click",
+			"groupAtOnce": "Open all on click",
+			"newFolder": "New folder",
+			"groupFull": "That group has no more room"
 		},
 		"dockExtras": {
 			"desktop": "Desktop",

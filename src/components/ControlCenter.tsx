@@ -15,12 +15,14 @@ import {
 	Moon,
 	PanelBottom,
 	PanelTop,
+	Power,
 	RotateCw,
 	Settings,
 	Sun,
 	SunDim,
 	SunMedium,
 	SunMoon,
+	Sunset,
 	Volume,
 	Volume1,
 	Volume2,
@@ -38,6 +40,7 @@ import {
 	DEFAULT_CONTROL_BUTTONS,
 	MAX_CONTROL_BUTTONS
 } from "../settings/types";
+import { CLOSES_ALL } from "../search/sources";
 import "./ControlCenter.css";
 
 export type DisplayMode = "fixed" | "smart" | "peek";
@@ -78,6 +81,8 @@ interface QuickState {
 	mic_muted: boolean | null;
 	keep_awake: boolean;
 	dark_mode: boolean;
+	/** Null when Windows doesn't let it be controlled: the button is not there. */
+	night_light: boolean | null;
 }
 
 interface AudioOutput {
@@ -321,7 +326,7 @@ function ModePicker({
 }
 
 /** Where the sound plays, in place of the rest of the panel. */
-function AudioOutputs({ onClose }: { onClose: () => void }) {
+export function AudioOutputs({ onClose }: { onClose: () => void }) {
 	const [outputs, setOutputs] = useState<AudioOutput[] | null>(null);
 	useEffect(() => {
 		invoke<AudioOutput[]>("get_audio_outputs")
@@ -358,6 +363,42 @@ function AudioOutputs({ onClose }: { onClose: () => void }) {
 	);
 }
 
+const POWER_ACTIONS = ["sleep", "signOut", "restart", "shutDown"] as const;
+
+/** Sleep and the ones that close everything, which ask once more. */
+function PowerActions({ onClose }: { onClose: () => void }) {
+	const [asked, setAsked] = useState<string | null>(null);
+	const askedAt = useRef(0);
+	const choose = (action: (typeof POWER_ACTIONS)[number]) => {
+		// A double press is not a second answer.
+		if (CLOSES_ALL.includes(action)) {
+			if (asked !== action) {
+				askedAt.current = performance.now();
+				return setAsked(action);
+			}
+			if (performance.now() - askedAt.current < 500) return;
+		}
+		void run("power_action", { action });
+		onClose();
+	};
+	return (
+		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.power")}>
+			<button type="button" className="cc-sheet-back" autoFocus onClick={onClose}>
+				<ChevronLeft size={15} strokeWidth={2.2} />
+				{t("notch.commandCenter.power")}
+			</button>
+			<div className="cc-sheet-list qp-list">
+				{POWER_ACTIONS.map((action) => (
+					<button key={action} type="button" onClick={() => choose(action)}>
+						<span>{t(`notch.search.actions.${action}.label`)}</span>
+						{asked === action && <strong role="status">{t("notch.search.confirm")}</strong>}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
+
 export function ControlCenter(props: ControlCenterProps) {
 	useTranslation();
 	const { wifi, bluetooth, volume, brightness } = props;
@@ -370,7 +411,7 @@ export function ControlCenter(props: ControlCenterProps) {
 			defaultValue: DEFAULT_CONTROL_BUTTONS
 		}
 	});
-	const [choosingOutput, setChoosingOutput] = useState(false);
+	const [sheet, setSheet] = useState<"outputs" | "power" | null>(null);
 	const [quick, setQuick] = useState<QuickState | null>(null);
 	useEffect(() => {
 		invoke<QuickState>("get_quick_state")
@@ -470,8 +511,24 @@ export function ControlCenter(props: ControlCenterProps) {
 				window.setTimeout(() => run("start_screenshot"), 400);
 			}
 		},
-		lock: { icon: Lock, label: t("notch.commandCenter.lock"), act: () => run("lock_windows") }
+		lock: { icon: Lock, label: t("notch.commandCenter.lock"), act: () => run("lock_windows") },
+		night: {
+			icon: Sunset,
+			label: t("notch.commandCenter.nightLight"),
+			on: quick?.night_light === true,
+			act: () =>
+				change({ night_light: !quick?.night_light }, "set_night_light", {
+					on: !quick?.night_light
+				}),
+			more: () => run("open_app", { appName: "ms-settings:nightlight" })
+		},
+		power: {
+			icon: Power,
+			label: t("notch.commandCenter.power"),
+			act: () => setSheet("power")
+		}
 	};
+	const shown = buttons.filter((id) => id !== "night" || quick?.night_light != null);
 
 	const volumePercent = Math.round(volume * 100);
 	const VolumeIcon =
@@ -479,10 +536,14 @@ export function ControlCenter(props: ControlCenterProps) {
 	const BrightnessIcon = brightness < 34 ? SunDim : brightness < 67 ? SunMedium : Sun;
 	const names = bluetooth.connectedNames;
 
-	if (choosingOutput) {
+	if (sheet) {
 		return (
 			<div className="cc" onClick={(e) => e.stopPropagation()}>
-				<AudioOutputs onClose={() => setChoosingOutput(false)} />
+				{sheet === "outputs" ? (
+					<AudioOutputs onClose={() => setSheet(null)} />
+				) : (
+					<PowerActions onClose={() => setSheet(null)} />
+				)}
 			</div>
 		);
 	}
@@ -502,7 +563,7 @@ export function ControlCenter(props: ControlCenterProps) {
 					toggleLabel={t(volume > 0 ? "ui.app.muteVolume" : "ui.app.restoreVolume")}
 					onPercent={(percent) => props.onVolume(percent / 100)}
 					onToggle={props.onToggleMute}
-					more={{ label: t("notch.commandCenter.outputs"), onOpen: () => setChoosingOutput(true) }}
+					more={{ label: t("notch.commandCenter.outputs"), onOpen: () => setSheet("outputs") }}
 				/>
 				<LevelBar
 					icon={BrightnessIcon}
@@ -568,9 +629,9 @@ export function ControlCenter(props: ControlCenterProps) {
 				/>
 			</div>
 
-			{buttons.length > 0 && (
+			{shown.length > 0 && (
 				<div className="cc-buttons">
-					{buttons.map((id) => {
+					{shown.map((id) => {
 						const { icon: Icon, label, on, off, act, more } = actions[id];
 						return (
 							<button

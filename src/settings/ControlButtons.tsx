@@ -19,11 +19,14 @@ import {
 	Minus,
 	Moon,
 	Plus,
+	Power,
 	RotateCw,
 	Settings,
 	SunMoon,
+	Sunset,
 	type LucideIcon
 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { t, useTranslation } from "../i18n";
 import { QUIET_DRAG } from "./quietDrag";
 import { CONTROL_BUTTON_IDS, MAX_CONTROL_BUTTONS } from "./types";
@@ -42,7 +45,9 @@ const ICONS: Record<ButtonId, LucideIcon> = {
 	awake: Coffee,
 	dark: SunMoon,
 	capture: Crop,
-	lock: Lock
+	lock: Lock,
+	night: Sunset,
+	power: Power
 };
 
 const COLUMNS = 4;
@@ -131,7 +136,16 @@ export function ControlButtons({
 	const [said, setSaid] = useState("");
 	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 	const shown = value.split(",").filter(Boolean) as ButtonId[];
-	const rest = CONTROL_BUTTON_IDS.filter((id) => !shown.includes(id));
+	// Windows doesn't always let Night light be controlled.
+	const [hasNight, setHasNight] = useState(false);
+	useEffect(() => {
+		invoke<{ night_light?: boolean | null }>("get_quick_state")
+			.then((quick) => setHasNight(quick.night_light != null))
+			.catch((e) => console.error("get_quick_state failed:", e));
+	}, []);
+	const rest = CONTROL_BUTTON_IDS.filter(
+		(id) => !shown.includes(id) && (id !== "night" || hasNight)
+	);
 	const full = shown.length >= MAX_CONTROL_BUTTONS;
 
 	// The keyboard stays on the button that moved, wherever it went.

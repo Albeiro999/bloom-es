@@ -33,6 +33,7 @@ import {
 } from "../dockExtras";
 import { EdgeDelayRange, ModeSegments, Switch } from "./controls";
 import { IconTonePicker } from "./IconTonePicker";
+import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
 import type { useSettings } from "./useSettings";
 
@@ -486,6 +487,7 @@ export function DockTab({ settings }: { settings: Settings }) {
 						<ModeSegments value={dockMode} onChange={settings.setDockModeValue} />
 					</SettingRow>
 				)}
+				{dockEnabled && <DisplayRows kind="dock" settings={settings} />}
 			</div>
 
 			{dockEnabled && (

@@ -97,9 +97,7 @@ function NotchPreview({
 	revealed: boolean;
 }) {
 	useTranslation();
-	const [previewLayout, setPreviewLayout] = useState(settings.mediaLayout);
 	const [volumeExpanded, setVolumeExpanded] = useState(false);
-	useEffect(() => setPreviewLayout(settings.mediaLayout), [settings.mediaLayout]);
 	const isDevice = feature === "device";
 	const isBattery = feature === "battery";
 	const isPlayer = feature === "player";
@@ -117,7 +115,7 @@ function NotchPreview({
 		: isBattery
 			? 235
 			: isPlayer
-				? previewLayout === "compact"
+				? settings.mediaLayout === "compact"
 					? 300
 					: 340
 				: feature === "resting"
@@ -197,7 +195,7 @@ function NotchPreview({
 				height: isDevice
 					? 76
 					: isPlayer
-						? previewLayout === "compact"
+						? settings.mediaLayout === "compact"
 							? 132 + (volumeExpanded ? 36 : 0)
 							: 120
 						: 36,
@@ -216,8 +214,7 @@ function NotchPreview({
 			)}
 			{isPlayer ? (
 				<PreviewMediaPlayer
-					layout={previewLayout}
-					onLayoutChange={setPreviewLayout}
+					layout={settings.mediaLayout}
 					volumeExpanded={volumeExpanded}
 					onVolumeExpandedChange={setVolumeExpanded}
 				/>

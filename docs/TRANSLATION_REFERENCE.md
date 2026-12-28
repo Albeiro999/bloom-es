@@ -109,6 +109,20 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.appearance.animatedAurora` | Aurora |
 | `settings.appearance.animatedPulse` | Pulse |
 
+## Settings → Displays
+
+| Reference key | English text |
+| --- | --- |
+| `settings.displays.showOn` | Displays |
+| `settings.displays.primaryDisplay` | Main only |
+| `settings.displays.allDisplays` | All |
+| `settings.displays.selectedDisplays` | The ones you choose |
+| `settings.displays.displayName` | Display {{number}} |
+| `settings.displays.primaryBadge` | main |
+| `settings.displays.selectedHint` | Choose at least one. Until then it shows on the main display. |
+| `settings.displays.notchDescription` | Where the Island shows |
+| `settings.displays.dockDescription` | Where the Dock shows |
+
 ## Settings → Dock
 
 | Reference key | English text |
@@ -138,7 +152,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.startIcon` | Start Menu Icon |
 | `settings.dock.startIconCustom` | Custom icon |
 | `settings.dock.groups` | App groups |
-| `settings.dock.groupsDesc` | Open several apps with one click |
+| `settings.dock.groupsDesc` | Several apps under one icon. You can also drop one icon on another in the Dock |
 | `settings.dock.groupName` | Group name |
 | `settings.dock.groupCreate` | Create group |
 | `settings.dock.groupApps_one` | {{count}} app |
@@ -158,6 +172,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.iconWindows` | Windows |
 | `settings.dock.driveNotConnected` | {{letter}}: (not connected) |
 | `settings.dock.iconTone` | Bloom icon finish |
+| `settings.dock.perMonitorApps` | Apps by display |
+| `settings.dock.perMonitorAppsDesc` | Each Dock shows the apps open on its display; pinned ones are on all of them |
 
 ## Settings → Dock → Icon Tones
 
@@ -216,6 +232,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.notch.transfersDesc` | Their progress, with the Island closed |
 | `settings.notch.visualizer` | Audio visualizer |
 | `settings.notch.visualizerDesc` | Animated bars that follow the music |
+| `settings.notch.mediaAllDisplays` | Music on every Island |
+| `settings.notch.mediaAllDisplaysDesc` | Off, it only shows on the main display |
 
 ## Settings → Widgets
 
@@ -384,6 +402,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.controls.names.dark` | Dark mode |
 | `settings.plus.controls.names.capture` | Screenshot |
 | `settings.plus.controls.names.lock` | Lock screen |
+| `settings.plus.controls.names.night` | Night light |
+| `settings.plus.controls.names.power` | Power |
 
 ## Settings → Plus → Dock Lens
 
@@ -689,6 +709,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.news.greeting.title` | Good morning |
 | `settings.news.greeting.line` | Once a day, as you start: the date, the weather and your reminders. |
 
+## Settings → Behavior
+
+| Reference key | English text |
+| --- | --- |
+| `settings.behavior.useDefault` | As above ({{mode}}) |
+| `settings.behavior.behaviorFor` | Behavior on {{display}} |
+
 ## Dock → Tray
 
 | Reference key | English text |
@@ -788,6 +815,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `notch.music.artAlt` | Art |
+| `notch.music.position` | Position |
+| `notch.music.player` | Player {{number}} |
+| `notch.music.openSourceApp` | Open the app playing this |
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
 
@@ -891,6 +921,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.outputs` | Audio output |
 | `notch.commandCenter.noOutputs` | No audio outputs found |
 | `notch.commandCenter.micMuted` | Microphone off |
+| `notch.commandCenter.nightLight` | Night light |
+| `notch.commandCenter.power` | Power |
 
 ## Notch → System
 
@@ -1384,7 +1416,6 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.open` | Open |
 | `ui.dock.eject` | Eject |
 | `ui.dock.emptyRecycleBin` | Empty Recycle Bin |
-| `ui.dock.openGroup` | Open group |
 | `ui.dock.removeGroup` | Remove group |
 | `ui.dock.groupAppMissing` | Couldn't open: {{name}} |
 | `ui.dock.openInExplorer` | Open in File Explorer |
@@ -1405,6 +1436,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.taskManager` | Task Manager |
 | `ui.dock.taskbarSettings` | Taskbar Settings |
 | `ui.dock.windowsSettings` | Windows Settings |
+| `ui.dock.openAll` | Open all |
+| `ui.dock.groupAsFolder` | Unfold on click |
+| `ui.dock.groupAtOnce` | Open all on click |
+| `ui.dock.newFolder` | New folder |
+| `ui.dock.groupFull` | That group has no more room |
 
 ## Dock folders
 

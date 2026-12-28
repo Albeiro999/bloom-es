@@ -244,7 +244,12 @@ let brightness = 100;
 let recycled = true;
 let wifiOn = true;
 let bluetoothOn = true;
-const quick: Record<string, boolean> = { mic_muted: false, keep_awake: false, dark_mode: true };
+const quick: Record<string, boolean> = {
+	mic_muted: false,
+	keep_awake: false,
+	dark_mode: true,
+	night_light: false
+};
 
 export function setVolume(level: number) {
 	volume = level;
@@ -452,6 +457,8 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		}
 	],
 	get_dock_drives: () => [],
+	get_monitors: () => [],
+	get_window_monitor: () => null,
 	empty_recycle_bin: () => {
 		recycled = false;
 		page.recycle();
@@ -586,7 +593,8 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 for (const [command, key] of [
 	["set_mic_muted", "mic_muted"],
 	["set_keep_awake", "keep_awake"],
-	["set_dark_mode", "dark_mode"]
+	["set_dark_mode", "dark_mode"],
+	["set_night_light", "night_light"]
 ])
 	COMMANDS[command] = (args: Record<string, boolean>) => {
 		quick[key] = Object.values(args)[0];

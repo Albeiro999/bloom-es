@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useAnimation } from "framer-motion";
-import { invoke } from "@tauri-apps/api/core";
 import { Visualizer } from "./App";
 import {
 	PlayIcon,
@@ -14,6 +13,7 @@ import {
 	VolumeHighIcon
 } from "./icons";
 import { t, useTranslation } from "./i18n";
+import { MediaSeekBar } from "./components/MediaSeekBar";
 
 interface MediaInfo {
 	title: string;
@@ -31,6 +31,8 @@ interface CompactMediaPlayerProps {
 	mediaInfo: MediaInfo;
 	albumArtUrl: string | null;
 	albumArtKey: number;
+	/** Logo of the app playing media, shown when there is no album art. */
+	sourceAppIcon?: string | null;
 	isPlaying: boolean;
 	visualizerEnabled: boolean;
 	volume: number;
@@ -44,7 +46,10 @@ interface CompactMediaPlayerProps {
 	nextBack: ReturnType<typeof useAnimation>;
 	onAnimatePrev: () => void;
 	onAnimateNext: () => void;
-	onLayoutChange: (layout: "classic" | "compact") => void;
+	/** Opens the app playing the media. Omitted by previews, which render it inert. */
+	onOpenSource?: () => void;
+	/** Shows where the sound can play. */
+	onChooseOutput: () => void;
 	/** The line being sung, under the artist. */
 	lyrics: React.ReactNode;
 }
@@ -54,7 +59,7 @@ const MARQUEE_MIN_DURATION = 5;
 
 function TitleMarquee({ title }: { title: string }) {
 	const textRef = useRef<HTMLSpanElement>(null);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const containerRef = useRef<HTMLSpanElement>(null);
 	const [isOverflowing, setIsOverflowing] = useState(false);
 	const [scrollDistance, setScrollDistance] = useState(0);
 	const [scrollDuration, setScrollDuration] = useState(8);
@@ -80,7 +85,7 @@ function TitleMarquee({ title }: { title: string }) {
 	}, [title]);
 
 	return (
-		<div ref={containerRef} className="cmp-marquee-wrap">
+		<span ref={containerRef} className="cmp-marquee-wrap">
 			<span
 				ref={textRef}
 				className={`cmp-title ${isOverflowing ? "cmp-marquee" : ""}`}
@@ -93,30 +98,15 @@ function TitleMarquee({ title }: { title: string }) {
 			>
 				{title}
 			</span>
-		</div>
+		</span>
 	);
-}
-
-function formatTime(ms: number): string {
-	if (ms <= 0) return "0:00";
-	const totalSeconds = Math.floor(ms / 1000);
-	const minutes = Math.floor(totalSeconds / 60);
-	const seconds = totalSeconds % 60;
-	return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function formatRemaining(elapsed: number, duration: number): string {
-	const remaining = Math.max(0, duration - elapsed);
-	const totalSeconds = Math.floor(remaining / 1000);
-	const minutes = Math.floor(totalSeconds / 60);
-	const seconds = totalSeconds % 60;
-	return `-${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
 export function CompactMediaPlayer({
 	mediaInfo,
 	albumArtUrl,
 	albumArtKey,
+	sourceAppIcon,
 	isPlaying,
 	visualizerEnabled,
 	volume,
@@ -130,90 +120,25 @@ export function CompactMediaPlayer({
 	nextBack,
 	onAnimatePrev,
 	onAnimateNext,
-	onLayoutChange,
+	onOpenSource,
+	onChooseOutput,
 	lyrics
 }: CompactMediaPlayerProps) {
 	useTranslation();
-	const seekRef = useRef<HTMLInputElement>(null);
-
-	const positionMs = mediaInfo.position_ms ?? 0;
-	const durationMs = mediaInfo.duration_ms ?? 0;
-	const seekEnabled = mediaInfo.seek_enabled ?? false;
-	const positionUpdatedAt = mediaInfo.position_updated_at ?? 0;
-
-	// Single source of truth: last known backend position + when it was received
-	const backendPosRef = useRef(positionMs);
-	const backendTimeRef = useRef(positionUpdatedAt || Date.now());
-	const isSeekingRef = useRef(false);
-
-	// Update refs when backend sends new position (ignore during seek)
-	useEffect(() => {
-		if (!isSeekingRef.current) {
-			backendPosRef.current = positionMs;
-			backendTimeRef.current = positionUpdatedAt || Date.now();
-			// The tick below only runs while playing; a paused track still
-			// shows positions that arrive from the backend (e.g. a seek).
-			// isPlaying/durationMs are read from this render on purpose and are
-			// not dependencies: re-running when playback starts would replace
-			// a position set by a seek with the stale backend one.
-			if (!isPlaying) setDisplayPosition(Math.min(positionMs, durationMs || Infinity));
-		}
-	}, [positionMs, positionUpdatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-
-	// displayPosition is the live, extrapolated position
-	const [displayPosition, setDisplayPosition] = useState(() => {
-		const elapsed = Date.now() - (positionUpdatedAt || Date.now());
-		return Math.min(positionMs + (isPlaying ? elapsed : 0), durationMs || Infinity);
-	});
-
-	// Tick: extrapolate position every 250ms
-	useEffect(() => {
-		const tick = () => {
-			if (isSeekingRef.current) return; // don't update during seek
-			const elapsed = isPlaying ? Date.now() - backendTimeRef.current : 0;
-			const pos = Math.min(backendPosRef.current + elapsed, durationMs || Infinity);
-			setDisplayPosition(pos);
-		};
-		tick();
-		// A paused track's position does not move, so there is nothing to tick.
-		if (!isPlaying) return;
-		const interval = setInterval(tick, 250);
-		return () => clearInterval(interval);
-	}, [isPlaying, durationMs]);
-
-	// Seek handlers
-	const handleSeekStart = useCallback(() => {
-		isSeekingRef.current = true;
-	}, []);
-
-	const handleSeekChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-		setDisplayPosition(Number(e.target.value));
-	}, []);
-
-	const handleSeekEnd = useCallback(() => {
-		// Mouseup and the lost pointer capture both end a drag; seek once.
-		if (!isSeekingRef.current) return;
-		const seekPos = displayPosition;
-		isSeekingRef.current = false;
-		// Update backend refs to the seek position so extrapolation continues from there
-		backendPosRef.current = seekPos;
-		backendTimeRef.current = Date.now();
-		invoke("media_seek", { positionMs: seekPos }).catch(() => {});
-	}, [displayPosition]);
-
-	const progressPercent = durationMs > 0 ? (displayPosition / durationMs) * 100 : 0;
-
 	return (
 		<div className="cmp">
 			{/* Row 1: Album art + Title/Artist + Visualizer */}
 			<div className="cmp-row cmp-row-info">
-				<div
-					className="cmp-art"
+				<button
+					type="button"
+					className="cmp-art media-source-btn"
+					disabled={!onOpenSource}
+					aria-label={t("notch.music.openSourceApp")}
+					title={t("notch.music.openSourceApp")}
 					onClick={(e) => {
 						e.stopPropagation();
-						onLayoutChange("classic");
+						onOpenSource?.();
 					}}
-					style={{ cursor: "pointer" }}
 				>
 					<AnimatePresence mode="wait" initial={false}>
 						{albumArtUrl ? (
@@ -236,16 +161,30 @@ export function CompactMediaPlayer({
 								exit={{ rotateY: -90, opacity: 0 }}
 								transition={{ duration: 0.3, ease: "easeInOut" }}
 							>
-								<MusicNoteIcon size={22} />
+								{sourceAppIcon ? (
+									<img src={sourceAppIcon} alt="" className="media-source-logo" draggable={false} />
+								) : (
+									<MusicNoteIcon size={22} />
+								)}
 							</motion.div>
 						)}
 					</AnimatePresence>
-				</div>
-				<div className="cmp-track">
+				</button>
+				<button
+					type="button"
+					className="cmp-track media-source-btn"
+					disabled={!onOpenSource}
+					title={t("notch.music.openSourceApp")}
+					onClick={(e) => {
+						e.stopPropagation();
+						onOpenSource?.();
+					}}
+				>
 					<TitleMarquee title={mediaInfo.title} />
 					<span className="cmp-artist">{mediaInfo.artist}</span>
 					{lyrics}
-				</div>
+					<span className="sr-only">{t("notch.music.openSourceApp")}</span>
+				</button>
 				{visualizerEnabled && (
 					<div className="cmp-visualizer">
 						<Visualizer isPlaying={isPlaying} bars={5} height={16} />
@@ -254,35 +193,7 @@ export function CompactMediaPlayer({
 			</div>
 
 			{/* Row 2: Progress bar */}
-			{durationMs > 0 && (
-				<div className="cmp-row cmp-row-progress">
-					<span className="cmp-time">{formatTime(displayPosition)}</span>
-					<div className="cmp-track-bar">
-						<div className="cmp-track-fill" style={{ width: `${progressPercent}%` }} />
-						{seekEnabled && (
-							<input
-								ref={seekRef}
-								type="range"
-								className="cmp-seek"
-								min={0}
-								max={durationMs}
-								step={100}
-								value={displayPosition}
-								onMouseDown={handleSeekStart}
-								onTouchStart={handleSeekStart}
-								// Capture so a release outside the slider still ends the drag.
-								onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-								onLostPointerCapture={handleSeekEnd}
-								onChange={handleSeekChange}
-								onMouseUp={handleSeekEnd}
-								onTouchEnd={handleSeekEnd}
-								onClick={(e) => e.stopPropagation()}
-							/>
-						)}
-					</div>
-					<span className="cmp-time">{formatRemaining(displayPosition, durationMs)}</span>
-				</div>
-			)}
+			<MediaSeekBar mediaInfo={mediaInfo} isPlaying={isPlaying} />
 
 			{/* Row 3: Controls */}
 			<div className="cmp-row cmp-row-controls">
@@ -362,7 +273,7 @@ export function CompactMediaPlayer({
 					className="cmp-btn cmp-btn-side"
 					onClick={(e) => {
 						e.stopPropagation();
-						invoke("open_sound_settings").catch(() => {});
+						onChooseOutput();
 					}}
 					whileTap={{ scale: 0.9 }}
 					title={t("notch.music.audioOutput")}

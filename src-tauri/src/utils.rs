@@ -57,22 +57,210 @@ pub static ORIGINAL_TRAY_RECT: std::sync::Mutex<Option<windows::Win32::Foundatio
 static ORIGINAL_SEC_TRAY_RECTS: std::sync::Mutex<
     Option<std::collections::HashMap<isize, windows::Win32::Foundation::RECT>>,
 > = std::sync::Mutex::new(None);
+/// Which display each hidden secondary taskbar belongs to, remembered while
+/// its own rect is parked off-screen.
+static TASKBAR_MONITOR_IDS: std::sync::Mutex<Option<std::collections::HashMap<isize, String>>> =
+    std::sync::Mutex::new(None);
 static ORIGINAL_TASKBAR_STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static TASKBAR_STATE_FORCED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static TASKBAR_OWNER_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static TASKBAR_OWNER_HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 static TASKBAR_MARKER: OnceLock<PathBuf> = OnceLock::new();
+static APPBAR_MARKER: OnceLock<PathBuf> = OnceLock::new();
+static RECORDED_APPBAR_HWNDS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
 static TASKBAR_WATCHDOG_STARTED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 
 /// Point the crash-recovery marker at this user's app config dir (called from setup).
 pub fn init_taskbar_marker(app: &tauri::AppHandle) {
     if let Ok(dir) = app.path().app_config_dir() {
+        let _ = std::fs::create_dir_all(&dir);
         let _ = TASKBAR_MARKER.set(dir.join("taskbar_hidden.flag"));
+        let _ = APPBAR_MARKER.set(dir.join("appbar_cleanup.flag"));
     }
 }
 
-/// A separate Bloom process restores Explorer's taskbar when this process is
-/// terminated without running Tauri's exit handlers.
+fn write_appbar_marker(hwnds: &[isize]) {
+    let Some(path) = APPBAR_MARKER.get() else {
+        return;
+    };
+    if hwnds.is_empty() {
+        let _ = std::fs::remove_file(path);
+        return;
+    }
+    let mut contents = format!("pid={}\n", std::process::id());
+    for hwnd in hwnds {
+        contents.push_str(&format!("hwnd={hwnd}\n"));
+    }
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::File::create(path).and_then(|mut file| {
+        file.write_all(contents.as_bytes())?;
+        file.sync_all()
+    });
+}
+
+fn parse_marker_hwnds(contents: &str) -> Vec<isize> {
+    contents
+        .lines()
+        .filter_map(|line| line.strip_prefix("hwnd=")?.parse::<isize>().ok())
+        .collect()
+}
+
+fn unregister_appbar_raw(hwnd: isize) {
+    if hwnd == 0 {
+        return;
+    }
+    unsafe {
+        use windows::Win32::UI::Shell::{SHAppBarMessage, ABM_REMOVE, APPBARDATA};
+        let mut abd = APPBARDATA {
+            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+            hWnd: HWND(hwnd as *mut core::ffi::c_void),
+            ..Default::default()
+        };
+        SHAppBarMessage(ABM_REMOVE, &mut abd);
+    }
+}
+
+/// Remember every window currently registered as a Bloom AppBar. The on-disk
+/// copy lets the watchdog and the next startup remove stale reservations if
+/// this process is force-killed before it can unregister them itself.
+pub fn record_appbar_hwnd(hwnd: HWND) {
+    let value = hwnd.0 as isize;
+    if value == 0 {
+        return;
+    }
+    let mut hwnds = RECORDED_APPBAR_HWNDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !hwnds.contains(&value) {
+        hwnds.push(value);
+        write_appbar_marker(&hwnds);
+    }
+}
+
+/// Remove one window from the crash-recovery record after ABM_REMOVE.
+pub fn forget_appbar_hwnd(hwnd: HWND) {
+    let value = hwnd.0 as isize;
+    let mut hwnds = RECORDED_APPBAR_HWNDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(index) = hwnds.iter().position(|entry| *entry == value) {
+        hwnds.remove(index);
+        write_appbar_marker(&hwnds);
+    }
+}
+
+/// Unregisters every AppBar recorded by this process and clears the marker.
+/// Safe to call from shutdown paths that have no AppHandle (Ctrl+C handler).
+pub fn release_recorded_appbars_native() {
+    let hwnds: Vec<isize> = {
+        let mut guard = RECORDED_APPBAR_HWNDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::mem::take(&mut *guard)
+    };
+    for hwnd in hwnds {
+        unregister_appbar_raw(hwnd);
+    }
+    write_appbar_marker(&[]);
+}
+
+fn cleanup_appbars_from_file(path: &std::path::Path, expected_pid: Option<u32>) {
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let owner = parse_marker_pid(&contents);
+    match (expected_pid, owner) {
+        (Some(expected), Some(actual)) if expected != actual => return,
+        (None, Some(actual)) if actual == std::process::id() => return,
+        _ => {}
+    }
+    for hwnd in parse_marker_hwnds(&contents) {
+        unregister_appbar_raw(hwnd);
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+fn process_is_running(pid: u32) -> bool {
+    use windows::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    if pid == 0 {
+        return false;
+    }
+    unsafe {
+        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(handle) => {
+                let result = WaitForSingleObject(handle, 0);
+                let _ = CloseHandle(handle);
+                result != WAIT_OBJECT_0
+            }
+            Err(_) if GetLastError() == ERROR_INVALID_PARAMETER => false,
+            // Access denied means another process exists; never remove its AppBars.
+            Err(_) => true,
+        }
+    }
+}
+
+/// Startup recovery: remove AppBar reservations left behind by a previous
+/// Bloom process that died without unregistering them.
+pub fn recover_stale_appbars() {
+    let Some(path) = APPBAR_MARKER.get() else {
+        return;
+    };
+    if !path.exists() {
+        return;
+    }
+    let contents = std::fs::read_to_string(path).unwrap_or_default();
+    if let Some(owner) = parse_marker_pid(&contents) {
+        if owner == std::process::id() || process_is_running(owner) {
+            return;
+        }
+    }
+    cleanup_appbars_from_file(path, None);
+}
+
+/// Spawns a detached helper process (no console, new process group and,
+/// optionally, breaking away from the parent's job object).
+fn spawn_detached_process(
+    args: &[std::ffi::OsString],
+    breakaway: bool,
+) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    // DETACHED_PROCESS = 0x8, CREATE_NEW_PROCESS_GROUP = 0x200,
+    // CREATE_BREAKAWAY_FROM_JOB = 0x01000000.
+    let flags = 0x0000_0008u32 | 0x0000_0200u32 | if breakaway { 0x0100_0000u32 } else { 0 };
+    let exe = std::env::current_exe()?;
+    let mut command = std::process::Command::new(&exe);
+    command.args(args).creation_flags(flags);
+    command.spawn()
+}
+
+/// Runs in the short-lived intermediate process between Bloom and the real
+/// watchdog. Spawning the watchdog here gives it a dead parent PID, so a
+/// process-tree kill aimed at Bloom does not reach it.
+pub fn spawn_detached_watchdog(parent_pid: u32, marker: PathBuf) {
+    let args = vec![
+        std::ffi::OsString::from("--taskbar-watchdog"),
+        std::ffi::OsString::from(parent_pid.to_string()),
+        marker.into_os_string(),
+    ];
+    // The spawner itself is already outside Bloom's job; fall back to a plain
+    // detached spawn if a restrictive nested job rejects the flag.
+    if spawn_detached_process(&args, true).is_err() {
+        let _ = spawn_detached_process(&args, false);
+    }
+}
+
+/// A separate Bloom process restores Explorer's taskbar and stale AppBars
+/// when this process is terminated without running Tauri's exit handlers.
 pub fn start_taskbar_watchdog() -> std::io::Result<()> {
     let mut started = TASKBAR_WATCHDOG_STARTED
         .lock()
@@ -89,11 +277,17 @@ pub fn start_taskbar_watchdog() -> std::io::Result<()> {
     if let Some(dir) = marker.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::process::Command::new(std::env::current_exe()?)
-        .arg("--taskbar-watchdog")
-        .arg(std::process::id().to_string())
-        .arg(marker)
-        .spawn()?;
+    let args = vec![
+        std::ffi::OsString::from("--watchdog-spawner"),
+        std::ffi::OsString::from(std::process::id().to_string()),
+        marker.as_os_str().to_os_string(),
+    ];
+    if spawn_detached_process(&args, true).is_err() {
+        // A job that rejects the breakaway flag: an in-job watchdog still
+        // handles ordinary crashes. Upstream gets out of the job through a
+        // hidden PowerShell; an unsigned program doing that looks like malware.
+        spawn_detached_process(&args, false)?;
+    }
     *started = true;
     Ok(())
 }
@@ -123,18 +317,30 @@ pub fn run_taskbar_watchdog(parent_pid: u32, marker: PathBuf) {
         }
     }
     let _ = TASKBAR_MARKER.set(marker.clone());
+    let appbar_marker = marker.with_file_name("appbar_cleanup.flag");
     // Explorer can be restarting at the same time. Retry briefly, but never
     // act on a marker owned by a replacement Bloom process.
-    for _ in 0..120 {
-        if std::fs::read_to_string(&marker)
+    for _ in 0..240 {
+        let taskbar_owned = std::fs::read_to_string(&marker)
             .ok()
             .and_then(|contents| parse_marker_pid(&contents))
-            != Some(parent_pid)
-        {
+            == Some(parent_pid);
+        let appbar_owned = std::fs::read_to_string(&appbar_marker)
+            .ok()
+            .and_then(|contents| parse_marker_pid(&contents))
+            == Some(parent_pid);
+        if !taskbar_owned && !appbar_owned {
             return;
         }
-        restore_taskbar_after_crash();
-        if !marker.exists() {
+        // AppBars first: removing them recalculates the work area before the
+        // native taskbar is put back on every display.
+        if appbar_owned {
+            cleanup_appbars_from_file(&appbar_marker, Some(parent_pid));
+        }
+        if taskbar_owned {
+            restore_taskbar_after_crash();
+        }
+        if !marker.exists() && !appbar_marker.exists() {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -310,24 +516,25 @@ pub fn secondary_taskbar_windows() -> Vec<windows::Win32::Foundation::HWND> {
     windows
 }
 
-pub fn any_native_taskbar_visible() -> bool {
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowA, IsWindowVisible};
-    unsafe {
-        let primary = windows::core::PCSTR(c"Shell_TrayWnd".as_ptr() as *const u8);
-        FindWindowA(primary, windows::core::PCSTR::null())
-            .is_ok_and(|hwnd| IsWindowVisible(hwnd).as_bool())
-            || secondary_taskbar_windows()
-                .into_iter()
-                .any(|hwnd| IsWindowVisible(hwnd).as_bool())
-    }
-}
-
 fn reset_taskbar_rects_after_shell_restart() {
     if let Ok(mut guard) = ORIGINAL_TRAY_RECT.lock() {
         *guard = None;
     }
     if let Ok(mut guard) = ORIGINAL_SEC_TRAY_RECTS.lock() {
         *guard = None;
+    }
+    if let Ok(mut guard) = TASKBAR_MONITOR_IDS.lock() {
+        *guard = None;
+    }
+}
+
+/// True when Explorer's primary taskbar is hidden (Bloom's dock replaced it).
+pub fn primary_native_taskbar_hidden() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowA, IsWindowVisible};
+    unsafe {
+        let class = windows::core::PCSTR(c"Shell_TrayWnd".as_ptr() as *const u8);
+        FindWindowA(class, windows::core::PCSTR::null())
+            .is_ok_and(|hwnd| !IsWindowVisible(hwnd).as_bool())
     }
 }
 
@@ -523,6 +730,7 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
     }
     refresh_taskbar_owner();
     unsafe {
+        use windows::Win32::Foundation::RECT;
         use windows::Win32::UI::Shell::{
             SHAppBarMessage, ABM_GETSTATE, ABM_GETTASKBARPOS, ABM_SETSTATE, APPBARDATA,
         };
@@ -545,6 +753,74 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
         };
         // Every secondary taskbar, including third and later monitors.
         let secondary_trays = secondary_taskbar_windows();
+        let cached_monitors = crate::monitors::cached_monitors();
+        let hide_all = cached_monitors.is_empty();
+        let primary_monitor_id = crate::monitors::primary_monitor_info(&cached_monitors)
+            .map(|monitor| monitor.id)
+            .or_else(|| crate::monitors::monitor_id_for_hwnd_handle(tray_hwnd));
+        let hide_primary = !visible
+            && (hide_all
+                || primary_monitor_id
+                    .as_deref()
+                    .is_some_and(crate::monitors::replaces_taskbar_on));
+
+        // Remember which display each secondary taskbar belongs to before it
+        // is moved off-screen (its rect would otherwise say (-10000, -10000)).
+        if !visible {
+            if let Ok(mut guard) = TASKBAR_MONITOR_IDS.lock() {
+                let map = guard.get_or_insert_with(std::collections::HashMap::new);
+                for &hwnd in &secondary_trays {
+                    let key = hwnd.0 as isize;
+                    if placed_taskbar_rect(hwnd).is_some() {
+                        if let Some(id) = crate::monitors::monitor_id_for_hwnd_handle(hwnd) {
+                            map.insert(key, id);
+                        }
+                    } else if let std::collections::hash_map::Entry::Vacant(entry) = map.entry(key)
+                    {
+                        let saved = ORIGINAL_SEC_TRAY_RECTS.lock().ok().and_then(|guard| {
+                            guard.as_ref().and_then(|rects| rects.get(&key).copied())
+                        });
+                        if let Some(rect) = saved {
+                            if let Some(id) = crate::monitors::monitor_id_for_rect(rect) {
+                                entry.insert(id);
+                            }
+                        }
+                    }
+                }
+                map.retain(|key, _| secondary_trays.iter().any(|hwnd| hwnd.0 as isize == *key));
+            }
+        }
+
+        struct TaskbarTarget {
+            hwnd: windows::Win32::Foundation::HWND,
+            hide: bool,
+        }
+        let secondary_targets: Vec<TaskbarTarget> = secondary_trays
+            .iter()
+            .map(|&hwnd| {
+                let key = hwnd.0 as isize;
+                let monitor_id = TASKBAR_MONITOR_IDS
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.as_ref().and_then(|map| map.get(&key).cloned()))
+                    .or_else(|| {
+                        ORIGINAL_SEC_TRAY_RECTS.lock().ok().and_then(|guard| {
+                            guard
+                                .as_ref()
+                                .and_then(|rects| rects.get(&key).copied())
+                                .and_then(crate::monitors::monitor_id_for_rect)
+                        })
+                    })
+                    .or_else(|| crate::monitors::monitor_id_for_hwnd_handle(hwnd));
+                let hide = !visible
+                    && (hide_all
+                        || monitor_id
+                            .as_deref()
+                            .map(crate::monitors::replaces_taskbar_on)
+                            .unwrap_or(false));
+                TaskbarTarget { hwnd, hide }
+            })
+            .collect();
 
         // Legacy crash markers did not save the original window rectangle.
         // Explorer's AppBar position can still recover it after Bloom moved the
@@ -566,17 +842,22 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             }
         }
 
-        if !visible {
+        if hide_primary {
             if let Ok(mut guard) = ORIGINAL_TRAY_RECT.lock() {
                 if guard.is_none() {
                     *guard = placed_taskbar_rect(tray_hwnd);
                 }
             }
+        }
+        if !visible {
             if let Ok(mut guard) = ORIGINAL_SEC_TRAY_RECTS.lock() {
                 let rects = guard.get_or_insert_with(std::collections::HashMap::new);
-                for hwnd in &secondary_trays {
-                    if let Some(rect) = placed_taskbar_rect(*hwnd) {
-                        rects.entry(hwnd.0 as isize).or_insert(rect);
+                for target in &secondary_targets {
+                    if !target.hide {
+                        continue;
+                    }
+                    if let Some(rect) = placed_taskbar_rect(target.hwnd) {
+                        rects.entry(target.hwnd.0 as isize).or_insert(rect);
                     }
                 }
             }
@@ -648,29 +929,33 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             }
         }
 
-        let state_val = if visible {
-            let orig = ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed);
-            if orig != -1 {
-                orig as isize
+        let orig_state = ORIGINAL_TASKBAR_STATE.load(std::sync::atomic::Ordering::Relaxed);
+        let was_forced = TASKBAR_STATE_FORCED.swap(false, std::sync::atomic::Ordering::Relaxed);
+        let state_val: Option<isize> = if hide_primary {
+            TASKBAR_STATE_FORCED.store(true, std::sync::atomic::Ordering::Relaxed);
+            Some(1) // Force Auto-hide only when the primary taskbar is replaced.
+        } else if visible || was_forced {
+            Some(if orig_state != -1 {
+                orig_state as isize
+            } else if always_on_top {
+                2
             } else {
-                if always_on_top {
-                    2
-                } else {
-                    1
-                }
-            }
+                1
+            })
         } else {
-            1 // Force Auto-hide when hiding
+            None
         };
 
-        // 1. Set the taskbar state (Auto-hide or Always-on-top)
-        let mut abd = APPBARDATA {
-            cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-            hWnd: tray_hwnd,
-            lParam: windows::Win32::Foundation::LPARAM(state_val),
-            ..Default::default()
-        };
-        SHAppBarMessage(ABM_SETSTATE, &mut abd);
+        // 1. Set the taskbar state (Auto-hide or Always-on-top) when needed.
+        if let Some(state_val) = state_val {
+            let mut abd = APPBARDATA {
+                cbSize: std::mem::size_of::<APPBARDATA>() as u32,
+                hWnd: tray_hwnd,
+                lParam: windows::Win32::Foundation::LPARAM(state_val),
+                ..Default::default()
+            };
+            SHAppBarMessage(ABM_SETSTATE, &mut abd);
+        }
 
         // 2. Control visibility of the primary taskbar
         let mut primary_positioned = true;
@@ -680,7 +965,32 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                 GWL_EXSTYLE, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_LAYERED,
                 WS_EX_TRANSPARENT,
             };
-            if visible {
+            if hide_primary {
+                if let Ok(mut guard) = ORIGINAL_TRAY_RECT.lock() {
+                    if guard.is_none() {
+                        *guard = placed_taskbar_rect(tray_hwnd);
+                    }
+                }
+                if IsWindowVisible(tray_hwnd).as_bool() {
+                    let _ = ShowWindow(tray_hwnd, SW_HIDE);
+                }
+                // Move it far off-screen to prevent any "thin line" artifacts or flashes
+                let mut current = RECT::default();
+                let offscreen = GetWindowRect(tray_hwnd, &mut current).is_ok()
+                    && current.left <= -9000
+                    && current.top <= -9000;
+                if !offscreen {
+                    let _ = SetWindowPos(
+                        tray_hwnd,
+                        None,
+                        -10000,
+                        -10000,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
+                }
+            } else {
                 // Revert any lingering WS_EX_LAYERED / WS_EX_TRANSPARENT left by
                 // open_system_tray if the user quit before the tray thread cleaned up.
                 let ex = GetWindowLongA(tray_hwnd, GWL_EXSTYLE);
@@ -696,45 +1006,35 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                 }
                 if let Ok(guard) = ORIGINAL_TRAY_RECT.lock() {
                     if let Some(rect) = *guard {
-                        primary_positioned = SetWindowPos(
-                            tray_hwnd,
-                            None,
-                            rect.left,
-                            rect.top,
-                            0,
-                            0,
-                            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                        )
-                        .is_ok();
+                        let mut current = RECT::default();
+                        let needs_move = GetWindowRect(tray_hwnd, &mut current).is_ok()
+                            && (current.left != rect.left || current.top != rect.top);
+                        if needs_move {
+                            primary_positioned = SetWindowPos(
+                                tray_hwnd,
+                                None,
+                                rect.left,
+                                rect.top,
+                                0,
+                                0,
+                                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                            )
+                            .is_ok();
+                        }
                     }
                 }
-                let _ = ShowWindow(tray_hwnd, SW_SHOW);
-            } else {
-                if let Ok(mut guard) = ORIGINAL_TRAY_RECT.lock() {
-                    if guard.is_none() {
-                        *guard = placed_taskbar_rect(tray_hwnd);
-                    }
+                if !IsWindowVisible(tray_hwnd).as_bool() {
+                    let _ = ShowWindow(tray_hwnd, SW_SHOW);
                 }
-                let _ = ShowWindow(tray_hwnd, SW_HIDE);
-                // Move it far off-screen to prevent any "thin line" artifacts or flashes
-                let _ = SetWindowPos(
-                    tray_hwnd,
-                    None,
-                    -10000,
-                    -10000,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
             }
         }
 
-        // 3. Control every secondary taskbar (multi-monitor)
+        // 3. Control every secondary taskbar (multi-monitor), per display.
         let mut secondary_positioned = true;
         // Secondary taskbars left off-screen that no monitor could take; they
         // must not keep the marker around forever.
         let mut unplaceable_secondaries = Vec::new();
-        let secondary_monitors = if visible {
+        let secondary_monitors = if secondary_targets.iter().any(|target| !target.hide) {
             secondary_monitor_rects()
         } else {
             Vec::new()
@@ -750,19 +1050,37 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                 })
                 .filter(|rect| saved_rect_still_on_screen(rect, &secondary_monitors))
         };
-        for &secondary_tray_hwnd in &secondary_trays {
+        for target in &secondary_targets {
             use windows::Win32::UI::WindowsAndMessaging::{
                 SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
             };
-            if visible {
-                let saved = saved_secondary(secondary_tray_hwnd);
-                let mut current = windows::Win32::Foundation::RECT::default();
+            let key = target.hwnd.0 as isize;
+            if target.hide {
+                let _ = ShowWindow(target.hwnd, SW_HIDE);
+                let mut current = RECT::default();
+                let offscreen = GetWindowRect(target.hwnd, &mut current).is_ok()
+                    && current.left <= -9000
+                    && current.top <= -9000;
+                if !offscreen {
+                    let _ = SetWindowPos(
+                        target.hwnd,
+                        None,
+                        -10000,
+                        -10000,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
+                }
+            } else {
+                let saved = saved_secondary(target.hwnd);
+                let mut current = RECT::default();
                 let parked = saved.is_none()
-                    && GetWindowRect(secondary_tray_hwnd, &mut current).is_ok()
+                    && GetWindowRect(target.hwnd, &mut current).is_ok()
                     && (current.left <= -9000 || current.top <= -9000);
                 if let Some(rect) = saved {
-                    secondary_positioned &= SetWindowPos(
-                        secondary_tray_hwnd,
+                    let moved = SetWindowPos(
+                        target.hwnd,
                         None,
                         rect.left,
                         rect.top,
@@ -771,12 +1089,20 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                     )
                     .is_ok();
+                    secondary_positioned &= moved;
+                    if moved {
+                        if let Ok(mut guard) = ORIGINAL_SEC_TRAY_RECTS.lock() {
+                            if let Some(rects) = guard.as_mut() {
+                                rects.remove(&key);
+                            }
+                        }
+                    }
                 } else if parked {
                     // Explorer recreated this taskbar while it was parked, so
                     // nothing was saved for it.
                     let occupied: Vec<_> = secondary_trays
                         .iter()
-                        .filter(|&&other| other != secondary_tray_hwnd)
+                        .filter(|&&other| other != target.hwnd)
                         .filter_map(|&other| {
                             saved_secondary(other).or_else(|| placed_taskbar_rect(other))
                         })
@@ -788,7 +1114,7 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                     ) {
                         Some(rect) => {
                             secondary_positioned &= SetWindowPos(
-                                secondary_tray_hwnd,
+                                target.hwnd,
                                 None,
                                 rect.left,
                                 rect.top,
@@ -798,21 +1124,12 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                             )
                             .is_ok();
                         }
-                        None => unplaceable_secondaries.push(secondary_tray_hwnd),
+                        None => unplaceable_secondaries.push(target.hwnd),
                     }
                 }
-                let _ = ShowWindow(secondary_tray_hwnd, SW_SHOW);
-            } else {
-                let _ = ShowWindow(secondary_tray_hwnd, SW_HIDE);
-                let _ = SetWindowPos(
-                    secondary_tray_hwnd,
-                    None,
-                    -10000,
-                    -10000,
-                    0,
-                    0,
-                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
+                if !IsWindowVisible(target.hwnd).as_bool() {
+                    let _ = ShowWindow(target.hwnd, SW_SHOW);
+                }
             }
         }
         let on_screen = |hwnd| {
@@ -820,13 +1137,16 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
             GetWindowRect(hwnd, &mut rect).is_ok() && rect.left > -9000 && rect.top > -9000
         };
         let primary_matches = primary_positioned
-            && IsWindowVisible(tray_hwnd).as_bool() == visible
-            && (!visible || on_screen(tray_hwnd));
+            && IsWindowVisible(tray_hwnd).as_bool() != hide_primary
+            && (hide_primary || on_screen(tray_hwnd));
         let secondary_matches = secondary_positioned
-            && secondary_trays.iter().all(|&hwnd| {
-                IsWindowVisible(hwnd).as_bool() == visible
-                    && (!visible || on_screen(hwnd) || unplaceable_secondaries.contains(&hwnd))
+            && secondary_targets.iter().all(|target| {
+                IsWindowVisible(target.hwnd).as_bool() != target.hide
+                    && (target.hide
+                        || on_screen(target.hwnd)
+                        || unplaceable_secondaries.contains(&target.hwnd))
             });
+        let any_hidden = hide_primary || secondary_targets.iter().any(|target| target.hide);
         if visible && primary_matches && secondary_matches {
             if let Some(p) = TASKBAR_MARKER.get() {
                 if p.exists() && std::fs::remove_file(p).is_err() {
@@ -841,8 +1161,55 @@ pub fn set_taskbar_visibility(visible: bool, always_on_top: bool) -> bool {
                     }
                 }
             }
+        } else if !any_hidden && primary_matches && secondary_matches {
+            if let Some(p) = TASKBAR_MARKER.get() {
+                if p.exists() {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
         }
         primary_matches && secondary_matches
+    }
+}
+
+/// True when a taskbar that the Bloom dock replaces is visible
+/// (for example Explorer re-showed it), so it needs to be hidden again.
+pub fn any_replaced_taskbar_visible() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowA, IsWindowVisible};
+    unsafe {
+        let cached = crate::monitors::cached_monitors();
+        if cached.is_empty() {
+            return false;
+        }
+        let primary_id = crate::monitors::primary_monitor_info(&cached).map(|m| m.id);
+        let tray_class = windows::core::PCSTR(c"Shell_TrayWnd".as_ptr() as *const u8);
+        if let Ok(hwnd) = FindWindowA(tray_class, windows::core::PCSTR::null()) {
+            let monitor_id =
+                primary_id.or_else(|| crate::monitors::monitor_id_for_hwnd_handle(hwnd));
+            if monitor_id
+                .as_deref()
+                .is_some_and(crate::monitors::replaces_taskbar_on)
+                && IsWindowVisible(hwnd).as_bool()
+            {
+                return true;
+            }
+        }
+        for hwnd in secondary_taskbar_windows() {
+            let key = hwnd.0 as isize;
+            let monitor_id = TASKBAR_MONITOR_IDS
+                .lock()
+                .ok()
+                .and_then(|guard| guard.as_ref().and_then(|map| map.get(&key).cloned()))
+                .or_else(|| crate::monitors::monitor_id_for_hwnd_handle(hwnd));
+            if monitor_id
+                .as_deref()
+                .is_some_and(crate::monitors::replaces_taskbar_on)
+                && IsWindowVisible(hwnd).as_bool()
+            {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -2059,7 +2426,7 @@ pub fn re_assert_topmost(hwnd: HWND) {
         // Add App popup owns keyboard focus.
         let dock_focused = crate::state::DOCK_KEYBOARD_FOCUS
             .load(std::sync::atomic::Ordering::Relaxed)
-            && crate::state::DOCK_HWND.load(std::sync::atomic::Ordering::Relaxed)
+            && crate::state::DOCK_KEYBOARD_HWND.load(std::sync::atomic::Ordering::Relaxed)
                 == hwnd.0 as isize;
         update_window_ex_style(hwnd, |ex| {
             let mut new_ex = ex | WS_EX_TOOLWINDOW.0;
@@ -2229,14 +2596,40 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
     }
 }
 
+/// Initializes COM on the current thread for the guard's lifetime. Every
+/// successful `CoInitializeEx` (S_FALSE included, when the thread already had
+/// COM) must be balanced by `CoUninitialize` on the same thread; a failed one
+/// (such as RPC_E_CHANGED_MODE) must not be. Commands run on pooled blocking
+/// threads, so an unbalanced call would accumulate across calls.
+pub(crate) struct ComGuard {
+    pub(crate) initialized: bool,
+}
+
+impl ComGuard {
+    pub(crate) fn new() -> Self {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        Self {
+            initialized: unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok(),
+        }
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.initialized {
+            unsafe { windows::Win32::System::Com::CoUninitialize() };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         capture_hwnd_to_base64, click_through_style, expand_env_vars, is_placed_rect,
         marker_contents, marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder,
-        parse_marker_pid, parse_marker_rect, parse_marker_secondaries, parse_marker_state,
-        relaunch_executable, saved_rect_still_on_screen, secondary_taskbar_target,
-        url_shortcut_icon_line,
+        parse_marker_hwnds, parse_marker_pid, parse_marker_rect, parse_marker_secondaries,
+        parse_marker_state, relaunch_executable, saved_rect_still_on_screen,
+        secondary_taskbar_target, url_shortcut_icon_line,
     };
     use super::{install_folder_owner, parse_icon_location};
 
@@ -2279,6 +2672,13 @@ mod tests {
             captured.recv_timeout(std::time::Duration::from_secs(5)),
             Ok(None)
         );
+    }
+
+    #[test]
+    fn parses_recorded_appbar_handles_without_mistaking_other_lines() {
+        let contents = "pid=42\nhwnd=123\nhwnd=456\nhwnd=bad\n";
+        assert_eq!(parse_marker_hwnds(contents), vec![123, 456]);
+        assert!(parse_marker_hwnds("pid=42\n").is_empty());
     }
 
     #[test]
