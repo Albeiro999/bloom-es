@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose, Engine as _};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use tauri::Manager;
 use windows::core::Interface;
@@ -1650,7 +1651,6 @@ fn settings_file_is_corrupt(read: &std::io::Result<String>) -> bool {
 /// Write a complete file in the same directory and replace the old file only
 /// after the new contents are ready. A crash or write failure leaves the old file.
 pub fn atomic_write_file(path: &std::path::Path, content: &[u8]) -> Result<(), String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
     let temp = path.with_file_name(format!(
         "{}.tmp-{}-{}",
@@ -1697,7 +1697,32 @@ pub fn write_settings_file(
     settings: &std::collections::HashMap<String, serde_json::Value>,
 ) -> Result<(), String> {
     let content = serde_json::to_vec(settings).map_err(|e| e.to_string())?;
-    atomic_write_file(path, &content)
+    atomic_write_file(path, &content)?;
+    KNOWN_SETTINGS.store(content_hash(&content), Ordering::Relaxed);
+    Ok(())
+}
+
+/// Hash of the settings.json Bloom last wrote or read, which the cache already
+/// holds. Guarded by `SETTINGS_FILE_LOCK`, like the file.
+static KNOWN_SETTINGS: AtomicU64 = AtomicU64::new(0);
+
+fn content_hash(content: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hasher = DefaultHasher::new();
+    hasher.write(content);
+    hasher.finish()
+}
+
+/// The settings, unless the file still is what Bloom itself last wrote or
+/// read. Call it with `SETTINGS_FILE_LOCK` held.
+pub fn read_settings_changed_outside(path: &std::path::Path) -> Option<SettingsMap> {
+    let hash = content_hash(&std::fs::read(path).unwrap_or_default());
+    if hash == KNOWN_SETTINGS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let settings = read_settings_file(path).ok()?;
+    KNOWN_SETTINGS.store(hash, Ordering::Relaxed);
+    Some(settings)
 }
 
 /// The four webviews may save at once. Keep each read/modify/write transaction
@@ -2268,6 +2293,22 @@ mod tests {
         url_shortcut_icon_line,
     };
     use super::{install_folder_owner, parse_icon_location};
+
+    #[test]
+    fn only_settings_changed_outside_are_read_again() {
+        let path = std::env::temp_dir().join(format!("bloom-known-{}.json", std::process::id()));
+        let _guard = crate::state::SETTINGS_FILE_LOCK.lock().unwrap();
+        super::write_settings_file(&path, &[("a".into(), 1.into())].into()).unwrap();
+        let own = std::fs::read(&path).unwrap();
+        assert!(super::read_settings_changed_outside(&path).is_none());
+        std::fs::write(&path, r#"{"a":2}"#).unwrap();
+        assert_eq!(super::read_settings_changed_outside(&path).unwrap()["a"], 2);
+        assert!(super::read_settings_changed_outside(&path).is_none());
+        // Going back to what Bloom wrote is a change too.
+        std::fs::write(&path, own).unwrap();
+        assert_eq!(super::read_settings_changed_outside(&path).unwrap()["a"], 1);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn an_encoded_icon_ends_where_its_png_does() {

@@ -1,7 +1,8 @@
 //! Read-only discovery of live notification icons. Registry entries are only
 //! candidates: Shell_NotifyIconGetRect must confirm each icon before it is used.
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{btree_map::Entry, BTreeMap, HashMap};
+use std::sync::Mutex;
 use windows::core::{w, Interface, BOOL, GUID, PCWSTR};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::{
@@ -100,10 +101,19 @@ pub(crate) unsafe fn resolve_path(path: &str) -> Option<String> {
     }
     let end = path.find('}')?;
     let id = parse_guid(&path[..=end])?;
-    let folder = SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).ok()?;
-    let base = folder.to_string().ok();
-    CoTaskMemFree(Some(folder.0 as _));
-    Some(format!("{}{}", base?, &path[end + 1..]))
+    // Tray polls resolve the same few folders for every registry entry.
+    static FOLDERS: Mutex<BTreeMap<u128, String>> = Mutex::new(BTreeMap::new());
+    let mut folders = FOLDERS.lock().unwrap_or_else(|e| e.into_inner());
+    let base = match folders.entry(id.to_u128()) {
+        Entry::Occupied(known) => known.into_mut(),
+        Entry::Vacant(new) => {
+            let folder = SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).ok()?;
+            let base = folder.to_string().ok();
+            CoTaskMemFree(Some(folder.0 as _));
+            new.insert(base?)
+        }
+    };
+    Some(format!("{base}{}", &path[end + 1..]))
 }
 
 struct Icon {
@@ -148,19 +158,43 @@ fn is_tray_button_id(automation_id: &str) -> bool {
     automation_id == "NotifyItemIcon" || automation_id == "SystemTrayIcon"
 }
 
+/// The windows of each running program, by its path in ASCII lowercase.
+#[derive(Default)]
+struct ProcessWindows {
+    by_path: HashMap<String, Vec<isize>>,
+    /// Each process's path, asked once per sweep: a process owns many windows.
+    paths: HashMap<u32, Option<String>>,
+}
+
+impl ProcessWindows {
+    fn of(&self, path: &str) -> &[isize] {
+        self.by_path
+            .get(&path.to_ascii_lowercase())
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
 unsafe extern "system" fn collect_window(hwnd: HWND, param: LPARAM) -> windows::core::BOOL {
-    let windows = &mut *(param.0 as *mut Vec<(isize, String)>);
+    let windows = &mut *(param.0 as *mut ProcessWindows);
     let mut pid = 0;
     GetWindowThreadProcessId(hwnd, Some(&mut pid));
-    if let Some(path) = crate::commands::process_image_path(pid) {
-        windows.push((hwnd.0 as isize, path));
+    let path = windows.paths.entry(pid).or_insert_with(|| {
+        crate::commands::process_image_path(pid).map(|path| path.to_ascii_lowercase())
+    });
+    if let Some(path) = path {
+        match windows.by_path.get_mut(path) {
+            Some(handles) => handles.push(hwnd.0 as isize),
+            None => {
+                windows.by_path.insert(path.clone(), vec![hwnd.0 as isize]);
+            }
+        }
     }
     true.into()
 }
 
-unsafe fn process_windows() -> Vec<(isize, String)> {
-    let mut windows = Vec::new();
-    let param = LPARAM(&mut windows as *mut Vec<(isize, String)> as isize);
+unsafe fn process_windows() -> ProcessWindows {
+    let mut windows = ProcessWindows::default();
+    let param = LPARAM(&mut windows as *mut ProcessWindows as isize);
     let _ = EnumWindows(Some(collect_window), param);
     // Some apps own their notification icon through a message-only window.
     let mut previous = None;
@@ -172,7 +206,7 @@ unsafe fn process_windows() -> Vec<(isize, String)> {
     windows
 }
 
-unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon> {
+unsafe fn live_icons(windows: &ProcessWindows, include_own: bool) -> Vec<Icon> {
     let Some(root) = open_key(HKEY_CURRENT_USER, "Control Panel\\NotifyIconSettings") else {
         return vec![];
     };
@@ -213,11 +247,7 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
         };
         if let Some(guid) = string(key.0, "IconGuid").and_then(|s| parse_guid(&s)) {
             id.guidItem = guid;
-            if !windows
-                .iter()
-                .any(|(_, exe)| exe.eq_ignore_ascii_case(&path))
-                || !icon_is_live(&id)
-            {
+            if windows.of(&path).is_empty() || !icon_is_live(&id) {
                 continue;
             }
         } else if let Some(uid) = value(key.0, "UID", REG_DWORD)
@@ -225,11 +255,8 @@ unsafe fn live_icons(windows: &[(isize, String)], include_own: bool) -> Vec<Icon
             .map(u32::from_le_bytes)
         {
             id.uID = uid;
-            let owner = windows.iter().find(|(hwnd, exe)| {
-                if !exe.eq_ignore_ascii_case(&path) {
-                    return false;
-                }
-                id.hWnd = HWND(*hwnd as _);
+            let owner = windows.of(&path).iter().find(|hwnd| {
+                id.hWnd = HWND(**hwnd as _);
                 icon_is_live(&id)
             });
             if owner.is_none() {
@@ -266,11 +293,7 @@ pub fn enumerate() -> Vec<TrayApp> {
                 .entry(icon.path.to_lowercase())
                 .or_insert_with(|| TrayApp {
                     name: crate::commands::app_display_name(&icon.path, None),
-                    window_handles: windows
-                        .iter()
-                        .filter(|(_, p)| p.eq_ignore_ascii_case(&icon.path))
-                        .map(|(h, _)| *h)
-                        .collect(),
+                    window_handles: windows.of(&icon.path).to_vec(),
                     path: icon.path,
                     tray_ids: vec![],
                     tray_names: vec![],
@@ -1062,6 +1085,17 @@ mod tests {
             assert!(resolve_path("{not-a-guid}\\app.exe").is_none());
         }
     }
+
+    #[test]
+    fn windows_are_found_by_program_whatever_the_case_of_its_path() {
+        let windows = ProcessWindows {
+            by_path: HashMap::from([(r"c:\apps\tray.exe".to_string(), vec![1, 2])]),
+            ..Default::default()
+        };
+        assert_eq!(windows.of(r"C:\Apps\Tray.exe"), [1, 2]);
+        assert!(windows.of(r"C:\Apps\Other.exe").is_empty());
+    }
+
     #[test]
     fn chevron_is_identified_without_its_localized_name() {
         assert!(is_overflow_chevron(

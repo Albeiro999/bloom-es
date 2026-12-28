@@ -3353,6 +3353,38 @@ unsafe fn opened_process_image_path(pid: u32) -> Option<String> {
 /// kernel names the file by its device (`\Device\HarddiskVolume3\...`);
 /// that is mapped back to a drive letter.
 unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
+    use windows::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
+    if pid == 0 {
+        return None;
+    }
+    let nt_path = match listed_device_path(pid, &mut [0; 512]) {
+        // The longest path a UNICODE_STRING can hold.
+        Err(STATUS_INFO_LENGTH_MISMATCH) => {
+            listed_device_path(pid, &mut vec![0; (u16::MAX / 2) as usize])
+        }
+        path => path,
+    }
+    .ok()
+    .filter(|path| !path.is_empty())?;
+    // Tray polls look up every window, so the drive map is reused briefly.
+    type DriveMap = Vec<(String, String)>;
+    static DEVICES: std::sync::Mutex<Option<(std::time::Instant, DriveMap)>> =
+        std::sync::Mutex::new(None);
+    let mut cached = DEVICES.lock().ok()?;
+    if cached
+        .as_ref()
+        .is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(10))
+    {
+        *cached = Some((std::time::Instant::now(), dos_devices()));
+    }
+    dos_path_from_device_path(&nt_path, &cached.as_ref()?.1)
+}
+
+/// `STATUS_INFO_LENGTH_MISMATCH` when the path doesn't fit in `buffer`.
+unsafe fn listed_device_path(
+    pid: u32,
+    buffer: &mut [u16],
+) -> Result<String, windows::Win32::Foundation::NTSTATUS> {
     use windows::Wdk::System::SystemInformation::{
         NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
     };
@@ -3370,11 +3402,6 @@ unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
     }
     const SYSTEM_PROCESS_ID_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(88);
 
-    if pid == 0 {
-        return None;
-    }
-    // The longest path a UNICODE_STRING can hold.
-    let mut buffer = vec![0u16; (u16::MAX / 2) as usize];
     let mut info = SystemProcessIdInformation {
         process_id: pid as usize,
         image_name: UnicodeString {
@@ -3389,22 +3416,12 @@ unsafe fn listed_process_image_path(pid: u32) -> Option<String> {
         std::mem::size_of::<SystemProcessIdInformation>() as u32,
         std::ptr::null_mut(),
     );
-    if status.is_err() || info.image_name.length == 0 {
-        return None;
+    if status.is_err() {
+        return Err(status);
     }
-    let nt_path = String::from_utf16_lossy(&buffer[..info.image_name.length as usize / 2]);
-    // Tray polls look up every window, so the drive map is reused briefly.
-    type DriveMap = Vec<(String, String)>;
-    static DEVICES: std::sync::Mutex<Option<(std::time::Instant, DriveMap)>> =
-        std::sync::Mutex::new(None);
-    let mut cached = DEVICES.lock().ok()?;
-    if cached
-        .as_ref()
-        .is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(10))
-    {
-        *cached = Some((std::time::Instant::now(), dos_devices()));
-    }
-    dos_path_from_device_path(&nt_path, &cached.as_ref()?.1)
+    Ok(String::from_utf16_lossy(
+        &buffer[..info.image_name.length as usize / 2],
+    ))
 }
 
 /// Each drive letter with the device it maps to (`C:` → `\Device\HarddiskVolume3`).
@@ -4720,6 +4737,32 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a batch of `FILE_NOTIFY_INFORMATION` records names settings.json.
+/// Bloom keeps other files in the same folder, and each save goes through a
+/// temporary one. An empty batch means Windows dropped the details, so
+/// anything may have changed.
+fn settings_file_changed(mut records: &[u8]) -> bool {
+    loop {
+        // NextEntryOffset, Action and FileNameLength (in bytes), then the name.
+        let Some((header, rest)) = records.split_first_chunk::<12>() else {
+            return true;
+        };
+        let field = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|i| header[at + i])) as usize;
+        let Some(name) = rest.get(..field(8)) else {
+            return true;
+        };
+        let name = name.as_chunks::<2>().0.iter().copied();
+        let name = String::from_utf16_lossy(&name.map(u16::from_le_bytes).collect::<Vec<_>>());
+        if name.eq_ignore_ascii_case("settings.json") {
+            return true;
+        }
+        match field(0) {
+            0 => return false,
+            next => records = records.get(next..).unwrap_or_default(),
+        }
+    }
+}
+
 pub fn setup_settings_watcher(app: AppHandle) {
     use tauri::Manager;
 
@@ -4780,6 +4823,13 @@ pub fn setup_settings_watcher(app: AppHandle) {
                 if success.is_err() {
                     break;
                 }
+                let records = std::slice::from_raw_parts(
+                    notify_buffer.as_ptr() as *const u8,
+                    bytes_returned as usize,
+                );
+                if !settings_file_changed(records) {
+                    continue;
+                }
 
                 // The directory was opened synchronously: ReadDirectoryChangesW
                 // already waited. An OVERLAPPED event on this handle is ignored
@@ -4793,9 +4843,8 @@ pub fn setup_settings_watcher(app: AppHandle) {
                     let Ok(_file_guard) = SETTINGS_FILE_LOCK.lock() else {
                         continue;
                     };
-                    crate::utils::read_settings_file(&settings_path)
-                        .ok()
-                        .map(|new_settings| {
+                    crate::utils::read_settings_changed_outside(&settings_path).map(
+                        |new_settings| {
                             let mut cache = crate::state::SETTINGS_CACHE
                                 .get_or_init(|| std::sync::Mutex::new(HashMap::new()))
                                 .lock()
@@ -4817,7 +4866,8 @@ pub fn setup_settings_watcher(app: AppHandle) {
                             *cache = new_settings.clone();
                             let hud_changed = crate::services::publish_hud_config(&cache);
                             (changed, removed, hud_changed)
-                        })
+                        },
+                    )
                 };
                 if let Some((changed, removed, hud_changed)) = changes {
                     // Both file and cache locks are released before emitting.
@@ -4842,6 +4892,54 @@ pub fn setup_settings_watcher(app: AppHandle) {
             let _ = CloseHandle(dir_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod settings_watcher_tests {
+    use super::settings_file_changed;
+
+    /// Records chained as `ReadDirectoryChangesW` writes them, DWORD-aligned.
+    fn records(names: &[&str]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (index, name) in names.iter().enumerate() {
+            let name: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let size = (12 + name.len()).next_multiple_of(4);
+            let next = if index + 1 == names.len() { 0 } else { size };
+            let start = bytes.len();
+            for field in [next, 1, name.len()] {
+                bytes.extend((field as u32).to_le_bytes());
+            }
+            bytes.extend(name);
+            bytes.resize(start + size, 0);
+        }
+        bytes
+    }
+
+    #[test]
+    fn only_settings_json_counts() {
+        assert!(settings_file_changed(&records(&["settings.json"])));
+        assert!(settings_file_changed(&records(&["Settings.JSON"])));
+        assert!(!settings_file_changed(&records(&[
+            "icon_cache.json",
+            "settings.json.tmp-12-0",
+            "settings.json.corrupt"
+        ])));
+    }
+
+    #[test]
+    fn an_atomic_save_is_found_at_the_end_of_the_chain() {
+        assert!(settings_file_changed(&records(&[
+            "settings.json.tmp-12-0",
+            "settings.json.tmp-12-0",
+            "a",
+            "settings.json"
+        ])));
+    }
+
+    #[test]
+    fn a_batch_without_details_counts_as_a_change() {
+        assert!(settings_file_changed(&[]));
+    }
 }
 
 #[cfg(test)]
@@ -5606,7 +5704,8 @@ mod preview_title_tests {
 
 #[cfg(test)]
 mod process_path_tests {
-    use super::{dos_path_from_device_path, listed_process_image_path};
+    use super::{dos_path_from_device_path, listed_device_path, listed_process_image_path};
+    use windows::Win32::Foundation::STATUS_INFO_LENGTH_MISMATCH;
 
     #[test]
     fn maps_a_device_path_to_its_drive() {
@@ -5634,6 +5733,12 @@ mod process_path_tests {
             dos_path_from_device_path(r"\Device\HarddiskVolume9\ü.exe", &devices),
             None
         );
+    }
+
+    #[test]
+    fn a_path_longer_than_the_buffer_asks_for_a_bigger_one() {
+        let short = unsafe { listed_device_path(std::process::id(), &mut [0; 4]) };
+        assert_eq!(short, Err(STATUS_INFO_LENGTH_MISMATCH));
     }
 
     #[test]
