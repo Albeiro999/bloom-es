@@ -12,9 +12,11 @@ mod commands;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
+mod dwm_thumb;
 mod errors;
 mod i18n;
 mod jack;
+mod jump_list;
 mod keyboard_layout;
 mod launcher;
 mod media_session;
@@ -325,11 +327,18 @@ fn main() {
             quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures,
+            jump_list::get_jump_list,
+            jump_list::launch_jump_list_item,
+            dwm_thumb::register_live_thumbnail,
+            dwm_thumb::update_live_thumbnail,
+            dwm_thumb::unregister_live_thumbnail,
+            dwm_thumb::clear_live_thumbnails,
             keyboard_layout::get_keyboard_layout,
             keyboard_layout::cycle_keyboard_layout,
             system::get_system_locale_defaults,
             weather::fetch_weather_met_norway,
             network::get_network_status,
+            monitors::set_hide_from_capture,
             battery::get_battery_saver_active,
             backup::export_full_backup,
             backup::inspect_full_backup,

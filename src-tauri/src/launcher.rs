@@ -255,7 +255,7 @@ fn keyboard_owner() -> HWND {
 
 /// Lets the Island take the keyboard, which it otherwise never does, and
 /// remembers who had it.
-fn take_keyboard(main: &WebviewWindow) {
+pub(crate) fn take_keyboard(main: &WebviewWindow) {
     let Ok(hwnd) = main.hwnd() else {
         return;
     };

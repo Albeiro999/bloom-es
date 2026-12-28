@@ -26,7 +26,7 @@ static KEYBOARD_HOOK_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 /// Physical Win key state, tracked so Win+1-9 can be claimed while the Win key
 /// itself keeps flowing to the shell (a lone Win tap must still open Start).
 static WIN_KEY_DOWN: AtomicBool = AtomicBool::new(false);
-/// Digit (1-9) of the currently held Win+Number combo, 0 when none. Key
+/// Key of the currently held Win combo (1-9, T or B), 0 when none. Key
 /// auto-repeat re-fires the keydown; only the first press may toggle an app.
 static WIN_NUMBER_HELD: AtomicU8 = AtomicU8::new(0);
 /// Virtual key Microsoft documents as "unassigned", used as the mask key.
@@ -109,6 +109,52 @@ fn win_number_index(vk: u16) -> Option<u8> {
         0x31..=0x39 => Some((vk - 0x31) as u8),
         _ => None,
     }
+}
+
+/// What Bloom does with a key pressed along with Win.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum WinCombo {
+    /// Win+1-9: the program at that place in the dock.
+    Slot(u8),
+    /// Win+T: the keyboard goes to the dock, as it went to the taskbar.
+    Dock,
+    /// Win+B: to the Island, as it went to the notification area.
+    Notch,
+}
+
+fn win_combo(vk: u16) -> Option<WinCombo> {
+    match vk {
+        0x54 => Some(WinCombo::Dock),
+        0x42 => Some(WinCombo::Notch),
+        _ => win_number_index(vk).map(WinCombo::Slot),
+    }
+}
+
+/// Moves the keyboard to the first dock or Island and tells its page, which
+/// gives it back when it is done (`set_dock_keyboard_focus`, `search_focus`).
+fn give_keyboard(combo: WinCombo) {
+    let Some(app) = KEYBOARD_HOOK_APP_HANDLE.get().cloned() else {
+        return;
+    };
+    let (label, event) = match combo {
+        WinCombo::Dock => ("dock", "dock-keyboard-focus"),
+        _ => ("main", "notch-keyboard-focus"),
+    };
+    tauri::async_runtime::spawn(async move {
+        if wake_webview(&app, label) {
+            let _ = app.emit_to(label, "windows-changed", ());
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let Some(window) = app.get_webview_window(label) else {
+            return;
+        };
+        if combo == WinCombo::Dock {
+            let _ = crate::commands::take_dock_keyboard(&window);
+        } else {
+            crate::launcher::take_keyboard(&window);
+        }
+        let _ = app.emit_to(label, event, serde_json::json!({}));
+    });
 }
 
 /// The dock's Win+Number replacement can be turned off in Settings > Dock.
@@ -255,8 +301,8 @@ unsafe extern "system" fn keyboard_hook_proc(
                     WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
                 }
             } else if WIN_KEY_DOWN.load(Ordering::Relaxed) {
-                if let Some(index) = win_number_index(vk_code.0) {
-                    let slot = index + 1;
+                if let Some(combo) = win_combo(vk_code.0) {
+                    let slot = vk_code.0 as u8;
                     if is_up {
                         let _ = WIN_NUMBER_HELD.compare_exchange(
                             slot,
@@ -271,10 +317,18 @@ unsafe extern "system" fn keyboard_hook_proc(
                         } else if NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
                             && primary_native_taskbar_hidden()
                             && dock_win_number_enabled()
+                            // A game on the whole screen keeps its letters.
+                            && (matches!(combo, WinCombo::Slot(_))
+                                || !is_window_fullscreen(
+                                    windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow(),
+                                ))
                         {
                             if WIN_NUMBER_HELD.swap(slot, Ordering::Relaxed) != slot {
                                 send_start_menu_mask();
-                                emit_dock_win_number(index);
+                                match combo {
+                                    WinCombo::Slot(index) => emit_dock_win_number(index),
+                                    combo => give_keyboard(combo),
+                                }
                             }
                             return windows::Win32::Foundation::LRESULT(1);
                         }
@@ -474,6 +528,19 @@ unsafe fn window_program(hwnd: HWND, process_id: u32) -> Option<String> {
         programs.insert(key, (process_id, path.clone()));
     }
     Some(path)
+}
+
+/// The ids of the open windows of a program: it can have one for each profile.
+pub(crate) fn window_app_ids(exe: &str) -> Vec<String> {
+    let windows = listed_windows().into_iter().filter(|&hwnd| unsafe {
+        let hwnd = HWND(hwnd as *mut _);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        window_program(hwnd, pid).is_some_and(|program| program.eq_ignore_ascii_case(exe))
+    });
+    windows
+        .filter_map(|hwnd| get_window_app_user_model_id(HWND(hwnd as *mut _)))
+        .collect()
 }
 
 /// Whether this event can change what a dock lists. Dialogs, menus, tooltips and
@@ -714,7 +781,7 @@ unsafe extern "system" fn focus_event_proc(
     // Trade-off: right after previews are turned back on, a window minimized
     // while they were off has no cached image, and its first hover captures it
     // live through capture_window_thumbnail.
-    if !crate::utils::dock_previews_enabled() {
+    if !crate::utils::dock_previews_enabled() || app.is_some_and(crate::battery::saving) {
         return;
     }
     queue_thumbnail(hwnd_raw, 200, 2000);
@@ -849,7 +916,10 @@ unsafe extern "system" fn thumbnail_capture_proc(
         return;
     }
     // Only dock previews read the thumbnail cache.
-    if !crate::utils::dock_previews_enabled() {
+    let saving = WINDOW_CHANGE_APP_HANDLE
+        .get()
+        .is_some_and(crate::battery::saving);
+    if saving || !crate::utils::dock_previews_enabled() {
         return;
     }
 
@@ -932,6 +1002,7 @@ pub(crate) fn wake_visualizer() {
 fn audio_levels_wanted(app: &AppHandle) -> bool {
     ANY_MEDIA_PLAYING.load(Ordering::Relaxed)
         && !away()
+        && !crate::battery::saving(app)
         && labels_for_role(WindowRole::Notch).iter().any(|label| {
             window_state(label).notch_visible
                 && crate::monitors::binding_for_label(label)
@@ -7211,6 +7282,75 @@ fn reposition_all_windows(app_handle: &AppHandle) {
 }
 
 static TASKBAR_CREATED_MESSAGE: AtomicU32 = AtomicU32::new(0);
+static SHELL_HOOK_MESSAGE: AtomicU32 = AtomicU32::new(0);
+/// HSHELL_REDRAW with HSHELL_HIGHBIT: a window asks for attention.
+const HSHELL_FLASH: u32 = 0x8006;
+/// The windows that asked for attention and nobody has looked at yet.
+static CALLING: Mutex<BTreeSet<isize>> = Mutex::new(BTreeSet::new());
+
+/// Whether a window began (`true`) or stopped calling, from what Windows tells
+/// the shell. A blinking window tells it each time; the mark stays until the
+/// window comes to the front or closes, as in the taskbar.
+fn note_shell_event(calling: &mut BTreeSet<isize>, code: u32, hwnd: isize) -> Option<bool> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HSHELL_HIGHBIT, HSHELL_WINDOWACTIVATED, HSHELL_WINDOWDESTROYED,
+    };
+    if code == HSHELL_FLASH {
+        return calling.insert(hwnd).then_some(true);
+    }
+    // HSHELL_RUDEAPPACTIVATED is the same with the high bit.
+    match code & !HSHELL_HIGHBIT {
+        HSHELL_WINDOWACTIVATED | HSHELL_WINDOWDESTROYED => calling.remove(&hwnd).then_some(false),
+        _ => None,
+    }
+}
+
+unsafe fn shell_event(code: u32, hwnd: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let Some(app) = DISPLAY_MONITOR_HANDLE.get() else {
+        return;
+    };
+    // A dialog calls for the window the dock lists.
+    let hwnd = dock_window_of(hwnd);
+    if code == HSHELL_FLASH {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let looked_at = dock_window_of(GetForegroundWindow()) == hwnd;
+        let off = get_setting_str(app, "bloom-dock-flash-alerts").as_deref() == Some("false");
+        if off || looked_at || pid == std::process::id() {
+            return;
+        }
+    }
+    let change = CALLING
+        .lock()
+        .ok()
+        .and_then(|mut calling| note_shell_event(&mut calling, code, hwnd.0 as isize));
+    let Some(flashing) = change else {
+        return;
+    };
+    let event = serde_json::json!({ "hwnd": hwnd.0 as isize, "flashing": flashing });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let labels = labels_for_role(WindowRole::Dock);
+        // A hidden dock peeks out, so its page has to be awake. Behind a game or
+        // a video it hears of it when it wakes.
+        let mut woken = false;
+        for label in labels.iter().filter(|_| flashing) {
+            let covered = crate::monitors::binding_for_label(label)
+                .is_some_and(|(_, monitor)| is_monitor_fullscreen(&monitor));
+            if !covered && wake_webview(&app, label) {
+                let _ = app.emit_to(label, "windows-changed", ());
+                woken = true;
+            }
+        }
+        if woken {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        for label in labels {
+            let _ = app.emit_to(label, "window-flash", event.clone());
+        }
+    });
+}
 thread_local! {
     /// The display monitor's hooks on Explorer; see `follow_native_taskbar`.
     static TASKBAR_HOOKS: std::cell::RefCell<Vec<windows::Win32::UI::Accessibility::HWINEVENTHOOK>> =
@@ -7281,11 +7421,23 @@ pub fn setup_display_change_monitor(app_handle: AppHandle) {
             DEVICE_NOTIFY_WINDOW_HANDLE,
         );
         let session = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
+        // What Windows tells its own taskbar about the programs' windows.
+        SHELL_HOOK_MESSAGE.store(
+            RegisterWindowMessageA(windows::core::s!("SHELLHOOK")),
+            Ordering::Relaxed,
+        );
+        let shell_hook = RegisterShellHookWindow(hwnd).as_bool();
+        if !shell_hook {
+            crate::diagnostics::record("shell_hook", "could not be registered");
+        }
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+        if shell_hook {
+            let _ = DeregisterShellHookWindow(hwnd);
         }
         if session.is_ok() {
             let _ = WTSUnRegisterSessionNotification(hwnd);
@@ -7395,6 +7547,11 @@ unsafe extern "system" fn display_monitor_proc(
                 }
             });
         }
+        return LRESULT(0);
+    }
+
+    if msg != 0 && msg == SHELL_HOOK_MESSAGE.load(Ordering::Relaxed) {
+        shell_event(wparam.0 as u32, HWND(lparam.0 as *mut _));
         return LRESULT(0);
     }
 
@@ -8245,6 +8402,36 @@ mod tests {
         assert_eq!(cache.len(), 15);
         assert!(cache.contains_key(&19));
         assert!((0..5).all(|key| !cache.contains_key(&key)));
+    }
+
+    #[test]
+    fn win_t_and_win_b_go_to_the_dock_and_the_island() {
+        use super::{win_combo, WinCombo};
+        assert_eq!(win_combo(u16::from(b'T')), Some(WinCombo::Dock));
+        assert_eq!(win_combo(u16::from(b'B')), Some(WinCombo::Notch));
+        assert_eq!(win_combo(u16::from(b'1')), Some(WinCombo::Slot(0)));
+        // Win+D, Win+E, Win+0 and the rest are Windows'.
+        for key in [b'D', b'E', b'0', b'A', b'V'] {
+            assert_eq!(win_combo(u16::from(key)), None);
+        }
+    }
+
+    #[test]
+    fn a_program_calls_once_until_it_is_looked_at() {
+        use super::{note_shell_event, HSHELL_FLASH};
+        let mut calling = Default::default();
+        let mut note = |code, hwnd| note_shell_event(&mut calling, code, hwnd);
+        assert_eq!(note(HSHELL_FLASH, 7), Some(true));
+        // It goes on blinking.
+        assert_eq!(note(HSHELL_FLASH, 7), None);
+        // Its title changed, another window came to the front.
+        assert_eq!(note(6, 7), None);
+        assert_eq!(note(4, 8), None);
+        assert_eq!(note(0x8004, 7), Some(false));
+        assert_eq!(note(4, 7), None);
+        // Closed while it called.
+        assert_eq!(note(HSHELL_FLASH, 9), Some(true));
+        assert_eq!(note(2, 9), Some(false));
     }
 
     #[test]

@@ -1015,7 +1015,46 @@ pub fn notify_webview_scale_changed(app: &AppHandle, label: &str) {
     });
 }
 
+const HIDE_FROM_CAPTURE_KEY: &str = "bloom-hide-from-capture";
+
+/// Leaves a window out of screenshots, recordings and shared screens, or puts it
+/// back. Only the PC's own display shows it meanwhile.
+fn hide_from_capture(
+    hwnd: windows::Win32::Foundation::HWND,
+    hide: bool,
+) -> windows::core::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    };
+    let affinity = if hide {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
+    unsafe { SetWindowDisplayAffinity(hwnd, affinity) }
+}
+
+/// Every Island, dock and overlay, on every display.
+#[tauri::command]
+pub fn set_hide_from_capture(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut result = Ok(());
+    for role in [WindowRole::Notch, WindowRole::Dock, WindowRole::Overlay] {
+        for label in labels_for_role_with_windows(&app, role) {
+            let hwnd = app.get_webview_window(&label).and_then(|w| w.hwnd().ok());
+            if let Some(Err(error)) = hwnd.map(|hwnd| hide_from_capture(hwnd, enabled)) {
+                result = Err(error.to_string());
+            }
+        }
+    }
+    result
+}
+
 fn attach_window(app: &AppHandle, window: &WebviewWindow, role: WindowRole) {
+    if crate::utils::get_setting_str(app, HIDE_FROM_CAPTURE_KEY).as_deref() == Some("true") {
+        if let Some(Err(error)) = window.hwnd().ok().map(|hwnd| hide_from_capture(hwnd, true)) {
+            crate::diagnostics::record("hide_from_capture", &error.to_string());
+        }
+    }
     let label = window.label().to_string();
     let win_for_events = window.clone();
     let handle = app.clone();
