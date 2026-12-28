@@ -1532,5 +1532,24 @@
 		"progress": "Step {{step}} of {{total}}",
 		"loadError": "Couldn't read your settings: {{reason}}",
 		"saveError": "Couldn't save that. Try again: {{reason}}"
+	},
+	"errors": {
+		"inUse": "It is in use. Close its files and try again.",
+		"notFound": "It is no longer on this PC.",
+		"accessDenied": "Windows did not allow it. Try again as administrator.",
+		"busy": "Bloom is still finishing something else. Try again in a moment."
+	},
+	"notices": {
+		"charger": "Plugging or unplugging the charger",
+		"lowBattery": "Low battery",
+		"devices": "Connecting or removing a device",
+		"music": "A new song, with the Island hidden",
+		"capsLock": "Caps Lock, with the keyboard language beside the clock",
+		"update": "A new version of Bloom",
+		"agents": "What your coding agents do",
+		"transfers": "Downloads and copies",
+		"captures": "A new screenshot",
+		"greeting": "The good morning",
+		"hide": "Don't show this again"
 	}
 }

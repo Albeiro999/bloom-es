@@ -1532,5 +1532,24 @@
 		"progress": "Paso {{step}} de {{total}}",
 		"loadError": "No se pudieron leer tus ajustes: {{reason}}",
 		"saveError": "No se pudo guardar. Inténtalo de nuevo: {{reason}}"
+	},
+	"errors": {
+		"inUse": "Está en uso. Cierra sus archivos y prueba de nuevo.",
+		"notFound": "Ya no está en esta PC.",
+		"accessDenied": "Windows no lo permitió. Prueba como administrador.",
+		"busy": "Bloom todavía está terminando otra cosa. Prueba de nuevo en un momento."
+	},
+	"notices": {
+		"charger": "Enchufar o desenchufar el cargador",
+		"lowBattery": "Batería baja",
+		"devices": "Conectar o quitar un dispositivo",
+		"music": "Una canción nueva, con la Isla escondida",
+		"capsLock": "Bloq Mayús, con el idioma del teclado junto al reloj",
+		"update": "Una versión nueva de Bloom",
+		"agents": "Lo que hacen tus agentes de programación",
+		"transfers": "Descargas y copias",
+		"captures": "Una captura nueva",
+		"greeting": "El saludo del día",
+		"hide": "No mostrar más"
 	}
 }
