@@ -238,7 +238,82 @@ pub static DOCK_PREVIOUS_FOREGROUND: AtomicIsize = AtomicIsize::new(0);
 pub static DOCK_KEYBOARD_FOCUS: AtomicBool = AtomicBool::new(false);
 /// HWND of the dock window that currently owns keyboard focus.
 pub static DOCK_KEYBOARD_HWND: AtomicIsize = AtomicIsize::new(0);
-pub static ICON_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+/// Texts by key, up to `limit`: one more takes the place of the one that has
+/// gone unused the longest.
+pub struct RecentTexts {
+    texts: HashMap<String, (String, u64)>,
+    limit: usize,
+    uses: u64,
+}
+
+impl RecentTexts {
+    pub fn new(limit: usize, texts: HashMap<String, String>) -> Self {
+        let mut recent = Self {
+            texts: HashMap::new(),
+            limit,
+            uses: 0,
+        };
+        for (key, text) in texts {
+            recent.insert(key, text);
+        }
+        recent
+    }
+
+    pub fn get(&mut self, key: &str) -> Option<String> {
+        let (text, used) = self.texts.get_mut(key)?;
+        self.uses += 1;
+        *used = self.uses;
+        Some(text.clone())
+    }
+
+    pub fn insert(&mut self, key: String, text: String) {
+        if self.texts.len() >= self.limit && !self.texts.contains_key(&key) {
+            let unused = self.texts.iter().min_by_key(|(_, (_, used))| *used);
+            if let Some(unused) = unused.map(|(key, _)| key.clone()) {
+                self.texts.remove(&unused);
+            }
+        }
+        self.uses += 1;
+        self.texts.insert(key, (text, self.uses));
+    }
+
+    pub fn remove(&mut self, key: &str) {
+        self.texts.remove(key);
+    }
+
+    pub fn clear(&mut self) {
+        self.texts.clear();
+    }
+
+    pub fn all(&self) -> HashMap<&str, &str> {
+        let pairs = self.texts.iter();
+        pairs
+            .map(|(key, (text, _))| (key.as_str(), text.as_str()))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod recent_texts_tests {
+    use super::RecentTexts;
+
+    #[test]
+    fn the_one_unused_the_longest_leaves_first() {
+        let mut texts = RecentTexts::new(2, Default::default());
+        texts.insert("a".into(), "1".into());
+        texts.insert("b".into(), "2".into());
+        assert_eq!(texts.get("a").as_deref(), Some("1"));
+        texts.insert("c".into(), "3".into());
+        assert_eq!(texts.get("b"), None);
+        // Putting one again takes nobody's place.
+        texts.insert("a".into(), "4".into());
+        assert_eq!(texts.get("a").as_deref(), Some("4"));
+        assert_eq!(texts.get("c").as_deref(), Some("3"));
+        assert_eq!(texts.all().len(), 2);
+    }
+}
+
+pub static ICON_CACHE: OnceLock<Mutex<RecentTexts>> = OnceLock::new();
 
 /// WebView2 device pixel ratios reported by each window. They include Windows
 /// text scaling, unlike `Window::scale_factor`, so CSS-pixel rectangles must be
@@ -336,7 +411,7 @@ pub static LAST_DISPLAY_CHANGE_MS: AtomicI64 = AtomicI64::new(0);
 /// Process executable path → friendly display name (version-info
 /// `FileDescription`). Cached because the mixer polls sessions every 2s and
 /// reading version info hits the filesystem.
-pub static PROCESS_NAME_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+pub static PROCESS_NAME_CACHE: OnceLock<Mutex<RecentTexts>> = OnceLock::new();
 
 pub static THUMBNAIL_CACHE: OnceLock<Mutex<HashMap<isize, (String, i64)>>> = OnceLock::new();
 pub static FOCUS_TIMESTAMPS: OnceLock<Mutex<HashMap<isize, i64>>> = OnceLock::new();

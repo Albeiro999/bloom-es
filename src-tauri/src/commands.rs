@@ -305,11 +305,12 @@ fn sync_dock_windows(app: &AppHandle, _mode: &str) {
         if dock_win.is_visible().unwrap_or(false) {
             any_visible = true;
         }
-        // Reset overlap state so the overlap thread re-syncs cleanly, per dock.
-        update_window_state(label, |state| state.dock_overlap = 0);
         let _ = app.emit_to(label, "dock-overlap", false);
         let maximized = window_state(label).dock_maximized;
         let _ = app.emit_to(label, "dock-maximized", maximized);
+        // Unknown again, so the visibility worker says the real one.
+        update_window_state(label, |state| state.dock_overlap = -1);
+        crate::services::wake_cursor_worker();
     }
     if dock_enabled() && any_visible && set_taskbar_visibility(false, false) {
         NATIVE_TASKBAR_HIDDEN.store(true, Ordering::Relaxed);
@@ -426,10 +427,9 @@ pub async fn change_notch_mode(app: AppHandle, mode: String) {
         if let Ok(hwnd) = main_win.hwnd() {
             re_assert_topmost(hwnd);
         }
-        let current = window_state(&label).notch_overlap;
-        if current != -1 {
-            let _ = app.emit_to(&label, "notch-overlap", current == 1);
-        }
+        // Unknown again, so the visibility worker says it to the page.
+        update_window_state(&label, |state| state.notch_overlap = -1);
+        crate::services::wake_cursor_worker();
     }
     // Re-assert topmost shortly after switching modes.
     let app_retry = app.clone();
@@ -1298,6 +1298,8 @@ pub async fn focus_app_windows(hwnds: Vec<isize>, toggle: Option<bool>) {
 /// class icon, which had cached helper programs' icons (VSCodium's for
 /// Windhawk) for good.
 const ICON_CACHE_FILE: &str = "icons_cache_v2.json";
+/// More than the programs of a full PC, in both sizes.
+const MAX_CACHED_ICONS: usize = 800;
 const OLD_ICON_CACHE_FILES: &[&str] = &["icons_cache.json"];
 
 fn get_cache_key(path: &str, name: Option<&str>) -> String {
@@ -1315,9 +1317,7 @@ fn get_cache_key(path: &str, name: Option<&str>) -> String {
 }
 
 fn get_custom_icons_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app
-        .path()
-        .app_config_dir()
+    let dir = crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("custom_icons");
     let _ = std::fs::create_dir_all(&dir);
@@ -1668,24 +1668,48 @@ fn packaged_exe_icon(path: &str) -> Option<String> {
     icon_from_aumid(&aumid)
 }
 
-/// Command line of a process, via WMI. Used to identify PWAs hosted inside browser processes.
+/// Command line of a process. Used to identify PWAs hosted inside browser processes.
 fn process_command_line(pid: u32) -> Option<String> {
-    use serde::Deserialize;
-    #[derive(Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct Win32Process {
-        command_line: Option<String>,
+    use windows::Wdk::System::Threading::{
+        NtQueryInformationProcess, ProcessCommandLineInformation,
+    };
+    use windows::Win32::Foundation::{CloseHandle, UNICODE_STRING};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut size = 0u32;
+        let null = std::ptr::null_mut();
+        let _ =
+            NtQueryInformationProcess(process, ProcessCommandLineInformation, null, 0, &mut size);
+        // A UNICODE_STRING, aligned as one, and the text it points to.
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8).max(2)];
+        let read = NtQueryInformationProcess(
+            process,
+            ProcessCommandLineInformation,
+            buffer.as_mut_ptr().cast(),
+            (buffer.len() * 8) as u32,
+            &mut size,
+        );
+        let _ = CloseHandle(process);
+        read.ok().ok()?;
+        let line = &*buffer.as_ptr().cast::<UNICODE_STRING>();
+        (!line.Buffer.is_null()).then(|| {
+            let text = std::slice::from_raw_parts(line.Buffer.0, usize::from(line.Length) / 2);
+            String::from_utf16_lossy(text)
+        })
     }
+}
 
-    let com = wmi::COMLibrary::new().ok()?;
-    let connection = wmi::WMIConnection::new(com).ok()?;
-    let results: Vec<Win32Process> = connection
-        .raw_query(format!(
-            "SELECT CommandLine FROM Win32_Process WHERE ProcessId = {}",
-            pid
-        ))
-        .ok()?;
-    results.into_iter().next().and_then(|p| p.command_line)
+#[cfg(test)]
+mod command_line_tests {
+    #[test]
+    fn reads_the_command_line_of_a_process() {
+        let mine = super::process_command_line(std::process::id()).unwrap();
+        let program = std::env::args().next().unwrap();
+        assert!(mine.contains(&program), "{mine}");
+        // Without access to it there is nothing to read.
+        assert_eq!(super::process_command_line(4), None);
+    }
 }
 
 fn pwa_icon_from_command_line(process_path: &str, command_line: &str) -> Option<String> {
@@ -1942,11 +1966,11 @@ pub fn schedule_icon_cache_save(app: AppHandle) {
         tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
         let last = LAST_ICON_SAVE_REQUEST.load(Ordering::Relaxed);
         if now == last || crate::utils::get_now_ms() - last >= 950 {
-            if let Ok(dir) = app.path().app_config_dir() {
+            if let Ok(dir) = crate::utils::config_dir(&app) {
                 let cache_path = dir.join(ICON_CACHE_FILE);
                 if let Some(c) = crate::state::ICON_CACHE.get() {
                     let snapshot = if let Ok(lock) = c.lock() {
-                        serde_json::to_string(&*lock).unwrap_or_default()
+                        serde_json::to_string(&lock.all()).unwrap_or_default()
                     } else {
                         String::new()
                     };
@@ -2016,7 +2040,7 @@ pub async fn get_app_icon(
     hwnd: Option<isize>,
     large: Option<bool>,
 ) -> Result<Option<String>, String> {
-    let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
     let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let cache_key = get_cache_key(&path, name.as_deref());
     // Only the dock asks for 256 px file icons; the tray popup and other lists
@@ -2052,13 +2076,13 @@ pub async fn get_app_icon(
                 map = existing;
             }
         }
-        std::sync::Mutex::new(map)
+        std::sync::Mutex::new(crate::state::RecentTexts::new(MAX_CACHED_ICONS, map))
     });
 
     // Strategy 1: Check persistent in-memory cache
-    if let Ok(c) = cache.lock() {
+    if let Ok(mut c) = cache.lock() {
         if let Some(icon) = c.get(&memo_key) {
-            return Ok(Some(icon.clone()));
+            return Ok(Some(icon));
         }
     }
 
@@ -2270,9 +2294,7 @@ pub async fn get_app_icon(
 
 #[tauri::command(async)]
 pub fn save_pinned_apps(app: AppHandle, apps: Vec<AppInfo>) -> Result<(), String> {
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("pinned_apps.json");
     if let Some(parent) = path.parent() {
@@ -2384,9 +2406,7 @@ pub async fn refresh_pinned_apps(apps: Vec<AppInfo>) -> Result<Vec<AppInfo>, Str
 
 #[tauri::command]
 pub async fn load_pinned_apps(app: AppHandle, raw: Option<bool>) -> Vec<AppInfo> {
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .unwrap_or_default()
         .join("pinned_apps.json");
     let apps = match std::fs::read_to_string(&path) {
@@ -2494,7 +2514,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
 
 #[tauri::command]
 pub async fn clear_icon_cache(app: AppHandle) -> Result<(), String> {
-    let cache_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
     let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let _ = std::fs::remove_file(&cache_path);
     if let Some(c) = ICON_CACHE.get() {
@@ -3594,11 +3614,10 @@ pub(crate) fn app_display_name(exe_path: &str, aumid: Option<&str>) -> String {
 /// info ("Google Chrome"), falling back to the prettified file stem. Results are
 /// cached by path because the mixer polls while it is open.
 pub(crate) unsafe fn friendly_process_name(path: &str) -> String {
-    let cache = PROCESS_NAME_CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
-    if let Ok(guard) = cache.lock() {
-        if let Some(name) = guard.get(path) {
-            return name.clone();
-        }
+    let cache = PROCESS_NAME_CACHE
+        .get_or_init(|| std::sync::Mutex::new(crate::state::RecentTexts::new(512, HashMap::new())));
+    if let Some(name) = cache.lock().ok().and_then(|mut names| names.get(path)) {
+        return name;
     }
     let name = friendly_process_name_uncached(path);
     if let Ok(mut guard) = cache.lock() {
@@ -4063,7 +4082,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
         return Ok(settings);
     }
     // Nothing saved yet, or the file could not be read at startup.
-    let path = match app.path().app_config_dir() {
+    let path = match crate::utils::config_dir(&app) {
         Ok(p) => p.join("settings.json"),
         Err(_) => return Ok(HashMap::new()),
     };
@@ -4074,7 +4093,7 @@ pub fn load_settings(app: AppHandle) -> Result<HashMap<String, serde_json::Value
 /// apart from a missing file since both load as an empty map.
 #[tauri::command(async)]
 pub fn settings_file_readable(app: AppHandle) -> bool {
-    app.path().app_config_dir().ok().is_some_and(|dir| {
+    crate::utils::config_dir(&app).ok().is_some_and(|dir| {
         let path = dir.join("settings.json");
         std::fs::read_to_string(&path)
             .is_ok_and(|content| !crate::utils::settings_content_is_blank(&content))
@@ -4435,10 +4454,73 @@ fn counts_for_network_speed(flags: u8, oper_up: bool, if_type: u32) -> bool {
 
 #[tauri::command]
 pub fn get_network_speed() -> Result<(u64, u64), String> {
-    use std::sync::{Mutex, OnceLock};
-    use std::time::Instant;
-    static LAST_SAMPLE: OnceLock<Mutex<Option<(Instant, u64, u64)>>> = OnceLock::new();
+    static LAST_SAMPLE: std::sync::Mutex<Option<NetworkSample>> = std::sync::Mutex::new(None);
+    let mut last = LAST_SAMPLE.lock().map_err(|e| e.to_string())?;
+    network_speed(&mut last, std::time::Instant::now(), network_totals)
+}
 
+/// Bytes sent and received up to `at`, and the speeds told then.
+struct NetworkSample {
+    at: std::time::Instant,
+    totals: (u64, u64),
+    speed: (u64, u64),
+}
+
+/// Upload and download speed since the `last` sample. Several widgets ask on
+/// their own: one that asks right after another gets the same answer, instead of
+/// what went through in that instant.
+fn network_speed(
+    last: &mut Option<NetworkSample>,
+    now: std::time::Instant,
+    read_totals: impl FnOnce() -> Result<(u64, u64), String>,
+) -> Result<(u64, u64), String> {
+    let since = last.as_ref().map(|last| now.duration_since(last.at));
+    if let (Some(last), Some(since)) = (last.as_ref(), since) {
+        if since < std::time::Duration::from_millis(800) {
+            return Ok(last.speed);
+        }
+    }
+    let totals = read_totals()?;
+    let speed = match (last.as_ref(), since) {
+        (Some(last), Some(since)) => {
+            let rate = |current: u64, previous: u64| {
+                let bytes = u128::from(current.saturating_sub(previous));
+                (bytes * 1000 / since.as_millis()).min(u128::from(u64::MAX)) as u64
+            };
+            (rate(totals.0, last.totals.0), rate(totals.1, last.totals.1))
+        }
+        _ => (0, 0),
+    };
+    *last = Some(NetworkSample {
+        at: now,
+        totals,
+        speed,
+    });
+    Ok(speed)
+}
+
+#[cfg(test)]
+mod network_sample_tests {
+    use super::{network_speed, NetworkSample};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn asking_twice_in_a_row_gives_the_same_speed() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut last: Option<NetworkSample> = None;
+        let mut ask = |ms, totals| network_speed(&mut last, after(ms), || Ok(totals)).unwrap();
+        assert_eq!(ask(0, (1_000, 5_000)), (0, 0));
+        assert_eq!(ask(2_000, (3_000, 15_000)), (1_000, 5_000));
+        // 50 ms later there are no new bytes: that isn't a speed of zero.
+        assert_eq!(ask(2_050, (3_000, 15_000)), (1_000, 5_000));
+        // And it didn't shorten the time of the next one.
+        assert_eq!(ask(3_000, (4_000, 15_000)), (1_000, 0));
+    }
+}
+
+/// Bytes sent and received by the PC's adapters since they started.
+fn network_totals() -> Result<(u64, u64), String> {
     let (mut total_in, mut total_out) = (0u64, 0u64);
     unsafe {
         // GetIfTable2 allocates the table and writes its address here.
@@ -4472,23 +4554,7 @@ pub fn get_network_speed() -> Result<(u64, u64), String> {
         windows::Win32::NetworkManagement::IpHelper::FreeMibTable(table_ptr as *const _);
     }
 
-    let now = Instant::now();
-    let mut last = LAST_SAMPLE
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .map_err(|e| e.to_string())?;
-    let speed = if let Some((previous, sent, recv)) = *last {
-        let elapsed_ms = now.duration_since(previous).as_millis().max(1);
-        let rate = |current: u64, previous: u64| {
-            ((current.saturating_sub(previous) as u128 * 1000) / elapsed_ms).min(u64::MAX as u128)
-                as u64
-        };
-        (rate(total_out, sent), rate(total_in, recv))
-    } else {
-        (0, 0)
-    };
-    *last = Some((now, total_out, total_in));
-    Ok(speed)
+    Ok((total_out, total_in))
 }
 
 #[tauri::command]
@@ -4599,9 +4665,7 @@ pub async fn export_settings_to_file(
         return Err("Settings export is only available from the Settings window".into());
     }
     crate::utils::flush_settings_now()?;
-    let source = app
-        .path()
-        .app_config_dir()
+    let source = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if !source.exists() {
@@ -4708,9 +4772,7 @@ fn apply_imported_settings(app: &AppHandle, settings: &str) -> Result<(), String
     // would be lost, and yours with them, on going back to "Normal".
     crate::profiles::release_to_normal(app)?;
 
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if let Some(parent) = path.parent() {
@@ -4814,9 +4876,7 @@ pub fn reset_settings(app: AppHandle) -> Result<(), String> {
     // The profiles go too. With one in effect, the pins and groups that stay
     // must be the user's own, which only "Normal" remembers.
     crate::profiles::release_to_normal(&app)?;
-    let path = app
-        .path()
-        .app_config_dir()
+    let path = crate::utils::config_dir(&app)
         .map_err(|e| e.to_string())?
         .join("settings.json");
     if let Some(parent) = path.parent() {
@@ -4883,9 +4943,7 @@ fn settings_file_changed(mut records: &[u8]) -> bool {
 }
 
 pub fn setup_settings_watcher(app: AppHandle) {
-    use tauri::Manager;
-
-    let config_dir = match app.path().app_config_dir() {
+    let config_dir = match crate::utils::config_dir(&app) {
         Ok(p) => p,
         Err(_) => return,
     };

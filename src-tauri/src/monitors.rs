@@ -900,7 +900,10 @@ pub fn place_window(
                 height,
             )
         }
-        WindowRole::Overlay => (monitor.x, monitor.y, monitor.width, monitor.height),
+        WindowRole::Overlay => {
+            let (x, y, width, height) = crate::services::overlay_rect(app, label, monitor);
+            (x, y, width as u32, height as u32)
+        }
     };
     let _ = window.set_position(PhysicalPosition::new(x, y));
     let _ = window.set_size(PhysicalSize::new(width, height));
@@ -1045,9 +1048,7 @@ fn attach_window(app: &AppHandle, window: &WebviewWindow, role: WindowRole) {
 pub fn attach_existing_window(app: &AppHandle, window: &WebviewWindow, role: WindowRole) {
     let _ = window.set_ignore_cursor_events(true);
     watch_layered_surface(window);
-    if role != WindowRole::Notch {
-        crate::services::save_memory_while_hidden(window);
-    }
+    crate::services::save_memory_while_hidden(window);
     if let Ok(hwnd) = window.hwnd() {
         match role {
             WindowRole::Notch => &crate::state::MAIN_HWND,
@@ -1151,12 +1152,10 @@ fn build_window(app: &AppHandle, role: WindowRole, label: &str) -> Option<Webvie
         .ok()?;
     let _ = window.set_ignore_cursor_events(true);
     watch_layered_surface(&window);
-    if role != WindowRole::Notch {
-        let window = window.clone();
-        let _ = app.run_on_main_thread(move || {
-            crate::services::save_memory_while_hidden(&window);
-        });
-    }
+    let hidden = window.clone();
+    let _ = app.run_on_main_thread(move || {
+        crate::services::save_memory_while_hidden(&hidden);
+    });
     // The ones built while Bloom starts are watched with the rest (see
     // `watch_webview_processes`).
     if crate::state::DISPLAY_MONITOR_HANDLE.get().is_some() {

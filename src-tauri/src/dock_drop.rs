@@ -386,9 +386,7 @@ pub async fn dock_pins_for_dropped(
     app: AppHandle,
     items: Vec<DraggedItem>,
 ) -> Result<Vec<AppInfo>, String> {
-    let shortcut_folder = app
-        .path()
-        .app_config_dir()
+    let shortcut_folder = crate::utils::config_dir(&app)
         .map_err(|error| error.to_string())?
         .join("pinned shortcuts");
     crate::com::SHELL

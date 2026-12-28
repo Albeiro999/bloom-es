@@ -7,6 +7,7 @@
 
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Serialize, Default, Debug)]
 pub struct SystemSnapshot {
@@ -24,12 +25,48 @@ pub struct SystemSnapshot {
 }
 
 // PDH handles are raw pointers, so keep them as `usize` in the static. Only the
-// System panel queries them, and they live for the process lifetime.
+// System panel queries them, and they close once nobody does.
 #[derive(Default)]
 struct PdhCounters {
     query: usize,
     cpu_total: usize,
     gpu: usize,
+    used: Option<Instant>,
+}
+
+impl Drop for PdhCounters {
+    fn drop(&mut self) {
+        use windows::Win32::System::Performance::{PdhCloseQuery, PDH_HQUERY};
+        if self.query != 0 {
+            unsafe { PdhCloseQuery(PDH_HQUERY(self.query as *mut _)) };
+        }
+    }
+}
+
+const PDH_UNUSED: Duration = Duration::from_secs(60);
+
+/// Closes the counters. The next look at the System panel opens them again.
+pub fn close_counters() {
+    if let Ok(mut counters) = PDH.lock() {
+        *counters = None;
+    }
+}
+
+/// Closes the counters when nobody has asked for them in a while.
+fn close_when_unused() {
+    let mut wait = PDH_UNUSED;
+    loop {
+        std::thread::sleep(wait);
+        let Ok(mut counters) = PDH.lock() else { return };
+        let Some(used) = counters.as_ref().and_then(|counters| counters.used) else {
+            return;
+        };
+        wait = PDH_UNUSED.saturating_sub(used.elapsed());
+        if wait.is_zero() {
+            *counters = None;
+            return;
+        }
+    }
 }
 
 static PDH: Mutex<Option<PdhCounters>> = Mutex::new(None);
@@ -91,6 +128,7 @@ unsafe fn open_pdh() -> PdhCounters {
         query,
         cpu_total,
         gpu: add_counter(query, r"\GPU Engine(*)\Utilization Percentage"),
+        used: None,
     }
 }
 
@@ -236,8 +274,10 @@ fn sample_metrics() -> SystemSnapshot {
         };
         if guard.is_none() {
             *guard = Some(unsafe { open_pdh() });
+            std::thread::spawn(close_when_unused);
         }
-        let counters = guard.as_ref().expect("PDH counters were just initialized");
+        let counters = guard.as_mut().expect("PDH counters were just initialized");
+        counters.used = Some(Instant::now());
         if counters.query == 0
             || unsafe { PdhCollectQueryData(PDH_HQUERY(counters.query as *mut _)) } != 0
         {
@@ -310,7 +350,6 @@ pub async fn get_system_snapshot() -> Result<SystemSnapshot, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn gpu_adds_up_the_programs_of_each_engine() {
@@ -328,6 +367,13 @@ mod tests {
         ];
         assert_eq!(busiest_engine(&samples), 15.5);
         assert_eq!(busiest_engine(&[]), 0.0);
+    }
+
+    #[test]
+    fn closed_counters_open_again() {
+        let _ = sample_metrics();
+        close_counters();
+        assert!(sample_metrics().memory_total_bytes > 0);
     }
 
     #[test]

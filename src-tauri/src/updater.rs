@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
 /// Minimum time between background update checks. Manual checks bypass this.
@@ -66,8 +66,7 @@ fn now_secs() -> i64 {
 }
 
 fn state_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
+    crate::utils::config_dir(app)
         .ok()
         .map(|dir| dir.join(STATE_FILE))
 }
@@ -250,6 +249,11 @@ async fn install_inner(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "no update available".to_string())?;
 
+    if let Some(label) =
+        crate::monitors::primary_role_label(app, crate::monitors::WindowRole::Overlay)
+    {
+        crate::services::wake_webview(app, &label);
+    }
     let _ = app.emit(
         "auto-update-status",
         serde_json::json!({ "status": "downloading", "progress": 0 }),

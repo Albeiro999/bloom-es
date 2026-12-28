@@ -8,7 +8,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::core::{GUID, HSTRING};
@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::clipboard_history::last_real_window;
-use crate::state::{DOCK_HWND, INSTALLED_APPS_CACHE, MAIN_HWND, ONBOARDING_ACTIVE, OVERLAY_HWND};
+use crate::state::{DOCK_HWND, MAIN_HWND, ONBOARDING_ACTIVE, OVERLAY_HWND};
 use crate::utils::{get_setting_str, set_click_through, update_window_ex_style};
 
 const MAX_RESULTS: usize = 200;
@@ -53,6 +53,9 @@ const REFRESH_PAUSE: Duration = Duration::from_secs(10);
 const FREE_AFTER: Duration = Duration::from_secs(10 * 60);
 /// How long a search waits for the first read before it answers with what there is.
 const FIRST_WAIT: Duration = Duration::from_millis(250);
+
+/// How often the first read hands over what it has found.
+const SHARE_EVERY: Duration = Duration::from_millis(50);
 
 const HOTKEY_ID: i32 = 1;
 /// Posted to the hotkey thread to tell it that a job is waiting.
@@ -548,26 +551,33 @@ fn rank(
         return Vec::new();
     }
     let typed = tokens.join(" ");
-    let mut found: Vec<(u8, &Entry, &Path)> = Vec::new();
+    let mut found: Vec<(u8, &Entry, &Path, usize)> = Vec::new();
     for folder in folders {
         for entry in &folder.entries {
             if let Some(tier) = fit(&entry.folded, tokens, &typed) {
                 if !skip(entry) {
-                    found.push((tier, entry, &folder.path));
+                    found.push((tier, entry, &folder.path, found.len()));
                 }
             }
         }
     }
-    found.sort_by(|(a_fit, a, _), (b_fit, b, _)| {
+    let order = |(a_fit, a, _, a_at): &(u8, &Entry, &Path, usize),
+                 (b_fit, b, _, b_at): &(u8, &Entry, &Path, usize)| {
         a_fit
             .cmp(b_fit)
             .then(b.modified.cmp(&a.modified))
             .then_with(|| a.name.cmp(&b.name))
-    });
+            .then(a_at.cmp(b_at))
+    };
+    // One letter finds tens of thousands: only the ones shown get sorted.
+    if found.len() > limit {
+        found.select_nth_unstable_by(limit, order);
+        found.truncate(limit);
+    }
+    found.sort_unstable_by(order);
     found
         .into_iter()
-        .take(limit)
-        .map(|(_, entry, folder)| FileHit {
+        .map(|(_, entry, folder, _)| FileHit {
             path: folder.join(&*entry.name).to_string_lossy().into_owned(),
             name: shown_name(&entry.name),
             folder: folder.to_string_lossy().into_owned(),
@@ -675,16 +685,19 @@ fn keep_index(app: &AppHandle) {
         // From before the read: a change made during it is for the next one.
         let changes = Changes::watch(&roots);
         let mut folders = Vec::new();
+        let mut shared_at = Instant::now();
         // The first read is searched while it grows; the others, once complete.
         walk(roots, MAX_ENTRIES, &mut |folder| {
-            if first {
-                lock_index().folders.push(folder);
-            } else {
-                folders.push(folder);
+            folders.push(folder);
+            if first && shared_at.elapsed() >= SHARE_EVERY {
+                lock_index().folders.append(&mut folders);
+                shared_at = Instant::now();
             }
         });
         let mut index = lock_index();
-        if !first {
+        if first {
+            index.folders.append(&mut folders);
+        } else {
             index.folders = folders;
         }
         index.changes = changes;
@@ -721,21 +734,26 @@ fn read_ahead(app: &AppHandle) {
     tauri::async_runtime::spawn_blocking(move || drop(open_index(&app)));
 }
 
+/// The names of the installed programs, folded.
+static PROGRAMS: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
+
+/// Called with each scan of the installed programs.
+pub fn note_programs(apps: &[crate::types::AppInfo]) {
+    let names = apps.iter().map(|app| fold(&app.name)).collect();
+    *PROGRAMS.write().unwrap_or_else(PoisonError::into_inner) = names;
+}
+
 fn search_blocking(app: &AppHandle, query: &str, limit: usize) -> Vec<FileHit> {
     let tokens = tokens(query);
     if tokens.is_empty() {
         return Vec::new();
     }
-    // A shortcut to an installed program is that program again, which the
-    // search already lists.
-    let programs: HashSet<String> = INSTALLED_APPS_CACHE
-        .get()
-        .and_then(|apps| apps.lock().ok())
-        .map(|apps| apps.iter().map(|app| fold(&app.name)).collect())
-        .unwrap_or_default();
     let (index, _) = INDEX_CHANGED
         .wait_timeout_while(open_index(app), FIRST_WAIT, |index| index.read_at.is_none())
         .unwrap_or_else(PoisonError::into_inner);
+    // A shortcut to an installed program is that program again, which the
+    // search already lists.
+    let programs = PROGRAMS.read().unwrap_or_else(PoisonError::into_inner);
     rank(&index.folders, &tokens, limit, |entry| {
         is_shortcut(&entry.name) && programs.contains(&*entry.folded)
     })
@@ -990,6 +1008,17 @@ mod tests {
         );
         assert_eq!(rank(&files, &tokens("pdf"), 2, |_| false).len(), 2);
         assert!(rank(&files, &[], 5, |_| false).is_empty());
+    }
+
+    #[test]
+    fn a_limit_keeps_the_same_ones_a_full_order_would() {
+        let names: Vec<_> = (0..500).map(|i| entry("nota.txt", i * 37 % 100)).collect();
+        let files = folder(names);
+        let all = rank(&files, &tokens("nota"), 500, |_| false);
+        let some = rank(&files, &tokens("nota"), 12, |_| false);
+        let modified = |hits: &[FileHit]| hits.iter().map(|hit| hit.modified).collect::<Vec<_>>();
+        assert_eq!(modified(&some), modified(&all)[..12]);
+        assert!(all.windows(2).all(|two| two[0].modified >= two[1].modified));
     }
 
     #[test]

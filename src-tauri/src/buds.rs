@@ -16,7 +16,7 @@
 //! Earbuds that support none of these keep the single level Windows reports.
 
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{GUID, HSTRING};
 use windows::Devices::Bluetooth::Advertisement::{
@@ -340,6 +340,19 @@ pub fn galaxy_battery(stream: &[u8]) -> Option<BudsBattery> {
 
 // ---- Reading over RFCOMM --------------------------------------------------
 
+/// Ends the wait of the thread that closes the socket, whichever way the
+/// reading ends.
+struct Finished(Arc<(Mutex<bool>, Condvar)>);
+
+impl Drop for Finished {
+    fn drop(&mut self) {
+        if let Ok(mut done) = self.0 .0.lock() {
+            *done = true;
+        }
+        self.0 .1.notify_one();
+    }
+}
+
 /// Opens a device's RFCOMM service, if it has one, and returns what it sends
 /// until `parse` finds a battery reading or `wait` runs out.
 fn read_rfcomm(
@@ -361,12 +374,15 @@ fn read_rfcomm(
     // Connecting and reading block until the device answers; closing the
     // socket ends either, so it's closed once `wait` runs out.
     let closer = socket.clone();
-    let done = Arc::new(Mutex::new(false));
-    let timer_done = done.clone();
+    let done = Arc::new((Mutex::new(false), Condvar::new()));
+    let _finished = Finished(done.clone());
     std::thread::spawn(move || {
-        std::thread::sleep(wait);
-        if !timer_done.lock().map(|d| *d).unwrap_or(true) {
-            let _ = closer.Close();
+        let (lock, finished) = &*done;
+        let Ok(guard) = lock.lock() else { return };
+        if let Ok((guard, _)) = finished.wait_timeout_while(guard, wait, |done| !*done) {
+            if !*guard {
+                let _ = closer.Close();
+            }
         }
     });
     socket
@@ -394,9 +410,6 @@ fn read_rfcomm(
         if found.is_some() {
             break;
         }
-    }
-    if let Ok(mut done) = done.lock() {
-        *done = true;
     }
     let _ = socket.Close();
     found

@@ -12,11 +12,12 @@ use image::codecs::{bmp::BmpDecoder, png::PngDecoder};
 use image::imageops::FilterType;
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, ImageResult};
 use serde::Serialize;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use windows::core::w;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
@@ -61,8 +62,7 @@ pub struct Capture {
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
+    crate::utils::local_data_dir(app)
         .map(|data| data.join("captures"))
         .map_err(|e| e.to_string())
 }
@@ -223,7 +223,23 @@ unsafe fn read_format(format: u32) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn decode(picture: &[u8]) -> Result<DynamicImage, String> {
+/// Where a PNG file ends: the clipboard's memory can be longer. `None` when it
+/// is cut short.
+fn png_end(picture: &[u8]) -> Option<usize> {
+    let mut at = 8usize;
+    loop {
+        // Each block has its length, its name, its bytes and a checksum.
+        let block = picture.get(at..at.checked_add(8)?)?;
+        let length = u32::from_be_bytes(block[..4].try_into().ok()?) as usize;
+        at = at.checked_add(length)?.checked_add(12)?;
+        if &block[4..] == b"IEND" {
+            return (at <= picture.len()).then_some(at);
+        }
+    }
+}
+
+/// The picture, and whether it had to be made solid.
+fn decode(picture: &[u8]) -> Result<(DynamicImage, bool), String> {
     let bytes = Cursor::new(picture);
     if picture.starts_with(b"\x89PNG") {
         finish(PngDecoder::new(bytes))
@@ -232,7 +248,7 @@ fn decode(picture: &[u8]) -> Result<DynamicImage, String> {
     }
 }
 
-fn finish(decoder: ImageResult<impl ImageDecoder>) -> Result<DynamicImage, String> {
+fn finish(decoder: ImageResult<impl ImageDecoder>) -> Result<(DynamicImage, bool), String> {
     let decoder = decoder.map_err(|e| e.to_string())?;
     let (width, height) = decoder.dimensions();
     let size = u64::from(width) * u64::from(height);
@@ -242,12 +258,14 @@ fn finish(decoder: ImageResult<impl ImageDecoder>) -> Result<DynamicImage, Strin
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     // A program that doesn't use transparency leaves it at zero everywhere:
     // that's a solid picture, not an invisible one.
+    let mut repaired = false;
     if let DynamicImage::ImageRgba8(pixels) = &mut image {
         if pixels.pixels().all(|pixel| pixel[3] == 0) {
             pixels.pixels_mut().for_each(|pixel| pixel[3] = 255);
+            repaired = true;
         }
     }
-    Ok(image)
+    Ok((image, repaired))
 }
 
 fn png(image: &DynamicImage) -> Result<Vec<u8>, String> {
@@ -272,12 +290,14 @@ fn thumbnail(image: &DynamicImage) -> Result<String, String> {
 
 /// Whether this picture is the last one again, just copied. If not, it becomes
 /// the last one.
-fn is_repeat(last: &mut Option<(Instant, String)>, now: Instant, thumbnail: &str) -> bool {
-    let repeat = last
-        .as_ref()
-        .is_some_and(|(at, previous)| now.duration_since(*at) < REPEAT && previous == thumbnail);
+fn is_repeat(last: &mut Option<(Instant, u64)>, now: Instant, thumbnail: &str) -> bool {
+    let mut hasher = DefaultHasher::new();
+    thumbnail.hash(&mut hasher);
+    let picture = hasher.finish();
+    let repeat =
+        last.is_some_and(|(at, previous)| now.duration_since(at) < REPEAT && previous == picture);
     if !repeat {
-        *last = Some((now, thumbnail.to_string()));
+        *last = Some((now, picture));
     }
     repeat
 }
@@ -286,10 +306,10 @@ fn is_repeat(last: &mut Option<(Instant, String)>, now: Instant, thumbnail: &str
 fn save(app: &AppHandle, picture: &[u8]) -> Result<Option<Capture>, String> {
     // Held to the end, so captures are saved one at a time: they are large in
     // memory and may be named after the same second.
-    static LAST: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+    static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
 
-    let image = decode(picture)?;
+    let (image, repaired) = decode(picture)?;
     let thumbnail = thumbnail(&image)?;
     if is_repeat(&mut last, Instant::now(), &thumbnail) {
         return Ok(None);
@@ -303,7 +323,13 @@ fn save(app: &AppHandle, picture: &[u8]) -> Result<Option<Capture>, String> {
         path = folder.join(format!("{name} ({copy}).png"));
         copy += 1;
     }
-    std::fs::write(&path, png(&image)?).map_err(|e| e.to_string())?;
+    // A good PNG is saved as it came.
+    let ready = (picture.starts_with(b"\x89PNG") && !repaired).then(|| png_end(picture));
+    match ready.flatten() {
+        Some(end) => std::fs::write(&path, &picture[..end]),
+        None => std::fs::write(&path, png(&image)?),
+    }
+    .map_err(|e| e.to_string())?;
     Ok(Some(Capture {
         path: path.to_string_lossy().into_owned(),
         width: image.width(),
@@ -339,7 +365,7 @@ fn open_image(path: &Path) -> Result<DynamicImage, String> {
         return Err("Not an image whose text can be read".into());
     }
     let file = ImageReader::open(path).and_then(|file| file.with_guessed_format());
-    finish(file.map_err(|e| e.to_string())?.into_decoder())
+    finish(file.map_err(|e| e.to_string())?.into_decoder()).map(|(image, _)| image)
 }
 
 fn recognize(engine: &OcrEngine, image: GrayImage) -> windows::core::Result<String> {
@@ -407,7 +433,7 @@ mod tests {
 
     /// Red and green above, blue and white below.
     fn assert_colors(block: &[u8]) {
-        let image = decode(block).unwrap().to_rgba8();
+        let image = decode(block).unwrap().0.to_rgba8();
         assert_eq!(image.dimensions(), (2, 2));
         let pixels: Vec<_> = image.pixels().copied().collect();
         assert_eq!(pixels, [RED, GREEN, BLUE, WHITE]);
@@ -447,13 +473,28 @@ mod tests {
     #[test]
     fn an_empty_alpha_channel_means_solid() {
         let clear = image::RgbaImage::from_pixel(2, 1, Rgba([9, 8, 7, 0]));
-        let solid = decode(&png(&clear.into()).unwrap()).unwrap().to_rgba8();
+        let (solid, repaired) = decode(&png(&clear.into()).unwrap()).unwrap();
+        assert!(repaired);
+        let solid = solid.to_rgba8();
         assert!(solid.pixels().all(|pixel| *pixel == Rgba([9, 8, 7, 255])));
         // With one visible pixel, transparency is real.
         let mut mixed = image::RgbaImage::from_pixel(2, 1, Rgba([9, 8, 7, 0]));
         mixed.put_pixel(0, 0, RED);
-        let read = decode(&png(&mixed.clone().into()).unwrap()).unwrap();
+        let (read, repaired) = decode(&png(&mixed.clone().into()).unwrap()).unwrap();
+        assert!(!repaired);
         assert_eq!(read.to_rgba8(), mixed);
+    }
+
+    #[test]
+    fn a_png_ends_where_its_last_block_does() {
+        let picture = image::RgbaImage::from_pixel(3, 2, RED);
+        let file = png(&picture.into()).unwrap();
+        assert_eq!(png_end(&file), Some(file.len()));
+        // The clipboard rounds its memory up.
+        let padded = [&file[..], &[0; 9]].concat();
+        assert_eq!(png_end(&padded), Some(file.len()));
+        assert_eq!(png_end(&file[..file.len() - 1]), None);
+        assert_eq!(png_end(b"\x89PNG"), None);
     }
 
     #[test]
@@ -630,7 +671,7 @@ mod tests {
             let _ = DeleteDC(dc);
             let _ = DeleteObject(bitmap.into());
             let _ = DeleteObject(font.into());
-            decode(&dib(width, -tall, 32, &[], &pixels)).unwrap()
+            decode(&dib(width, -tall, 32, &[], &pixels)).unwrap().0
         }
     }
 
@@ -755,7 +796,7 @@ mod tests {
             let green = png(&image::RgbaImage::from_pixel(3, 1, GREEN).into()).unwrap();
             capture(Some((clipboard_format(w!("PNG")), &green)));
             assert!(has_only_a_picture());
-            assert_eq!(decode(&read_picture(None).unwrap()).unwrap().width(), 3);
+            assert_eq!(decode(&read_picture(None).unwrap()).unwrap().0.width(), 3);
 
             // Not screenshots: a copied cell range, an image from a web page.
             capture(Some((CF_UNICODETEXT.0 as u32, &[b'a', 0, 0, 0])));

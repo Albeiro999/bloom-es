@@ -75,9 +75,33 @@ static APPBAR_MARKER: OnceLock<PathBuf> = OnceLock::new();
 static RECORDED_APPBAR_HWNDS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
 static TASKBAR_WATCHDOG_STARTED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 
+/// Where a portable Bloom keeps everything: `data`, beside the program, when
+/// there is a `portable.flag` there. None for an installed one.
+pub fn portable_dir() -> Option<&'static std::path::Path> {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| portable_dir_beside(&std::env::current_exe().ok()?))
+        .as_deref()
+}
+
+fn portable_dir_beside(exe: &std::path::Path) -> Option<PathBuf> {
+    let folder = exe.parent()?;
+    let portable = folder.join("portable.flag").is_file();
+    portable.then(|| folder.join("data"))
+}
+
+/// Folder of the settings and of what goes with them.
+pub fn config_dir(app: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+    portable_dir().map_or_else(|| app.path().app_config_dir(), |dir| Ok(dir.into()))
+}
+
+/// Folder of what belongs to this PC and not to the user's settings.
+pub fn local_data_dir(app: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+    portable_dir().map_or_else(|| app.path().app_local_data_dir(), |dir| Ok(dir.into()))
+}
+
 /// Point the crash-recovery marker at this user's app config dir (called from setup).
 pub fn init_taskbar_marker(app: &tauri::AppHandle) {
-    if let Ok(dir) = app.path().app_config_dir() {
+    if let Ok(dir) = crate::utils::config_dir(app) {
         let _ = std::fs::create_dir_all(&dir);
         let _ = TASKBAR_MARKER.set(dir.join("taskbar_hidden.flag"));
         let _ = APPBAR_MARKER.set(dir.join("appbar_cleanup.flag"));
@@ -2289,12 +2313,9 @@ static SETTINGS_PATH: OnceLock<PathBuf> = OnceLock::new();
 /// any window opens.
 pub fn init_settings_cache(app: &tauri::AppHandle) {
     use crate::state::SETTINGS_CACHE;
-    use tauri::Manager;
     let cache =
         SETTINGS_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Some(path) = app
-        .path()
-        .app_config_dir()
+    if let Some(path) = crate::utils::config_dir(app)
         .ok()
         .map(|p| p.join("settings.json"))
     {
@@ -2665,14 +2686,63 @@ pub fn re_assert_topmost(hwnd: HWND) {
     }
 }
 
-/// Captures an HWND to a base64-encoded PNG thumbnail, scaling it down if it exceeds max_width x max_height.
+/// A memory DC with a bitmap selected in it. Both go when it drops.
+struct MemoryBitmap {
+    dc: windows::Win32::Graphics::Gdi::HDC,
+    bitmap: windows::Win32::Graphics::Gdi::HBITMAP,
+    old: windows::Win32::Graphics::Gdi::HGDIOBJ,
+}
+
+impl MemoryBitmap {
+    unsafe fn new(
+        like: windows::Win32::Graphics::Gdi::HDC,
+        width: i32,
+        height: i32,
+    ) -> Option<Self> {
+        use windows::Win32::Graphics::Gdi::{
+            CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, SelectObject,
+        };
+        let dc = CreateCompatibleDC(Some(like));
+        let bitmap = CreateCompatibleBitmap(like, width, height);
+        if dc.is_invalid() || bitmap.is_invalid() {
+            let _ = DeleteDC(dc);
+            return None;
+        }
+        let old = SelectObject(dc, bitmap.into());
+        Some(Self { dc, bitmap, old })
+    }
+}
+
+impl Drop for MemoryBitmap {
+    fn drop(&mut self) {
+        use windows::Win32::Graphics::Gdi::{DeleteDC, DeleteObject, SelectObject};
+        unsafe {
+            SelectObject(self.dc, self.old);
+            let _ = DeleteObject(self.bitmap.into());
+            let _ = DeleteDC(self.dc);
+        }
+    }
+}
+
+/// The largest size with the shape of `size` that fits in `max`, never bigger
+/// than it already is.
+fn thumbnail_size(size: (i32, i32), max: (u32, u32)) -> (i32, i32) {
+    let (width, height) = (f64::from(size.0), f64::from(size.1));
+    let scale = (f64::from(max.0) / width)
+        .min(f64::from(max.1) / height)
+        .min(1.0);
+    let side = |length: f64| ((length * scale).round() as i32).max(1);
+    (side(width), side(height))
+}
+
+/// Captures a window to a base64 JPEG thumbnail of at most `max_width` x `max_height`.
 pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Option<String> {
     unsafe {
         use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
         use windows::Win32::Graphics::Gdi::{
-            CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-            ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC,
+            GetDC, GetDIBits, ReleaseDC, SetBrushOrgEx, SetStretchBltMode, StretchBlt, BITMAPINFO,
+            BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HALFTONE, HDC, SRCCOPY,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowPlacement, IsWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG, WINDOWPLACEMENT,
@@ -2733,93 +2803,77 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
             return None;
         }
 
-        let hdc_screen = GetDC(None);
-        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
-        let hbm_mem = CreateCompatibleBitmap(hdc_screen, width, height);
-        let h_old = SelectObject(hdc_mem, hbm_mem.into());
-        let success = PrintWindow(hwnd, hdc_mem, 2);
-
-        let mut result = None;
-        if success != 0 {
-            let mut bmi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: width,
-                    biHeight: -height,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    biSizeImage: 0,
-                    biXPelsPerMeter: 0,
-                    biYPelsPerMeter: 0,
-                    biClrUsed: 0,
-                    biClrImportant: 0,
-                },
-                bmiColors: [windows::Win32::Graphics::Gdi::RGBQUAD::default(); 1],
-            };
-            let mut pixels = vec![0u8; (width * height * 4) as usize];
-            if GetDIBits(
-                hdc_mem,
-                hbm_mem,
-                0,
-                height as u32,
-                Some(pixels.as_mut_ptr() as *mut _),
-                &mut bmi,
-                DIB_RGB_COLORS,
-            ) != 0
-            {
-                for chunk in pixels.chunks_exact_mut(4) {
-                    let b = chunk[0];
-                    let r = chunk[2];
-                    chunk[0] = r;
-                    chunk[2] = b;
-                    chunk[3] = 255;
-                }
-                if let Ok(Some(png_base64)) =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        if let Some(mut img) =
-                            image::RgbaImage::from_raw(width as u32, height as u32, pixels)
-                        {
-                            if img.width() > max_width || img.height() > max_height {
-                                let dyn_img = image::DynamicImage::ImageRgba8(img);
-                                img = dyn_img
-                                    .resize(
-                                        max_width,
-                                        max_height,
-                                        image::imageops::FilterType::Triangle,
-                                    )
-                                    .into_rgba8();
-                            }
-                            let mut buf = std::io::Cursor::new(Vec::new());
-                            if image::write_buffer_with_format(
-                                &mut buf,
-                                &img,
-                                img.width(),
-                                img.height(),
-                                image::ColorType::Rgba8,
-                                image::ImageFormat::Png,
-                            )
-                            .is_ok()
-                            {
-                                use base64::Engine;
-                                let b64 = base64::engine::general_purpose::STANDARD
-                                    .encode(buf.into_inner());
-                                return Some(format!("data:image/png;base64,{}", b64));
-                            }
-                        }
-                        None
-                    }))
-                {
-                    result = Some(png_base64);
-                }
-            }
+        let (small_width, small_height) = thumbnail_size((width, height), (max_width, max_height));
+        let screen = GetDC(None);
+        let full = MemoryBitmap::new(screen, width, height);
+        let small = MemoryBitmap::new(screen, small_width, small_height);
+        ReleaseDC(None, screen);
+        let (full, small) = (full?, small?);
+        if PrintWindow(hwnd, full.dc, 2) == 0 {
+            return None;
         }
-        SelectObject(hdc_mem, h_old);
-        let _ = DeleteObject(hbm_mem.into());
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_screen);
+        // Windows shrinks it, so only the small one is read out of GDI.
+        SetStretchBltMode(small.dc, HALFTONE);
+        let _ = SetBrushOrgEx(small.dc, 0, 0, None);
+        let shrunk = StretchBlt(
+            small.dc,
+            0,
+            0,
+            small_width,
+            small_height,
+            Some(full.dc),
+            0,
+            0,
+            width,
+            height,
+            SRCCOPY,
+        );
+        drop(full);
+        if !shrunk.as_bool() {
+            return None;
+        }
 
-        result
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: small_width,
+                biHeight: -small_height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut pixels = vec![0u8; (small_width * small_height * 4) as usize];
+        if GetDIBits(
+            small.dc,
+            small.bitmap,
+            0,
+            small_height as u32,
+            Some(pixels.as_mut_ptr() as *mut _),
+            &mut bmi,
+            DIB_RGB_COLORS,
+        ) == 0
+        {
+            return None;
+        }
+        let rgb: Vec<u8> = pixels
+            .chunks_exact(4)
+            .flat_map(|bgra| [bgra[2], bgra[1], bgra[0]])
+            .collect();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82)
+            .encode(
+                &rgb,
+                small_width as u32,
+                small_height as u32,
+                image::ExtendedColorType::Rgb8,
+            )
+            .ok()?;
+        use base64::Engine;
+        let jpeg = base64::engine::general_purpose::STANDARD.encode(jpeg);
+        Some(format!("data:image/jpeg;base64,{jpeg}"))
     }
 }
 
@@ -2893,6 +2947,60 @@ mod tests {
         };
         assert!(png.ends_with(b"IEND\xAE\x42\x60\x82"));
         assert_eq!(image::load_from_memory(&png).unwrap().width(), 16);
+    }
+
+    #[test]
+    fn a_flag_beside_the_program_makes_it_portable() {
+        let folder = std::env::temp_dir().join(format!("bloom-portable-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe = folder.join("bloom.exe");
+        assert_eq!(super::portable_dir_beside(&exe), None);
+        std::fs::write(folder.join("portable.flag"), "").unwrap();
+        assert_eq!(super::portable_dir_beside(&exe), Some(folder.join("data")));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_thumbnail_keeps_the_shape_of_its_window() {
+        use super::thumbnail_size;
+        assert_eq!(thumbnail_size((1920, 1080), (320, 200)), (320, 180));
+        assert_eq!(thumbnail_size((600, 1200), (320, 200)), (100, 200));
+        assert_eq!(thumbnail_size((200, 120), (320, 200)), (200, 120));
+        assert_eq!(thumbnail_size((7680, 101), (320, 200)), (320, 4));
+    }
+
+    #[test]
+    fn a_window_is_captured_as_a_small_jpeg() {
+        use base64::Engine;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+            WS_VISIBLE,
+        };
+        let uri = unsafe {
+            let hwnd = CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                windows::core::w!("STATIC"),
+                None,
+                WS_POPUP | WS_VISIBLE,
+                -4000,
+                -4000,
+                800,
+                600,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let uri = capture_hwnd_to_base64(hwnd, 320, 200);
+            let _ = DestroyWindow(hwnd);
+            uri.unwrap()
+        };
+        let jpeg = base64::engine::general_purpose::STANDARD
+            .decode(uri.strip_prefix("data:image/jpeg;base64,").unwrap())
+            .unwrap();
+        let picture = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!((picture.width(), picture.height()), (267, 200));
     }
 
     #[test]

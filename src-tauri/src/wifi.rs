@@ -402,33 +402,54 @@ unsafe extern "system" fn on_notification(
     }
 }
 
-/// Registers for WLAN notifications so the Wi-Fi view and the controls tile
-/// update as soon as a scan finishes or the connection changes.
+/// Whether Windows tells Bloom about the Wi-Fi.
+static LISTENING: Mutex<bool> = Mutex::new(false);
+
+/// Registers for WLAN notifications, once. Returns whether they arrive.
+fn listen_to_changes() -> bool {
+    let mut listening = LISTENING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *listening {
+        return true;
+    }
+    let Ok(client) = Client::open() else {
+        return false;
+    };
+    let rc = unsafe {
+        WlanRegisterNotification(
+            client.0,
+            WLAN_NOTIFICATION_SOURCE_ACM,
+            true,
+            Some(on_notification),
+            None,
+            None,
+            None,
+        )
+    };
+    if rc == 0 {
+        // Keep the handle open for the app's lifetime: closing it would
+        // unregister the callback.
+        std::mem::forget(client);
+        *listening = true;
+    }
+    *listening
+}
+
+/// Has the Wi-Fi view and the controls tile update as soon as a scan finishes
+/// or the connection changes.
 pub fn setup_wifi_notifications(app: AppHandle) {
     let _ = APP.set(app);
-    std::thread::spawn(|| loop {
-        // Bloom starts with Windows, often before the WLAN service is up, so
-        // keep retrying: connect_sync relies on these notifications.
-        if let Ok(client) = Client::open() {
-            let rc = unsafe {
-                WlanRegisterNotification(
-                    client.0,
-                    WLAN_NOTIFICATION_SOURCE_ACM,
-                    true,
-                    Some(on_notification),
-                    None,
-                    None,
-                    None,
-                )
-            };
-            if rc == 0 {
-                // Keep the handle open for the app's lifetime: closing it would
-                // unregister the callback.
-                std::mem::forget(client);
+    std::thread::spawn(|| {
+        // Bloom starts with Windows, often before the WLAN service is up. A PC
+        // without Wi-Fi never starts it: after these, opening the view tries again.
+        for wait in [5, 10, 20, 40, 80] {
+            if listen_to_changes() {
                 return;
             }
+            std::thread::sleep(Duration::from_secs(wait));
         }
-        std::thread::sleep(Duration::from_secs(5));
+        listen_to_changes();
     });
 }
 
@@ -476,6 +497,7 @@ fn current_connection(client: &Client, iface: &GUID) -> Option<(Vec<u8>, bool)> 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
 fn list_sync() -> Result<WifiNetworkList, String> {
+    listen_to_changes();
     let client = Client::open()?;
     let iface = client.interface()?;
     Ok(match visible_networks(&client, &iface)? {

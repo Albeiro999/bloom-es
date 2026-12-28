@@ -28,9 +28,6 @@ use windows::Win32::Media::Audio::{
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
@@ -217,17 +214,22 @@ fn owner(
 }
 
 unsafe fn parent_process(process: u32) -> Option<u32> {
-    let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
+    use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation};
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_BASIC_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
-    while more && entry.th32ProcessID != process {
-        more = Process32NextW(snapshot, &mut entry).is_ok();
-    }
-    let _ = CloseHandle(snapshot);
-    more.then_some(entry.th32ParentProcessID)
+    let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+    let mut info = PROCESS_BASIC_INFORMATION::default();
+    let read = NtQueryInformationProcess(
+        handle,
+        ProcessBasicInformation,
+        (&raw mut info).cast(),
+        std::mem::size_of_val(&info) as u32,
+        std::ptr::null_mut(),
+    );
+    let _ = CloseHandle(handle);
+    read.ok().ok()?;
+    u32::try_from(info.InheritedFromUniqueProcessId).ok()
 }
 
 // Microphone
@@ -593,6 +595,22 @@ mod tests {
             |process| find(process).map(|entry| entry.2.to_string()),
             |process| find(process).map(|entry| entry.1),
         )
+    }
+
+    #[test]
+    fn a_process_says_who_started_it() {
+        use std::os::windows::process::CommandExt;
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/c", "pause"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .unwrap();
+        let parent = unsafe { super::parent_process(child.id()) };
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(parent, Some(std::process::id()));
     }
 
     #[test]

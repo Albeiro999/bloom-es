@@ -39,10 +39,14 @@ fn without_paths(detail: &str) -> String {
 
 /// Lets `record` write to the log.
 pub fn open_log() {
-    let Some(local_data) = std::env::var_os("LOCALAPPDATA") else {
+    let installed = || {
+        let local_data = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(local_data).join("com.sehaz.bloom"))
+    };
+    let portable = crate::utils::portable_dir().map(Path::to_path_buf);
+    let Some(directory) = portable.or_else(installed) else {
         return;
     };
-    let directory = PathBuf::from(local_data).join("com.sehaz.bloom");
     if fs::create_dir_all(&directory).is_err() {
         return;
     }

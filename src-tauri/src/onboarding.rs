@@ -13,9 +13,7 @@ struct State {
 }
 
 fn state_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_config_dir()
+    Ok(crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("onboarding.json"))
 }
@@ -70,6 +68,7 @@ pub fn open_onboarding(app: AppHandle) -> Result<(), String> {
     }
     let target = crate::monitors::primary_role_label(&app, crate::monitors::WindowRole::Overlay)
         .unwrap_or_else(|| "overlay".to_string());
+    crate::services::wake_webview(&app, &target);
     app.emit_to(target, "open-onboarding", ())
         .map_err(|e| e.to_string())
 }
