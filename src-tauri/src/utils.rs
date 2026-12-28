@@ -10,8 +10,9 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::System::Com::StructuredStorage::{CreateStreamOnHGlobal, GetHGlobalFromStream};
 use windows::Win32::System::Com::{
-    CoCreateInstance, IPersistFile, CLSCTX_ALL, CLSCTX_INPROC_SERVER,
+    CoCreateInstance, IPersistFile, CLSCTX_ALL, CLSCTX_INPROC_SERVER, STATFLAG_NONAME, STATSTG,
 };
+use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 
@@ -1483,17 +1484,32 @@ fn get_window_string_property(hwnd: HWND, pid: u32) -> Option<String> {
     }
 }
 
+/// This thread's WIC factory, created the first time it is needed. WIC lives in
+/// this process and is free-threaded, so the factory outlives the COM guard of
+/// the call that made it.
+unsafe fn wic_factory() -> Option<IWICImagingFactory> {
+    thread_local! {
+        static FACTORY: std::cell::OnceCell<IWICImagingFactory> = const { std::cell::OnceCell::new() };
+    }
+    FACTORY.with(|cell| {
+        if cell.get().is_none() {
+            let factory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+            let _ = cell.set(factory);
+        }
+        cell.get().cloned()
+    })
+}
+
 pub unsafe fn icon_to_base64(hicon: HICON) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory.CreateBitmapFromHICON(hicon).ok()?;
     wic_bitmap_to_base64(&factory, &bitmap)
 }
 
 /// Encodes an `HBITMAP` (as returned by `IShellItemImageFactory::GetImage`) to a base64 PNG.
 pub unsafe fn hbitmap_to_base64(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
             hbitmap,
@@ -1513,8 +1529,7 @@ pub unsafe fn hbitmap_region_to_base64(
     width: i32,
     height: i32,
 ) -> Option<String> {
-    let factory: IWICImagingFactory =
-        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+    let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
             hbitmap,
@@ -1563,13 +1578,27 @@ unsafe fn wic_bitmap_to_base64(
     encoder.Commit().ok()?;
 
     let hglobal = GetHGlobalFromStream(&stream).ok()?;
-    let ptr = windows::Win32::System::Memory::GlobalLock(hglobal);
-    let size = windows::Win32::System::Memory::GlobalSize(hglobal);
+    // The memory block is larger than the PNG: only the stream knows its length.
+    let mut stat = STATSTG::default();
+    stream.Stat(&mut stat, STATFLAG_NONAME).ok()?;
+    let size = (stat.cbSize as usize).min(GlobalSize(hglobal));
 
-    let data = std::slice::from_raw_parts(ptr as *const u8, size);
+    struct Locked(HGLOBAL);
+    impl Drop for Locked {
+        fn drop(&mut self) {
+            let _ = unsafe { GlobalUnlock(self.0) };
+        }
+    }
+    let ptr = GlobalLock(hglobal) as *const u8;
+    if ptr.is_null() {
+        return None;
+    }
+    let _locked = Locked(hglobal);
+    if size == 0 {
+        return None;
+    }
+    let data = std::slice::from_raw_parts(ptr, size);
     let base64_str = general_purpose::STANDARD.encode(data);
-
-    let _ = windows::Win32::System::Memory::GlobalUnlock(hglobal);
 
     Some(format!("data:image/png;base64,{}", base64_str))
 }
@@ -2239,6 +2268,25 @@ mod tests {
         url_shortcut_icon_line,
     };
     use super::{install_folder_owner, parse_icon_location};
+
+    #[test]
+    fn an_encoded_icon_ends_where_its_png_does() {
+        use base64::Engine as _;
+        use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
+        let _com = crate::com::ComGuard::mta();
+        let pixels = [0xff20_4080u32; 16 * 16];
+        let png = unsafe {
+            let bitmap = CreateBitmap(16, 16, 1, 32, Some(pixels.as_ptr().cast()));
+            let uri = super::hbitmap_to_base64(bitmap).unwrap();
+            let _ = DeleteObject(bitmap.into());
+            let encoded = uri.strip_prefix("data:image/png;base64,").unwrap();
+            base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .unwrap()
+        };
+        assert!(png.ends_with(b"IEND\xAE\x42\x60\x82"));
+        assert_eq!(image::load_from_memory(&png).unwrap().width(), 16);
+    }
 
     #[test]
     fn a_window_that_stopped_answering_does_not_hold_the_thumbnails() {

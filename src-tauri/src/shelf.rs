@@ -7,7 +7,7 @@
 //! finds nothing. This module revokes any existing target and registers ours on
 //! the toplevel and every current descendant, after the webview has painted.
 
-use std::cell::UnsafeCell;
+use std::cell::Cell;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -24,7 +24,7 @@ use windows::Win32::System::Ole::{
     CF_UNICODETEXT, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE,
 };
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
-use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
+use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
 
 /// Upper bound on accepted text drops (~128k UTF-16 units). Anything larger is
@@ -40,7 +40,7 @@ static SHELF_DROP_TARGETS: Mutex<Option<TargetStore>> = Mutex::new(None);
 
 /// What a drag carries that we accept.
 enum DragPayload {
-    Files(Vec<String>, HDROP),
+    Files(Vec<String>),
     Text(String),
 }
 
@@ -48,22 +48,22 @@ enum DragPayload {
 struct ShelfDropTarget {
     app: AppHandle,
     hwnd: HWND,
-    enter_valid: UnsafeCell<bool>,
-    cursor_effect: UnsafeCell<DROPEFFECT>,
+    enter_valid: Cell<bool>,
+    cursor_effect: Cell<DROPEFFECT>,
 }
 
 impl ShelfDropTarget {
     /// Files first (CF_HDROP), then selected text (CF_UNICODETEXT). `None` when
     /// the drag carries neither.
     unsafe fn extract(data: &IDataObject) -> Option<DragPayload> {
-        if let Some((paths, hdrop)) = unsafe { Self::extract_files(data) } {
-            return Some(DragPayload::Files(paths, hdrop));
+        if let Some(paths) = unsafe { Self::extract_files(data) } {
+            return Some(DragPayload::Files(paths));
         }
         unsafe { Self::extract_text(data) }.map(DragPayload::Text)
     }
 
     /// Reads CF_HDROP from the drag data. `None` when the drag carries no files.
-    unsafe fn extract_files(data: &IDataObject) -> Option<(Vec<String>, HDROP)> {
+    unsafe fn extract_files(data: &IDataObject) -> Option<Vec<String>> {
         let format = FORMATETC {
             cfFormat: CF_HDROP.0,
             ptd: std::ptr::null_mut(),
@@ -71,13 +71,9 @@ impl ShelfDropTarget {
             lindex: -1,
             tymed: TYMED_HGLOBAL.0 as u32,
         };
-        let medium = data.GetData(&format).ok()?;
+        let mut medium = data.GetData(&format).ok()?;
         let hdrop = HDROP(medium.u.hGlobal.0 as _);
         let count = DragQueryFileW(hdrop, 0xFFFFFFFF, None);
-        if count == 0 {
-            unsafe { DragFinish(hdrop) };
-            return None;
-        }
         let mut paths = Vec::with_capacity(count as usize);
         for i in 0..count {
             let len = DragQueryFileW(hdrop, i, None) as usize;
@@ -85,7 +81,10 @@ impl ShelfDropTarget {
             DragQueryFileW(hdrop, i, Some(&mut buf));
             paths.push(String::from_utf16_lossy(&buf[..len]));
         }
-        Some((paths, hdrop))
+        // The medium may belong to the drag's source (pUnkForRelease), so it is
+        // released as OLE asks and never with DragFinish.
+        ReleaseStgMedium(&mut medium);
+        (!paths.is_empty()).then_some(paths)
     }
 
     /// Reads CF_UNICODETEXT (selected text dragged from another app). `None`
@@ -149,28 +148,23 @@ impl IDropTarget_Impl for ShelfDropTarget_Impl {
             .as_ref()
             .and_then(|data| unsafe { ShelfDropTarget::extract(data) });
         let Some(payload) = payload else {
-            unsafe {
-                *self.enter_valid.get() = false;
-                *self.cursor_effect.get() = DROPEFFECT_NONE;
-                *effect = DROPEFFECT_NONE;
-            }
+            self.enter_valid.set(false);
+            self.cursor_effect.set(DROPEFFECT_NONE);
+            unsafe { *effect = DROPEFFECT_NONE };
             return Ok(());
         };
 
-        unsafe {
-            *self.enter_valid.get() = true;
-            *self.cursor_effect.get() = DROPEFFECT_COPY;
-            *effect = DROPEFFECT_COPY;
-        }
+        self.enter_valid.set(true);
+        self.cursor_effect.set(DROPEFFECT_COPY);
+        unsafe { *effect = DROPEFFECT_COPY };
 
         let point = unsafe { self.client_point(pt) };
         match payload {
-            DragPayload::Files(paths, hdrop) => {
+            DragPayload::Files(paths) => {
                 let _ = self.app.emit(
                     "shelf-drag-enter",
                     serde_json::json!({ "paths": paths, "position": { "x": point.x, "y": point.y } }),
                 );
-                unsafe { DragFinish(hdrop) };
             }
             DragPayload::Text(text) => {
                 let _ = self.app.emit(
@@ -188,13 +182,12 @@ impl IDropTarget_Impl for ShelfDropTarget_Impl {
         _pt: &POINTL,
         effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        unsafe { *effect = *self.cursor_effect.get() };
+        unsafe { *effect = self.cursor_effect.get() };
         Ok(())
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
-        if unsafe { *self.enter_valid.get() } {
-            unsafe { *self.enter_valid.get() = false };
+        if self.enter_valid.replace(false) {
             let _ = self.app.emit("shelf-drag-leave", ());
         }
         Ok(())
@@ -207,17 +200,15 @@ impl IDropTarget_Impl for ShelfDropTarget_Impl {
         _pt: &POINTL,
         _effect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
-        if unsafe { *self.enter_valid.get() } {
-            unsafe { *self.enter_valid.get() = false };
+        if self.enter_valid.replace(false) {
             let payload = pdata
                 .as_ref()
                 .and_then(|data| unsafe { ShelfDropTarget::extract(data) });
             match payload {
-                Some(DragPayload::Files(paths, hdrop)) => {
+                Some(DragPayload::Files(paths)) => {
                     let _ = self
                         .app
                         .emit("shelf-drag-drop", serde_json::json!({ "paths": paths }));
-                    unsafe { DragFinish(hdrop) };
                 }
                 Some(DragPayload::Text(text)) => {
                     let _ = self
@@ -274,12 +265,40 @@ unsafe fn inject(hwnd: HWND, app: &AppHandle, out: &mut Vec<IDropTarget>) {
     let target: IDropTarget = ShelfDropTarget {
         app: app.clone(),
         hwnd,
-        enter_valid: UnsafeCell::new(false),
-        cursor_effect: UnsafeCell::new(DROPEFFECT_NONE),
+        enter_valid: Cell::new(false),
+        cursor_effect: Cell::new(DROPEFFECT_NONE),
     }
     .into();
     let _ = unsafe { RevokeDragDrop(hwnd) };
     if unsafe { RegisterDragDrop(hwnd, &target) }.is_ok() {
         out.push(target);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::core::HSTRING;
+    use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
+
+    #[test]
+    fn the_same_drag_can_be_read_again_and_again() {
+        let file = std::env::temp_dir().join(format!("bloom-drag-{}.txt", std::process::id()));
+        std::fs::write(&file, "x").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let reads = tauri::async_runtime::block_on(crate::com::SHELL.run(move || unsafe {
+            let item: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(path.as_str()), None).unwrap();
+            let data: IDataObject = item.BindToHandler(None, &BHID_DataObject).unwrap();
+            (0..50)
+                .map(|_| ShelfDropTarget::extract_files(&data).unwrap())
+                .collect::<Vec<_>>()
+        }))
+        .unwrap();
+        let _ = std::fs::remove_file(&file);
+        let name = file.file_name().unwrap().to_string_lossy();
+        assert!(reads
+            .iter()
+            .all(|paths| paths.len() == 1 && paths[0].ends_with(&*name)));
     }
 }
