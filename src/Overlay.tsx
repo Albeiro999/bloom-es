@@ -12,7 +12,6 @@ import {
 	type CSSProperties
 } from "react";
 import { createRoot } from "react-dom/client";
-import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { emit } from "@tauri-apps/api/event";
 import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
@@ -31,7 +30,7 @@ import type { IconLook } from "./search/ProgramIcon";
 import "./Overlay.css";
 import { BrightnessHud, MIXER_MAX_WIDTH, VolumeHud } from "./components/HudCard";
 import { initTheme } from "./theme";
-import { BloomFlower } from "./components/BloomFlower";
+import { Presence, type Leave } from "./components/Presence";
 import { ErrorBoundary, StartOver } from "./components/ErrorBoundary";
 import {
 	createRegionSender,
@@ -89,6 +88,11 @@ const ProgramIcon = lazy(() =>
 );
 
 // Only a new installation sees it, and it brings the same catalog.
+const BloomFlower = lazy(() =>
+	import("./components/BloomFlower").then((module) => ({ default: module.BloomFlower }))
+);
+
+// Only a new installation sees it, and it brings the same catalog.
 const Onboarding = lazy(() =>
 	import("./components/Onboarding").then((module) => ({ default: module.Onboarding }))
 );
@@ -116,6 +120,7 @@ interface VolumeMixerHudProps {
 	onHold: (held: boolean) => void;
 	side: HudSide;
 	offset: number;
+	leave: Leave;
 }
 
 /** The volume card, and the volume of each program while its mixer is open. */
@@ -128,7 +133,8 @@ function VolumeMixerHud({
 	onMixerExpandedChange,
 	onHold,
 	side,
-	offset
+	offset,
+	leave
 }: VolumeMixerHudProps) {
 	useTranslation();
 	const shellRef = useRef<HTMLDivElement>(null);
@@ -283,6 +289,7 @@ function VolumeMixerHud({
 		<VolumeHud
 			side={side}
 			offset={offset}
+			leave={leave}
 			onHold={onHold}
 			percent={volume * 100}
 			muted={isMuted}
@@ -345,7 +352,9 @@ function Splash({ scale }: { scale: number }) {
 	return (
 		<div className="splash-screen" style={{ "--scale": scale } as CSSProperties}>
 			<div className="splash-flower">
-				<BloomFlower />
+				<Suspense>
+					<BloomFlower />
+				</Suspense>
 			</div>
 			<p className="splash-name">Bloom Plus</p>
 		</div>
@@ -1106,7 +1115,7 @@ function OverlayApp() {
 	);
 
 	// Collapse the mixer only after the notch's exit animation finishes (see
-	// onExitComplete on the volume HUD's AnimatePresence) so an open panel
+	// onGone on the volume HUD's Presence) so an open panel
 	// retracts as one surface. Splash/update unmount the HUDs without an exit,
 	// so reset there instead; otherwise the mixer would reopen expanded.
 	useEffect(() => {
@@ -1220,15 +1229,9 @@ function OverlayApp() {
 			{screen === "splash" && <Splash scale={scale} />}
 
 			{/* Auto-Update Splash */}
-			<AnimatePresence>
-				{screen === "updating" && (
-					<motion.div
-						className="update-splash"
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						transition={{ duration: 0.3 }}
-					>
+			<Presence show={screen === "updating"} ms={300}>
+				{(leave) => (
+					<div className="update-splash" {...leave}>
 						<img src="/bloom.png" className="update-splash-logo" alt="Bloom Plus" />
 						<p className="update-splash-text">
 							{updateStatus === "checking" && t("overlay.update.checking")}
@@ -1241,9 +1244,9 @@ function OverlayApp() {
 								<div className="update-progress-fill" style={{ width: `${updateProgress}%` }} />
 							</div>
 						)}
-					</motion.div>
+					</div>
 				)}
-			</AnimatePresence>
+			</Presence>
 
 			{/* Volume / Brightness Overlay */}
 			{(screen === "hud" || screen === "onboarding") && (
@@ -1258,12 +1261,14 @@ function OverlayApp() {
 					}}
 				>
 					{/* One presence per HUD, so each enters and exits on its own. */}
-					<AnimatePresence
-						onExitComplete={() => {
+					<Presence
+						show={display.draw.volume}
+						ms={170}
+						onGone={() => {
 							if (mixerExpandedRef.current) collapseMixer();
 						}}
 					>
-						{display.draw.volume && (
+						{(leave) => (
 							<VolumeMixerHud
 								volume={volume}
 								isMuted={isMuted}
@@ -1274,22 +1279,22 @@ function OverlayApp() {
 								onHold={holdVolume}
 								side={volumeSide}
 								offset={slotOffsets.volume}
-								key="volume-island"
+								leave={leave}
 							/>
 						)}
-					</AnimatePresence>
-					<AnimatePresence>
-						{display.draw.brightness && (
+					</Presence>
+					<Presence show={display.draw.brightness} ms={170}>
+						{(leave) => (
 							<BrightnessHud
 								percent={brightness}
 								onPercent={handleBrightnessChange}
 								onHold={holdBrightness}
 								side={brightnessSide}
 								offset={slotOffsets.brightness}
-								key="brightness-island"
+								leave={leave}
 							/>
 						)}
-					</AnimatePresence>
+					</Presence>
 				</div>
 			)}
 		</div>
@@ -1312,11 +1317,9 @@ void fillMirror().then(async () => {
 	await initI18n();
 	createRoot(document.getElementById("root")!).render(
 		<StrictMode>
-			<MotionConfig reducedMotion="user">
-				<ErrorBoundary name="overlay" fallback={<LetGo />}>
-					<OverlayApp />
-				</ErrorBoundary>
-			</MotionConfig>
+			<ErrorBoundary name="overlay" fallback={<LetGo />}>
+				<OverlayApp />
+			</ErrorBoundary>
 		</StrictMode>
 	);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { memo, useEffect, useId, useRef } from "react";
 import { useIconColors } from "../bloomIcons/iconColors";
 import type { BloomLook } from "../bloomIcons/match";
 import { PETALS } from "../bloomIcons/petals";
@@ -23,7 +23,14 @@ interface BloomBadgeProps {
 const TURN_MS = 1200;
 
 /** Bloom-style app icon: every program is a flower of its own. Sized by CSS. */
-export function BloomBadge({ look, icon, tone = "color", label, dot, spin }: BloomBadgeProps) {
+export const BloomBadge = memo(function BloomBadge({
+	look,
+	icon,
+	tone = "color",
+	label,
+	dot,
+	spin
+}: BloomBadgeProps) {
 	const id = useId();
 	const { app } = look;
 	const own = look.app === null ? look : null;
@@ -167,4 +174,4 @@ export function BloomBadge({ look, icon, tone = "color", label, dot, spin }: Blo
 			{dot && <span className="bloom-badge-dot" />}
 		</span>
 	);
-}
+});

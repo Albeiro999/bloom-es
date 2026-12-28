@@ -7,9 +7,13 @@ import { PETAL_COLORS } from "../src/bloomIcons/flowers";
 import { BLOOM_APPS, bloomLook, programKey, type BloomLook } from "../src/bloomIcons/match";
 import { BloomBadge } from "../src/components/BloomBadge";
 import { PETALS } from "../src/bloomIcons/petals";
+import { loadAllSymbols } from "../src/bloomIcons/symbols";
 import type { BloomIconTone } from "../src/dockIconStyle";
 import { hex, type FlowerLook } from "./world/world";
 import type { Color } from "./world/glass";
+
+// The pictures are taken in one go.
+await loadAllSymbols();
 
 export { BLOOM_APPS };
 

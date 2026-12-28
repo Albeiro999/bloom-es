@@ -1,4 +1,3 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
 	useEffect,
 	useRef,
@@ -12,9 +11,10 @@ import { HUD_CARD_WIDTH, wheelSteps, type HudSide } from "../hudSide";
 import { t, useTranslation } from "../i18n";
 import { MixerIcon } from "../icons";
 import { EdgeSurface } from "./EdgeSurface";
+import { Presence, type Leave } from "./Presence";
 import "./HudCard.css";
 
-const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** How the bar looks while something pushes against one of its ends: 0 at rest, 1 at the most. */
 const pushed = (force: number) => `scale(${1 - force * 0.05}, ${1 + force * 0.035})`;
@@ -58,11 +58,10 @@ function Level({
 		moved: boolean;
 	} | null>(null);
 	const wheelRest = useRef(0);
-	const reduceMotion = useReducedMotion();
 
 	/** The bar breathes once, away from the end that was reached. */
 	const breathe = (top: boolean) => {
-		if (reduceMotion || !bar.current) return;
+		if (reducedMotion() || !bar.current) return;
 		bar.current.style.transformOrigin = top ? "50% 100%" : "50% 0";
 		bar.current.animate(
 			{ transform: ["none", pushed(0.7), "none"] },
@@ -90,7 +89,7 @@ function Level({
 		// What reads 0% is 0, so its icon knows there is a level to bring back.
 		const next = wanted < 0.5 ? 0 : Math.min(100, wanted);
 		if (next !== level) onPercent(next, from);
-		if (reduceMotion || !bar.current) return;
+		if (reducedMotion() || !bar.current) return;
 		// Past an end, the bar follows the pointer a little, like a rubber band.
 		const past = Math.abs(wanted - next);
 		bar.current.style.transformOrigin = wanted > 50 ? "50% 100%" : "50% 0";
@@ -244,22 +243,19 @@ interface HudCardProps {
 	offset?: number;
 	/** The pointer is using the card: `true` while it is pressed. */
 	onHold?: (held: boolean) => void;
+	/** Its way back into the edge (see Presence). */
+	leave?: Leave;
 	children: ReactNode;
 }
 
 /** The card itself: it slides out of the screen's edge and back into it. */
-function HudCard({ side, offset = 0, onHold, children }: HudCardProps) {
-	const reduceMotion = useReducedMotion();
+function HudCard({ side, offset = 0, onHold, leave, children }: HudCardProps) {
 	const pressed = useRef(false);
-	const away = reduceMotion ? { opacity: 0 } : { x: side === "left" ? "-100%" : "100%" };
 	return (
-		<motion.div
+		<div
+			{...leave}
 			className={`hud-card hud-card--${side}`}
 			style={{ marginTop: offset }}
-			initial={away}
-			animate={reduceMotion ? { opacity: 1 } : { x: 0 }}
-			exit={{ ...away, transition: { duration: 0.17, ease: [0.4, 0, 1, 1] } }}
-			transition={{ duration: 0.28, ease: EASE_OUT }}
 			onPointerDown={() => {
 				if (!onHold) return;
 				pressed.current = true;
@@ -282,7 +278,7 @@ function HudCard({ side, offset = 0, onHold, children }: HudCardProps) {
 		>
 			<EdgeSurface edge={side} />
 			{children}
-		</motion.div>
+		</div>
 	);
 }
 
@@ -378,12 +374,10 @@ export function VolumeHud({
 	const columns = Math.min(Math.max(apps.length, apps.length ? 1 : 3), MAX_COLUMNS);
 	return (
 		<HudCard {...card}>
-			<motion.div
+			<div
 				ref={shellRef}
 				className="hud-shell"
-				initial={false}
-				animate={{ width: HUD_CARD_WIDTH + (mixerOpen ? panelWidth(columns) : 0) }}
-				transition={{ duration: 0.3, ease: EASE_OUT }}
+				style={{ width: HUD_CARD_WIDTH + (mixerOpen ? panelWidth(columns) : 0) }}
 			>
 				<Level
 					percent={percent}
@@ -405,9 +399,10 @@ export function VolumeHud({
 						<MixerIcon size={15} />
 					</button>
 				</Level>
-				<AnimatePresence>
-					{mixerOpen && (
-						<motion.div
+				<Presence show={mixerOpen} ms={110}>
+					{(leave) => (
+						<div
+							{...leave}
 							className="hud-mixer"
 							style={{
 								width: panelWidth(columns),
@@ -418,10 +413,6 @@ export function VolumeHud({
 								const list = e.currentTarget;
 								if (list.scrollHeight > list.clientHeight) e.stopPropagation();
 							}}
-							initial={{ opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={{ opacity: 0, transition: { duration: 0.11 } }}
-							transition={{ duration: 0.2, ease: EASE_OUT }}
 						>
 							{apps.map((app) => (
 								<Level
@@ -439,10 +430,10 @@ export function VolumeHud({
 								</Level>
 							))}
 							{apps.length === 0 && <p className="hud-note">{note}</p>}
-						</motion.div>
+						</div>
 					)}
-				</AnimatePresence>
-			</motion.div>
+				</Presence>
+			</div>
 		</HudCard>
 	);
 }

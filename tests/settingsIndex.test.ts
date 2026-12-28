@@ -18,7 +18,7 @@ const SOURCES: Partial<Record<SettingsTab, string[]>> = {
 	notch: ["NotchTab"],
 	dock: ["DockTab"],
 	overlays: ["OverlaysTab"],
-	integrations: ["AgentIntegrations"],
+	tools: ["ToolsTab", "AgentIntegrations"],
 	about: ["AboutTab"]
 };
 const rowsOf = (files: string[]) =>

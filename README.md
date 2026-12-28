@@ -86,7 +86,7 @@ Press **Alt + Space** and type: apps, open windows, files, Windows settings, mat
 
 Bloom has no accounts, ads or telemetry. It only goes online for what you see:
 
-- **Weather:** [Open-Meteo](https://open-meteo.com), and [GeoJS](https://www.geojs.io) or [ipapi.co](https://ipapi.co) to find where you are if you haven't chosen a city.
+- **Weather:** [Open-Meteo](https://open-meteo.com), and [GeoJS](https://www.geojs.io) to find your city by your connection, only if you ask for it.
 - **Song lyrics** (if you turn them on): [LRCLIB](https://lrclib.net), with the title, the artist and the length.
 - **New version:** it checks this repository's downloads on GitHub.
 

@@ -7,7 +7,7 @@ import {
 	useTranslation,
 	type LanguageSetting
 } from "../i18n";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { listen } from "../tauriEvent";
@@ -278,6 +278,12 @@ export function useSettings() {
 		left: ["weather"],
 		right: ["battery"]
 	});
+	// `bloom-weather-enabled` was a switch of its own; now the widget is the switch.
+	const shownWidgets = useMemo(() => {
+		if (weatherEnabled) return statusWidgets;
+		const other = (id: string) => id !== "weather";
+		return { left: statusWidgets.left.filter(other), right: statusWidgets.right.filter(other) };
+	}, [statusWidgets, weatherEnabled]);
 	const [dockEnabled, setDockEnabled] = useState(true);
 	const [dockPreviewEnabled, setDockPreviewEnabled] = useState(true);
 	const [dockIconOnly, setDockIconOnly] = useState(
@@ -1069,11 +1075,6 @@ export function useSettings() {
 	};
 
 	// ── Simple boolean toggles ──
-	const toggleWeather = () => {
-		const next = !weatherEnabled;
-		setWeatherEnabled(next);
-		saveSetting("bloom-weather-enabled", String(next));
-	};
 
 	// ── Bloom Plus toggles ──
 	const flipSetting = (value: boolean, setter: (next: boolean) => void, key: string) => {
@@ -1670,8 +1671,15 @@ export function useSettings() {
 		saveSetting("bloom-scale", val.toString());
 	};
 
+	const hasWeather = ({ left, right }: WidgetConfig) => [...left, ...right].includes("weather");
 	const handleWidgetsChange = (config: WidgetConfig) => {
 		setStatusWidgets(config);
+		// Without its widget nothing asks for the temperature.
+		const weather = hasWeather(config);
+		if (weather !== hasWeather(shownWidgets)) {
+			setWeatherEnabled(weather);
+			saveSetting("bloom-weather-enabled", String(weather));
+		}
 		saveSetting("bloom-status-widgets", JSON.stringify(config));
 	};
 
@@ -1765,7 +1773,8 @@ export function useSettings() {
 		const saved =
 			(await saveLocation("bloom-weather-lat", null)) &&
 			(await saveLocation("bloom-weather-lon", null)) &&
-			(await saveSetting("bloom-weather-city", null));
+			(await saveSetting("bloom-weather-city", null)) &&
+			(await saveSetting("bloom-weather-ip-allowed", "false"));
 		if (saved) emit("weather-refresh", true);
 	};
 
@@ -1964,7 +1973,6 @@ export function useSettings() {
 
 		// Weather
 		weatherEnabled,
-		toggleWeather,
 		searchEnabled,
 		toggleSearch,
 		searchHotkey,
@@ -2008,7 +2016,7 @@ export function useSettings() {
 		handleCityClear,
 
 		// Widgets
-		statusWidgets,
+		statusWidgets: shownWidgets,
 		handleWidgetsChange,
 
 		// Dock

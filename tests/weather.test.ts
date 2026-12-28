@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	askIpPlace,
+	mayAskIpPlace,
 	hourOf,
 	lookAhead,
 	readForecast,
@@ -71,22 +72,32 @@ test("reads the clock of a time", () => {
 	expect(hourOf("2026-12-25T05:45")).toBe(5.75);
 });
 
-test("the place comes from the first service that knows it", async () => {
+test("the place is the one GeoJS says, if it knows", async () => {
 	const realFetch = globalThis.fetch;
-	const answers: Record<string, () => Response> = {};
-	globalThis.fetch = (async (url: string) =>
-		answers[new URL(url).host]()) as unknown as typeof fetch;
+	const answer = (response: Response) => {
+		globalThis.fetch = (async () => response) as unknown as typeof fetch;
+		return askIpPlace();
+	};
 	try {
-		// One sends its numbers as text, the other as numbers.
-		answers["get.geojs.io"] = () => Response.json({ latitude: "-16.5", longitude: "-68.15" });
-		expect(await askIpPlace()).toEqual({ lat: -16.5, lon: -68.15, city: "" });
-		answers["get.geojs.io"] = () => Response.json({ latitude: "nil", longitude: "nil" });
-		answers["ipapi.co"] = () =>
-			Response.json({ latitude: -17.4, longitude: -66.2, city: "Cochabamba" });
-		expect(await askIpPlace()).toEqual({ lat: -17.4, lon: -66.2, city: "Cochabamba" });
-		answers["ipapi.co"] = () => new Response("blocked", { status: 403 });
-		expect(await askIpPlace()).toBeNull();
+		// It sends its numbers as text.
+		expect(await answer(Response.json({ latitude: "-16.5", longitude: "-68.15" }))).toEqual({
+			lat: -16.5,
+			lon: -68.15,
+			city: ""
+		});
+		expect(await answer(Response.json({ latitude: "nil", longitude: "nil" }))).toBeNull();
+		expect(await answer(new Response("blocked", { status: 403 }))).toBeNull();
 	} finally {
 		globalThis.fetch = realFetch;
 	}
+});
+
+test("the connection is only asked about with permission", () => {
+	expect(mayAskIpPlace({})).toBe(false);
+	expect(mayAskIpPlace({ "bloom-weather-ip-allowed": "true" })).toBe(true);
+	// From before the permission: it was found that way, and stays.
+	expect(mayAskIpPlace({ "bloom-weather-city": "Oruro" })).toBe(true);
+	expect(
+		mayAskIpPlace({ "bloom-weather-city": "Oruro", "bloom-weather-ip-allowed": "false" })
+	).toBe(false);
 });

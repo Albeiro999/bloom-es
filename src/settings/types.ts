@@ -13,7 +13,7 @@ export type SettingsTab =
 	| "notch"
 	| "dock"
 	| "overlays"
-	| "integrations"
+	| "tools"
 	| "about";
 
 /** Shortcuts the Buscador can use (`bloom-search-hotkey`). */

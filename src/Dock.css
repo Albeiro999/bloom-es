@@ -139,6 +139,12 @@ body {
 	height: 36px;
 	cursor: pointer;
 	-webkit-app-region: no-drag;
+	/* A finger drags it along the bar (iconDrag.ts). */
+	touch-action: pan-y;
+}
+
+.dock-icon-wrapper[data-dragged] {
+	z-index: 1;
 }
 
 /* Only the icon is zoomed: what is dragged and what hangs over it stay in real
@@ -155,7 +161,28 @@ body {
 	background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.05) 100%);
 	color: var(--bloom-text, white);
 	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-	transition: opacity 0.2s ease;
+	transition:
+		opacity 0.2s ease,
+		transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* It rises under the pointer, and while what it opened is over the bar. With the lens
+   on, icons only grow by the lens. */
+.dock-container:not(.dragging)
+	.dock:not(.dock-lens)
+	.dock-icon-wrapper:is(:hover, .is-raised)
+	> .dock-icon {
+	transform: translateY(-5px) scale(1.1);
+}
+
+.dock .dock-icon-wrapper > .dock-icon.dock-icon:active {
+	transform: scale(0.95);
+	transition-duration: 0.12s;
+}
+
+.dock-reorder-group .dock-icon-wrapper[data-dragged] > .dock-icon.dock-icon {
+	transform: translateY(-10px) scale(1.1);
+	opacity: 0.8;
 }
 
 .dock-icon img {
@@ -260,6 +287,10 @@ body {
 
 	.tooltip {
 		animation: none;
+	}
+
+	.dock-icon {
+		transition: opacity 0.2s ease;
 	}
 }
 

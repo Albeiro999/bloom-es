@@ -1,36 +1,45 @@
 <!doctype html>
-<html lang="es">
+<html lang="{{lang}}">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Bloom Plus: un Dock y una Isla para Windows, en español</title>
+		<title>{{title}}</title>
 		<meta
 			name="description"
-			content="Cambiá la barra de tareas de Windows por un Dock donde cada programa es una flor, con una Isla para tu música, el clima y tus recordatorios. Gratis, en español y sin anuncios. Probalo en esta página."
+			content="{{description}}"
 		/>
-		<link rel="canonical" href="https://albeiro999.github.io/bloom-es/" />
-		<link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+		<link rel="canonical" href="{{url}}" />
+		<link rel="alternate" hreflang="es" href="https://albeiro999.github.io/bloom-es/" />
+		<link rel="alternate" hreflang="en" href="https://albeiro999.github.io/bloom-es/en/" />
+		<link rel="alternate" hreflang="x-default" href="https://albeiro999.github.io/bloom-es/" />
+		<link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml" />
 		<meta name="theme-color" content="#1a1747" />
 		<meta property="og:type" content="website" />
-		<meta property="og:locale" content="es_LA" />
-		<meta property="og:url" content="https://albeiro999.github.io/bloom-es/" />
-		<meta property="og:title" content="Bloom Plus: hacé florecer tu Windows" />
+		<meta property="og:locale" content="{{ogLocale}}" />
+		<meta property="og:url" content="{{url}}" />
+		<meta property="og:title" content="{{ogTitle}}" />
 		<meta
 			property="og:description"
-			content="Un Dock donde cada programa es una flor y una Isla con tu música, el clima y tus recordatorios. Gratis y en español. Probalo sin instalar nada."
+			content="{{ogDescription}}"
 		/>
 		<meta property="og:image" content="https://albeiro999.github.io/bloom-es/portada.jpg" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
 		<meta
 			property="og:image:alt"
-			content="La palabra Bloom sobre el Illimani al amanecer, con el Dock de flores abajo"
+			content="{{ogImageAlt}}"
 		/>
 		<meta name="twitter:card" content="summary_large_image" />
-		<link rel="stylesheet" href="./style.css" />
+		<link rel="stylesheet" href="{{root}}style.css" />
 	</head>
 	<body>
-		<a class="skip" href="#descargar">Ir a la descarga</a>
+		<a class="skip" href="#descargar">{{skip}}</a>
+
+		<nav class="languages" aria-label="{{languageLabel}}">
+			<a href="{{root}}" hreflang="es" lang="es" aria-current="{{currentEs}}">ES</a>
+			<span aria-hidden="true">·</span>
+			<a href="{{root}}en/" hreflang="en" lang="en" aria-current="{{currentEn}}">EN</a>
+		</nav>
 
 		<!-- The Illimani at every hour, the word Bloom and its two flowers, all in 3D. -->
 		<canvas class="world" id="world" aria-hidden="true"></canvas>
@@ -38,36 +47,58 @@
 		<main id="story">
 			<section class="hero" id="inicio" data-time="400">
 				<div class="hero-text">
-					<h1>Hacé florecer tu Windows</h1>
+					<h1>{{h1}}</h1>
 					<div>
-						<p>
-							Bloom Plus cambia la barra de tareas por un Dock donde cada programa es una flor, y
-							suma arriba una Isla con tu música, el clima y tus recordatorios.
-						</p>
-						<div class="actions">
-							<a
-								class="download"
-								href="https://github.com/Albeiro999/bloom-es/releases/download/v%VERSION%/Bloom-Plus_%VERSION%_x64-setup.exe"
-								>Descargar gratis</a
+						<p>{{lead}}</p>
+						<div class="actions pc-only">
+							<a class="download" data-download href="https://github.com/Albeiro999/bloom-es/releases/download/v%VERSION%/Bloom-Plus_%VERSION%_x64-setup.exe"
+								>{{downloadFree}}</a
 							>
-							<span class="fine">Windows 10 y 11, 16 MB, en español</span>
+							<span class="fine">{{heroFine}}</span>
+						</div>
+						<div class="send">
+							<p>{{sendTitle}}</p>
+							<div class="actions">
+								<button type="button" class="glass" data-share hidden>{{sendShare}}</button>
+								<button type="button" class="glass" data-copy-link>{{sendCopy}}</button>
+								<!--winget--><button type="button" class="glass" data-copy="winget install Albeiro999.BloomPlus">{{sendWinget}}</button><!--/winget-->
+								<a class="glass" href="https://github.com/Albeiro999/bloom-es">{{sendStar}}</a>
+							</div>
+							<a class="fine" data-download href="https://github.com/Albeiro999/bloom-es/releases/download/v%VERSION%/Bloom-Plus_%VERSION%_x64-setup.exe">{{sendAnyway}}</a>
+						</div>
+						<ul class="trust" aria-label="{{trustLabel}}">
+							<li><a href="https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE">{{trustLicense}}</a></li>
+							<li><a href="https://github.com/Albeiro999/bloom-es/tree/plus/src-tauri/src">{{trustPrivacy}}</a></li>
+							<!--portable--><li><a href="https://github.com/Albeiro999/bloom-es/attestations">{{trustSlsa}}</a></li><!--/portable-->
+							<!--noportable--><li><a href="https://github.com/Albeiro999/bloom-es/actions">{{trustActions}}</a></li><!--/noportable-->
+							<li><a href="#barra">{{trustTaskbar}}</a></li>
+						</ul>
+						<div class="other-ways pc-only">
+							<!--winget--><button type="button" class="command" data-copy="winget install Albeiro999.BloomPlus" aria-label="{{copyWinget}}: winget install Albeiro999.BloomPlus">
+								<code>winget install Albeiro999.BloomPlus</code><span>{{copy}}</span>
+							</button><!--/winget-->
+							<!--portable--><a class="fine" href="https://github.com/Albeiro999/bloom-es/releases/download/v%VERSION%/Bloom-Plus_%VERSION%_x64-portable.zip">{{portable}}</a><!--/portable-->
 						</div>
 					</div>
 				</div>
-				<p class="try" id="try">El Dock de abajo es el de verdad. <span>Usalo.</span></p>
+				<div class="dock-tools">
+					<div class="styles" role="group" aria-label="{{stylesLabel}}">
+						<button type="button" data-style="system" aria-pressed="false">{{styleSystem}}</button>
+						<button type="button" data-style="bloom" aria-pressed="true">{{styleBloom}}</button>
+						<button type="button" data-style="mono" aria-pressed="false">{{styleMono}}</button>
+					</div>
+					<p class="try" id="try">{{try}}</p>
+				</div>
 			</section>
 
 			<section class="hour" id="manana" data-time="450">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="07:30">7:30</time> La Isla te da los buenos días</h2>
-						<p>
-							La primera vez que usás la PC en el día, te muestra el clima y lo que anotaste para
-							hoy. Después se achica y no molesta.
-						</p>
+						<h2><time datetime="07:30">{{t0730}}</time>{{morningTitle}}</h2>
+						<p>{{morningText}}</p>
 						<div class="actions">
-							<button type="button" class="glass" data-do="greet">Mostrame el saludo</button>
-							<button type="button" class="glass" data-do="weather">Ver el clima</button>
+							<button type="button" class="glass" data-do="greet">{{showGreeting}}</button>
+							<button type="button" class="glass" data-do="weather">{{showWeather}}</button>
 						</div>
 					</div>
 				</div>
@@ -76,13 +107,10 @@
 			<section class="hour" id="flores" data-time="550">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="09:10">9:10</time> Cada programa es una flor</h2>
-						<p>
-							Hay 501 dibujadas, una por una. Si la de tu programa falta, Bloom la arma con los
-							colores de su ícono.
-						</p>
+						<h2><time datetime="09:10">{{t0910}}</time>{{flowersTitle}}</h2>
+						<p>{{flowersText}}</p>
 						<label class="field">
-							<span>Escribí un programa. O tu nombre.</span>
+							<span>{{flowerField}}</span>
 							<input
 								id="flower-name"
 								type="text"
@@ -94,19 +122,19 @@
 							/>
 						</label>
 						<fieldset class="tones">
-							<legend>Hecha de</legend>
+							<legend>{{madeOf}}</legend>
 							<label
-								><input type="radio" name="tone" value="color" checked /><span>Vidrio</span></label
+								><input type="radio" name="tone" value="color" checked /><span>{{toneColor}}</span></label
 							>
 							<label
-								><input type="radio" name="tone" value="porcelain" /><span>Porcelana</span></label
+								><input type="radio" name="tone" value="porcelain" /><span>{{tonePorcelain}}</span></label
 							>
-							<label><input type="radio" name="tone" value="night" /><span>Noche</span></label>
-							<label><input type="radio" name="tone" value="silver" /><span>Plata</span></label>
+							<label><input type="radio" name="tone" value="night" /><span>{{toneNight}}</span></label>
+							<label><input type="radio" name="tone" value="silver" /><span>{{toneSilver}}</span></label>
 						</fieldset>
 						<div class="actions">
-							<button type="button" class="glass" data-do="pin">Ponerla en el Dock</button>
-							<button type="button" class="glass" data-do="save">Guardar la foto</button>
+							<button type="button" class="glass" data-do="pin">{{pin}}</button>
+							<button type="button" class="glass" data-do="save">{{savePhoto}}</button>
 						</div>
 					</div>
 					<p class="flower-name" id="flower-said" aria-live="off"></p>
@@ -116,21 +144,13 @@
 			<section class="hour" id="buscador" data-time="705">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="11:45">11:45</time> Escribís lo que necesitás</h2>
-						<p>
-							El Buscador encuentra programas, archivos y ajustes. También hace cuentas, convierte
-							medidas y te hace acordar de las cosas. En tu PC se abre con <kbd>Alt</kbd> +
-							<kbd>Espacio</kbd>. Probalo acá:
-						</p>
+						<h2><time datetime="11:45">{{t1145}}</time>{{searchTitle}}</h2>
+						<p>{{searchText}}</p>
 						<div class="actions">
-							<button type="button" class="glass" data-search="15% de 240">15% de 240</button>
-							<button type="button" class="glass" data-search="10 millas a km">
-								10 millas a km
-							</button>
-							<button type="button" class="glass" data-search="informe">informe</button>
-							<button type="button" class="glass" data-search="en 1 minuto sacar la pizza">
-								en 1 minuto sacar la pizza
-							</button>
+							<button type="button" class="glass" data-search="{{searchSum}}">{{searchSum}}</button>
+							<button type="button" class="glass" data-search="{{searchUnits}}">{{searchUnits}}</button>
+							<button type="button" class="glass" data-search="{{searchFile}}">{{searchFile}}</button>
+							<button type="button" class="glass" data-search="{{searchReminder}}">{{searchReminder}}</button>
 						</div>
 					</div>
 				</div>
@@ -139,15 +159,11 @@
 			<section class="hour" id="musica" data-time="980">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="16:20">16:20</time> Ponés música, y todo la sigue</h2>
-						<p>
-							La Isla muestra la tapa, la letra y el ritmo de lo que suena, sea en Spotify, en
-							YouTube o donde escuches. Este tema es nuestro y suena en serio: probá el volumen de
-							la Isla. Y si bajás el brillo, se oscurece esta página.
-						</p>
+						<h2><time datetime="16:20">{{t1620}}</time>{{musicTitle}}</h2>
+						<p>{{musicText}}</p>
 						<div class="actions">
-							<button type="button" class="glass play" data-do="play">Dale play</button>
-							<button type="button" class="glass" data-do="control">Volumen y brillo</button>
+							<button type="button" class="glass play" data-do="play">{{play}}</button>
+							<button type="button" class="glass" data-do="control">{{volume}}</button>
 						</div>
 					</div>
 				</div>
@@ -156,19 +172,19 @@
 			<section class="hour" id="ajustes" data-time="1130">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="18:50">18:50</time> Lo dejás a tu gusto</h2>
+						<h2><time datetime="18:50">{{t1850}}</time>{{settingsTitle}}</h2>
 						<p>
-							Bloom viene minimalista: lo que viste hoy lo prendés vos, de a una cosa.
+							{{settingsText}}
 							<span class="wide"
-								>Estos son sus Ajustes de verdad: cambiá algo y mirá el Dock y la Isla.</span
+								>{{settingsWide}}</span
 							>
-							<span class="narrow">Tocá un tema y mirá cómo cambian el Dock y la Isla.</span>
+							<span class="narrow">{{settingsNarrow}}</span>
 						</p>
 						<div
 							class="themes"
 							id="themes"
 							role="group"
-							aria-label="Temas inspirados en Bolivia"
+							aria-label="{{themesLabel}}"
 						></div>
 					</div>
 					<div class="sheet settings-window" id="settings-window"></div>
@@ -178,18 +194,12 @@
 			<section class="hour" id="noche" data-time="1350">
 				<div class="hold">
 					<div class="sheet">
-						<h2><time datetime="22:30">22:30</time> Lo tuyo se queda en tu PC</h2>
-						<p>
-							Bloom no tiene cuentas, anuncios ni telemetría. Se conecta solo para traerte el clima,
-							la letra de las canciones y el aviso de una versión nueva.
-						</p>
-						<p>
-							¿Viste el Dock? Se vistió de noche: con los perfiles, Bloom cambia solo según la hora
-							o el programa que estés usando.
-						</p>
+						<h2><time datetime="22:30">{{t2230}}</time>{{nightTitle}}</h2>
+						<p>{{nightText}}</p>
+						<p>{{nightDock}}</p>
 						<div class="actions">
 							<a class="glass" href="https://github.com/Albeiro999/bloom-es/tree/plus"
-								>Ver el código</a
+								>{{seeCode}}</a
 							>
 						</div>
 					</div>
@@ -198,93 +208,110 @@
 
 			<section class="garden" id="descargar" data-time="1840">
 				<div class="sheet">
-					<h2><time datetime="06:40">6:40</time> Y tu PC amanece en flor</h2>
-					<div class="actions">
+					<h2><time datetime="06:40">{{t0640}}</time>{{gardenTitle}}</h2>
+					<div class="actions pc-only">
 						<a
-							class="download"
+							class="download" data-download
 							href="https://github.com/Albeiro999/bloom-es/releases/download/v%VERSION%/Bloom-Plus_%VERSION%_x64-setup.exe"
-							>Descargar Bloom Plus %VERSION%</a
+							>{{downloadVersion}}</a
 						>
-						<span class="fine">Gratis, para Windows 10 y 11 de 64 bits</span>
+						<span class="fine">{{gardenFine}}</span>
 					</div>
 					<ol class="steps">
-						<li>Abrí el archivo que descargaste.</li>
+						<li>{{step1}}</li>
 						<li>
-							Si Windows dice «Windows protegió tu PC», tocá <b>Más información</b> y después
-							<b>Ejecutar de todas formas</b>. Sale porque el instalador no tiene firma digital
-							paga.
+							{{step2}}
 						</li>
 						<li>
-							Elegí tu estilo: minimalista, colorido (con las flores) o completo (con el Buscador,
-							el clima y los recordatorios). Después cambiás lo que quieras.
+							{{step3}}
 						</li>
 					</ol>
 				</div>
-				<p class="flower-label" id="flower-label" hidden><b></b> Tocala y se planta en el Dock</p>
+				<p class="flower-label" id="flower-label" hidden><b></b> {{flowerLabel}}</p>
 			</section>
 		</main>
 
 		<footer>
+			<div class="sheet compare">
+				<h2>{{compareTitle}}</h2>
+				<table>
+					<caption>{{compareCaption}}</caption>
+					<thead>
+						<tr><th scope="col">{{compareWhat}}</th><th scope="col">Bloom Plus</th><th scope="col">{{compareWindows}}</th></tr>
+					</thead>
+					<tbody>
+						<tr><th scope="row">{{rowIcons}}</th><td>{{rowIconsBloom}}</td><td>{{rowIconsWindows}}</td></tr>
+						<tr><th scope="row">{{rowLyrics}}</th><td>{{yes}}</td><td>{{no}}</td></tr>
+						<tr><th scope="row">{{rowReminders}}</th><td>{{yes}}</td><td>{{no}}</td></tr>
+						<tr><th scope="row">{{rowCode}}</th><td>{{rowCodeBloom}}</td><td>{{no}}</td></tr>
+						<tr><th scope="row">{{rowSign}}</th><td>{{rowSignBloom}}</td><td>{{rowSignWindows}}</td></tr>
+						<tr><th scope="row">{{rowMemory}}</th><td>{{rowMemoryBloom}}</td><td>{{rowMemoryWindows}}</td></tr>
+						<tr><th scope="row">{{rowTeam}}</th><td>{{rowTeamBloom}}</td><td>Microsoft</td></tr>
+					</tbody>
+				</table>
+			</div>
 			<div class="sheet questions">
-				<h2>Lo que suelen preguntar</h2>
-				<details name="preguntas">
-					<summary>¿Qué pasa con mi barra de tareas?</summary>
-					<p>
-						Bloom la esconde mientras está abierto y pone su Dock en ese lugar. Si lo cerrás o lo
-						desinstalás, vuelve como estaba. También podés usar solo la Isla y quedarte con tu
-						barra.
-					</p>
+				<h2>{{questionsTitle}}</h2>
+				<details name="preguntas" id="barra">
+					<summary>{{q1}}</summary>
+					<p>{{a1}}</p>
 				</details>
 				<details name="preguntas">
-					<summary>¿Cómo sé que el archivo es seguro?</summary>
-					<p>
-						El instalador lo compila GitHub a partir del código público, no una persona en su casa.
-						En la página de la versión está su huella SHA-256 para que compruebes que bajaste el
-						mismo archivo.
-					</p>
+					<summary>{{q2}}</summary>
+					<p>{{a2}}</p>
 				</details>
 				<details name="preguntas">
-					<summary>¿Se actualiza solo?</summary>
-					<p>
-						Te avisa en la Isla cuando hay una versión nueva, y vos decidís cuándo instalarla. Se
-						instala encima y tus ajustes quedan.
-					</p>
+					<summary>{{q3}}</summary>
+					<p>{{a3}}</p>
 				</details>
 				<details name="preguntas">
-					<summary>¿Y si quiero volver atrás?</summary>
-					<p>
-						Se desinstala desde la Configuración de Windows, como cualquier programa. Antes de
-						probar cambios grandes podés guardar tus ajustes en un archivo desde Ajustes, Acerca de.
-					</p>
+					<summary>{{q4}}</summary>
+					<p>{{a4}}</p>
 				</details>
 			</div>
 			<div class="credits">
-				<p>
-					Bloom Plus es la versión en español de
-					<a href="https://github.com/little-systems/bloom">Bloom</a>, creado por
-					<a href="https://github.com/SehajveerSingh2005">sehaz</a> y little-systems. La hace
-					<a href="https://github.com/Albeiro999">Albeiro999</a>, con licencia
-					<a href="https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE">GPL-3.0</a>.
-				</p>
-				<nav aria-label="Más de Bloom Plus">
-					<a href="https://github.com/Albeiro999/bloom-es/tree/plus">Código en GitHub</a>
+				<p>{{credits}}</p>
+				<nav aria-label="{{moreLabel}}">
+					<a href="https://github.com/Albeiro999/bloom-es/tree/plus">{{codeOnGithub}}</a>
 					<a id="release" href="https://github.com/Albeiro999/bloom-es/releases/tag/v%VERSION%"
-						>Qué trae la %VERSION%</a
+						>{{whatsIn}}</a
 					>
 					<a href="https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20"
-						>La versión clásica</a
+						>{{classic}}</a
 					>
 				</nav>
-				<p class="fine">
-					Los símbolos de las flores son dibujos propios y las marcas son de sus dueños. Esta página
-					no usa cookies ni te sigue: lo que cambiás en la demo se queda en tu navegador.
-				</p>
+				<p class="fine">{{privacy}}</p>
 			</div>
 		</footer>
+
+		<!-- It opens beside the page when a download starts: see hero.ts. -->
+		<aside class="drawer pane" id="drawer" role="region" aria-label="{{drawerLabel}}" hidden>
+			<button type="button" class="glass" data-close>{{drawerClose}}</button>
+			<h2>{{drawerTitle}}</h2>
+			<div class="guide">
+				<h3>{{guideTitle}}</h3>
+				<figure aria-label="{{guideLabel}}">
+					<ol>
+						<li class="blue"><b>{{guideHeading}}</b><u>{{moreInfo}}</u></li>
+						<li class="blue"><b>{{guideHeading}}</b><i>{{runAnyway}}</i></li>
+					</ol>
+					<figcaption>{{guideNote}}</figcaption>
+				</figure>
+			</div>
+			<div class="hash" hidden>
+				<h3>{{shaTitle}}</h3>
+				<code></code>
+				<button type="button" class="glass" data-copy="">{{shaCopy}}</button>
+				<a class="virustotal" target="_blank" rel="noopener">{{virusTotal}}</a>
+			</div>
+			<p class="wait fine" aria-live="polite"></p>
+			<a href="https://github.com/Albeiro999/bloom-es/releases/tag/v%VERSION%" target="_blank" rel="noopener">{{releasePage}}</a>
+		</aside>
+		<p class="said" id="said" aria-live="polite"></p>
 
 		<!-- The brightness of the Island is the one of this page. -->
 		<div class="dim" id="dim"></div>
 
-		<script type="module" src="./main.ts"></script>
+		<script type="module" src="{{root}}main.ts"></script>
 	</body>
 </html>

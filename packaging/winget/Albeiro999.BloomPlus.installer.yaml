@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: Albeiro999.BloomPlus
+PackageVersion: 4.0.0
+InstallerType: nullsoft
+# tauri.conf.json no fija installMode: NSIS instala para el usuario actual.
+Scope: user
+InstallModes:
+- interactive
+- silent
+InstallerSwitches:
+  Silent: /S
+  SilentWithProgress: /S
+UpgradeBehavior: install
+ProductCode: bloom
+AppsAndFeaturesEntries:
+- DisplayName: Bloom Plus
+  Publisher: Albeiro999
+  ProductCode: bloom
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Albeiro999/bloom-es/releases/download/v4.0.0/Bloom-Plus_4.0.0_x64-setup.exe
+  InstallerSha256: REEMPLAZAR_SHA256_X64
+# ARM64 es de prueba: borrá esta entrada si el Release no trae ese instalador (4.0.0 no lo trae).
+- Architecture: arm64
+  InstallerUrl: https://github.com/Albeiro999/bloom-es/releases/download/v4.0.0/Bloom-Plus_4.0.0_arm64-setup.exe
+  InstallerSha256: REEMPLAZAR_SHA256_ARM64
+ManifestType: installer
+ManifestVersion: 1.12.0

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence, useAnimation } from "framer-motion";
+import { m, AnimatePresence, useAnimation } from "framer-motion";
 import { Visualizer } from "./App";
 import {
 	PlayIcon,
@@ -144,7 +144,7 @@ export function CompactMediaPlayer({
 				>
 					<AnimatePresence mode="wait" initial={false}>
 						{albumArtUrl ? (
-							<motion.img
+							<m.img
 								key={`art-${albumArtKey}`}
 								src={albumArtUrl}
 								alt={t("notch.music.artAlt")}
@@ -155,7 +155,7 @@ export function CompactMediaPlayer({
 								transition={{ duration: 0.3, ease: "easeInOut" }}
 							/>
 						) : (
-							<motion.div
+							<m.div
 								key="placeholder"
 								className="cmp-art-placeholder"
 								initial={{ rotateY: 90, opacity: 0 }}
@@ -168,7 +168,7 @@ export function CompactMediaPlayer({
 								) : (
 									<MusicNoteIcon size={22} />
 								)}
-							</motion.div>
+							</m.div>
 						)}
 					</AnimatePresence>
 				</button>
@@ -199,7 +199,7 @@ export function CompactMediaPlayer({
 
 			{/* Row 3: Controls */}
 			<div className="cmp-row cmp-row-controls">
-				<motion.button
+				<m.button
 					className="cmp-btn cmp-btn-side"
 					onClick={(e) => {
 						e.stopPropagation();
@@ -209,10 +209,10 @@ export function CompactMediaPlayer({
 					title={t("notch.music.volume")}
 				>
 					<SpeakerIcon size={22} muted={volume === 0} />
-				</motion.button>
+				</m.button>
 
 				<div className="cmp-main-controls">
-					<motion.button
+					<m.button
 						className="cmp-btn"
 						onClick={(e) => {
 							e.stopPropagation();
@@ -221,16 +221,16 @@ export function CompactMediaPlayer({
 						whileTap={{ scale: 0.9 }}
 					>
 						<div className="cmp-slide-wrap">
-							<motion.div animate={prevBack} className="cmp-slide-layer">
+							<m.div animate={prevBack} className="cmp-slide-layer">
 								<SkipBackIcon size={30} />
-							</motion.div>
-							<motion.div animate={prevFront} className="cmp-slide-layer">
+							</m.div>
+							<m.div animate={prevFront} className="cmp-slide-layer">
 								<SkipBackIcon size={30} />
-							</motion.div>
+							</m.div>
 						</div>
-					</motion.button>
+					</m.button>
 
-					<motion.button
+					<m.button
 						className="cmp-btn cmp-play"
 						onClick={(e) => {
 							e.stopPropagation();
@@ -239,7 +239,7 @@ export function CompactMediaPlayer({
 						whileTap={{ scale: 0.95 }}
 					>
 						<AnimatePresence mode="wait" initial={false}>
-							<motion.div
+							<m.div
 								key={isPlaying ? "pause" : "play"}
 								initial={{ opacity: 0, scale: 0.7 }}
 								animate={{ opacity: 1, scale: 1 }}
@@ -248,11 +248,11 @@ export function CompactMediaPlayer({
 								style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
 							>
 								{isPlaying ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
-							</motion.div>
+							</m.div>
 						</AnimatePresence>
-					</motion.button>
+					</m.button>
 
-					<motion.button
+					<m.button
 						className="cmp-btn"
 						onClick={(e) => {
 							e.stopPropagation();
@@ -261,17 +261,17 @@ export function CompactMediaPlayer({
 						whileTap={{ scale: 0.9 }}
 					>
 						<div className="cmp-slide-wrap">
-							<motion.div animate={nextBack} className="cmp-slide-layer">
+							<m.div animate={nextBack} className="cmp-slide-layer">
 								<SkipForwardIcon size={30} />
-							</motion.div>
-							<motion.div animate={nextFront} className="cmp-slide-layer">
+							</m.div>
+							<m.div animate={nextFront} className="cmp-slide-layer">
 								<SkipForwardIcon size={30} />
-							</motion.div>
+							</m.div>
 						</div>
-					</motion.button>
+					</m.button>
 				</div>
 
-				<motion.button
+				<m.button
 					className="cmp-btn cmp-btn-side"
 					onClick={(e) => {
 						e.stopPropagation();
@@ -281,13 +281,13 @@ export function CompactMediaPlayer({
 					title={t("notch.music.audioOutput")}
 				>
 					<HeadphonesIcon size={22} />
-				</motion.button>
+				</m.button>
 			</div>
 
 			{/* Volume expansion */}
 			<AnimatePresence>
 				{volumeExpanded && (
-					<motion.div
+					<m.div
 						className="cmp-expand"
 						initial={{ height: 0, opacity: 0 }}
 						animate={{ height: 36, opacity: 1 }}
@@ -311,7 +311,7 @@ export function CompactMediaPlayer({
 							</div>
 							<VolumeHighIcon size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
 						</div>
-					</motion.div>
+					</m.div>
 				)}
 			</AnimatePresence>
 		</div>

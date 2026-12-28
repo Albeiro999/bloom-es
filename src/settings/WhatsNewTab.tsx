@@ -22,7 +22,7 @@ import { BloomFace } from "../components/BloomFace";
 import { PETALS } from "../components/BloomFlower";
 import { t, useTranslation } from "../i18n";
 import { RELEASES_URL } from "../updater";
-import { Switch } from "./controls";
+import { inside, Switch } from "./controls";
 import { hotkeyLabel } from "./types";
 import type { useSettings } from "./useSettings";
 import {
@@ -134,15 +134,6 @@ const ALSO = [
 export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 	useTranslation();
 	const flowers = settings.dockIconStyle === "bloom";
-	/** One that lives inside another feature brings it along: alone it would show nowhere. */
-	const inside = (home: boolean, toggleHome: () => void, on: boolean, toggle: () => void) =>
-		[
-			() => {
-				if (!home) toggleHome();
-				if (home || !on) toggle();
-			},
-			home && on
-		] as const;
 	const novelty = (
 		id: string,
 		demo: ComponentType<DemoProps>,
@@ -178,7 +169,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 			{novelty(
 				"search",
 				SearchDemo,
-				["notch", "search-enabled"],
+				["tools", "search-enabled"],
 				settings.toggleSearch,
 				settings.searchEnabled,
 				{
@@ -191,7 +182,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 			{novelty(
 				"reminders",
 				RemindersDemo,
-				["notch", "reminders"],
+				["tools", "reminders"],
 				...inside(
 					settings.calendarEnabled,
 					settings.toggleCalendar,
@@ -202,7 +193,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 			{novelty(
 				"captures",
 				CapturesDemo,
-				["notch", "captures"],
+				["tools", "captures"],
 				settings.toggleCaptures,
 				settings.capturesEnabled
 			)}

@@ -4,6 +4,7 @@ import { paintOf, THEMES } from "../src/settings/themes";
 import type { BloomIconTone } from "../src/dockIconStyle";
 import { emit, muted, newWeather, page, pinFirst, set, setLyrics, volume } from "./pc/host";
 import { focusWindow, inside, isOver } from "./stage";
+import { text } from "./text";
 import type { World } from "./world/world";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -35,10 +36,10 @@ export function reminders(now: number): string {
 	const today = (hour: number, minute: number) => new Date(now).setHours(hour, minute, 0, 0);
 	return JSON.stringify(
 		[
-			{ id: "r1", text: "Llamar a la abuela", at: today(10, 30) },
-			{ id: "r2", text: "Regar las plantas", at: today(18, 0) },
-			{ id: "r3", text: "Película con los chicos", at: today(21, 0) },
-			{ id: "r4", text: "Sacar la basura", at: today(23, 30) }
+			{ id: "r1", text: text.reminders[0], at: today(10, 30) },
+			{ id: "r2", text: text.reminders[1], at: today(18, 0) },
+			{ id: "r3", text: text.reminders[2], at: today(21, 0) },
+			{ id: "r4", text: text.reminders[3], at: today(23, 30) }
 		].filter(({ at }) => at > now + 60_000)
 	);
 }
@@ -55,7 +56,7 @@ async function greet() {
 let writing = 0;
 
 /** Opens the search and writes in it, letter by letter. */
-async function search(text: string) {
+async function search(query: string) {
 	const turn = ++writing;
 	const field = () => inside("main")?.querySelector<HTMLInputElement>(".launcher-input input");
 	// The click on the button has already closed the one that was open.
@@ -75,9 +76,9 @@ async function search(text: string) {
 		(input.ownerDocument.defaultView as Window & typeof globalThis).HTMLInputElement.prototype,
 		"value"
 	)!.set!;
-	for (let i = still ? text.length : 1; i <= text.length; i++) {
+	for (let i = still ? query.length : 1; i <= query.length; i++) {
 		if (turn !== writing || !input.isConnected) return;
-		write.call(input, text.slice(0, i));
+		write.call(input, query.slice(0, i));
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		await wait(42);
 	}
@@ -111,12 +112,12 @@ async function showFlower(world: World | null, name: string) {
 	if (turn !== asked) return;
 	world?.show(look);
 	const { app } = lookOf(name);
-	const known = app && (names as Record<string, string>)[app.id];
+	const known = app && (text.catalog[app.id] ?? (names as Record<string, string>)[app.id]);
 	const title = document.createElement("b");
 	title.textContent = known ?? name;
 	$("#flower-said").replaceChildren(
 		title,
-		known ? "Una de las 501 del catálogo" : "No estaba en el catálogo: Bloom le hizo esta"
+		known ? text.inCatalog : text.madeByBloom
 	);
 	// The world may have gone in the middle of the visit: see main.ts.
 	if (!document.documentElement.classList.contains("no-world")) return;
@@ -143,7 +144,7 @@ async function savePhoto(world: World) {
 	const link = document.createElement("a");
 	const blob = await new Promise<Blob | null>((done) => photo.toBlob(done));
 	link.href = URL.createObjectURL(blob!);
-	link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, "-")}-en-flor.png`;
+	link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, "-")}-${text.photoSuffix}.png`;
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
@@ -214,7 +215,7 @@ const loadMusic = () =>
 				position_updated_at: Date.now()
 			});
 			for (const button of document.querySelectorAll(".play"))
-				button.textContent = player.playing && player.audible ? "Pausa" : "Dale play";
+				button.textContent = player.playing && player.audible ? text.pause : text.play;
 		};
 		page.volume = (level, silent) => player.setVolume(level, silent);
 		// Somebody may have moved it before the song was here.

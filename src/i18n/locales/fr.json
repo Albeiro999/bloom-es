@@ -27,7 +27,6 @@
 			"notch": "Notch",
 			"dock": "Dock",
 			"overlays": "Affichages à l’écran",
-			"integrations": "Intégrations",
 			"about": "À propos"
 		},
 		"groups": {
@@ -93,7 +92,6 @@
 			"mediaLayout": "Disposition du lecteur",
 			"compactGlow": "Halo compact",
 			"compactGlowDesc": "Halo autour de la pochette en mode réduit",
-			"weather": "Météo",
 			"cityClear": "Effacer la ville"
 		},
 		"widgets": {
@@ -524,7 +522,6 @@
 			"chooseWhatAppearsAtTheTopOfYourScreen": "Choisissez ce qui apparaît en haut de votre écran.",
 			"shapeTheTaskbarReplacementAroundYourWorkflow": "Adaptez le Dock à votre façon de travailler.",
 			"keepQuickControlsVisibleOnlyWhenYouNeedThem": "Affichez les commandes rapides seulement quand vous en avez besoin.",
-			"connectYourAppsAndServicesToBloom": "Connectez vos apps et services à Bloom.",
 			"versionUpdatesAndYourSettingsData": "Version, mises à jour et gestion de vos paramètres.",
 			"changesCouldNotBeSavedYourSavedSettingsHaveBeen": "Les modifications n’ont pas pu être enregistrées. Vos paramètres enregistrés ont été restaurés.",
 			"dismissSaveError": "Fermer l’erreur d’enregistrement"

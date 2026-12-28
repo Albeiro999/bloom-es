@@ -1,6 +1,5 @@
-import { motion, AnimatePresence, useAnimation } from "framer-motion";
+import { m, AnimatePresence, useAnimation } from "framer-motion";
 import {
-	lazy,
 	Suspense,
 	useEffect,
 	useLayoutEffect,
@@ -46,7 +45,9 @@ import {
 	HeadphonesIcon
 } from "./icons";
 import { CompactMediaPlayer } from "./CompactMediaPlayer";
+import { loadedAhead } from "./loadedAhead";
 import { singleFlight } from "./singleFlight";
+import { useFlip } from "./hooks/useFlip";
 import { useWeather } from "./hooks/useWeather";
 import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
@@ -79,23 +80,15 @@ import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
-import { WifiPanel } from "./components/WifiPanel";
-import { NotesPanel } from "./components/NotesPanel";
-import { ClipboardPanel } from "./components/ClipboardPanel";
 import { parseHistory, pushEntry, type ClipEntry } from "./clipboardHistory";
-import { BluetoothPanel } from "./components/BluetoothPanel";
-import { DeviceArt, DeviceArtDefs } from "./devices/DeviceArt";
 import { deviceArtFor } from "./devices/deviceArtFor";
 import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
-import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
-import { SystemPanel } from "./components/SystemPanel";
-import { AudioOutputs, ControlCenter, type DisplayMode } from "./components/ControlCenter";
+import type { DisplayMode } from "./components/ControlCenter";
 import { MediaSeekBar } from "./components/MediaSeekBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { levelBefore, NO_LEVEL_BEFORE, type LevelBefore } from "./hudSide";
-import { CaptureCard, type Capture } from "./components/CaptureCard";
-import { DayCard } from "./components/DayCard";
+import type { Capture } from "./components/CaptureCard";
 import { LyricLine } from "./components/LyricLine";
 import { ReminderAlert, RemindersList } from "./components/Reminders";
 import { useFlag } from "./hooks/useFlag";
@@ -131,15 +124,8 @@ import {
 	Moon
 } from "lucide-react";
 
-// The heavy panels (every Bloom icon, the weather art) load only when they are
-// on. Once loaded they show at once: with a plain lazy(), React keeps even an
-// empty fallback for 300 ms the first time.
-function loadedAhead<P>(load: () => Promise<React.ComponentType<P>>) {
-	let ready: { default: React.ComponentType<P> } | undefined;
-	const start = async () => (ready = { default: await load() });
-	const now = { then: (use: (module: typeof ready) => void) => use(ready) };
-	return [lazy(() => (ready ? (now as ReturnType<typeof start>) : start())), start] as const;
-}
+// The panels, with the weather art and the drawings of the devices, load the first time
+// the pointer comes, or when the notch has nothing else to do.
 const [Launcher, loadLauncher] = loadedAhead(async () => {
 	const { Launcher, warmLauncher } = await import("./components/Launcher");
 	requestIdleCallback(warmLauncher);
@@ -148,6 +134,58 @@ const [Launcher, loadLauncher] = loadedAhead(async () => {
 const [WeatherPanel, loadWeatherPanel] = loadedAhead(
 	async () => (await import("./components/WeatherPanel")).WeatherPanel
 );
+const [WifiPanel, loadWifiPanel] = loadedAhead(
+	async () => (await import("./components/WifiPanel")).WifiPanel
+);
+const [BluetoothPanel, loadBluetoothPanel] = loadedAhead(
+	async () => (await import("./components/BluetoothPanel")).BluetoothPanel
+);
+const [ConnectedDevicesPanel, loadConnectedDevicesPanel] = loadedAhead(
+	async () => (await import("./components/ConnectedDevicesPanel")).ConnectedDevicesPanel
+);
+const [NotesPanel, loadNotesPanel] = loadedAhead(
+	async () => (await import("./components/NotesPanel")).NotesPanel
+);
+const [ClipboardPanel, loadClipboardPanel] = loadedAhead(
+	async () => (await import("./components/ClipboardPanel")).ClipboardPanel
+);
+const [SystemPanel, loadSystemPanel] = loadedAhead(
+	async () => (await import("./components/SystemPanel")).SystemPanel
+);
+const [ControlCenter, loadControlCenter] = loadedAhead(
+	async () => (await import("./components/ControlCenter")).ControlCenter
+);
+const [AudioOutputs, loadAudioOutputs] = loadedAhead(
+	async () => (await import("./components/ControlCenter")).AudioOutputs
+);
+const [CaptureCard, loadCaptureCard] = loadedAhead(
+	async () => (await import("./components/CaptureCard")).CaptureCard
+);
+const [DayCard, loadDayCard] = loadedAhead(
+	async () => (await import("./components/DayCard")).DayCard
+);
+const [DeviceArt, loadDeviceArt] = loadedAhead(
+	async () => (await import("./devices/DeviceArt")).DeviceArt
+);
+const [DeviceArtDefs, loadDeviceArtDefs] = loadedAhead(
+	async () => (await import("./devices/DeviceArt")).DeviceArtDefs
+);
+/** What comes out by itself. */
+const loadCards = () =>
+	Promise.all([loadCaptureCard(), loadDayCard(), loadDeviceArt(), loadDeviceArtDefs()]);
+/** What opens with a click. */
+const loadPanels = () =>
+	Promise.all([
+		loadWifiPanel(),
+		loadBluetoothPanel(),
+		loadConnectedDevicesPanel(),
+		loadNotesPanel(),
+		loadClipboardPanel(),
+		loadSystemPanel(),
+		loadControlCenter(),
+		loadAudioOutputs(),
+		loadWeatherPanel()
+	]);
 
 /**
  * The notch has two kinds of content:
@@ -184,7 +222,7 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 const COMMAND_CENTER_WIDTH = 375;
 const COMMAND_CENTER_HEIGHT = 274;
 const WEATHER_WIDTH = 380;
-const WEATHER_HEIGHT = 260;
+const WEATHER_HEIGHT = 274;
 const SEARCH_WIDTH = 520;
 const SEARCH_MIN_HEIGHT = 56;
 const REMINDER_CARD = { width: 360, height: 92 };
@@ -509,7 +547,7 @@ const RollDigit = memo(function RollDigit({
 	return (
 		<span className={`roll-digit ${compact ? "compact" : ""}`}>
 			<AnimatePresence initial={false}>
-				<motion.span
+				<m.span
 					key={value}
 					className="roll-num"
 					initial={{ y: "72%", rotateX: -50, opacity: 0 }}
@@ -518,7 +556,7 @@ const RollDigit = memo(function RollDigit({
 					transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
 				>
 					{value}
-				</motion.span>
+				</m.span>
 			</AnimatePresence>
 		</span>
 	);
@@ -1230,6 +1268,10 @@ function App() {
 			(effectiveNotchMode === "peek" && interactionState === "none" && !eventPeek));
 
 	useEffect(() => {
+		if (isAnyInteraction) void loadPanels();
+	}, [isAnyInteraction]);
+
+	useEffect(() => {
 		if (isAnyInteraction) {
 			setInteractionState("active");
 		} else if (interactionState !== "none") {
@@ -1440,9 +1482,12 @@ function App() {
 		localStorage.getItem("bloom-search-hotkey")
 	);
 	useEffect(() => {
-		if (searchEnabled) void loadLauncher();
-		if (weatherPanelEnabled) void loadWeatherPanel();
-	}, [searchEnabled, weatherPanelEnabled]);
+		const idle = requestIdleCallback(() => {
+			if (searchEnabled) void loadLauncher();
+			void loadCards();
+		});
+		return () => cancelIdleCallback(idle);
+	}, [searchEnabled]);
 	const remindersEnabled = useFlag("bloom-reminders-enabled");
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
@@ -1568,7 +1613,10 @@ function App() {
 		weatherIcon: WeatherIcon,
 		cityName,
 		tempUnit
-	} = useWeather(settingsWeatherEnabled);
+	} = useWeather(
+		settingsWeatherEnabled &&
+			[...statusWidgets.left, ...statusWidgets.right].includes("weather")
+	);
 
 	useEffect(() => {
 		if (!windowLabel) return;
@@ -2261,6 +2309,7 @@ function App() {
 	// A text is only here: taking it away can be undone for a while.
 	const shelfRemoval = useUndoableRemoval((ids) => ids.forEach(removeShelfItem));
 	const shelfShown = shelfItems.filter(({ id }) => !shelfRemoval.removing.includes(id));
+	useFlip(shelfGridRef, ".shelf-tile", [shelfShown.map(({ id }) => id).join()]);
 
 	// A full shelf never evicts silently: whatever fits is added and the rest
 	// is reported. Reads through a ref so the drop listener (mounted once) sees
@@ -3847,7 +3896,7 @@ function App() {
 					(() => {
 						const placed = statusTooltipMotion(statusTooltip.side, statusTooltip.offset);
 						return (
-							<motion.div
+							<m.div
 								className="status-tooltip"
 								style={placed.style}
 								initial={placed.hidden}
@@ -3856,7 +3905,7 @@ function App() {
 								transition={{ duration: 0.15 }}
 							>
 								{tooltip}
-							</motion.div>
+							</m.div>
 						);
 					})()}
 			</AnimatePresence>
@@ -4309,12 +4358,16 @@ function App() {
 	]);
 	useEffect(() => sendNotchRegion.dispose, [sendNotchRegion]);
 
+	// The colours of the devices' drawings, from the first one on.
+	const drawsDevices = useRef(false);
+	drawsDevices.current ||= bloomMode === "device" || bloomMode === "devices";
+
 	// Every panel comes and goes the same way, and a failure inside one leaves the
 	// rest of the notch working.
 	const panel = (mode: BloomMode, content: React.ReactNode) => (
 		<AnimatePresence>
 			{bloomMode === mode && (
-				<motion.div
+				<m.div
 					key={mode}
 					className="panel-frame"
 					initial={{ opacity: 0, y: 6 }}
@@ -4328,7 +4381,7 @@ function App() {
 					>
 						<Suspense fallback={null}>{content}</Suspense>
 					</ErrorBoundary>
-				</motion.div>
+				</m.div>
 			)}
 		</AnimatePresence>
 	);
@@ -4344,13 +4397,13 @@ function App() {
 			<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 				{isVisible && settingsCornersEnabled && (
 					<>
-						<motion.div
+						<m.div
 							className="screen-corner top-left"
 							initial={{ opacity: 0 }}
 							animate={{ opacity: 1 }}
 							exit={{ opacity: 0 }}
 						/>
-						<motion.div
+						<m.div
 							className="screen-corner top-right"
 							initial={{ opacity: 0 }}
 							animate={{ opacity: 1 }}
@@ -4369,8 +4422,12 @@ function App() {
 					position: "relative"
 				}}
 			>
-				<DeviceArtDefs />
-				<motion.div
+				{drawsDevices.current && (
+					<Suspense>
+						<DeviceArtDefs />
+					</Suspense>
+				)}
+				<m.div
 					ref={bloomRef}
 					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""}`}
 					onMouseEnter={() => setIsNotchHovered(true)}
@@ -4433,7 +4490,7 @@ function App() {
 					/>
 					<AnimatePresence>
 						{showGlow && (
-							<motion.div
+							<m.div
 								ref={glowRef}
 								className="notch-ambient-glow"
 								data-reactive={glowReactive || undefined}
@@ -4446,7 +4503,7 @@ function App() {
 									{glowMode === "album" ? (
 										<AnimatePresence mode="wait">
 											{albumArtUrl && (
-												<motion.div
+												<m.div
 													key={albumArtUrl}
 													className="notch-glow-art"
 													initial={{ opacity: 0, scale: 1.1 }}
@@ -4455,7 +4512,7 @@ function App() {
 													transition={{ duration: 0.3 }}
 												>
 													<AmbientArt src={albumArtUrl} />
-												</motion.div>
+												</m.div>
 											)}
 										</AnimatePresence>
 									) : (
@@ -4465,12 +4522,12 @@ function App() {
 										/>
 									)}
 								</div>
-							</motion.div>
+							</m.div>
 						)}
 					</AnimatePresence>
 					<AnimatePresence mode="wait">
 						{isExpanded && (
-							<motion.div
+							<m.div
 								key="bloom-content"
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
@@ -4489,7 +4546,7 @@ function App() {
 								{/* Faster Waiting Transition Area */}
 								<AnimatePresence mode="wait">
 									{isOpen && isMusicMode && !isCalendarMode ? (
-										<motion.div
+										<m.div
 											key="expanded-music"
 											className={`expanded-music-container${severalPlayers && !choosingOutput ? " has-players" : ""}`}
 											initial={{ opacity: 0, scale: 0.98 }}
@@ -4499,7 +4556,9 @@ function App() {
 										>
 											{choosingOutput ? (
 												<div className="cc cc-in-player" onClick={(e) => e.stopPropagation()}>
-													<AudioOutputs onClose={() => setChoosingOutput(false)} />
+													<Suspense>
+														<AudioOutputs onClose={() => setChoosingOutput(false)} />
+													</Suspense>
 												</div>
 											) : mediaLayout === "compact" ? (
 												<CompactMediaPlayer
@@ -4527,7 +4586,7 @@ function App() {
 											) : (
 												<div className="compact-premium-layout">
 													<div className="album-art-section">
-														<motion.button
+														<m.button
 															type="button"
 															className="premium-album-art media-source-btn"
 															whileHover={{ scale: 1.05 }}
@@ -4541,7 +4600,7 @@ function App() {
 														>
 															<AnimatePresence mode="wait" initial={false}>
 																{albumArtUrl ? (
-																	<motion.img
+																	<m.img
 																		key={`art-${albumArtKey}`}
 																		src={albumArtUrl}
 																		alt={t("notch.music.artAlt")}
@@ -4552,7 +4611,7 @@ function App() {
 																		style={{ width: "100%", height: "100%", objectFit: "cover" }}
 																	/>
 																) : (
-																	<motion.div
+																	<m.div
 																		key="placeholder"
 																		className="art-placeholder-mini"
 																		initial={{ rotateY: 90, opacity: 0 }}
@@ -4570,10 +4629,10 @@ function App() {
 																		) : (
 																			<MusicNoteIcon size={32} className="music-placeholder-svg" />
 																		)}
-																	</motion.div>
+																	</m.div>
 																)}
 															</AnimatePresence>
-														</motion.button>
+														</m.button>
 													</div>
 
 													<div className="metadata-controls-section-middle">
@@ -4598,7 +4657,7 @@ function App() {
 																		<Visualizer isPlaying={isPlaying} bars={5} height={18} />
 																	</div>
 																)}
-																<motion.button
+																<m.button
 																	className="classic-audio-output-btn"
 																	onClick={(e) => {
 																		e.stopPropagation();
@@ -4608,12 +4667,12 @@ function App() {
 																	title={t("notch.music.audioOutput")}
 																>
 																	<HeadphonesIcon size={20} style={{ opacity: 0.5 }} />
-																</motion.button>
+																</m.button>
 															</div>
 														</div>
 
 														<div className="controls-row-sleek">
-															<motion.button
+															<m.button
 																className="sleek-btn previous-btn"
 																onClick={(e) => {
 																	e.stopPropagation();
@@ -4631,7 +4690,7 @@ function App() {
 																		overflow: "hidden"
 																	}}
 																>
-																	<motion.div
+																	<m.div
 																		animate={prevBack}
 																		style={{
 																			position: "absolute",
@@ -4642,8 +4701,8 @@ function App() {
 																		}}
 																	>
 																		<SkipBackIcon size={32} />
-																	</motion.div>
-																	<motion.div
+																	</m.div>
+																	<m.div
 																		animate={prevFront}
 																		style={{
 																			position: "absolute",
@@ -4654,11 +4713,11 @@ function App() {
 																		}}
 																	>
 																		<SkipBackIcon size={32} />
-																	</motion.div>
+																	</m.div>
 																</div>
-															</motion.button>
+															</m.button>
 
-															<motion.button
+															<m.button
 																className="sleek-btn play-pause-btn-floating"
 																onClick={(e) => {
 																	e.stopPropagation();
@@ -4669,7 +4728,7 @@ function App() {
 																transition={{ type: "spring", stiffness: 400, damping: 25 }}
 															>
 																<AnimatePresence mode="wait" initial={false}>
-																	<motion.div
+																	<m.div
 																		key={isPlaying ? "pause" : "play"}
 																		initial={{ opacity: 0, scale: 0.8 }}
 																		animate={{ opacity: 1, scale: 1 }}
@@ -4682,11 +4741,11 @@ function App() {
 																		}}
 																	>
 																		{isPlaying ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
-																	</motion.div>
+																	</m.div>
 																</AnimatePresence>
-															</motion.button>
+															</m.button>
 
-															<motion.button
+															<m.button
 																className="sleek-btn next-btn"
 																onClick={(e) => {
 																	e.stopPropagation();
@@ -4704,7 +4763,7 @@ function App() {
 																		overflow: "hidden"
 																	}}
 																>
-																	<motion.div
+																	<m.div
 																		animate={nextBack}
 																		style={{
 																			position: "absolute",
@@ -4715,8 +4774,8 @@ function App() {
 																		}}
 																	>
 																		<SkipForwardIcon size={32} />
-																	</motion.div>
-																	<motion.div
+																	</m.div>
+																	<m.div
 																		animate={nextFront}
 																		style={{
 																			position: "absolute",
@@ -4727,9 +4786,9 @@ function App() {
 																		}}
 																	>
 																		<SkipForwardIcon size={32} />
-																	</motion.div>
+																	</m.div>
 																</div>
-															</motion.button>
+															</m.button>
 														</div>
 
 														<MediaSeekBar mediaInfo={mediaInfo} isPlaying={isPlaying} />
@@ -4776,9 +4835,9 @@ function App() {
 													))}
 												</div>
 											)}
-										</motion.div>
+										</m.div>
 									) : (
-										<motion.div
+										<m.div
 											key="standard-view-group"
 											initial={{ opacity: 0, y: -5 }}
 											animate={{ opacity: 1, y: 0 }}
@@ -4809,7 +4868,7 @@ function App() {
 														showUpdatePulse) &&
 													!isHovered ? (
 														showFocusPulse ? (
-															<motion.div
+															<m.div
 																key="focus-pulse-view"
 																role="status"
 																initial={{ opacity: 0, scale: 0.95 }}
@@ -4821,9 +4880,9 @@ function App() {
 																<span className="label">
 																	{t("notch.search.actions.focusMode.detail")}
 																</span>
-															</motion.div>
+															</m.div>
 														) : showUpdatePulse ? (
-															<motion.div
+															<m.div
 																key="update-pulse-view"
 																initial={{ opacity: 0, scale: 0.95 }}
 																animate={{ opacity: 1, scale: 1 }}
@@ -4834,9 +4893,9 @@ function App() {
 																<span className="label" style={{ color: "#32D74B" }}>
 																	{t("notch.status.updateAvailable")}
 																</span>
-															</motion.div>
+															</m.div>
 														) : (
-															<motion.div
+															<m.div
 																key="pulse-view"
 																initial={{ opacity: 0, scale: 0.95 }}
 																animate={{ opacity: 1, scale: 1 }}
@@ -4860,10 +4919,10 @@ function App() {
 																			: t("notch.status.onBattery")}{" "}
 																	• {batteryLevel}%
 																</span>
-															</motion.div>
+															</m.div>
 														)
 													) : (
-														<motion.div
+														<m.div
 															key="standard-view"
 															className="main-row-inner"
 															initial={{ opacity: 0 }}
@@ -4875,20 +4934,20 @@ function App() {
 																{showCompactMusicIcons && settingsVisualizerEnabled ? (
 																	<AnimatePresence>
 																		{settingsVisualizerEnabled && (
-																			<motion.div
+																			<m.div
 																				key="visualizer"
 																				initial={{ scale: 0.8, opacity: 0 }}
 																				animate={{ scale: 1, opacity: 1 }}
 																				exit={{ scale: 0.8, opacity: 0 }}
 																			>
 																				<Visualizer isPlaying={isPlaying} />
-																			</motion.div>
+																			</m.div>
 																		)}
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
 																  (isHovered || statusStripShown) &&
 																  (searchWidget || focusMode || statusWidgets.left.length > 0) ? (
-																	<motion.div
+																	<m.div
 																		key="left-widgets"
 																		ref={watchLeft}
 																		className="passive-features-group"
@@ -4900,7 +4959,7 @@ function App() {
 																		{isHovered && searchWidget}
 																		{focusWidget}
 																		{statusWidgets.left.map(renderStatusWidget)}
-																	</motion.div>
+																	</m.div>
 																) : null}
 															</div>
 
@@ -4908,7 +4967,7 @@ function App() {
 															<div className="time-center" ref={watchClock}>
 																<AnimatePresence>
 																	{showPanelArrows && (
-																		<motion.button
+																		<m.button
 																			key="panel-prev"
 																			type="button"
 																			className="panel-arrow prev"
@@ -4923,13 +4982,13 @@ function App() {
 																			}}
 																		>
 																			<ChevronLeft size={12} strokeWidth={2.5} />
-																		</motion.button>
+																		</m.button>
 																	)}
 																</AnimatePresence>
 																<div className="time-flip-container" onClick={toggleCalendarMode}>
 																	<AnimatePresence initial={false}>
 																		{timerActive ? (
-																			<motion.span
+																			<m.span
 																				key="timer"
 																				className={`time compact-timer ${isTimerFinished ? "timer-finished" : ""}`}
 																				initial={{ rotateX: -90, opacity: 0 }}
@@ -4945,9 +5004,9 @@ function App() {
 																					/>
 																				)}
 																				{formatTimerTime(timerSeconds)}
-																			</motion.span>
+																			</m.span>
 																		) : (
-																			<motion.span
+																			<m.span
 																				key="clock"
 																				className="time"
 																				initial={{ rotateX: -90, opacity: 0 }}
@@ -4957,13 +5016,13 @@ function App() {
 																			>
 																				{clockPeriod ? clockPeriod[1] : time}
 																				{clockPeriod && <small>{clockPeriod[2]}</small>}
-																			</motion.span>
+																			</m.span>
 																		)}
 																	</AnimatePresence>
 																</div>
 																<AnimatePresence>
 																	{showPanelArrows && (
-																		<motion.button
+																		<m.button
 																			key="panel-next"
 																			type="button"
 																			className="panel-arrow next"
@@ -4978,7 +5037,7 @@ function App() {
 																			}}
 																		>
 																			<ChevronRight size={12} strokeWidth={2.5} />
-																		</motion.button>
+																		</m.button>
 																	)}
 																</AnimatePresence>
 																{newRelease && !isHovered && <div className="update-dot" />}
@@ -5005,7 +5064,7 @@ function App() {
 																{showCompactMusicIcons &&
 																(settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
 																	<AnimatePresence mode="wait">
-																		<motion.div
+																		<m.div
 																			key="album-art"
 																			className="album-art-glow-wrapper"
 																			initial={{ opacity: 0, scale: 0.8 }}
@@ -5039,7 +5098,7 @@ function App() {
 																				<div className="album-art-inner">
 																					<AnimatePresence mode="wait" initial={false}>
 																						{settingsAlbumArtEnabled && albumArtUrl ? (
-																							<motion.img
+																							<m.img
 																								key={`compact-art-${albumArtKey}`}
 																								src={albumArtUrl}
 																								alt={t("notch.music.artAlt")}
@@ -5055,7 +5114,7 @@ function App() {
 																								}}
 																							/>
 																						) : (
-																							<motion.div
+																							<m.div
 																								key="compact-placeholder"
 																								className="album-art-placeholder"
 																								initial={{ rotateY: 90, opacity: 0 }}
@@ -5073,19 +5132,19 @@ function App() {
 																								) : (
 																									<MusicNoteIcon className="music-placeholder-svg-small" />
 																								)}
-																							</motion.div>
+																							</m.div>
 																						)}
 																					</AnimatePresence>
 																				</div>
 																			</button>
-																		</motion.div>
+																		</m.div>
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
 																  (isHovered || statusStripShown) &&
 																  (privacyWidget ||
 																		updateWidget ||
 																		statusWidgets.right.length > 0) ? (
-																	<motion.div
+																	<m.div
 																		key="right-widgets"
 																		ref={watchRight}
 																		className="passive-features-group"
@@ -5097,14 +5156,14 @@ function App() {
 																		{statusWidgets.right.map(renderStatusWidget)}
 																		{isHovered && updateWidget}
 																		{isHovered && privacyWidget}
-																	</motion.div>
+																	</m.div>
 																) : null}
 															</div>
-														</motion.div>
+														</m.div>
 													)}
 												</AnimatePresence>
 											</div>
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
 
@@ -5195,7 +5254,7 @@ function App() {
 								{/* A due reminder, a new screenshot or the greeting, in the collapsed pill. */}
 								<AnimatePresence onExitComplete={() => setCardOnScreen(cardOpenRef.current)}>
 									{cardOpen && (
-										<motion.div
+										<m.div
 											key={dueReminder ? dueReminder.id : shownCapture ? "capture" : "day"}
 											className="panel-frame"
 											onClick={(e) => e.stopPropagation()}
@@ -5205,38 +5264,40 @@ function App() {
 											transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
 										>
 											<ErrorBoundary name="card" fallback={null}>
-												{dueReminder ? (
-													<ReminderAlert
-														reminder={dueReminder}
-														onDone={() => reminders.done(dueReminder)}
-														onSnooze={(minutes) => reminders.snooze(dueReminder, minutes)}
-													/>
-												) : shownCapture ? (
-													<CaptureCard
-														key={shownCapture.path}
-														capture={shownCapture}
-														onKeep={() => {
-															addShelfItems([shownCapture.path]);
-															// Full, the shelf says so and the card waits.
-															if (shelfItemsRef.current.length >= SHELF_MAX_ITEMS)
-																openNotch("shelf");
-															else setCapture(null);
-														}}
-														onClose={() => setCapture(null)}
-														onDragChange={(dragging) => {
-															shelfSelfDragRef.current = dragging;
-														}}
-													/>
-												) : (
-													<DayCard
-														weather={settingsWeatherEnabled || weatherPanelEnabled}
-														clock24h={timeFormat24h}
-														reminders={remindersEnabled ? reminders.list : null}
-														onClose={() => setGreeting(false)}
-													/>
-												)}
+												<Suspense>
+													{dueReminder ? (
+														<ReminderAlert
+															reminder={dueReminder}
+															onDone={() => reminders.done(dueReminder)}
+															onSnooze={(minutes) => reminders.snooze(dueReminder, minutes)}
+														/>
+													) : shownCapture ? (
+														<CaptureCard
+															key={shownCapture.path}
+															capture={shownCapture}
+															onKeep={() => {
+																addShelfItems([shownCapture.path]);
+																// Full, the shelf says so and the card waits.
+																if (shelfItemsRef.current.length >= SHELF_MAX_ITEMS)
+																	openNotch("shelf");
+																else setCapture(null);
+															}}
+															onClose={() => setCapture(null)}
+															onDragChange={(dragging) => {
+																shelfSelfDragRef.current = dragging;
+															}}
+														/>
+													) : (
+														<DayCard
+															weather={settingsWeatherEnabled || weatherPanelEnabled}
+															clock24h={timeFormat24h}
+															reminders={remindersEnabled ? reminders.list : null}
+															onClose={() => setGreeting(false)}
+														/>
+													)}
+												</Suspense>
 											</ErrorBoundary>
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
 
@@ -5275,7 +5336,7 @@ function App() {
 									onExitComplete={() => setDeviceAlertOnScreen(deviceAlertRef.current !== null)}
 								>
 									{bloomMode === "device" && deviceAlert && (
-										<motion.div
+										<m.div
 											className="device-alert"
 											onClick={(e) => {
 												e.stopPropagation();
@@ -5293,12 +5354,14 @@ function App() {
 											exit={{ opacity: 0, transition: { duration: 0.12 } }}
 											transition={{ duration: 0.2 }}
 										>
-											<DeviceArt
-												art={deviceAlert.art}
-												phase={deviceAlert.connected ? "play" : "leave"}
-												runId={deviceAlert.runId}
-												size={60}
-											/>
+											<Suspense>
+												<DeviceArt
+													art={deviceAlert.art}
+													phase={deviceAlert.connected ? "play" : "leave"}
+													runId={deviceAlert.runId}
+													size={60}
+												/>
+											</Suspense>
 											<div className="device-alert-text">
 												<span className="device-alert-name">{deviceAlert.name}</span>
 												<span className="device-alert-status">
@@ -5317,14 +5380,14 @@ function App() {
 													<DeviceBatteryRing level={deviceAlert.battery} />
 												)
 											)}
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
 
 								{/* Announcement Card */}
 								<AnimatePresence>
 									{bloomMode === "announcement" && announcement && !announcementDismissed && (
-										<motion.div
+										<m.div
 											className={`announcement-content severity-${announcement.severity}`}
 											onClick={(e) => e.stopPropagation()}
 											initial={{ opacity: 0 }}
@@ -5359,14 +5422,14 @@ function App() {
 													{t("common.learnMore")}
 												</button>
 											)}
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
 
 								{/* Calendar & Timer Split View */}
 								<AnimatePresence>
 									{settingsCalendarEnabled && isCalendarMode && (
-										<motion.div
+										<m.div
 											className="calendar-timer-content split-view"
 											onClick={(e) =>
 												e.stopPropagation()
@@ -5556,14 +5619,14 @@ function App() {
 													)}
 												</div>
 											)}
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
 
 								{/* Shelf Panel */}
 								<AnimatePresence>
 									{bloomMode === "shelf" && (
-										<motion.div
+										<m.div
 											className="shelf-content"
 											onClick={(e) => e.stopPropagation()}
 											onWheel={handleShelfWheel}
@@ -5588,9 +5651,8 @@ function App() {
 															const preview = item.path ? shelfThumbs[item.path] : undefined;
 															const thumb = preview?.thumb;
 															return (
-																<motion.div
+																<m.div
 																	key={item.id}
-																	layout
 																	initial={
 																		shelfNewIdsRef.current.has(item.id)
 																			? { opacity: 0, scale: 0.82 }
@@ -5672,22 +5734,22 @@ function App() {
 																	>
 																		<X size={11} strokeWidth={2.5} />
 																	</button>
-																</motion.div>
+																</m.div>
 															);
 														})}
 													</AnimatePresence>
 												</div>
 											)}
-										</motion.div>
+										</m.div>
 									)}
 								</AnimatePresence>
-							</motion.div>
+							</m.div>
 						)}
 					</AnimatePresence>
-				</motion.div>
+				</m.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 					{agentBubbleVisible && (
-						<motion.button
+						<m.button
 							ref={agentBubbleRef}
 							type="button"
 							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
@@ -5708,13 +5770,13 @@ function App() {
 						>
 							<AgentLogo agent={visibleUnread[0].agent} />
 							<span>{visibleUnread.length}</span>
-						</motion.button>
+						</m.button>
 					)}
 				</AnimatePresence>
 				{/* The shelf's items, as a bubble on the left of the collapsed pill */}
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 					{showShelfBubble && (
-						<motion.button
+						<m.button
 							key="shelf-bubble"
 							ref={shelfBubbleRef}
 							type="button"
@@ -5744,13 +5806,13 @@ function App() {
 						>
 							<Inbox size={12} strokeWidth={2.4} />
 							<span>{shelfShown.length}</span>
-						</motion.button>
+						</m.button>
 					)}
 				</AnimatePresence>
 				{/* Music moves beside the pill while a timer or agent holds it. */}
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 					{showMusicBubble && (
-						<motion.button
+						<m.button
 							key="music-bubble"
 							ref={musicBubbleRef}
 							type="button"
@@ -5789,7 +5851,7 @@ function App() {
 							) : (
 								<MusicNoteIcon size={16} />
 							)}
-						</motion.button>
+						</m.button>
 					)}
 				</AnimatePresence>
 			</div>

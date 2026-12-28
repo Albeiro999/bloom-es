@@ -13,6 +13,8 @@ import {
 	type Mark,
 	type Room
 } from "./story";
+import { startHero } from "./hero";
+import { text } from "./text";
 import { startWindows } from "./windows";
 import { landScale } from "./world/backdrop";
 import { createWorld } from "./world/world";
@@ -20,6 +22,8 @@ import { createWorld } from "./world/world";
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = matchMedia("(max-width: 720px)");
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+const followStyle = startHero(version);
 
 // The words first: making the glass takes a moment.
 await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
@@ -79,7 +83,7 @@ async function growGarden() {
 	const { wholeGarden } = await import("./flower");
 	const garden = await wholeGarden();
 	world.plant(garden.plants, garden.symbols, garden.columns);
-	planted = garden.names.map((id) => names[id as keyof typeof names]);
+	planted = garden.names.map((id) => text.catalog[id] ?? names[id as keyof typeof names]);
 	if (still) draw();
 }
 
@@ -176,7 +180,7 @@ function draw() {
 let over = matchMedia("(hover: none)").matches;
 const follow = ({ target }: PointerEvent) => {
 	over =
-		target instanceof Element && target.closest(".sheet, footer, iframe, .windows > *") !== null;
+		target instanceof Element && target.closest(".sheet, footer, iframe, .drawer, .windows > *") !== null;
 };
 addEventListener("pointermove", follow);
 addEventListener("pointerdown", follow);
@@ -216,8 +220,8 @@ const DEMO = {
 	"bloom-first-run": "done",
 	"bloom-app-version": version,
 	"bloom-whats-new-seen": version,
-	"bloom-language": "es",
-	"bloom-time-format-24h": "true",
+	"bloom-language": text.lang,
+	"bloom-time-format-24h": text.clock24,
 	"bloom-dock-icon-style": "bloom",
 	"bloom-dock-mode": "fixed",
 	"bloom-dock-lens": "true",
@@ -232,8 +236,8 @@ const DEMO = {
 	"bloom-notch-weather-enabled": "true",
 	"bloom-notch-notes-enabled": "true",
 	"bloom-lyrics-enabled": "true",
-	"bloom-calendar-monday-first": "true",
-	"bloom-weather-city": "La Paz"
+	"bloom-calendar-monday-first": text.mondayFirst,
+	"bloom-weather-city": text.city
 };
 
 page.brightness = (percent) => {
@@ -252,6 +256,8 @@ async function startBloom() {
 		[WHATSAPP, "(2) WhatsApp"],
 		[CHROME, "Bloom Plus"]
 	]);
+	// The buttons of the hero follow the Dock, and the Settings beside it.
+	followStyle();
 	startWindows({
 		downloadUrl: $<HTMLAnchorElement>(".download").href,
 		releaseUrl: $<HTMLAnchorElement>("#release").href,

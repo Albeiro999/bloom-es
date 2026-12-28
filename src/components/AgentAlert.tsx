@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { motion, useIsPresent, useReducedMotion } from "framer-motion";
+import { m, useIsPresent, useReducedMotion } from "framer-motion";
 import {
 	agentActivityWidth,
 	AGENT_NAMES,
@@ -138,7 +138,7 @@ export function AgentAlert({
 		</>
 	);
 	return (
-		<motion.div
+		<m.div
 			ref={containerRef}
 			className={`agent-alert kind-${alert.kind}`}
 			data-activity={working ? (alert.activity ?? "thinking") : undefined}
@@ -230,6 +230,6 @@ export function AgentAlert({
 					</div>
 				</div>
 			)}
-		</motion.div>
+		</m.div>
 	);
 }

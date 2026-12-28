@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { useFlag } from "../hooks/useFlag";
 import { useLyrics } from "../hooks/useLyrics";
@@ -90,7 +90,7 @@ export function LyricLine({
 	return (
 		<div className="lyric">
 			<AnimatePresence initial={false}>
-				<motion.div
+				<m.div
 					key={`${title}-${index}`}
 					className={line?.text ? "lyric-line" : "lyric-line is-wordless"}
 					initial={{ opacity: 0, y: 11 }}
@@ -104,7 +104,7 @@ export function LyricLine({
 						lastsMs={Math.min(7000, (next?.at ?? Infinity) - start)}
 						isPlaying={isPlaying}
 					/>
-				</motion.div>
+				</m.div>
 			</AnimatePresence>
 		</div>
 	);

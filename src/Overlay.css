@@ -1,4 +1,4 @@
-@import "@fontsource-variable/inter/wght.css";
+@import "./fonts.css";
 
 * {
 	margin: 0;
@@ -114,6 +114,17 @@ body,
 	justify-content: center;
 	background: transparent;
 	z-index: 9999;
+	transition: opacity 300ms ease;
+}
+
+.update-splash[data-leaving] {
+	opacity: 0;
+}
+
+@starting-style {
+	.update-splash {
+		opacity: 0;
+	}
 }
 
 .update-splash-logo {

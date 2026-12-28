@@ -34,6 +34,27 @@ export default defineConfig(async () => ({
 	// Multiple HTML entry points
 	build: {
 		rollupOptions: {
+			output: {
+				// What every window shares goes apart from what only some of them use: the
+				// overlay, which is always running, reads neither the animations nor the rest.
+				manualChunks(id) {
+					if (/preload-helper|commonjsHelpers/.test(id)) return "react";
+					const [, name] =
+						/node_modules[\\/](?:\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(
+							id
+						) ?? [];
+					if (!name) return;
+					if (/^(react|react-dom|scheduler)$/.test(name)) return "react";
+					if (/^(framer-motion|motion-dom|motion-utils)$/.test(name)) return "motion";
+					if (
+						/^(i18next|react-i18next|html-parse-stringify|void-elements|use-sync-external-store)$/.test(
+							name
+						)
+					)
+						return "i18n";
+					if (/^@dnd-kit/.test(name)) return "dnd";
+				}
+			},
 			input: {
 				main: "index.html",
 				overlay: "overlay.html",

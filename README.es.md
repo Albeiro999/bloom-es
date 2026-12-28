@@ -80,7 +80,7 @@ Los íconos estilo Bloom dejan de ser todos iguales: hay **501 flores dibujadas,
 
 Bloom no tiene cuentas, anuncios ni telemetría. Solo se conecta a internet para lo que ves:
 
-- **Clima:** [Open-Meteo](https://open-meteo.com), y [GeoJS](https://www.geojs.io) o [ipapi.co](https://ipapi.co) para ubicarte si no elegiste ciudad.
+- **Clima:** [Open-Meteo](https://open-meteo.com), y [GeoJS](https://www.geojs.io) para encontrar tu ciudad por tu conexión, solo si se lo pedís.
 - **Letra de las canciones** (si la prendés): [LRCLIB](https://lrclib.net), con el título, el artista y la duración.
 - **Versión nueva:** consulta las descargas de este repositorio en GitHub.
 

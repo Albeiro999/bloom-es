@@ -29,9 +29,9 @@
 			"notch": "Isla",
 			"dock": "Dock",
 			"overlays": "Volumen y brillo",
-			"integrations": "Integraciones",
 			"about": "Acerca de",
-			"whatsnew": "Novedades"
+			"whatsnew": "Novedades",
+			"tools": "Herramientas"
 		},
 		"groups": {
 			"theme": "Tema",
@@ -174,7 +174,6 @@
 			"glowAlwaysDesc": "También cuando no suena música",
 			"compactGlow": "Brillo de la carátula",
 			"compactGlowDesc": "Alrededor de la miniatura, con la Isla cerrada",
-			"weather": "Temperatura junto al reloj",
 			"cityClear": "Borrar ciudad",
 			"notes": "Notas rápidas",
 			"notesDesc": "Para anotar algo sin abrir otro programa",
@@ -280,12 +279,13 @@
 			"weather": {
 				"desc": "Las próximas horas y días, sobre los Andes",
 				"panel": "Panel del clima",
-				"placeIt": "Agrega «Clima» en «Junto al reloj» para verla",
 				"city": "Ciudad",
-				"cityDesc": "Bórrala para usar la de tu conexión a internet",
-				"auto": "Automática",
-				"autoDesc": "La de tu conexión a internet; escribe otra si no es la tuya",
-				"unit": "Unidad de temperatura"
+				"unit": "Unidad de temperatura",
+				"cityFor": "El lugar del que ves el clima",
+				"type": "Escribe tu ciudad",
+				"find": "Buscarla por mi conexión",
+				"findDesc": "Le pregunta a GeoJS dónde está tu conexión a internet, una vez al día. Al borrar la ciudad se apaga",
+				"findFailed": "No se pudo encontrar. Escribe tu ciudad arriba"
 			},
 			"privacy": {
 				"title": "Indicador de privacidad",
@@ -450,6 +450,10 @@
 			"day": {
 				"title": "Saludo del día",
 				"desc": "Una vez al día, cuando empiezas a usar la PC: la fecha, el clima y tus recordatorios"
+			},
+			"tools": {
+				"copy": "Buscador, notas, recordatorios, capturas y tus agentes de programación",
+				"keep": "Anotar y recordar"
 			}
 		},
 		"themes": {
@@ -564,6 +568,47 @@
 		"behavior": {
 			"useDefault": "Como arriba ({{mode}})",
 			"behaviorFor": "Comportamiento en {{display}}"
+		},
+		"privacy": {
+			"title": "Privacidad y licencias",
+			"desc": "Qué sale de tu PC, cómo apagarlo y con qué está hecho Bloom",
+			"leaves": "Qué sale de tu PC",
+			"promise": "Bloom no tiene cuenta, publicidad ni telemetría. Tus notas, recordatorios, portapapeles, capturas y archivos se quedan en tu PC. Solo sale esto y, como en cualquier página web, quien lo recibe ve tu dirección IP.",
+			"change": "Cambiar",
+			"weather": {
+				"title": "Clima",
+				"text": "A Open-Meteo: las coordenadas de tu ciudad, cada hora, y lo que escribes al buscar una. Para apagarlo, quita «Clima» de junto al reloj y apaga su panel"
+			},
+			"place": {
+				"title": "Tu ciudad por tu conexión",
+				"text": "A GeoJS: solo tu dirección IP, y solo si tú lo pides. Elegir otra ciudad o borrarla lo apaga"
+			},
+			"lyrics": {
+				"title": "Letra de las canciones",
+				"text": "A LRCLIB: el título, el artista y la duración de lo que suena, solo con la letra sincronizada encendida"
+			},
+			"updates": {
+				"title": "Versiones nuevas",
+				"text": "A GitHub: pregunta cuál es la última versión, sin mandar nada sobre ti"
+			},
+			"search": {
+				"title": "Buscar en la web",
+				"text": "Al buscador que elijas: tus palabras, solo cuando eliges buscar en la web. Se abre en tu navegador"
+			},
+			"credits": "Créditos",
+			"creditOf": {
+				"openMeteo": "Datos del clima, CC BY 4.0",
+				"geoNames": "Nombres y lugares de las ciudades, CC BY 4.0",
+				"geoJs": "La ciudad de una conexión",
+				"lrclib": "Letras sincronizadas",
+				"inter": "La tipografía, SIL Open Font License 1.1"
+			},
+			"brands": "Los nombres, logotipos e íconos de programas y servicios son de sus dueños. Bloom los muestra solo para reconocerlos y no está asociado con ninguno.",
+			"licenses": "Licencias",
+			"licensesText": "Bloom Plus es software libre con licencia GPL-3.0 y está hecho con el trabajo de todos estos proyectos. Cada nombre abre su página.",
+			"npm": "Interfaz",
+			"crates": "Motor",
+			"seeSource": "ver su página"
 		}
 	},
 	"dock": {
@@ -974,7 +1019,8 @@
 			"choosePlace": "Elegir ciudad",
 			"failed": "No se pudo cargar el clima.",
 			"retry": "Reintentar",
-			"readAt": "Actualizado: {{time}}"
+			"readAt": "Actualizado: {{time}}",
+			"source": "Datos del clima: Open-Meteo"
 		}
 	},
 	"overlay": {
@@ -1270,7 +1316,6 @@
 			"chooseWhatAppearsAtTheTopOfYourScreen": "Lo que vive en el borde de arriba de tu pantalla",
 			"shapeTheTaskbarReplacementAroundYourWorkflow": "Tu barra de programas, a tu manera",
 			"keepQuickControlsVisibleOnlyWhenYouNeedThem": "Las barras que aparecen al cambiarlos",
-			"connectYourAppsAndServicesToBloom": "Sigue a tus agentes de código desde la Isla",
 			"versionUpdatesAndYourSettingsData": "Versión, actualizaciones y copia de tus ajustes",
 			"changesCouldNotBeSavedYourSavedSettingsHaveBeen": "No se pudieron guardar los cambios. Se restauraron tus ajustes guardados.",
 			"dismissSaveError": "Cerrar este aviso"
@@ -1463,7 +1508,10 @@
 				"fixed": "Siempre a la vista",
 				"smart": "Se esconde cuando estorba",
 				"peek": "Sale al llevar el puntero al borde"
-			}
+			},
+			"city": "Ciudad para el clima",
+			"cityText": "Bloom no la busca por su cuenta",
+			"cityFailed": "No se pudo encontrar. Escríbela después en Ajustes"
 		},
 		"finish": {
 			"title": "Todo listo",

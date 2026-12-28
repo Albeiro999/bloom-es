@@ -6,7 +6,7 @@ import {
 	type ComponentType,
 	type CSSProperties
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
@@ -25,8 +25,10 @@ import {
 } from "lucide-react";
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
+import { findMyCity } from "../hooks/useWeather";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
+import { Motion } from "./Motion";
 import {
 	ONBOARDING_DEFAULTS,
 	onboardingValues,
@@ -116,6 +118,38 @@ function Arrow({ down }: { down: boolean }) {
 	);
 }
 
+/** The city of the weather: Bloom only looks for it when asked. */
+function CityRow() {
+	const [city, setCity] = useState(() => localStorage.getItem("bloom-weather-city"));
+	const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+	const find = async () => {
+		setState("busy");
+		const place = await findMyCity().catch(() => null);
+		setState(place ? "idle" : "failed");
+		if (place) setCity(place.city);
+	};
+	return (
+		<div role="group" aria-label={t("onboarding.preferences.city")}>
+			<span role="status">
+				<b>{t("onboarding.preferences.city")}</b>
+				<small>
+					{state === "failed"
+						? t("onboarding.preferences.cityFailed")
+						: city || t("onboarding.preferences.cityText")}
+				</small>
+			</span>
+			<button
+				type="button"
+				className="onboarding-find"
+				disabled={state === "busy"}
+				onClick={() => void find()}
+			>
+				{t(state === "busy" ? "settings.plus.about.checking" : "settings.plus.weather.find")}
+			</button>
+		</div>
+	);
+}
+
 interface OnboardingProps {
 	scale: number;
 	/** The very first time: the flower opens in the middle of the screen, and the card around it. */
@@ -128,7 +162,15 @@ interface OnboardingProps {
 }
 
 /** The welcome of a new installation, and the guide that Settings repeats. */
-export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
+export function Onboarding(props: OnboardingProps) {
+	return (
+		<Motion>
+			<Welcome {...props} />
+		</Motion>
+	);
+}
+
+function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps) {
 	const { locale } = useTranslation();
 	const reduceMotion = useReducedMotion();
 	const [index, setIndex] = useState(0);
@@ -312,7 +354,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 	const tips = step === "finish" ? finishTips.slice(0, askAutostart ? 2 : 3) : TIPS[step];
 
 	return (
-		<motion.section
+		<m.section
 			className="onboarding"
 			role="dialog"
 			aria-labelledby="onboarding-title"
@@ -335,7 +377,7 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 			<div className={`onboarding-card${opening ? " is-opening" : ""}`} style={{ zoom: fit }}>
 				{points && <Arrow key={step} down={step === "dock"} />}
 				<AnimatePresence mode="wait" initial={false}>
-					<motion.div
+					<m.div
 						key={step}
 						className={`onboarding-page is-${step}`}
 						exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.11 } }}
@@ -454,9 +496,10 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 										onChange={toggleAutostart}
 									/>
 								</label>
+								<CityRow />
 							</div>
 						)}
-					</motion.div>
+					</m.div>
 				</AnimatePresence>
 				{error && (
 					<p className="onboarding-error" role="alert">
@@ -499,6 +542,6 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 					</button>
 				</footer>
 			</div>
-		</motion.section>
+		</m.section>
 	);
 }

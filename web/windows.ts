@@ -14,6 +14,7 @@ import {
 	showWindow,
 	type PretendWindow
 } from "./pc/host";
+import { fill, text } from "./text";
 import "./windows.css";
 
 interface Actions {
@@ -63,7 +64,7 @@ const LOCK = line("M4 7.5h8v5.5H4zM5.8 7.5V5.2a2.2 2.2 0 0 1 4.4 0v2.3");
 const DOWNLOAD = line("M8 2.5v7.8M4.6 7.1 8 10.5l3.4-3.4M3 13.5h10");
 const ELSEWHERE = line("M5 11l6-6M6 5h5v5").replace(
 	'aria-hidden="true"',
-	'role="img" aria-label="Se abre en otra pestaña"'
+	`role="img" aria-label="${text.newTab}"`
 );
 
 const BOX = picture(
@@ -85,18 +86,6 @@ const FLOWER_FOLDER = folder(
 
 const file = (icon: string, name: string, detail: string, href: string, end = ELSEWHERE) =>
 	`<li><a href="${href}" ${end === DOWNLOAD ? "download" : 'target="_blank"'}>${icon}<span><b>${name}</b><small>${detail}</small></span>${end}</a></li>`;
-
-const TO_TRY = `Cosas para probar en esta página:
-
-- Pasá el mouse por el Dock
-- Hacé clic derecho en una flor
-- Arrastrá un ícono para moverlo
-- Abrí la Isla y cambiá de panel con la rueda
-- Vaciá la papelera
-- Escribí tu nombre en "9:10"
-- Bajá el brillo desde la Isla
-
-Andá borrando lo que ya probaste.`;
 
 /** What gives each petal its roundness, in src/bloomIcons/petals.ts. */
 const HEART = `const radii = Array.from({ length: count }, (_, i) => {
@@ -121,10 +110,10 @@ async function copyAddress(button: HTMLButtonElement) {
 	button.textContent = await navigator.clipboard
 		.writeText(location.origin + location.pathname)
 		.then(
-			() => "Copiado",
-			() => "No se pudo copiar"
+			() => text.copied,
+			() => text.copyFailed
 		);
-	setTimeout(() => (button.textContent = "Copiar el enlace"), 2400);
+	setTimeout(() => (button.textContent = text.sendCopy), 2400);
 }
 
 const contents = ({
@@ -135,49 +124,49 @@ const contents = ({
 }: Actions): Record<string, Content> => ({
 	[EXPLORER.path]: {
 		kind: "files",
-		title: "Descargas",
+		title: text.downloads,
 		html: `<ul>${[
-			file(BOX, `Bloom-Plus_${version}_x64-setup.exe`, "Instalador, 16 MB", downloadUrl, DOWNLOAD),
-			file(SHEET, `Novedades de la ${version}`, "Lo que trae esta versión", releaseUrl),
-			file(CODE_FOLDER, "Código de Bloom Plus", "Abierto, en GitHub", REPOSITORY),
+			file(BOX, `Bloom-Plus_${version}_x64-setup.exe`, text.installer, downloadUrl, DOWNLOAD),
+			file(SHEET, fill(text.newsFile, { version }), text.newsDetail, releaseUrl),
+			file(CODE_FOLDER, text.codeFolder, text.codeDetail, REPOSITORY),
 			file(
 				FLOWER_FOLDER,
-				"Bloom original",
-				"El proyecto del que nació, en inglés",
+				text.original,
+				text.originalDetail,
 				"https://github.com/little-systems/bloom"
 			)
 		].join("")}</ul>`
 	},
 	[NOTEPAD.path]: {
 		kind: "notes",
-		title: "cosas-para-probar.txt",
-		html: `<textarea rows="11" spellcheck="false" aria-label="Texto del archivo">${TO_TRY}</textarea>`
+		title: text.notesName,
+		html: `<textarea rows="11" spellcheck="false" aria-label="${text.notesLabel}">${text.toTry}</textarea>`
 	},
 	[WHATSAPP.path]: {
 		kind: "chat",
-		html: `<p>¿Qué es esa barra con flores?</p><p class="is-own">Bloom Plus. Se prueba en una página, sin instalar nada.</p><p>Pasame el enlace.</p><button type="button" aria-live="polite">Copiar el enlace</button>`,
+		html: `<p>${text.chatAsk}</p><p class="is-own">${text.chatAnswer}</p><p>${text.chatSend}</p><button type="button" aria-live="polite">${text.sendCopy}</button>`,
 		press: copyAddress
 	},
 	[CHROME.path]: {
 		kind: "browser",
 		title: "Bloom Plus",
-		html: `<p class="address">${LOCK}<span>${location.host}${location.pathname}</span></p><p><b>Ya estás acá.</b> Bloom Plus corre adentro de esta página, sin instalar nada.</p>`
+		html: `<p class="address">${LOCK}<span>${location.host}${location.pathname}</span></p><p>${text.here}</p>`
 	},
 	[SPOTIFY.path]: {
 		kind: "music",
-		html: `<p>Suena en la Isla, arriba.</p><button type="button" class="play">Dale play</button>`,
+		html: `<p>${text.playsAbove}</p><button type="button" class="play">${text.play}</button>`,
 		press: () => music()
 	},
 	[CODE.path]: {
 		kind: "code",
 		title: "petals.ts",
-		html: `<pre><code>${HEART}</code></pre><div class="petals" aria-hidden="true">${SILHOUETTES}</div><p>Así nace cada flor. <a href="${REPOSITORY}" target="_blank">Ver el código en GitHub${ELSEWHERE}</a></p>`
+		html: `<pre><code>${HEART}</code></pre><div class="petals" aria-hidden="true">${SILHOUETTES}</div><p>${text.flowerBorn} <a href="${REPOSITORY}" target="_blank">${text.codeLink}${ELSEWHERE}</a></p>`
 	}
 });
 
 const OTHER: Content = {
 	kind: "other",
-	html: `<img alt="" /><p>En tu PC, acá se abre <b></b>.</p>`
+	html: `<img alt="" /><p>${text.opensHere} <b></b>.</p>`
 };
 
 // ── The desktop ──
@@ -238,7 +227,7 @@ function create({ hwnd, program, title }: PretendWindow, content: Content): Pane
 		tabIndex: -1,
 		inert: true
 	});
-	element.innerHTML = `<div class="window-bar"><img alt="" /><span></span><button type="button" aria-label="Minimizar">${line("M3.5 8h9")}</button><button type="button" aria-label="Cerrar">${line("M4 4l8 8M12 4l-8 8")}</button></div><div class="window-body">${content.html}</div>`;
+	element.innerHTML = `<div class="window-bar"><img alt="" /><span></span><button type="button" aria-label="${text.minimize}">${line("M3.5 8h9")}</button><button type="button" aria-label="${text.drawerClose}">${line("M4 4l8 8M12 4l-8 8")}</button></div><div class="window-body">${content.html}</div>`;
 	element.querySelector(".window-bar span")!.textContent = name;
 	if (content === OTHER) element.querySelector("b")!.textContent = program.name;
 	void import("./flower").then(({ flower }) => {

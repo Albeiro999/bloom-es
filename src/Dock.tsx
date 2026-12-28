@@ -1,6 +1,16 @@
 import { t, tCount, useTranslation, resolveLanguage, setLocale } from "./i18n";
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from "react";
-import { motion, AnimatePresence, Reorder, type PanInfo } from "framer-motion";
+import {
+	lazy,
+	Suspense,
+	useState,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useCallback,
+	memo
+} from "react";
+import { m, AnimatePresence } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
 import {
 	Activity,
@@ -47,17 +57,19 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "./Dock.css";
 import { DockMenu, type DockMenuItem } from "./components/DockMenu";
-import { DockPreview, type PreviewWindow } from "./components/DockPreview";
+import { DockAppItem, DockName, type DockItemActions } from "./components/DockAppItem";
+import type { PreviewWindow } from "./components/DockPreview";
 import { EdgeSurface } from "./components/EdgeSurface";
-import { FlowerPicker } from "./components/FlowerPicker";
 import { FolderStack } from "./components/FolderStack";
 import { initTheme } from "./theme";
+import { GLIDE, reducedMotion, useFlip } from "./hooks/useFlip";
 import { useFlag } from "./hooks/useFlag";
 import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
-import { dockOverlapSpan, layoutRect, rowFit, shiftInside } from "./dockGeometry";
+import { dockOverlapSpan, layoutRect, rowFit } from "./dockGeometry";
+import { pressIcon, replaceDragged, type DragInfo } from "./iconDrag";
 import {
 	parseActiveStyle,
 	parseIconStyle,
@@ -66,10 +78,16 @@ import {
 	type DockActiveStyle,
 	type DockIconStyle
 } from "./dockIconStyle";
-import { badgeForApp, formatBadge, parseBadges } from "./dockBadges";
+import { badgeForApp, parseBadges } from "./dockBadges";
 import { LENS_OVERFLOW, createDockLens } from "./dockLens";
-import { FLOWERS_KEY, parseFlowers, withFlower, type FlowerChoice } from "./bloomIcons/flowers";
-import { bloomLook, bloomLookOf, programKey } from "./bloomIcons/match";
+import {
+	FLOWERS_KEY,
+	parseFlowers,
+	programKey,
+	withFlower,
+	type FlowerChoice
+} from "./bloomIcons/flowers";
+import { flowerCatalog, loadCatalog } from "./bloomIcons/catalog";
 import { BloomBadge } from "./components/BloomBadge";
 import {
 	addGroupRaw,
@@ -125,6 +143,11 @@ import {
 import { plain } from "./search/math";
 import { createRegionSender, measureElements, type RegionRect } from "./windowRegion";
 
+// It brings the whole catalog of flowers.
+const FlowerPicker = lazy(() =>
+	import("./components/FlowerPicker").then((module) => ({ default: module.FlowerPicker }))
+);
+
 // Host processes (Edge/Chrome/Brave/ApplicationFrameHost) run every PWA/UWP
 // window, so their window title must be part of their identity — otherwise two
 // PWAs running under the same browser collapse into a single dock item.
@@ -152,10 +175,21 @@ const itemKey = (app: AppInfo) => appIdentity(app.path, app.executable, app.name
 const windowsOf = (app: AppInfo) =>
 	app.all_hwnds?.map(([hwnd]) => hwnd) ?? (app.hwnd ? [app.hwnd] : []);
 
-const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** A drag this short was a click with a shaky hand: they start at 3 px. */
-const isTremble = ({ offset }: PanInfo) => Math.hypot(offset.x, offset.y) < 10;
+const isTremble = ({ offset }: DragInfo) => Math.hypot(offset.x, offset.y) < 10;
+
+/** Bloom keeps its own icon in every style. */
+const isBloomItself = ({ name, path }: { name: string; path: string }) =>
+	name.toLowerCase() === "bloom" ||
+	path.toLowerCase() === "com.sehaz.bloom" ||
+	path.toLowerCase().includes("bloom.exe");
+
+function sameWindows(left: AppInfo["all_hwnds"] = [], right: AppInfo["all_hwnds"] = []): boolean {
+	return (
+		left.length === right.length &&
+		left.every(([hwnd, title], index) => hwnd === right[index][0] && title === right[index][1])
+	);
+}
 
 // WinEvent notifications can arrive for windows that do not change the dock.
 // Keep the existing array when its visible content is identical so Framer
@@ -174,7 +208,7 @@ function sameRunningApps(left: AppInfo[], right: AppInfo[]): boolean {
 				app.hwnd === next.hwnd &&
 				app.executable === next.executable &&
 				(app.tray_ids?.join("\0") ?? "") === (next.tray_ids?.join("\0") ?? "") &&
-				JSON.stringify(app.all_hwnds ?? []) === JSON.stringify(next.all_hwnds ?? [])
+				sameWindows(app.all_hwnds, next.all_hwnds)
 			);
 		})
 	);
@@ -265,12 +299,6 @@ function Eject({ size, strokeWidth }: { size?: number; strokeWidth?: number }) {
 	);
 }
 
-/** A hop under gravity: slows down on the way up, speeds up on the way down. */
-const HOP = [
-	[1 / 3, 2 / 3, 2 / 3, 1],
-	[1 / 3, 0, 2 / 3, 1 / 3]
-] as [number, number, number, number][];
-
 /** What a context menu is about. */
 type MenuTarget =
 	| { kind: "app"; app: AppInfo }
@@ -305,16 +333,6 @@ function resolveStartIcon(startIcon: string): string {
 	return "/bloom.png";
 }
 
-// Stable module-level constants so object references never change between renders,
-// preventing Framer Motion from re-triggering animations on every re-render.
-const ITEM_ENTRY_TRANSITION = {
-	opacity: { duration: 0.15, delay: 0.15 },
-	scale: { type: "spring" as const, stiffness: 400, damping: 25, delay: 0.15 }
-};
-const ITEM_INITIAL = { opacity: 0, scale: 0 };
-const ITEM_ANIMATE = { opacity: 1, scale: 1 };
-const ITEM_EXIT = { opacity: 0, scale: 0 };
-
 /** Add App and the hidden tray icons come and go like the menus. */
 const POPUP_MOTION = {
 	initial: { opacity: 0, scale: 0.94, y: 4 },
@@ -322,29 +340,6 @@ const POPUP_MOTION = {
 	exit: { opacity: 0, transition: { duration: 0.11 } },
 	transition: { duration: 0.14, ease: [0.16, 1, 0.3, 1] as const }
 };
-
-/** The name of an icon near the end of the bar stays inside the window. */
-const keepInside = (name: HTMLElement | null) => {
-	if (name) name.style.left = `calc(50% + ${shiftInside(name)}px)`;
-};
-
-// One dot per open window, capped at three.
-function WindowDots({ count, background }: { count: number; background?: boolean }) {
-	useTranslation();
-	return (
-		<div
-			className="window-dots"
-			role="img"
-			aria-label={
-				background ? t("ui.dock.runningInBackground") : tCount("ui.dock.countOpenWindows", count)
-			}
-		>
-			{Array.from({ length: background ? 1 : Math.min(Math.max(count, 1), 3) }, (_, i) => (
-				<div key={i} className={`active-indicator${background ? " background-indicator" : ""}`} />
-			))}
-		</div>
-	);
-}
 
 const Dock = memo(function Dock() {
 	const { locale } = useTranslation();
@@ -397,6 +392,14 @@ const Dock = memo(function Dock() {
 	const windowIconKeysRef = useRef(new Set<string>());
 	const iconGenerationRef = useRef(0);
 	const [, setIconsTick] = useState(0);
+	const iconsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	/** Icons arrive one by one: the bar is drawn once for all that come together. */
+	const showIcons = () => {
+		iconsTimer.current ??= setTimeout(() => {
+			iconsTimer.current = null;
+			setIconsTick((n) => n + 1);
+		}, 50);
+	};
 	const [dockMode, setDockMode] = useState(() => {
 		const raw = localStorage.getItem("bloom-dock-mode") || "smart";
 		if (raw === "auto-hide") return "smart";
@@ -430,6 +433,15 @@ const Dock = memo(function Dock() {
 	const [dockIconStyle, setDockIconStyle] = useState<DockIconStyle>(() =>
 		parseIconStyle(localStorage.getItem("bloom-dock-icon-style"))
 	);
+	const wantedStyle = useRef(dockIconStyle);
+	/** The Bloom icons show once their catalog is here. */
+	const changeIconStyle = (style: DockIconStyle) => {
+		wantedStyle.current = style;
+		if (style !== "bloom") return setDockIconStyle(style);
+		void loadCatalog().then(() => {
+			if (wantedStyle.current === "bloom") setDockIconStyle("bloom");
+		});
+	};
 	const [dockIconTone, setDockIconTone] = useState<BloomIconTone>(() =>
 		parseIconTone(localStorage.getItem("bloom-dock-icon-tone"))
 	);
@@ -445,6 +457,8 @@ const Dock = memo(function Dock() {
 		() => localStorage.getItem("bloom-dock-lens") === "true"
 	);
 	const [flowers, setFlowers] = useState(() => parseFlowers(localStorage.getItem(FLOWERS_KEY)));
+	const flowersRef = useRef({ style: dockIconStyle, flowers });
+	flowersRef.current = { style: dockIconStyle, flowers };
 	const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
@@ -499,13 +513,14 @@ const Dock = memo(function Dock() {
 	const [activeOrder, setActiveOrder] = useState<string[]>([]);
 	const observedTrayPathsRef = useRef(new Set<string>());
 	const [isDragging, setIsDragging] = useState(false);
+	const isDraggingRef = useRef(isDragging);
+	isDraggingRef.current = isDragging;
 	/** Closed programs that were just opened: their icons hop until a window shows up. */
 	const [launching, setLaunching] = useState<{ key: string }[]>([]);
 	const isLaunching = (key: string) => launching.some((launch) => launch.key === key);
-	const lensOn = dockLens && !reduceMotion();
+	const lensOn = dockLens && !reducedMotion();
 	const lens = useMemo(() => createDockLens(() => dockRef.current), []);
 	const [hoveredApp, setHoveredApp] = useState<string | null>(null);
-	const [pressedApp, setPressedApp] = useState<string | null>(null);
 	const [isReady, setIsReady] = useState(false);
 	const [isImpacted, setIsImpacted] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
@@ -759,7 +774,7 @@ const Dock = memo(function Dock() {
 			void refreshDockPins(
 				() => {
 					if (disposed || request !== refreshRequest) return null;
-					// A migrated identity changes Framer's drag keys. Apply it after the drop.
+					// A migrated identity changes the keys of the icons. Apply it after the drop.
 					if (reorderingPins.current) {
 						refreshAfterReorder.current = refreshPins;
 						return null;
@@ -769,7 +784,7 @@ const Dock = memo(function Dock() {
 				(apps) => invoke<AppInfo[]>("refresh_pinned_apps", { apps }),
 				(apps) => {
 					updatePins(apps);
-					apps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+					apps.forEach((app) => fetchAppIcon(app));
 				}
 			).catch(console.error);
 		};
@@ -809,7 +824,7 @@ const Dock = memo(function Dock() {
 
 			const iconOnly = getVal("bloom-dock-icon-only", "false");
 			setDockIconOnly(iconOnly === "true");
-			setDockIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
+			changeIconStyle(parseIconStyle(getVal("bloom-dock-icon-style")));
 			setDockIconTone(parseIconTone(getVal("bloom-dock-icon-tone")));
 			setDockActiveStyle(parseActiveStyle(getVal("bloom-dock-active-style")));
 			setDockBadges(parseBadges(getVal("bloom-dock-badges")));
@@ -841,7 +856,7 @@ const Dock = memo(function Dock() {
 				false
 			);
 			refreshPins();
-			pinned.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+			pinned.forEach((app) => fetchAppIcon(app));
 
 			// Also warms the cache in the background, so the add-app popup opens
 			// with data ready instead of waiting on the scan.
@@ -879,7 +894,7 @@ const Dock = memo(function Dock() {
 					pinned.map((a) => ({ ...a, is_pinned: true })),
 					false
 				);
-				pinned.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
+				pinned.forEach((app) => fetchAppIcon(app));
 			} catch (_) {}
 		});
 
@@ -931,7 +946,7 @@ const Dock = memo(function Dock() {
 		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
 		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
 		"bloom-dock-icon-style": {
-			set: (v) => setDockIconStyle(parseIconStyle(String(v))),
+			set: (v) => changeIconStyle(parseIconStyle(String(v))),
 			defaultValue: "system"
 		},
 		"bloom-dock-icon-tone": {
@@ -1043,13 +1058,14 @@ const Dock = memo(function Dock() {
 		};
 	}, [dockExtrasPosition, dockExtrasRevision, barGone]);
 
+	const pollRef = useRef<() => void>(() => {});
 	useEffect(() => {
 		if (!dockEnabled) return;
 		let pollSeq = 0;
 		let stopped = false;
 
 		const poll = async () => {
-			if (isDragging) return;
+			if (isDraggingRef.current) return;
 			const seq = ++pollSeq;
 			let windows: AppInfo[];
 			let tray: TrayApp[];
@@ -1104,11 +1120,12 @@ const Dock = memo(function Dock() {
 				largeIconKeysRef.current.delete(key);
 				delete iconsRef.current[key];
 			}
-			pinnedApps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
-			running.forEach((app) => fetchIcon(app.path, app.name, app.hwnd, true));
+			pinnedApps.forEach((app) => fetchAppIcon(app));
+			running.forEach((app) => fetchAppIcon(app, app.hwnd));
 		};
 
 		poll();
+		pollRef.current = poll;
 
 		const unlistenWindowChange = listen("windows-changed", () => {
 			poll();
@@ -1126,7 +1143,26 @@ const Dock = memo(function Dock() {
 			unlistenWindowChange.then((f) => f());
 			unlistenDockApps.then((f) => f());
 		};
-	}, [isDragging, pinnedApps, barGone, dockEnabled, monitorId, dockPerMonitorApps, isFirstDock]);
+	}, [pinnedApps, barGone, dockEnabled, monitorId, dockPerMonitorApps, isFirstDock]);
+
+	// What changed while an icon was being dragged.
+	useEffect(() => {
+		if (!isDragging) pollRef.current();
+	}, [isDragging]);
+
+	/** Whether the catalog has a flower for it, and so its own icon is not needed. */
+	const hasFlower = (name: string, path: string) => {
+		const { style, flowers } = flowersRef.current;
+		return (
+			style === "bloom" &&
+			!isBloomItself({ name, path }) &&
+			!!flowerCatalog()?.bloomLook(name, path, flowers).app
+		);
+	};
+	const fetchAppIcon = (app: AppInfo, hwnd?: number) => {
+		if (!hasFlower(app.name, app.executable ?? app.path))
+			void fetchIcon(app.path, app.name, hwnd, true);
+	};
 
 	const fetchIcon = async (path: string, name?: string, hwnd?: number, large = false) => {
 		// This is an internal launch target, not an executable the shell can resolve.
@@ -1151,7 +1187,7 @@ const Dock = memo(function Dock() {
 				if (cacheKey === `${path}-${hwnd}`) windowIconKeysRef.current.add(cacheKey);
 				if (large) largeIconKeysRef.current.add(cacheKey);
 				if (!isHost) iconsRef.current[path] = icon;
-				setIconsTick((t) => t + 1);
+				showIcons();
 			}
 		} catch (e) {
 			console.error(`Failed to fetch icon for ${path}:`, e);
@@ -1173,6 +1209,12 @@ const Dock = memo(function Dock() {
 		}
 	}, [groupPathsKey]);
 
+	// Another style, or a flower that now shows the real icon, needs the ones skipped before.
+	useEffect(() => {
+		pinnedApps.forEach((app) => fetchAppIcon(app));
+		activeApps.forEach((app) => fetchAppIcon(app, app.hwnd));
+	}, [dockIconStyle, flowers]);
+
 	const handleClearIconCache = async () => {
 		try {
 			await invoke("clear_icon_cache");
@@ -1181,8 +1223,8 @@ const Dock = memo(function Dock() {
 			largeIconKeysRef.current.clear();
 			iconsRef.current = {};
 			setIconsTick((t) => t + 1);
-			pinnedApps.forEach((app) => fetchIcon(app.path, app.name, undefined, true));
-			activeApps.forEach((app) => fetchIcon(app.path, app.name, app.hwnd, true));
+			pinnedApps.forEach((app) => fetchAppIcon(app));
+			activeApps.forEach((app) => fetchAppIcon(app, app.hwnd));
 			for (const path of new Set(groupPathsKey ? groupPathsKey.split("\n") : [])) fetchIcon(path);
 		} catch (e) {
 			console.error("Failed to clear icon cache:", e);
@@ -1338,7 +1380,7 @@ const Dock = memo(function Dock() {
 		if (!added.length) return;
 		const at = index === undefined ? current.length : Math.max(0, Math.min(index, current.length));
 		updatePins([...current.slice(0, at), ...added, ...current.slice(at)]);
-		added.forEach((pin) => fetchIcon(pin.path, pin.name, undefined, true));
+		added.forEach((pin) => fetchAppIcon(pin));
 	};
 
 	/** Pins a running app, as its context menu's Pin does. */
@@ -1926,7 +1968,11 @@ const Dock = memo(function Dock() {
 								id: "change-flower",
 								label: t("dock.menu.changeFlower"),
 								icon: Flower2,
-								run: () => setOver({ ...place, kind: "flower", app })
+								run: () => {
+									// It offers the real icon too.
+									void fetchIcon(app.path, app.name, app.is_pinned ? undefined : app.hwnd, true);
+									setOver({ ...place, kind: "flower", app });
+								}
 							}
 						]
 					: []),
@@ -2617,14 +2663,14 @@ const Dock = memo(function Dock() {
 			x
 		);
 	};
-	const handlePinDrag = (app: AppInfo, info: PanInfo) => {
-		const drag = pinDragAt(app, info.point.x);
+	const handlePinDrag = (app: AppInfo, info: DragInfo) => {
+		const drag = pinDragAt(app, info.x);
 		if (!drag) return;
 		const under = drag.onto === null ? undefined : pinnedItems[drag.onto];
 		const group = Array.from(document.querySelectorAll<HTMLElement>("[data-group-id]")).find(
 			(element) => {
 				const { left, right } = element.getBoundingClientRect();
-				return info.point.x >= left && info.point.x <= right;
+				return info.x >= left && info.x <= right;
 			}
 		);
 		const key = group
@@ -2639,15 +2685,13 @@ const Dock = memo(function Dock() {
 		if (!key) movePin(app, drag.to);
 	};
 
-	const handleDragEnd = (app: AppInfo, info: PanInfo) => {
+	const handleDragEnd = (app: AppInfo, info: DragInfo) => {
 		const onto = pinOnto.current?.key === dropTargetKey ? dropTargetKey : null;
 		// Let go before the mark showed, or in one quick move: it wanted that place.
-		const drag =
-			!onto && (strayed.current || !isTremble(info)) ? pinDragAt(app, info.point.x) : null;
+		const drag = !onto && (strayed.current || !isTremble(info)) ? pinDragAt(app, info.x) : null;
 		leaveOnto();
 		if (drag) movePin(app, drag.onto ?? drag.to);
 		setIsDragging(false);
-		setPressedApp(null);
 		const moved = drag || pinnedItems.map(itemKey).join() !== orderBefore.current;
 		if (onto) groupPin(app, onto);
 		else if (moved && pinsRef.current) updatePins(pinsRef.current);
@@ -2657,6 +2701,91 @@ const Dock = memo(function Dock() {
 		refreshAfterReorder.current = null;
 		refresh?.();
 	};
+
+	const startPinDrag = () => {
+		strayed.current = false;
+		reorderingPins.current = true;
+		orderBefore.current = pinnedItems.map(itemKey).join();
+		setIsDragging(true);
+		setHoveredApp(null);
+	};
+
+	// Dragging a running app into the pinned icons pins it there, as on the
+	// taskbar (#463).
+	const startRunningDrag = () => {
+		strayed.current = false;
+		runningDragRef.current = true;
+		pinnedBoxesRef.current = null;
+		lens.leave();
+		setHoveredApp(null);
+	};
+	const endRunningDrag = (app: AppInfo, info: DragInfo) => {
+		const index = runningDropIndex(info.x);
+		setPinInsertIndex(null);
+		runningDragRef.current = false;
+		if (index !== null) void pinRunningApp(app, storedPinIndex(index));
+		else if (!strayed.current && isTremble(info)) void handleAppClick(app);
+	};
+
+	// The icons get the same functions every time, so only the ones that change
+	// are drawn; these find what the Dock does now.
+	const doing = {
+		startPinDrag,
+		handlePinDrag,
+		handleDragEnd,
+		startRunningDrag,
+		runningDropIndex,
+		endRunningDrag,
+		clickApp,
+		handleMiddleClick,
+		openMenu,
+		handleClosePreview,
+		showActionError
+	};
+	const now = useRef(doing);
+	now.current = doing;
+	const itemActions = useMemo<DockItemActions>(() => {
+		const stray = (info: DragInfo) => {
+			if (!isTremble(info)) strayed.current = true;
+			return strayed.current;
+		};
+		return {
+			press: (e, app) =>
+				pressIcon(
+					e,
+					app.is_pinned
+						? {
+								onStart: () => now.current.startPinDrag(),
+								onMove: (info) => {
+									if (stray(info)) now.current.handlePinDrag(app, info);
+								},
+								onEnd: (info) => now.current.handleDragEnd(app, info)
+							}
+						: {
+								onStart: () => now.current.startRunningDrag(),
+								onMove: (info) => {
+									stray(info);
+									setPinInsertIndex(now.current.runningDropIndex(info.x));
+								},
+								onEnd: (info) => now.current.endRunningDrag(app, info)
+							}
+				),
+			click: (e, app) => {
+				e.stopPropagation();
+				// The click that ends a drag isn't a click on the app.
+				if (!reorderingPins.current && !runningDragRef.current) now.current.clickApp(app, e);
+			},
+			auxClick: (e, app) => now.current.handleMiddleClick(e, app),
+			menu: (e, app) => now.current.openMenu(e, itemKey(app), { kind: "app", app }),
+			hover: setHoveredApp,
+			pickWindow: (hwnd) => {
+				invoke("focus_window", { hwnd }).catch(now.current.showActionError);
+				setHoveredApp(null);
+				setPreviewData(null);
+			},
+			closeWindow: (hwnd) => void now.current.handleClosePreview(hwnd)
+		};
+	}, []);
 
 	useEffect(() => {
 		// Only report true dock-window hover, not the edge-hover from Rust,
@@ -2761,52 +2890,20 @@ const Dock = memo(function Dock() {
 		return () => clearTimeout(previewTimerRef.current);
 	}, [hoveredApp, isDragging, dockItems, dockPreviewEnabled, over]);
 
-	const iconVariants = {
-		idle: { y: 0, scale: 1 },
-		// With the lens on, icons only grow by the lens.
-		hover: lensOn ? { y: 0, scale: 1 } : { y: -5, scale: 1.1 },
-		launch: {
-			y: [0, -13, 0],
-			scale: 1,
-			transition: { y: { duration: 0.62, repeat: Infinity, ease: HOP } }
-		},
-		drag: { y: -10, scale: 1.1, opacity: 0.8 },
-		tap: { scale: 0.95 }
-	};
-
 	/** Marks the program in front (see .is-front in Dock.css). */
 	const frontClass = (app: AppInfo) =>
 		dockActiveStyle !== "none" && windowsOf(app).includes(frontWindow)
 			? ` is-front front-${dockActiveStyle}`
 			: "";
 
-	/** What every icon of the dock shares: how it moves and its press. */
-	const iconProps = (key: string) => ({
-		className: "dock-icon",
-		variants: iconVariants,
-		animate:
-			pressedApp === key
-				? "tap"
-				: isLaunching(key)
-					? "launch"
-					: !isDragging && (hoveredApp === key || over?.key === key)
-						? "hover"
-						: "idle",
-		onPointerDown: () => setPressedApp(key),
-		onPointerUp: () => setPressedApp(null),
-		onPointerCancel: () => setPressedApp(null)
-	});
+	/** Keeps an icon up while what it opened is over the bar (see .dock-icon in Dock.css). */
+	const raised = (key: string) => over?.key === key && !isDragging;
+	const raisedClass = (key: string) => (raised(key) ? " is-raised" : "");
 
-	/** The name of the icon under the pointer, unless its windows or a menu are showing. */
-	const renderTooltip = (key: string, name: string) =>
-		hoveredApp === key &&
-		!previewData &&
-		!over &&
-		!isDragging && (
-			<div ref={keepInside} className="tooltip">
-				{name}
-			</div>
-		);
+	/** Whether the name of the icon under the pointer shows: not with its windows or a menu. */
+	const named = (key: string) =>
+		hoveredApp === key && !previewData && !over && !isDragging && !runningDragRef.current;
+	const renderTooltip = (key: string, name: string) => named(key) && <DockName name={name} />;
 
 	/** A program's image, and whether the user gave it to it. */
 	const imageOf = (app: AppInfo) => {
@@ -2834,104 +2931,48 @@ const Dock = memo(function Dock() {
 	/** In the Bloom style every program is a flower, but Bloom itself and those
 	 * with an image of the user's. */
 	const isFlower = (app: AppInfo) =>
-		dockIconStyle === "bloom" &&
-		app.name.toLowerCase() !== "bloom" &&
-		app.path.toLowerCase() !== "com.sehaz.bloom" &&
-		!app.path.toLowerCase().includes("bloom.exe") &&
-		!imageOf(app).custom;
+		dockIconStyle === "bloom" && !isBloomItself(app) && !imageOf(app).custom;
+	const lookOf = (app: AppInfo) =>
+		isFlower(app)
+			? (flowerCatalog()?.bloomLook(app.name, app.executable ?? app.path, flowers) ?? null)
+			: null;
 
-	/** A program's icon in the chosen style: its image, its Bloom flower or its initial. */
-	const renderAppIcon = (app: AppInfo) => {
-		const { icon } = imageOf(app);
-		const isBloom =
-			app.name.toLowerCase() === "bloom" || app.path.toLowerCase().includes("bloom.exe");
-
-		if (isFlower(app)) {
-			return (
-				<BloomBadge
-					look={bloomLook(app.name, app.executable ?? app.path, flowers)}
-					icon={icon}
-					tone={dockIconTone}
-					label={app.name}
-					spin={isLaunching(itemKey(app))}
-				/>
-			);
-		}
-
-		return icon ? (
-			<img
-				src={icon}
-				alt={app.name}
-				className={
-					icon === "/bloom-settings-sliders.png"
-						? "bloom-settings-icon"
-						: isBloom
-							? "bloom-icon-img"
-							: ""
-				}
-				draggable={false}
-			/>
-		) : (
-			<div className="fallback-icon" role="img" aria-label={app.name}>
-				{app.name[0]}
-			</div>
-		);
-	};
-
-	/** The windows of the program under the pointer. */
-	const renderPreview = (app: AppInfo) => (
-		<AnimatePresence>
-			{previewData?.id === itemKey(app) && (
-				<DockPreview
-					windows={previewData.previews}
-					name={app.name}
-					icon={renderAppIcon(app)}
-					onPick={(hwnd) => {
-						invoke("focus_window", { hwnd }).catch(showActionError);
-						setHoveredApp(null);
-						setPreviewData(null);
-					}}
-					onClose={handleClosePreview}
-				/>
-			)}
-		</AnimatePresence>
-	);
-
-	const renderBadge = (app: AppInfo) => {
-		const count = dockBadges ? badgeCounts[itemKey(app)] : 0;
+	const renderApp = (app: AppInfo, marks: string, dots: boolean) => {
+		const key = itemKey(app);
 		return (
-			<AnimatePresence>
-				{count > 0 && (
-					<motion.span
-						className="dock-badge"
-						role="img"
-						aria-label={tCount("dock.badge.unread", count)}
-						initial={{ opacity: 0, scale: 0.4 }}
-						animate={{ opacity: 1, scale: 1 }}
-						exit={{ opacity: 0, scale: 0.4, transition: { duration: 0.11 } }}
-						transition={{ type: "spring", stiffness: 520, damping: 24 }}
-					>
-						{formatBadge(count)}
-					</motion.span>
-				)}
-			</AnimatePresence>
+			<DockAppItem
+				key={key}
+				id={key}
+				app={app}
+				icon={imageOf(app).icon ?? undefined}
+				bloom={isBloomItself(app)}
+				look={lookOf(app)}
+				tone={dockIconTone}
+				marks={`${frontClass(app)}${dropTargetKey === key ? " dock-drop-target" : ""}${marks}`}
+				front={windowsOf(app).includes(frontWindow)}
+				raised={raised(key)}
+				launching={isLaunching(key)}
+				named={named(key)}
+				preview={previewData?.id === key ? previewData.previews : null}
+				dots={dots}
+				badge={dockBadges ? (badgeCounts[key] ?? 0) : 0}
+				actions={itemActions}
+			/>
 		);
 	};
 
+	const catalog = dockIconStyle === "bloom" ? flowerCatalog() : null;
 	const renderExtra = (extra: DockExtra) => (
-		<motion.div
+		<m.div
 			key={extra.id}
-			layout
 			initial={{ opacity: 0, scale: 0 }}
 			animate={{ opacity: 1, scale: 1 }}
-			exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-			className="dock-icon-wrapper"
+			className={`dock-icon-wrapper${raisedClass(extra.id)}`}
 			data-extra-id={extra.id}
 			onContextMenu={(e) => openMenu(e, extra.id, { kind: "extra", extra })}
 			onMouseEnter={() => setHoveredApp(extra.id)}
 			onMouseLeave={() => {
 				setHoveredApp(null);
-				setPressedApp(null);
 			}}
 			onMouseDown={(e) => {
 				if (e.button === 1) e.preventDefault();
@@ -2942,10 +2983,10 @@ const Dock = memo(function Dock() {
 			}}
 		>
 			{renderTooltip(extra.id, dockExtraDisplayName(extra))}
-			<motion.div {...iconProps(extra.id)}>
-				{dockIconStyle === "bloom" ? (
+			<div className="dock-icon">
+				{catalog ? (
 					<BloomBadge
-						look={bloomLookOf(extra.kind === "custom" ? "custom-folder" : extra.kind)}
+						look={catalog.bloomLookOf(extra.kind === "custom" ? "custom-folder" : extra.kind)}
 						tone={dockIconTone}
 						label={dockExtraDisplayName(extra)}
 						dot={extra.kind === "recycle-bin" && extra.full}
@@ -2957,8 +2998,8 @@ const Dock = memo(function Dock() {
 						{dockExtraDisplayName(extra)[0]}
 					</div>
 				)}
-			</motion.div>
-		</motion.div>
+			</div>
+		</m.div>
 	);
 
 	const overGroup =
@@ -2966,11 +3007,11 @@ const Dock = memo(function Dock() {
 
 	const renderGroupApp = (group: DockGroup, path: string) => {
 		const icon = groupAppIcon(path);
-		if (dockIconStyle === "bloom") {
+		if (catalog) {
 			return (
 				<BloomBadge
 					key={path}
-					look={bloomLook(
+					look={catalog.bloomLook(
 						groupAppName(group, path),
 						findGroupApp(path)?.executable ?? path,
 						flowers
@@ -2990,19 +3031,16 @@ const Dock = memo(function Dock() {
 	const renderGroup = (group: DockGroup) => {
 		const groupKey = `group:${group.id}`;
 		return (
-			<motion.div
+			<m.div
 				key={groupKey}
-				layout
 				initial={{ opacity: 0, scale: 0 }}
 				animate={{ opacity: 1, scale: 1 }}
-				exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-				className={`dock-icon-wrapper${dropTargetKey === groupKey ? " dock-drop-target" : ""}`}
+				className={`dock-icon-wrapper${raisedClass(groupKey)}${dropTargetKey === groupKey ? " dock-drop-target" : ""}`}
 				data-group-id={group.id}
 				onContextMenu={(e) => openMenu(e, groupKey, { kind: "group", group })}
 				onMouseEnter={() => setHoveredApp(groupKey)}
 				onMouseLeave={() => {
 					setHoveredApp(null);
-					setPressedApp(null);
 				}}
 				onClick={(e) => {
 					e.stopPropagation();
@@ -3010,7 +3048,7 @@ const Dock = memo(function Dock() {
 				}}
 			>
 				{renderTooltip(groupKey, group.name)}
-				<motion.div {...iconProps(groupKey)}>
+				<div className="dock-icon">
 					<div
 						className={`dock-group-mosaic${group.apps.length === 1 ? " single" : ""}`}
 						role="img"
@@ -3018,10 +3056,42 @@ const Dock = memo(function Dock() {
 					>
 						{group.apps.slice(0, 4).map((path) => renderGroupApp(group, path))}
 					</div>
-				</motion.div>
-			</motion.div>
+				</div>
+			</m.div>
 		);
 	};
+
+	// The bar and what is in it slide to their new places when the row changes.
+	const row = [
+		startItem && "start",
+		dockTaskView && "task-view",
+		dockExtrasPosition,
+		...dockExtras.map((extra) => extra.id),
+		...pinnedItems.map(itemKey),
+		...dockGroups.map((group) => group.id),
+		dockSeparatorEnabled,
+		...unpinnedItems.map(itemKey),
+		dockShowHiddenIcons,
+		fit
+	].join("\n");
+	const settleRow = () => updateDockRectRef.current();
+	useFlip(dockRef, ".dock-icon-wrapper, .dock-app-divider", [row, isExpanded], settleRow);
+	const barWidth = useRef({ row: "", width: 0 });
+	const glide = useRef<Animation | null>(null);
+	useLayoutEffect(() => {
+		const bar = dockRef.current!;
+		const from = parseFloat(getComputedStyle(bar).width);
+		glide.current?.cancel();
+		const before = barWidth.current;
+		const width = parseFloat(getComputedStyle(bar).width);
+		barWidth.current = { row, width };
+		// The first time, and when it is folded or stretched, it moves by itself.
+		if (!isExpanded || isHidden || isAdaptive || !before.width || before.row === row) return;
+		const start = glide.current?.playState === "running" ? from : before.width;
+		if (Math.abs(start - width) < 1 || reducedMotion()) return;
+		glide.current = bar.animate({ width: [`${start}px`, `${width}px`] }, GLIDE);
+	}, [row, isExpanded, isHidden, isAdaptive]);
+	useLayoutEffect(replaceDragged);
 
 	return (
 		<div className={`dock-container ${isDragging ? "dragging" : ""}`} onClick={closeMenu}>
@@ -3034,13 +3104,10 @@ const Dock = memo(function Dock() {
 					alignItems: "flex-end"
 				}}
 			>
-				{/* Layout projection transforms do not trigger ResizeObserver. */}
-				<motion.div
+				<m.div
 					ref={dockRef}
-					layout
 					onUpdate={() => updateDockRectRef.current()}
 					onAnimationComplete={() => updateDockRectRef.current()}
-					onLayoutAnimationComplete={() => updateDockRectRef.current()}
 					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""}`}
 					onMouseEnter={() => setIsDockHovered(true)}
 					onMouseMove={
@@ -3055,7 +3122,6 @@ const Dock = memo(function Dock() {
 					onMouseLeave={() => {
 						setIsDockHovered(false);
 						setHoveredApp(null);
-						setPressedApp(null);
 					}}
 					initial={{
 						y: -800,
@@ -3082,7 +3148,6 @@ const Dock = memo(function Dock() {
 						y: { type: "spring", stiffness: 400, damping: 35, mass: 0.8 },
 						width: { type: "spring", stiffness: 250, damping: 22, mass: 0.8 },
 						height: { type: "spring", stiffness: 250, damping: 22, mass: 0.8 },
-						layout: isDragging ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 25 },
 						borderTopLeftRadius: { type: "spring", stiffness: 500, damping: 30 },
 						borderTopRightRadius: { type: "spring", stiffness: 500, damping: 30 },
 						borderBottomLeftRadius: { type: "spring", stiffness: 500, damping: 30 },
@@ -3099,7 +3164,7 @@ const Dock = memo(function Dock() {
 					/>
 					<AnimatePresence>
 						{isExpanded && (
-							<motion.div
+							<m.div
 								key="dock-content"
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
@@ -3109,14 +3174,14 @@ const Dock = memo(function Dock() {
 								style={{ "--fit": fit } as React.CSSProperties}
 							>
 								{startItem && (
-									<motion.div
+									<m.div
 										initial={{ opacity: 0, scale: 0 }}
 										animate={{ opacity: 1, scale: 1 }}
 										transition={{
 											opacity: { duration: 0.15, delay: 0.15 },
 											scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
 										}}
-										className="dock-icon-wrapper"
+										className={`dock-icon-wrapper${raisedClass(itemKey(startItem))}`}
 										onContextMenu={(e) =>
 											openMenu(e, itemKey(startItem), { kind: "app", app: startItem })
 										}
@@ -3127,11 +3192,10 @@ const Dock = memo(function Dock() {
 										onMouseEnter={() => setHoveredApp(itemKey(startItem))}
 										onMouseLeave={() => {
 											setHoveredApp(null);
-											setPressedApp(null);
 										}}
 									>
 										{renderTooltip(itemKey(startItem), t("dock.tooltip.start"))}
-										<motion.div {...iconProps(itemKey(startItem))}>
+										<div className="dock-icon">
 											<img
 												src={resolveStartIcon(startIcon)}
 												alt={t("dock.tooltip.start")}
@@ -3141,17 +3205,16 @@ const Dock = memo(function Dock() {
 												}
 												draggable={false}
 											/>
-										</motion.div>
-									</motion.div>
+										</div>
+									</m.div>
 								)}
 
 								{dockTaskView && (
-									<motion.div
+									<m.div
 										key="task-view"
 										initial={{ opacity: 0, scale: 0 }}
 										animate={{ opacity: 1, scale: 1 }}
-										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-										className="dock-icon-wrapper"
+										className={`dock-icon-wrapper${raisedClass("task-view")}`}
 										onContextMenu={(e) => openMenu(e, "task-view", { kind: "task-view" })}
 										onClick={(e) => {
 											e.stopPropagation();
@@ -3160,14 +3223,13 @@ const Dock = memo(function Dock() {
 										onMouseEnter={() => setHoveredApp("task-view")}
 										onMouseLeave={() => {
 											setHoveredApp(null);
-											setPressedApp(null);
 										}}
 									>
 										{renderTooltip("task-view", t("ui.dock.taskView"))}
-										<motion.div {...iconProps("task-view")}>
+										<div className="dock-icon">
 											<TaskViewIcon />
-										</motion.div>
-									</motion.div>
+										</div>
+									</m.div>
 								)}
 
 								{dockExtrasPosition === "left" && dockExtras.length > 0 && (
@@ -3181,75 +3243,19 @@ const Dock = memo(function Dock() {
 									</>
 								)}
 
-								<Reorder.Group
-									as="div"
-									axis="x"
-									values={pinnedItems.map(itemKey)}
-									// handlePinDrag does it: Framer would swap two icons before one is over the other.
-									onReorder={() => {}}
-									ref={pinRowRef}
-									className="dock-reorder-group"
-								>
-									{pinnedItems.map((app, pinIndex) => (
-										<Reorder.Item
-											as="div"
-											key={itemKey(app)}
-											value={itemKey(app)}
-											style={{ position: "relative" }}
-											onDragStart={() => {
-												strayed.current = false;
-												reorderingPins.current = true;
-												orderBefore.current = pinnedItems.map(itemKey).join();
-												setIsDragging(true);
-												setHoveredApp(null);
-												setPressedApp(null);
-											}}
-											onDrag={(_, info) => {
-												if (!isTremble(info)) strayed.current = true;
-												if (strayed.current) handlePinDrag(app, info);
-											}}
-											onDragEnd={(_, info) => handleDragEnd(app, info)}
-											onContextMenu={(e) => openMenu(e, itemKey(app), { kind: "app", app })}
-											onMouseDown={(e) => {
-												if (e.button === 1) e.preventDefault();
-											}}
-											onAuxClick={(e) => handleMiddleClick(e, app)}
-											onClick={(e) => {
-												e.stopPropagation();
-												if (!reorderingPins.current) clickApp(app, e);
-											}}
-										>
-											<motion.div
-												className={`dock-icon-wrapper${frontClass(app)}${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}${pinInsertIndex === pinIndex ? " dock-insert-before" : ""}${pinInsertIndex === pinnedItems.length && pinIndex === pinnedItems.length - 1 ? " dock-insert-after" : ""}`}
-												aria-current={windowsOf(app).includes(frontWindow) || undefined}
-												data-dock-key={itemKey(app)}
-												data-dock-pinned=""
-												initial={ITEM_INITIAL}
-												animate={ITEM_ANIMATE}
-												exit={ITEM_EXIT}
-												transition={ITEM_ENTRY_TRANSITION}
-												onMouseEnter={() => setHoveredApp(itemKey(app))}
-												onMouseLeave={() => {
-													setHoveredApp(null);
-													setPressedApp(null);
-												}}
-											>
-												{renderPreview(app)}
-												{renderTooltip(itemKey(app), app.name)}
-												<motion.div {...iconProps(itemKey(app))} whileDrag="drag">
-													{renderAppIcon(app)}
-													{renderBadge(app)}
-												</motion.div>
-												{app.is_running && (dockShowBackgroundApps || !app.is_background) && (
-													<WindowDots
-														count={app.all_hwnds?.length ?? 1}
-														background={app.is_background}
-													/>
-												)}
-											</motion.div>
-										</Reorder.Item>
-									))}
-								</Reorder.Group>
+								<div ref={pinRowRef} className="dock-reorder-group">
+									{pinnedItems.map((app, index) =>
+										renderApp(
+											app,
+											pinInsertIndex === index
+												? " dock-insert-before"
+												: pinInsertIndex === pinnedItems.length && index === pinnedItems.length - 1
+													? " dock-insert-after"
+													: "",
+											app.is_running && (dockShowBackgroundApps || !app.is_background)
+										)
+									)}
+								</div>
 
 								{dockGroups.map((group) => renderGroup(group))}
 
@@ -3263,79 +3269,7 @@ const Dock = memo(function Dock() {
 										/>
 									)}
 
-								{unpinnedItems.map((app) => (
-									<motion.div
-										key={itemKey(app)}
-										layout
-										initial={{ opacity: 0, scale: 0 }}
-										animate={{
-											opacity: 1,
-											scale: 1,
-											transition: {
-												opacity: { duration: 0.15, delay: 0.15 },
-												scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
-											}
-										}}
-										exit={{ opacity: 0, scale: 0, transition: { duration: 0.12 } }}
-										className={`dock-icon-wrapper${frontClass(app)}${dropTargetKey === itemKey(app) ? " dock-drop-target" : ""}`}
-										aria-current={windowsOf(app).includes(frontWindow) || undefined}
-										data-dock-key={itemKey(app)}
-										// Dragging a running app into the pinned icons pins it there,
-										// as on the taskbar (#463).
-										drag={app.path === "start" ? false : "x"}
-										dragSnapToOrigin
-										dragMomentum={false}
-										onDragStart={() => {
-											strayed.current = false;
-											runningDragRef.current = true;
-											pinnedBoxesRef.current = null;
-											lens.leave();
-											setHoveredApp(null);
-											setPressedApp(null);
-										}}
-										onDrag={(_, info) => {
-											if (!isTremble(info)) strayed.current = true;
-											setPinInsertIndex(runningDropIndex(info.point.x));
-										}}
-										onDragEnd={(_, info) => {
-											const index = runningDropIndex(info.point.x);
-											setPinInsertIndex(null);
-											// The click that ends a drag isn't a click on the app.
-											setTimeout(() => {
-												runningDragRef.current = false;
-											}, 0);
-											if (index !== null) void pinRunningApp(app, storedPinIndex(index));
-											else if (!strayed.current && isTremble(info)) void handleAppClick(app);
-										}}
-										onContextMenu={(e) => openMenu(e, itemKey(app), { kind: "app", app })}
-										onMouseEnter={() => setHoveredApp(itemKey(app))}
-										onMouseLeave={() => {
-											setHoveredApp(null);
-											setPressedApp(null);
-										}}
-										onMouseDown={(e) => {
-											if (e.button === 1) e.preventDefault();
-										}}
-										onAuxClick={(e) => handleMiddleClick(e, app)}
-										onClick={(e) => {
-											e.stopPropagation();
-											if (!runningDragRef.current) clickApp(app, e);
-										}}
-									>
-										{renderPreview(app)}
-										{renderTooltip(itemKey(app), app.name)}
-										<motion.div {...iconProps(itemKey(app))}>
-											{renderAppIcon(app)}
-											{renderBadge(app)}
-										</motion.div>
-										{app.is_running && (
-											<WindowDots
-												count={app.all_hwnds?.length ?? 1}
-												background={app.is_background}
-											/>
-										)}
-									</motion.div>
-								))}
+								{unpinnedItems.map((app) => renderApp(app, "", app.is_running))}
 
 								{dockExtrasPosition === "right" && dockExtras.length > 0 && (
 									<>
@@ -3348,7 +3282,7 @@ const Dock = memo(function Dock() {
 									</>
 								)}
 								{dockShowHiddenIcons && (
-									<motion.button
+									<button
 										ref={trayButtonRef}
 										className="dock-icon-wrapper dock-tray-toggle"
 										type="button"
@@ -3371,17 +3305,12 @@ const Dock = memo(function Dock() {
 										}}
 									>
 										{!showTrayPopup && renderTooltip("tray-overflow", t("dock.tray.title"))}
-										<motion.span
-											className="dock-icon"
-											variants={iconVariants}
-											animate={hoveredApp === "tray-overflow" ? "hover" : "idle"}
-											whileTap="tap"
-										>
+										<span className="dock-icon">
 											<ChevronUp />
-										</motion.span>
-									</motion.button>
+										</span>
+									</button>
 								)}
-							</motion.div>
+							</m.div>
 						)}
 					</AnimatePresence>
 					{isExpanded && !isHidden && (
@@ -3397,7 +3326,7 @@ const Dock = memo(function Dock() {
 							}}
 						/>
 					)}
-				</motion.div>
+				</m.div>
 			</div>
 
 			<AnimatePresence onExitComplete={() => trimRegion((n) => n + 1)}>
@@ -3450,20 +3379,21 @@ const Dock = memo(function Dock() {
 					/>
 				)}
 				{over?.kind === "flower" && (
-					<FlowerPicker
-						key={`flower:${over.key}`}
-						name={over.app.name}
-						path={over.app.executable ?? over.app.path}
-						icon={imageOf(over.app).icon}
-						tone={dockIconTone}
-						choice={flowers[programKey(over.app.name)] ?? {}}
-						onChange={(choice) => changeFlower(over.app, choice)}
-						x={over.x}
-						bottom={over.bottom}
-						borrowKeyboard={borrowKeyboard}
-						onClose={closeMenu}
-						onLayout={setOverRect}
-					/>
+					<Suspense key={`flower:${over.key}`}>
+						<FlowerPicker
+							name={over.app.name}
+							path={over.app.executable ?? over.app.path}
+							icon={imageOf(over.app).icon}
+							tone={dockIconTone}
+							choice={flowers[programKey(over.app.name)] ?? {}}
+							onChange={(choice) => changeFlower(over.app, choice)}
+							x={over.x}
+							bottom={over.bottom}
+							borrowKeyboard={borrowKeyboard}
+							onClose={closeMenu}
+							onLayout={setOverRect}
+						/>
+					</Suspense>
 				)}
 			</AnimatePresence>
 
@@ -3487,7 +3417,7 @@ const Dock = memo(function Dock() {
 
 			<AnimatePresence onExitComplete={() => trimRegion((n) => n + 1)}>
 				{showTrayPopup && (
-					<motion.div
+					<m.div
 						{...POPUP_MOTION}
 						ref={trayPopupRef}
 						id="dock-tray-popup"
@@ -3562,7 +3492,7 @@ const Dock = memo(function Dock() {
 								{t("dock.tray.empty")}
 							</p>
 						)}
-					</motion.div>
+					</m.div>
 				)}
 			</AnimatePresence>
 
@@ -3578,22 +3508,17 @@ const Dock = memo(function Dock() {
 						runningApps={activeApps}
 						pinned={pinnedApps}
 						bottom={popupAt.bottom}
-						flower={(app, icon) =>
-							isFlower(app) && (
-								<BloomBadge
-									look={bloomLook(app.name, app.executable ?? app.path, flowers)}
-									icon={icon}
-									tone={dockIconTone}
-								/>
-							)
-						}
+						flower={(app, icon) => {
+							const look = lookOf(app);
+							return look && <BloomBadge look={look} icon={icon} tone={dockIconTone} />;
+						}}
 					/>
 				)}
 			</AnimatePresence>
 
 			<AnimatePresence>
 				{toast && (
-					<motion.div
+					<m.div
 						className="dock-toast"
 						role="status"
 						initial={{ opacity: 0, y: 10 }}
@@ -3602,7 +3527,7 @@ const Dock = memo(function Dock() {
 						transition={{ duration: 0.2 }}
 					>
 						{toast}
-					</motion.div>
+					</m.div>
 				)}
 			</AnimatePresence>
 		</div>
@@ -3855,7 +3780,7 @@ function AddAppPopup({
 	}, [flat, loading, fetchIconsForPaths]);
 
 	return (
-		<motion.div
+		<m.div
 			{...POPUP_MOTION}
 			ref={containerRef}
 			className="add-app-popup"
@@ -3945,7 +3870,7 @@ function AddAppPopup({
 					</div>
 				)}
 			</div>
-		</motion.div>
+		</m.div>
 	);
 }
 

@@ -1,8 +1,9 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { AlarmClock, Check, CornerDownLeft, Plus, Repeat, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { useFlag } from "../hooks/useFlag";
+import { useFlip } from "../hooks/useFlip";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { getLocale, t, useTranslation } from "../i18n";
 import {
@@ -296,6 +297,8 @@ export function RemindersList(props: RemindersListProps) {
 	const shown = reminders.filter(
 		({ id, at }) => !removing.includes(id) && (day === null || startOfDay(at) === day)
 	);
+	const listRef = useRef<HTMLUListElement>(null);
+	useFlip(listRef, "li", [shown.map(({ id }) => id).join()]);
 
 	return (
 		<section className="rem" aria-label={t("notch.reminders.title")}>
@@ -327,17 +330,16 @@ export function RemindersList(props: RemindersListProps) {
 						</button>
 					)}
 					{shown.length > 0 ? (
-						<ul className="qp-list rem-list" onWheel={(e) => e.stopPropagation()}>
-							<AnimatePresence initial={false}>
+						<ul ref={listRef} className="qp-list rem-list" onWheel={(e) => e.stopPropagation()}>
+							<AnimatePresence initial={false} mode="popLayout">
 								{shown.map((reminder) => {
 									const { id, at, every } = reminder;
 									const isFresh = fresh?.text === reminder.text && fresh.at === at;
 									const isDone = ticked.has(id);
 									const isLate = at <= now;
 									return (
-										<motion.li
+										<m.li
 											key={id}
-											layout="position"
 											exit={{ opacity: 0, transition: { duration: 0.11 } }}
 											transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
 											ref={(el) => {
@@ -390,7 +392,7 @@ export function RemindersList(props: RemindersListProps) {
 													<X />
 												</button>
 											)}
-										</motion.li>
+										</m.li>
 									);
 								})}
 							</AnimatePresence>

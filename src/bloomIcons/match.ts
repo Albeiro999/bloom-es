@@ -8,7 +8,14 @@ import { office } from "./apps/office";
 import { system } from "./apps/system";
 import { tools } from "./apps/tools";
 import { web } from "./apps/web";
-import { PETAL_COLORS, REAL_ICON, type FlowerChoice, type Flowers } from "./flowers";
+import {
+	PETAL_COLORS,
+	REAL_ICON,
+	programKey,
+	words,
+	type FlowerChoice,
+	type Flowers
+} from "./flowers";
 import { PETALS, type PetalShape } from "./petals";
 import type { BloomApp } from "./types";
 
@@ -28,28 +35,19 @@ export const BLOOM_APPS: readonly BloomApp[] = [...web, ...DESKTOP_APPS];
 /** The catalog in the order the flower picker shows it. */
 export const BLOOM_GROUPS = { web, chat, ai, media, games, office, design, code, system, tools };
 
-/** "7-Zip (Árabe)" → " 7 zip arabe ", so names only match whole words. */
-const words = (text: string) =>
-	` ${text
-		.normalize("NFD")
-		.replace(/\p{M}/gu, "")
-		.toLowerCase()
-		.split(/[^\p{L}\p{N}+#]+/u)
-		.filter(Boolean)
-		.join(" ")} `;
+const readNames = () =>
+	BLOOM_APPS.flatMap((app) =>
+		app.names.map((name) => ({
+			app,
+			length: name.length,
+			whole: name.startsWith("="),
+			text: words(name)
+		}))
+	);
+/** The catalog's names ready to compare, once there is a program to look for. */
+let known: ReturnType<typeof readNames> | undefined;
 
-/** The catalog's names ready to compare: the Dock looks for them while it moves. */
-const KNOWN = BLOOM_APPS.flatMap((app) =>
-	app.names.map((name) => ({
-		app,
-		length: name.length,
-		whole: name.startsWith("="),
-		text: words(name)
-	}))
-);
-
-/** What a program is remembered by: its name, however it is written. */
-export const programKey = (name: string) => words(name).trim();
+export { programKey };
 
 function fileStem(path: string): string {
 	return (path.split(/[\\/]/).pop() ?? "").replace(/\.(?:exe|lnk|bat|cmd|appref-ms)$/i, "");
@@ -68,10 +66,10 @@ function byName(name: string): BloomApp | null {
 	const text = words(name);
 	let best: BloomApp | null = null;
 	let length = 0;
-	for (const known of KNOWN) {
-		if (known.length > length && (known.whole ? text === known.text : text.includes(known.text))) {
-			best = known.app;
-			length = known.length;
+	for (const one of (known ??= readNames())) {
+		if (one.length > length && (one.whole ? text === one.text : text.includes(one.text))) {
+			best = one.app;
+			length = one.length;
 		}
 	}
 	return best;
@@ -121,9 +119,26 @@ function chosenLook(
 		: { ...look, colors: petals.colors };
 }
 
-/** A program's flower: the one chosen for it, the catalog's, or one of its own. */
-export function bloomLook(name: string, path?: string | null, flowers?: Flowers): BloomLook {
-	const choice = flowers?.[programKey(name)];
+const NO_FLOWERS: Flowers = {};
+const looks = new WeakMap<Flowers, Map<string, BloomLook>>();
+
+/** A program's flower: the one chosen for it, the catalog's, or one of its own. The same
+ * object every time, so what shows it is not drawn again. */
+export function bloomLook(
+	name: string,
+	path?: string | null,
+	flowers: Flowers = NO_FLOWERS
+): BloomLook {
+	let found = looks.get(flowers);
+	if (!found) looks.set(flowers, (found = new Map()));
+	const key = `${name}\n${path ?? ""}`;
+	let look = found.get(key);
+	if (!look) found.set(key, (look = findLook(name, path, flowers)));
+	return look;
+}
+
+function findLook(name: string, path: string | null | undefined, flowers: Flowers): BloomLook {
+	const choice = flowers[programKey(name)];
 	if (choice) return chosenLook(name, path, choice);
 	// Named like the Settings of Windows, in whichever language.
 	if (path === "bloom-settings") return bloomLookOf(path);
@@ -140,7 +155,11 @@ export function findFlowers(query: string): BloomApp[] {
 	});
 }
 
+const own = new Map<string, BloomLook>();
+
 /** Fixed icons of the Dock's own items (folders, drives, Recycle Bin…). */
 export function bloomLookOf(id: string): BloomLook {
-	return { app: BLOOM_APPS.find((app) => app.id === id)! };
+	let look = own.get(id);
+	if (!look) own.set(id, (look = { app: BLOOM_APPS.find((app) => app.id === id)! }));
+	return look;
 }

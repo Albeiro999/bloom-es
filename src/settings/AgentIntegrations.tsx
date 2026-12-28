@@ -6,7 +6,7 @@ import { SettingRow } from "./SettingRow";
 import { AgentAlert, AgentLogo } from "../components/AgentAlert";
 import { AGENT_NAMES, type Agent, type AgentAlertKind } from "../agentAlerts";
 import { t, useTranslation } from "../i18n";
-import "./IntegrationsTab.css";
+import "./AgentIntegrations.css";
 
 interface Integration {
 	agent: Agent;

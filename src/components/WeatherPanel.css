@@ -75,9 +75,30 @@
 
 .wx-ahead {
 	position: absolute;
-	inset: 122px 14px 8px;
+	inset: 122px 14px 22px;
 	display: flex;
 	justify-content: space-between;
+}
+
+.wx-source {
+	position: absolute;
+	right: 10px;
+	bottom: 3px;
+	padding: 1px 4px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 9px;
+	line-height: 13px;
+	opacity: 0.7;
+	cursor: pointer;
+}
+
+.wx-source:is(:hover, :focus-visible) {
+	opacity: 1;
+	text-decoration: underline;
 }
 
 .wx-hours {

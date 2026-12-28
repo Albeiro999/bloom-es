@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useReducer } from "react";
 import type { Flowers } from "../bloomIcons/flowers";
-import { bloomLook, programKey, type BloomLook } from "../bloomIcons/match";
+import { bloomLook } from "../bloomIcons/match";
 import { BloomBadge } from "../components/BloomBadge";
 import type { AppInfo } from "../dockApps";
 import type { BloomIconTone, DockIconStyle } from "../dockIconStyle";
@@ -18,19 +18,8 @@ export interface IconLook {
 const ICONS_KEPT = 80;
 const icons = new Map<string, string>();
 const asked = new Map<string, Promise<void>>();
-const looks = new Map<string, BloomLook>();
 
 const keyOf = (app: AppInfo) => `${app.path}\n${app.name}`;
-
-function lookOf(app: AppInfo, flowers: Flowers): BloomLook {
-	const path = app.executable ?? app.path;
-	// One changed by hand can change again, so it is not kept.
-	if (flowers[programKey(app.name)]) return bloomLook(app.name, path, flowers);
-	const key = keyOf(app);
-	let look = looks.get(key);
-	if (!look) looks.set(key, (look = bloomLook(app.name, path)));
-	return look;
-}
 
 function askIcon(app: AppInfo): Promise<void> {
 	const key = keyOf(app);
@@ -62,7 +51,10 @@ export function ProgramIcon({ app, look }: { app: AppInfo; look: IconLook }) {
 		(app.path === "bloom-settings" && look.style !== "bloom"
 			? "/bloom-settings-sliders.png"
 			: undefined);
-	const flower = look.style === "bloom" && !own ? lookOf(app, look.flowers) : null;
+	const flower =
+		look.style === "bloom" && !own
+			? bloomLook(app.name, app.executable ?? app.path, look.flowers)
+			: null;
 	const wanted = !own && !flower?.app;
 	useEffect(() => {
 		if (!wanted || icons.has(key)) return;

@@ -29,9 +29,9 @@
 			"notch": "Island",
 			"dock": "Dock",
 			"overlays": "Volume and brightness",
-			"integrations": "Integrations",
 			"about": "About",
-			"whatsnew": "What's new"
+			"whatsnew": "What's new",
+			"tools": "Tools"
 		},
 		"groups": {
 			"theme": "Theme",
@@ -185,7 +185,6 @@
 			"glowAlwaysDesc": "Even when no music is playing",
 			"compactGlow": "Album art glow",
 			"compactGlowDesc": "Around the thumbnail, while the Island is closed",
-			"weather": "Temperature next to the clock",
 			"cityClear": "Clear city",
 			"notes": "Quick notes",
 			"notesDesc": "Jot something down without opening another app",
@@ -291,12 +290,13 @@
 			"weather": {
 				"desc": "The next hours and days, over the Andes",
 				"panel": "Weather panel",
-				"placeIt": "Add “Weather” under “Next to the clock” to see it",
 				"city": "City",
-				"cityDesc": "Clear it to use the city of your internet connection",
-				"auto": "Automatic",
-				"autoDesc": "Taken from your internet connection; type another city if it's not yours",
-				"unit": "Temperature unit"
+				"unit": "Temperature unit",
+				"cityFor": "The place the weather is for",
+				"type": "Type your city",
+				"find": "Find it by my connection",
+				"findDesc": "Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off",
+				"findFailed": "Couldn't find it. Type your city above"
 			},
 			"privacy": {
 				"title": "Privacy indicator",
@@ -461,6 +461,10 @@
 			"day": {
 				"title": "Daily greeting",
 				"desc": "Once a day, when you start using your PC: the date, the weather and your reminders"
+			},
+			"tools": {
+				"copy": "Search, notes, reminders, screenshots and your coding agents",
+				"keep": "Write down and remember"
 			}
 		},
 		"themes": {
@@ -564,6 +568,47 @@
 		"behavior": {
 			"useDefault": "As above ({{mode}})",
 			"behaviorFor": "Behavior on {{display}}"
+		},
+		"privacy": {
+			"title": "Privacy & licenses",
+			"desc": "What leaves your PC, how to turn it off, and what Bloom is made with",
+			"leaves": "What leaves your PC",
+			"promise": "Bloom has no account, ads or telemetry. Your notes, reminders, clipboard, screenshots and files stay on your PC. Only this goes out, and like any website, whoever receives it sees your IP address.",
+			"change": "Change",
+			"weather": {
+				"title": "Weather",
+				"text": "To Open-Meteo: the coordinates of your city, every hour, and what you type when you look for one. To turn it off, remove “Weather” from next to the clock and turn off its panel"
+			},
+			"place": {
+				"title": "Your city by your connection",
+				"text": "To GeoJS: only your IP address, and only if you ask for it. Choosing or clearing the city turns it off"
+			},
+			"lyrics": {
+				"title": "Song lyrics",
+				"text": "To LRCLIB: the title, artist and length of what's playing, only with synced lyrics on"
+			},
+			"updates": {
+				"title": "New versions",
+				"text": "To GitHub: asks which version is the latest, and sends nothing about you"
+			},
+			"search": {
+				"title": "Search the web",
+				"text": "To the search engine you choose: your words, only when you pick “Search the web”. It opens in your browser"
+			},
+			"credits": "Credits",
+			"creditOf": {
+				"openMeteo": "Weather data, CC BY 4.0",
+				"geoNames": "City names and places, CC BY 4.0",
+				"geoJs": "The city of a connection",
+				"lrclib": "Synced lyrics",
+				"inter": "The typeface, SIL Open Font License 1.1"
+			},
+			"brands": "The names, logos and icons of programs and services belong to their owners. Bloom shows them only to tell them apart and is not affiliated with any of them.",
+			"licenses": "Licenses",
+			"licensesText": "Bloom Plus is free software under the GPL-3.0 license, and it is made with the work of all these projects. Each name opens its page.",
+			"npm": "Interface",
+			"crates": "Engine",
+			"seeSource": "see its page"
 		}
 	},
 	"dock": {
@@ -974,7 +1019,8 @@
 			"choosePlace": "Choose a city",
 			"failed": "Couldn't load the weather.",
 			"retry": "Try again",
-			"readAt": "Updated at {{time}}"
+			"readAt": "Updated at {{time}}",
+			"source": "Weather data by Open-Meteo"
 		}
 	},
 	"overlay": {
@@ -1270,7 +1316,6 @@
 			"chooseWhatAppearsAtTheTopOfYourScreen": "What lives at the top edge of your screen",
 			"shapeTheTaskbarReplacementAroundYourWorkflow": "Your taskbar, your way",
 			"keepQuickControlsVisibleOnlyWhenYouNeedThem": "The bars that appear when you change them",
-			"connectYourAppsAndServicesToBloom": "Follow your coding agents from the Island",
 			"versionUpdatesAndYourSettingsData": "Version, updates and a copy of your settings",
 			"changesCouldNotBeSavedYourSavedSettingsHaveBeen": "Couldn't save your changes. Your saved settings are back in place.",
 			"dismissSaveError": "Close this message"
@@ -1463,7 +1508,10 @@
 				"fixed": "Always visible",
 				"smart": "Hides when it's in the way",
 				"peek": "Shows when you move the pointer to the edge"
-			}
+			},
+			"city": "City for the weather",
+			"cityText": "Bloom doesn't look for it on its own",
+			"cityFailed": "Couldn't find it. Type it later in Settings"
 		},
 		"finish": {
 			"title": "You're all set",
