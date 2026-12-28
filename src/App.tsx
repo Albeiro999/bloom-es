@@ -881,10 +881,13 @@ function App() {
 		prevChargingRef.current = isCharging;
 	}, [isCharging, isReady, effectiveNotchMode, triggerEventPeek]);
 
+	const hasBattery = batteryDetails ? (batteryDetails.has_battery ?? batteryDetails.present) : true;
+
 	useEffect(() => {
 		// Trigger pulse when dropping below threshold while discharging
 		if (
 			isReady &&
+			hasBattery &&
 			batteryLevel <= lowBatteryThreshold &&
 			!isCharging &&
 			!lowBatteryPulseShownRef.current
@@ -905,6 +908,7 @@ function App() {
 		}
 	}, [
 		batteryLevel,
+		hasBattery,
 		isCharging,
 		lowBatteryThreshold,
 		isReady,
@@ -3729,6 +3733,12 @@ function App() {
 		refreshBatterySaver();
 	}, [refreshBatterySaver]);
 
+	useEffect(() => {
+		invoke<BatteryDetails>("get_battery_details")
+			.then(setBatteryDetails)
+			.catch(() => {});
+	}, []);
+
 	// Brightness change with throttling
 	const sendBrightness = useTrailingThrottle((newVal: number) => {
 		invoke("set_brightness", { brightness: newVal }).catch(() => {});
@@ -3946,6 +3956,7 @@ function App() {
 						: undefined
 				);
 			case "battery":
+				if (!hasBattery) return null;
 				return statusWidget(
 					"battery",
 					batteryTooltip(

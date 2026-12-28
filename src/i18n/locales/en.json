@@ -221,7 +221,9 @@
 			"brightnessPositionDesc": "The edge it comes from",
 			"edgeDescLeft": "When the pointer reaches the left edge",
 			"edgeDescRight": "When the pointer reaches the right edge",
-			"edgeSharedDesc": "Shares the edge with the volume bar, which goes first if they don't both fit"
+			"edgeSharedDesc": "Shares the edge with the volume bar, which goes first if they don't both fit",
+			"edgeDelay": "Edge wait",
+			"edgeDelayDesc": "How long the pointer stays on the edge before the bar opens (0 opens right away)"
 		},
 		"about": {
 			"version": "Version {{version}}",

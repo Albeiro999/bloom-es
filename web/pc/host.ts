@@ -558,6 +558,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	jack_list_devices: () => [],
 	get_battery_details: () => ({
 		present: true,
+		has_battery: true,
 		percent: 86,
 		plugged_in: false,
 		charging: false,
@@ -566,6 +567,7 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		health_percent: 96,
 		power_mode: "Balanced"
 	}),
+	recent_events: () => [],
 	get_battery_saver_state: () => false,
 	get_quick_state: () => quick,
 	get_privacy_use: () => ({ mic: [], camera: [] }),

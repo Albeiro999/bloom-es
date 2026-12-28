@@ -10,6 +10,7 @@ const POWER_MODE_KEYS: Record<string, string> = {
 /** Mirrors `BatteryDetails` in src-tauri/src/battery.rs. */
 export interface BatteryDetails {
 	present: boolean;
+	has_battery?: boolean;
 	percent: number | null;
 	plugged_in: boolean;
 	charging: boolean;

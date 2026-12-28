@@ -1,7 +1,7 @@
-import { ArrowLeftToLine, ArrowRightToLine, MoveHorizontal, Sun, Volume2 } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Clock, MoveHorizontal, Sun, Volume2 } from "lucide-react";
 import type { HudSide } from "../hudSide";
 import { t, useTranslation } from "../i18n";
-import { Segments, Switch } from "./controls";
+import { EdgeDelayRange, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
 import type { useSettings } from "./useSettings";
 
@@ -104,6 +104,25 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 						checked={settings.brightnessEdgeEnabled}
 						disabled={!brightnessOverlayEnabled}
 						onChange={settings.toggleBrightnessEdge}
+					/>
+				</SettingRow>
+			</div>
+			<div className="setting-group">
+				<SettingRow
+					previewId="overlay-edge-delay"
+					icon={Clock}
+					label={t("settings.overlays.edgeDelay")}
+					desc={t("settings.overlays.edgeDelayDesc")}
+				>
+					<EdgeDelayRange
+						value={settings.overlayEdgeDelay}
+						onChange={settings.handleOverlayEdgeDelayChange}
+						disabled={
+							!(
+								(volumeOverlayEnabled && settings.volumeEdgeEnabled) ||
+								(brightnessOverlayEnabled && settings.brightnessEdgeEnabled)
+							)
+						}
 					/>
 				</SettingRow>
 			</div>

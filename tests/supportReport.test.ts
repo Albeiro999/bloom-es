@@ -60,4 +60,12 @@ describe("supportReport", () => {
 		};
 		expect(supportReport({ ...facts, settings }).split("\n")).toHaveLength(4);
 	});
+	test("appends recent diagnostic events when present", () => {
+		const report = supportReport({
+			...facts,
+			settings: {},
+			events: ["1700000000 startup version=4.0.0", "1700000005 settings save failed"]
+		});
+		expect(report).toContain("\n\nRecent events:\n1700000000 startup version=4.0.0");
+	});
 });

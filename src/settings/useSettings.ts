@@ -378,6 +378,10 @@ export function useSettings() {
 		const val = localStorage.getItem("bloom-notch-edge-delay");
 		return val !== null ? parseInt(val) : 200;
 	});
+	const [overlayEdgeDelay, setOverlayEdgeDelay] = useState(() => {
+		const val = localStorage.getItem("bloom-overlay-edge-delay");
+		return val !== null ? parseInt(val) : 300;
+	});
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(20);
 	const [updateStatus, setUpdateStatus] = useState<
 		"idle" | "checking" | "available" | "uptodate" | "error" | "downloading" | "installing"
@@ -551,6 +555,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-edge-delay"), setNotchEdgeDelay, parseInt);
 			apply(getVal("bloom-dock-mode"), setDockMode, (v) => (v === "auto-hide" ? "smart" : v));
 			apply(getVal("bloom-dock-edge-delay"), setDockEdgeDelay, parseInt);
+			apply(getVal("bloom-overlay-edge-delay"), setOverlayEdgeDelay, parseInt);
 
 			const savedCity = getVal("bloom-weather-city");
 			if (savedCity) setCityName(savedCity);
@@ -723,6 +728,10 @@ export function useSettings() {
 		"bloom-notch-edge-delay": {
 			set: unlessMoving("bloom-notch-edge-delay", setNotchEdgeDelay),
 			defaultValue: 200
+		},
+		"bloom-overlay-edge-delay": {
+			set: unlessMoving("bloom-overlay-edge-delay", setOverlayEdgeDelay),
+			defaultValue: 300
 		},
 		"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
 		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
@@ -1646,6 +1655,11 @@ export function useSettings() {
 		saveSoon({ "bloom-notch-edge-delay": val.toString() });
 	};
 
+	const handleOverlayEdgeDelayChange = (val: number) => {
+		setOverlayEdgeDelay(val);
+		saveSoon({ "bloom-overlay-edge-delay": val.toString() });
+	};
+
 	const handleThresholdChange = (val: number) => {
 		setLowBatteryThreshold(val);
 		saveSoon({ "bloom-low-battery-threshold": val.toString() });
@@ -1891,6 +1905,8 @@ export function useSettings() {
 		setNotchModeValue,
 		notchEdgeDelay,
 		handleNotchEdgeDelayChange,
+		overlayEdgeDelay,
+		handleOverlayEdgeDelayChange,
 		calendarMondayFirst,
 		toggleCalendarMondayFirst,
 		calendarEnabled,

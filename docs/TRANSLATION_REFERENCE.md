@@ -278,6 +278,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.overlays.edgeDescLeft` | When the pointer reaches the left edge |
 | `settings.overlays.edgeDescRight` | When the pointer reaches the right edge |
 | `settings.overlays.edgeSharedDesc` | Shares the edge with the volume bar, which goes first if they don't both fit |
+| `settings.overlays.edgeDelay` | Edge wait |
+| `settings.overlays.edgeDelayDesc` | How long the pointer stays on the edge before the bar opens (0 opens right away) |
 
 ## Settings → About
 

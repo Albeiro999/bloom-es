@@ -129,6 +129,7 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("overlays", "brightness-hud", "settings.overlays.brightness", "settings.overlays.brightnessDesc", "pantalla monitor barra brightness"),
 	row("overlays", "brightness-position", "settings.overlays.position", "settings.overlays.brightness", "brillo lado izquierda derecha side"),
 	row("overlays", "brightness-edge-hover", "settings.overlays.brightnessEdge", "settings.overlays.brightness", "borde puntero mouse edge"),
+	row("overlays", "overlay-edge-delay", "settings.overlays.edgeDelay", "settings.overlays.edgeDelayDesc", "retraso espera demora borde volumen brillo delay edge"),
 
 	row("integrations", "agent-alerts", "agentIntegrations.group", "agentIntegrations.description", "claude code codex opencode ia programar agents"),
 
