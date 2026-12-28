@@ -16,6 +16,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
+import { saveSettings } from "../saveSettings";
 import { settleRemovals } from "../hooks/useUndoableRemoval";
 import { claimSearchHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
@@ -127,7 +128,12 @@ export function useSettings() {
 	);
 	const saveQueue = useRef<Promise<void>>(Promise.resolve());
 	const saveFailed = useRef(false);
+	// What a slider or the color picker goes through, waiting to be saved.
+	const soon = useRef(new Map<string, string>());
+	const soonTimer = useRef<number | undefined>(undefined);
+	const saveSoonNow = useRef(() => {});
 	const flushPendingSaves = useCallback(async () => {
+		saveSoonNow.current();
 		settleRemovals();
 		await waitForPendingSaves(() => saveQueue.current);
 		return !saveFailed.current;
@@ -573,12 +579,40 @@ export function useSettings() {
 	// write. A failed save reloads the page from persisted values and leaves a
 	// visible error instead of keeping an optimistic control value on screen.
 	const saveSetting = (key: string, value: string | null): Promise<boolean> => {
+		saveSoonNow.current();
+		return enqueueSave({ [key]: value }, () => invoke<void>("save_setting", { key, value }));
+	};
+
+	/** For what changes on every frame of a drag: the last value, every 80 ms at most. */
+	const saveSoon = (entries: Record<string, string>) => {
+		for (const [key, value] of Object.entries(entries)) soon.current.set(key, value);
+		soonTimer.current ??= window.setTimeout(() => saveSoonNow.current(), 80);
+	};
+	saveSoonNow.current = () => {
+		window.clearTimeout(soonTimer.current);
+		soonTimer.current = undefined;
+		if (!soon.current.size) return;
+		const entries = Object.fromEntries(soon.current);
+		soon.current.clear();
+		void enqueueSave(entries, () => saveSettings(entries));
+	};
+	/** A value on its way back from being saved is older than the one in hand. */
+	const unlessMoving =
+		<T,>(key: string, set: (value: T) => void) =>
+		(value: T) => {
+			if (!soon.current.has(key)) set(value);
+		};
+
+	const enqueueSave = (
+		entries: Record<string, string | null>,
+		write: () => Promise<void>
+	): Promise<boolean> => {
 		const operation = saveQueue.current.then(async () => {
 			if (saveFailed.current) return false;
 			try {
-				await invoke<void>("save_setting", { key, value });
+				await write();
 			} catch (error) {
-				console.error(`Failed to save ${key}:`, error);
+				console.error(`Failed to save ${Object.keys(entries).join(", ")}:`, error);
 				saveFailed.current = true;
 				sessionStorage.setItem("bloom-settings-save-error", "true");
 				sessionStorage.setItem("bloom-settings-save-error-detail", String(error));
@@ -588,8 +622,10 @@ export function useSettings() {
 				return false;
 			}
 			try {
-				if (value === null) localStorage.removeItem(key);
-				else localStorage.setItem(key, value);
+				for (const [key, value] of Object.entries(entries)) {
+					if (value === null) localStorage.removeItem(key);
+					else localStorage.setItem(key, value);
+				}
 				sessionStorage.removeItem("bloom-settings-save-error");
 				sessionStorage.removeItem("bloom-settings-save-error-detail");
 			} catch (error) {
@@ -666,12 +702,18 @@ export function useSettings() {
 			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "smart"
 		},
-		"bloom-dock-edge-delay": { set: setDockEdgeDelay, defaultValue: 200 },
+		"bloom-dock-edge-delay": {
+			set: unlessMoving("bloom-dock-edge-delay", setDockEdgeDelay),
+			defaultValue: 200
+		},
 		"bloom-notch-mode": {
 			set: (v) => setNotchMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "fixed"
 		},
-		"bloom-notch-edge-delay": { set: setNotchEdgeDelay, defaultValue: 200 },
+		"bloom-notch-edge-delay": {
+			set: unlessMoving("bloom-notch-edge-delay", setNotchEdgeDelay),
+			defaultValue: 200
+		},
 		"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
 		"bloom-dock-icon-only": { set: setDockIconOnly, defaultValue: false },
 		"bloom-dock-icon-style": {
@@ -799,7 +841,10 @@ export function useSettings() {
 		"bloom-edge-shine-enabled": { set: setEdgeShineEnabled, defaultValue: true },
 		"bloom-show-update-indicator": { set: setShowUpdateIndicator, defaultValue: true },
 		"bloom-time-format-24h": { set: setTimeFormat24h, defaultValue: false },
-		"bloom-low-battery-threshold": { set: setLowBatteryThreshold, defaultValue: 20 },
+		"bloom-low-battery-threshold": {
+			set: unlessMoving("bloom-low-battery-threshold", setLowBatteryThreshold),
+			defaultValue: 20
+		},
 		"bloom-scale": { set: setScale, defaultValue: 1 },
 		"bloom-temp-unit": {
 			set: (v) => setTempUnitFahrenheit(v === "fahrenheit"),
@@ -819,8 +864,14 @@ export function useSettings() {
 			defaultValue: DEFAULT_BRIGHTNESS_SIDE
 		},
 		"bloom-theme-mode": { set: setThemeMode, defaultValue: "dark" },
-		"bloom-theme-color": { set: setThemeColor, defaultValue: "#007aff" },
-		"bloom-theme-opacity": { set: setThemeOpacity, defaultValue: 0.8 },
+		"bloom-theme-color": {
+			set: unlessMoving("bloom-theme-color", setThemeColor),
+			defaultValue: "#007aff"
+		},
+		"bloom-theme-opacity": {
+			set: unlessMoving("bloom-theme-opacity", setThemeOpacity),
+			defaultValue: 0.8
+		},
 		"bloom-theme-blur": {
 			set: (v) => setThemeBlur(parseBlur(String(v))),
 			defaultValue: 20
@@ -829,8 +880,14 @@ export function useSettings() {
 			set: (v) => setThemeAnimated(parseAnimated(String(v))),
 			defaultValue: "off"
 		},
-		"bloom-theme-saturation": { set: setThemeSaturation, defaultValue: 0.5 },
-		"bloom-theme-brightness": { set: setThemeBrightness, defaultValue: 0.15 },
+		"bloom-theme-saturation": {
+			set: unlessMoving("bloom-theme-saturation", setThemeSaturation),
+			defaultValue: 0.5
+		},
+		"bloom-theme-brightness": {
+			set: unlessMoving("bloom-theme-brightness", setThemeBrightness),
+			defaultValue: 0.15
+		},
 		"bloom-status-widgets": {
 			set: (v) => {
 				try {
@@ -1552,17 +1609,17 @@ export function useSettings() {
 
 	const handleDockEdgeDelayChange = (val: number) => {
 		setDockEdgeDelay(val);
-		saveSetting("bloom-dock-edge-delay", val.toString());
+		saveSoon({ "bloom-dock-edge-delay": val.toString() });
 	};
 
 	const handleNotchEdgeDelayChange = (val: number) => {
 		setNotchEdgeDelay(val);
-		saveSetting("bloom-notch-edge-delay", val.toString());
+		saveSoon({ "bloom-notch-edge-delay": val.toString() });
 	};
 
 	const handleThresholdChange = (val: number) => {
 		setLowBatteryThreshold(val);
-		saveSetting("bloom-low-battery-threshold", val.toString());
+		saveSoon({ "bloom-low-battery-threshold": val.toString() });
 	};
 
 	const handleScaleChange = (val: number) => {
@@ -1595,28 +1652,25 @@ export function useSettings() {
 	};
 
 	const handleThemeColorChange = (color: string) => {
+		const hsl = hexToHsl(color);
 		setThemeColor(color);
-		saveSetting("bloom-theme-color", color);
-
-		try {
-			const hsl = hexToHsl(color);
-			setThemeSaturation(hsl.s / 100);
-			saveSetting("bloom-theme-saturation", String(hsl.s / 100));
-			setThemeBrightness(hsl.l / 100);
-			saveSetting("bloom-theme-brightness", String(hsl.l / 100));
-		} catch (e) {
-			console.error("Failed to parse custom color HSL:", e);
-		}
+		setThemeSaturation(hsl.s / 100);
+		setThemeBrightness(hsl.l / 100);
+		saveSoon({
+			"bloom-theme-color": color,
+			"bloom-theme-saturation": String(hsl.s / 100),
+			"bloom-theme-brightness": String(hsl.l / 100)
+		});
 	};
 
 	const handleOpacityChange = (value: number) => {
 		setThemeOpacity(value);
-		saveSetting("bloom-theme-opacity", String(value));
+		saveSoon({ "bloom-theme-opacity": String(value) });
 	};
 
 	const handleBlurChange = (value: number) => {
 		setThemeBlur(value);
-		saveSetting("bloom-theme-blur", String(value));
+		saveSoon({ "bloom-theme-blur": String(value) });
 	};
 
 	const handleAnimatedChange = (value: string) => {
@@ -1627,12 +1681,12 @@ export function useSettings() {
 
 	const handleSaturationChange = (value: number) => {
 		setThemeSaturation(value);
-		saveSetting("bloom-theme-saturation", String(value));
+		saveSoon({ "bloom-theme-saturation": String(value) });
 	};
 
 	const handleBrightnessChange = (value: number) => {
 		setThemeBrightness(value);
-		saveSetting("bloom-theme-brightness", String(value));
+		saveSoon({ "bloom-theme-brightness": String(value) });
 	};
 
 	// ── City search ──

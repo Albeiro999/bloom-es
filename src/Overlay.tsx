@@ -12,7 +12,7 @@ import {
 	type CSSProperties
 } from "react";
 import { createRoot } from "react-dom/client";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { emit } from "@tauri-apps/api/event";
 import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
@@ -1155,7 +1155,9 @@ function OverlayApp() {
 	// parts take the mouse is the mouse hook's call (`hud::over_any_card`):
 	// the gap between stacked cards stays click-through, though its flares
 	// are drawn.
-	useEffect(() => {
+	const drawsVolume = display.draw.volume;
+	const drawsBrightness = display.draw.brightness;
+	const sendCurrentRegion = () => {
 		const width = window.innerWidth;
 		const height = window.innerHeight;
 		if (screen === "splash" || screen === "updating") {
@@ -1173,7 +1175,34 @@ function OverlayApp() {
 			...hudHomeZones(width, height, scale, volumeSide, brightnessSide, slotOffsets, volumeWidth),
 			...measureElements([[".hud-card", 24]])
 		]);
-	});
+	};
+	const sendRegionRef = useRef(sendCurrentRegion);
+	sendRegionRef.current = sendCurrentRegion;
+	// Only when something it is made of changes, never for a new level. The
+	// programs of the mixer change the size of their card.
+	useEffect(() => {
+		const send = () => sendRegionRef.current();
+		send();
+		const observer = new ResizeObserver(send);
+		document.querySelectorAll(".hud-card").forEach((card) => observer.observe(card));
+		window.addEventListener("resize", send);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", send);
+		};
+	}, [
+		screen,
+		tryingHuds,
+		onboardingRegion,
+		mixerExpanded,
+		scale,
+		volumeSide,
+		brightnessSide,
+		slotOffsets,
+		drawsVolume,
+		drawsBrightness
+	]);
+	useEffect(() => sendOverlayRegion.dispose, [sendOverlayRegion]);
 
 	return (
 		<div className="overlay-container">
@@ -1283,9 +1312,11 @@ void fillMirror().then(async () => {
 	await initI18n();
 	createRoot(document.getElementById("root")!).render(
 		<StrictMode>
-			<ErrorBoundary name="overlay" fallback={<LetGo />}>
-				<OverlayApp />
-			</ErrorBoundary>
+			<MotionConfig reducedMotion="user">
+				<ErrorBoundary name="overlay" fallback={<LetGo />}>
+					<OverlayApp />
+				</ErrorBoundary>
+			</MotionConfig>
 		</StrictMode>
 	);
 });

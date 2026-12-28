@@ -87,6 +87,8 @@ function TitleMarquee({ title }: { title: string }) {
 	return (
 		<span ref={containerRef} className="cmp-marquee-wrap">
 			<span
+				// Another song passes from the start.
+				key={title}
 				ref={textRef}
 				className={`cmp-title ${isOverflowing ? "cmp-marquee" : ""}`}
 				style={
@@ -295,7 +297,7 @@ export function CompactMediaPlayer({
 						<div className="cmp-volume-row">
 							<VolumeLowIcon size={12} style={{ opacity: 0.5, flexShrink: 0 }} />
 							<div className="cmp-volume-track">
-								<div className="cmp-volume-fill" style={{ width: `${volume * 100}%` }} />
+								<div className="cmp-volume-fill" style={{ transform: `scaleX(${volume})` }} />
 								<input
 									type="range"
 									className="cmp-volume-slider"

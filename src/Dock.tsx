@@ -48,6 +48,7 @@ import { FlowerPicker } from "./components/FlowerPicker";
 import { FolderStack } from "./components/FolderStack";
 import { initTheme } from "./theme";
 import { useFlag } from "./hooks/useFlag";
+import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
@@ -637,10 +638,22 @@ const Dock = memo(function Dock() {
 		};
 	}, [dockEnabled]);
 
+	/** Centre and right edge of each pinned icon, while the bar stays as it is. */
+	const pinnedBoxesRef = useRef<{ centre: number; right: number }[] | null>(null);
+	const pinnedBoxes = () =>
+		(pinnedBoxesRef.current ??= Array.from(
+			document.querySelectorAll<HTMLElement>("[data-dock-pinned]"),
+			(element) => {
+				const { left, right } = element.getBoundingClientRect();
+				return { centre: (left + right) / 2, right };
+			}
+		));
+	const pinnedCenters = () => pinnedBoxes().map((box) => box.centre);
 	const lensLift = lensOn && isDockHovered ? LENS_OVERFLOW : 0;
 	useEffect(() => {
 		let lastGeometry = "";
 		const updateRect = () => {
+			pinnedBoxesRef.current = null;
 			if (dockRef.current) {
 				const rect = dockRef.current.getBoundingClientRect();
 				// Above the bar it takes clicks only where the preview of the windows
@@ -745,7 +758,8 @@ const Dock = memo(function Dock() {
 				.then(setInstalledApps)
 				.catch(() => {});
 		const init = async () => {
-			const settings: any = await invoke("load_settings").catch(() => ({}));
+			const settings: any =
+				getBootSettings() ?? (await invoke("load_settings").catch(() => ({})));
 			const getVal = (key: string, fallback: string | null = null) => {
 				const val = settings[key];
 				if (val !== undefined && val !== null) return String(val);
@@ -1893,6 +1907,8 @@ const Dock = memo(function Dock() {
 		[]
 	);
 
+	useEffect(() => sendDockRegion.dispose, [sendDockRegion]);
+
 	// Clip the dock window to what it draws (see window_region.rs). The bar
 	// gets a full-width band along the bottom, as tall as the expanded bar plus
 	// room for the icons' lift and tooltips above it, so its reveal and width
@@ -2282,16 +2298,10 @@ const Dock = memo(function Dock() {
 	/** The shown pin index a running app dragged to `x` (CSS pixels) would be
 	 * pinned at, or null while it's still outside the pinned icons. */
 	const runningDropIndex = (x: number) => {
-		const pinned = Array.from(document.querySelectorAll<HTMLElement>("[data-dock-pinned]"));
-		const last = pinned[pinned.length - 1]?.getBoundingClientRect();
+		const boxes = pinnedBoxes();
+		const last = boxes[boxes.length - 1];
 		if (!last || x > last.right + 8 * fit) return null;
-		return insertionIndex(
-			x,
-			pinned.map((element) => {
-				const rect = element.getBoundingClientRect();
-				return rect.left + rect.width / 2;
-			})
-		);
+		return insertionIndex(x, pinnedCenters());
 	};
 	/** The stored pin index for a shown pin index; shown and stored pins share
 	 * their order. */
@@ -2322,11 +2332,6 @@ const Dock = memo(function Dock() {
 	}, []);
 
 	useEffect(() => {
-		const pinnedCenters = () =>
-			Array.from(document.querySelectorAll<HTMLElement>("[data-dock-pinned]")).map((element) => {
-				const rect = element.getBoundingClientRect();
-				return rect.left + rect.width / 2;
-			});
 		const keyAt = (x: number, y: number) =>
 			document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-dock-key]")?.dataset.dockKey ??
 			null;
@@ -2396,6 +2401,7 @@ const Dock = memo(function Dock() {
 			if (payload.kind === "enter") {
 				stopRaise();
 				const items = payload.items ?? [];
+				pinnedBoxesRef.current = null;
 				externalDragRef.current = {
 					items,
 					pinning: isPinningDrag(items),
@@ -3127,6 +3133,7 @@ const Dock = memo(function Dock() {
 										onDragStart={() => {
 											strayed.current = false;
 											runningDragRef.current = true;
+											pinnedBoxesRef.current = null;
 											lens.leave();
 											setHoveredApp(null);
 											setPressedApp(null);

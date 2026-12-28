@@ -34,6 +34,7 @@ import {
 	styleOf,
 	type OnboardingStyle
 } from "../onboardingState";
+import { saveSettings } from "../saveSettings";
 import { claimSearchHotkey } from "../searchHotkey";
 import { ModeSegments } from "../settings/controls";
 import { hexToHsl } from "../theme";
@@ -183,10 +184,8 @@ export function Onboarding({ scale, intro, onClose, onRegion, onTryHuds }: Onboa
 		setValues((now) => ({ ...now, ...changes }));
 		enqueue(
 			async () => {
-				for (const [key, value] of Object.entries(changes)) {
-					await invoke("save_setting", { key, value });
-					localStorage.setItem(key, value);
-				}
+				await saveSettings(changes);
+				for (const [key, value] of Object.entries(changes)) localStorage.setItem(key, value);
 				if ("bloom-search-enabled" in changes) {
 					const hotkey = await claimSearchHotkey(values["bloom-search-hotkey"]).catch(() => null);
 					setHotkeyTaken(!hotkey);

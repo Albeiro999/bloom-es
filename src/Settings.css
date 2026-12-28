@@ -332,6 +332,15 @@ body {
 	border: 1px solid var(--line);
 	border-radius: var(--radius-group);
 	background: var(--bloom-group-bg, rgba(255, 255, 255, 0.05));
+	/* Out of sight, its rows are not worked out. */
+	content-visibility: auto;
+	contain-intrinsic-size: auto 260px;
+	overflow-clip-margin: 8px;
+}
+
+/* The list of cities opens past the edge of its group. */
+.setting-group:has(.city-dropdown) {
+	content-visibility: visible;
 }
 
 .setting-group + .setting-group {

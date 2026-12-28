@@ -177,9 +177,11 @@ function Level({
 					<div
 						className="hud-face is-filled"
 						aria-hidden="true"
-						style={{ clipPath: `inset(${100 - level}% 0 0)` }}
+						style={{ transform: `translateY(${100 - level}%)` }}
 					>
-						{icon}
+						<div className="hud-face" style={{ transform: `translateY(${level - 100}%)` }}>
+							{icon}
+						</div>
 					</div>
 				</div>
 				{onToggleMute && (

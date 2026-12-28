@@ -87,6 +87,8 @@ body {
 	z-index: 2;
 	transform-origin: bottom center;
 	pointer-events: auto;
+	/* Not `paint`: the lens, the badges and the previews stick out. */
+	contain: layout style;
 	transition: padding 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 	overflow: visible;
 	/* Re-enable pointer events for the dock itself */

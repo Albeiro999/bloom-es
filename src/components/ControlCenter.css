@@ -110,8 +110,14 @@
 .cc-bar-face.is-filled {
 	background: color-mix(in srgb, var(--bloom-text, white) 92%, var(--cc-inverse));
 	color: var(--cc-inverse);
-	/* Short enough to stay under the finger, long enough to smooth the wheel's steps. */
-	transition: clip-path 70ms linear;
+	overflow: hidden;
+}
+
+/* The level slides while its face slides as much the other way, and so stays in
+   place. Short enough to stay under the finger, long enough to smooth the wheel's steps. */
+.cc-bar-face.is-filled,
+.cc-bar-face.is-filled > .cc-bar-face {
+	transition: transform 70ms linear;
 }
 
 /* Over the bar's icon and its chevron */
@@ -379,7 +385,8 @@
 @media (prefers-reduced-motion: reduce) {
 	.cc > *,
 	.cc-segment-thumb,
-	.cc-bar-face.is-filled {
+	.cc-bar-face.is-filled,
+	.cc-bar-face.is-filled > .cc-bar-face {
 		animation: none;
 		transition: none;
 	}

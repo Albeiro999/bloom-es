@@ -192,9 +192,11 @@ function LevelBar({
 				<div
 					className="cc-bar-face is-filled"
 					aria-hidden="true"
-					style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}
+					style={{ transform: `translateX(${percent - 100}%)` }}
 				>
-					{face}
+					<div className="cc-bar-face" style={{ transform: `translateX(${100 - percent}%)` }}>
+						{face}
+					</div>
 				</div>
 			</div>
 			<button

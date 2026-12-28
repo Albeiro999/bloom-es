@@ -5,12 +5,18 @@ import { applyLook, isActive, THEMES, type Look } from "../src/settings/themes";
 
 const saved: string[] = [];
 let failing = false;
+let batches = true;
+let writes = 0;
 (globalThis as any).window = {
 	__TAURI_INTERNALS__: {
-		invoke: async (_: string, { key, value }: { key: string; value: string }) => {
+		invoke: async (command: string, args: any) => {
 			await Promise.resolve();
 			if (failing) throw new Error("disk full");
-			saved.push(`${key}=${value}`);
+			if (command === "save_settings_batch") {
+				if (!batches) throw new Error("unknown command");
+				writes++;
+				for (const [key, value] of Object.entries(args.entries)) saved.push(`${key}=${value}`);
+			} else saved.push(`${args.key}=${args.value}`);
 		}
 	}
 };
@@ -49,6 +55,19 @@ describe("THEMES", () => {
 });
 
 describe("applyLook", () => {
+	test("is a single write", async () => {
+		writes = 0;
+		await applyLook(theme("titicaca").look);
+		expect(writes).toBe(1);
+		expect(saved.length).toBe(7);
+	});
+	test("one by one where the backend cannot save them together", async () => {
+		batches = false;
+		await applyLook(theme("bloom").look);
+		batches = true;
+		expect(saved.length).toBe(4);
+		expect(saved.at(-1)).toBe("bloom-theme-mode=dark");
+	});
 	test("saves only what the look has, the mode at the end", async () => {
 		await applyLook(theme("bloom").look);
 		expect(saved).toEqual([

@@ -395,6 +395,9 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	load_settings: readSettings,
 	settings_file_readable: () => true,
 	save_setting: ({ key, value }) => set(key, String(value)),
+	save_settings_batch: ({ entries }) => {
+		for (const [key, value] of Object.entries(entries)) set(key, String(value));
+	},
 	get_onboarding_completed: () => true,
 	user_is_here: () => true,
 

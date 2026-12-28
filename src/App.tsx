@@ -48,6 +48,7 @@ import {
 import { CompactMediaPlayer } from "./CompactMediaPlayer";
 import { singleFlight } from "./singleFlight";
 import { useWeather } from "./hooks/useWeather";
+import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import {
@@ -69,6 +70,7 @@ import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { effectiveDockMode, peekAllowed } from "./focusMode";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
+import { AmbientArt } from "./components/AmbientArt";
 import { TransferProgress } from "./components/TransferProgress";
 import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -132,9 +134,11 @@ function loadedAhead<P>(load: () => Promise<React.ComponentType<P>>) {
 	const now = { then: (use: (module: typeof ready) => void) => use(ready) };
 	return [lazy(() => (ready ? (now as ReturnType<typeof start>) : start())), start] as const;
 }
-const [Launcher, loadLauncher] = loadedAhead(
-	async () => (await import("./components/Launcher")).Launcher
-);
+const [Launcher, loadLauncher] = loadedAhead(async () => {
+	const { Launcher, warmLauncher } = await import("./components/Launcher");
+	requestIdleCallback(warmLauncher);
+	return Launcher;
+});
 const [WeatherPanel, loadWeatherPanel] = loadedAhead(
 	async () => (await import("./components/WeatherPanel")).WeatherPanel
 );
@@ -715,6 +719,8 @@ const TitleMarquee = ({ title }: { title: string }) => {
 			style={{ width: "100%", overflow: "hidden" }}
 		>
 			<span
+				// Another song passes from the start.
+				key={title}
 				ref={textRef}
 				className={`premium-title ${isOverflowing ? "marquee" : ""}`}
 				style={
@@ -797,6 +803,11 @@ function App() {
 	const statusTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	// Width the hovered status strip needs so neither side runs into the clock.
 	const [statusFitWidth, setStatusFitWidth] = useState(0);
+	const measureStatusFit = useRef(() => {});
+	const statusFitObserver = useMemo(
+		() => new ResizeObserver(() => measureStatusFit.current()),
+		[]
+	);
 	const [showPowerPulse, setShowPowerPulse] = useState(false);
 	const [showLowBatteryPulse, setShowLowBatteryPulse] = useState(false);
 	const [lowBatteryThreshold, setLowBatteryThreshold] = useState(() =>
@@ -1091,6 +1102,18 @@ function App() {
 	const leftWidgetsRef = useRef<HTMLDivElement>(null);
 	const rightWidgetsRef = useRef<HTMLDivElement>(null);
 	const timeCenterRef = useRef<HTMLDivElement>(null);
+	const [watchLeft, watchRight, watchClock] = useMemo(
+		() =>
+			[leftWidgetsRef, rightWidgetsRef, timeCenterRef].map((ref) => (el: HTMLDivElement) => {
+				ref.current = el;
+				statusFitObserver.observe(el);
+				return () => {
+					ref.current = null;
+					statusFitObserver.unobserve(el);
+				};
+			}),
+		[statusFitObserver]
+	);
 	const musicBubbleRef = useRef<HTMLButtonElement>(null);
 	const shelfBubbleRef = useRef<HTMLButtonElement>(null);
 	const agentBubbleRef = useRef<HTMLButtonElement>(null);
@@ -1503,7 +1526,8 @@ function App() {
 		if (!windowLabel) return;
 		let cancelled = false;
 
-		invoke("load_settings")
+		// Read before this window rendered, and kept up to date since.
+		Promise.resolve(getBootSettings() ?? invoke("load_settings"))
 			.then(async (settings: any) => {
 				if (cancelled) return;
 				const getVal = (key: string, fallback: string | null = null) => {
@@ -3613,31 +3637,6 @@ function App() {
 		hideStatusTooltip();
 	}, [isHovered, isOpen, hideStatusTooltip]);
 
-	// Both sides of the status strip get equal width around the centered
-	// clock, so the notch must fit the clock plus twice the wider side. Widget
-	// widths vary (network speed especially), so they are measured rather than
-	// counted. The width only grows during a hover, so a live label getting
-	// shorter doesn't make the notch jitter. Layout widths are unaffected by
-	// the notch scale. An open panel keeps the strip, with arrows by the clock.
-	useLayoutEffect(() => {
-		if (bloomMode === "status" ? !isHovered : !isOpen) {
-			if (statusFitWidth !== 0) setStatusFitWidth(0);
-			return;
-		}
-		// offsetWidth, not scrollWidth: an open tooltip card overflows its
-		// widget and must not widen the notch.
-		const side = Math.max(
-			leftWidgetsRef.current?.offsetWidth ?? 0,
-			rightWidgetsRef.current?.offsetWidth ?? 0
-		);
-		const clock = timeCenterRef.current?.offsetWidth ?? 0;
-		// The pill's 12px padding on each side, and a 10px gap to the clock; or
-		// the arrows (4px away, 18px wide), and 6px to them.
-		const gap = showPanelArrows ? 28 : 10;
-		const needed = Math.ceil(clock + 2 * (side + gap) + 24);
-		if (side > 0 && needed > statusFitWidth) setStatusFitWidth(needed);
-	});
-
 	const refreshBatteryDetails = useCallback(() => {
 		invoke<BatteryDetails>("get_battery_details")
 			.then(setBatteryDetails)
@@ -3748,7 +3747,7 @@ function App() {
 			onMouseLeave={hideStatusTooltip}
 		>
 			{content}
-			<AnimatePresence>
+			<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 				{statusTooltip?.id === id &&
 					(() => {
 						const placed = statusTooltipMotion(statusTooltip.side, statusTooltip.offset);
@@ -4088,6 +4087,31 @@ function App() {
 	const showPanelArrows =
 		isOpen && asNotchPanel(bloomMode) !== null && NOTCH_PANELS.filter(panelAvailable).length > 1;
 
+	// Both sides of the status strip get equal width around the centered
+	// clock, so the notch must fit the clock plus twice the wider side. Widget
+	// widths vary (network speed especially), so they are measured rather than
+	// counted, whenever one of the three changes size. The width only grows
+	// during a hover, so a live label getting shorter doesn't make the notch
+	// jitter. Layout widths are unaffected by the notch scale. An open panel
+	// keeps the strip, with arrows by the clock.
+	const statusStripShown = bloomMode === "status" ? isHovered : isOpen;
+	measureStatusFit.current = () => {
+		if (!statusStripShown) return setStatusFitWidth(0);
+		// offsetWidth, not scrollWidth: an open tooltip card overflows its
+		// widget and must not widen the notch.
+		const side = Math.max(
+			leftWidgetsRef.current?.offsetWidth ?? 0,
+			rightWidgetsRef.current?.offsetWidth ?? 0
+		);
+		const clock = timeCenterRef.current?.offsetWidth ?? 0;
+		// The pill's 12px padding on each side, and a 10px gap to the clock; or
+		// the arrows (4px away, 18px wide), and 6px to them.
+		const gap = showPanelArrows ? 28 : 10;
+		const needed = Math.ceil(clock + 2 * (side + gap) + 24);
+		if (side > 0) setStatusFitWidth((width) => Math.max(width, needed));
+	};
+	useLayoutEffect(() => measureStatusFit.current(), [statusStripShown, showPanelArrows]);
+
 	// Close compact media player expansions when notch is unhovered or mode changes
 	useEffect(() => {
 		if (mediaLayout === "compact") {
@@ -4122,11 +4146,31 @@ function App() {
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
 	// these rectangles the window takes no clicks, whatever its click-through
-	// state. Sent before paint after every render, but only when the region
-	// changes.
+	// state. Measured before paint, only when something it is made of changes:
+	// the clock, the volume or a timer moving on never do. What fades out is
+	// let go when it is gone (see reportNotchRect).
+	const pillTarget = pillTargetRef.current;
+	const bubblesOffset = getDynamicWidth();
 	useLayoutEffect(() => {
 		if (isNotch) updateNotchRegion();
-	});
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [
+		isNotch,
+		pillTarget.x,
+		pillTarget.y,
+		pillTarget.width,
+		pillTarget.height,
+		bubblesOffset,
+		showMusicBubble,
+		showShelfBubble,
+		agentBubbleVisible,
+		shelfItems.length,
+		visibleUnread.length,
+		isHovered,
+		statusTooltip,
+		isVisible && settingsCornersEnabled
+	]);
+	useEffect(() => sendNotchRegion.dispose, [sendNotchRegion]);
 
 	// Every panel comes and goes the same way, and a failure inside one leaves the
 	// rest of the notch working.
@@ -4160,20 +4204,20 @@ function App() {
 			style={{ overflow: "hidden" }}
 		>
 			{/* Screen Corners (Top) */}
-			<AnimatePresence>
+			<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
 				{isVisible && settingsCornersEnabled && (
 					<>
 						<motion.div
 							className="screen-corner top-left"
 							initial={{ opacity: 0 }}
-							animate={{ opacity: 1, filter: "blur(0px)" }}
-							exit={{ opacity: 0, filter: "blur(10px)" }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
 						/>
 						<motion.div
 							className="screen-corner top-right"
 							initial={{ opacity: 0 }}
-							animate={{ opacity: 1, filter: "blur(0px)" }}
-							exit={{ opacity: 0, filter: "blur(10px)" }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
 						/>
 					</>
 				)}
@@ -4218,7 +4262,6 @@ function App() {
 						borderTopRightRadius: isImpacted ? 0 : 18,
 						borderBottomLeftRadius: isCalendarMode ? 28 : 18,
 						borderBottomRightRadius: isCalendarMode ? 28 : 18,
-						filter: isVisible ? "blur(0px)" : "blur(8px)",
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
 					onClick={(e) => {
@@ -4262,25 +4305,29 @@ function App() {
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.15 }}
 							>
-								{glowMode === "album" ? (
-									<AnimatePresence mode="wait">
-										<motion.img
-											key={albumArtUrl}
-											src={albumArtUrl ?? undefined}
-											alt=""
-											draggable={false}
-											initial={{ opacity: 0, scale: 1.1 }}
-											animate={{ opacity: 1, scale: 1.8 }}
-											exit={{ opacity: 0 }}
-											transition={{ duration: 0.3 }}
+								<div className="notch-glow-light">
+									{glowMode === "album" ? (
+										<AnimatePresence mode="wait">
+											{albumArtUrl && (
+												<motion.div
+													key={albumArtUrl}
+													className="notch-glow-art"
+													initial={{ opacity: 0, scale: 1.1 }}
+													animate={{ opacity: 1, scale: 1.8 }}
+													exit={{ opacity: 0 }}
+													transition={{ duration: 0.3 }}
+												>
+													<AmbientArt src={albumArtUrl} />
+												</motion.div>
+											)}
+										</AnimatePresence>
+									) : (
+										<div
+											className="notch-glow-color"
+											style={{ "--notch-glow-color": glowCss } as CSSProperties}
 										/>
-									</AnimatePresence>
-								) : (
-									<div
-										className="notch-glow-color"
-										style={{ "--notch-glow-color": glowCss } as CSSProperties}
-									/>
-								)}
+									)}
+								</div>
 							</motion.div>
 						)}
 					</AnimatePresence>
@@ -4569,7 +4616,7 @@ function App() {
 																/>
 																<div
 																	className="slider-progress-fill"
-																	style={{ width: `${displayVolume * 100}%` }}
+																	style={{ transform: `scaleX(${displayVolume})` }}
 																/>
 															</div>
 															<VolumeHighIcon size={14} style={{ opacity: 0.5 }} />
@@ -4626,9 +4673,9 @@ function App() {
 														showUpdatePulse ? (
 															<motion.div
 																key="update-pulse-view"
-																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
-																animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
+																initial={{ opacity: 0, scale: 0.95 }}
+																animate={{ opacity: 1, scale: 1 }}
+																exit={{ opacity: 0, scale: 1.05 }}
 																className="power-pulse-content"
 															>
 																<GreenDownArrowIcon />
@@ -4639,9 +4686,9 @@ function App() {
 														) : (
 															<motion.div
 																key="pulse-view"
-																initial={{ opacity: 0, scale: 0.95, filter: "blur(4px)" }}
-																animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-																exit={{ opacity: 0, scale: 1.05, filter: "blur(4px)" }}
+																initial={{ opacity: 0, scale: 0.95 }}
+																animate={{ opacity: 1, scale: 1 }}
+																exit={{ opacity: 0, scale: 1.05 }}
 																className="power-pulse-content"
 															>
 																{newRelease && <GreenDownArrowIcon />}
@@ -4691,7 +4738,7 @@ function App() {
 																  (searchWidget || statusWidgets.left.length > 0) ? (
 																	<motion.div
 																		key="left-widgets"
-																		ref={leftWidgetsRef}
+																		ref={watchLeft}
 																		className="passive-features-group"
 																		initial={{ opacity: 0 }}
 																		animate={{ opacity: 1 }}
@@ -4705,7 +4752,7 @@ function App() {
 															</div>
 
 															{/* Center - Time (always visible) */}
-															<div className="time-center" ref={timeCenterRef}>
+															<div className="time-center" ref={watchClock}>
 																<AnimatePresence>
 																	{showPanelArrows && (
 																		<motion.button
@@ -4797,7 +4844,7 @@ function App() {
 																			className="album-art-glow-wrapper"
 																			initial={{ opacity: 0, scale: 0.8 }}
 																			animate={{ opacity: 1, scale: 1 }}
-																			exit={{ opacity: 0, y: -20, scale: 0.8, filter: "blur(8px)" }}
+																			exit={{ opacity: 0, y: -20, scale: 0.8 }}
 																			transition={{ duration: 0.12 }}
 																		>
 																			{settingsAlbumArtEnabled &&
@@ -4874,7 +4921,7 @@ function App() {
 																		statusWidgets.right.length > 0) ? (
 																	<motion.div
 																		key="right-widgets"
-																		ref={rightWidgetsRef}
+																		ref={watchRight}
 																		className="passive-features-group"
 																		initial={{ opacity: 0 }}
 																		animate={{ opacity: 1 }}
@@ -5077,7 +5124,7 @@ function App() {
 											}}
 											initial={{ opacity: 0 }}
 											animate={{ opacity: 1 }}
-											exit={{ opacity: 0, filter: "blur(4px)", transition: { duration: 0.12 } }}
+											exit={{ opacity: 0, transition: { duration: 0.12 } }}
 											transition={{ duration: 0.2 }}
 										>
 											<DeviceArt
@@ -5118,7 +5165,6 @@ function App() {
 											animate={{ opacity: 1 }}
 											exit={{
 												opacity: 0,
-												filter: "blur(4px)",
 												transition: { duration: 0.1 }
 											}}
 											transition={{ type: "spring", stiffness: 400, damping: 30 }}

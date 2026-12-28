@@ -118,9 +118,9 @@
 	display: none;
 }
 /* The pill stays up as long as an agent works. Its motion advances in steps, about
-   30 a second: it looks the same as every frame of a fast monitor and costs half. */
+   15 a second: it reads the same as every frame of a fast monitor and costs little. */
 .agent-logo-wrap.is-working {
-	animation: agent-logo-working 3.6s steps(108) infinite;
+	animation: agent-logo-working 3.6s steps(54) infinite;
 }
 @keyframes agent-logo-working {
 	to {
@@ -194,7 +194,7 @@
 .agent-shine > span,
 .agent-shine > span > span {
 	display: block;
-	animation: agent-shine var(--agent-shine-period) steps(60) infinite;
+	animation: agent-shine var(--agent-shine-period) steps(30) infinite;
 }
 .agent-shine > span {
 	-webkit-mask-image: linear-gradient(110deg, transparent var(--agent-shine-start), #000 50%, transparent var(--agent-shine-end));

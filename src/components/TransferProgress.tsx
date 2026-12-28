@@ -55,7 +55,7 @@ export function TransferProgress({
 				<span className="transfer-bar" aria-hidden="true">
 					<span
 						className={percent === null ? "transfer-bar-fill indeterminate" : "transfer-bar-fill"}
-						style={percent === null ? undefined : { width: `${percent}%` }}
+						style={percent === null ? undefined : { transform: `scaleX(${percent / 100})` }}
 					/>
 				</span>
 			)}

@@ -109,13 +109,20 @@
 }
 
 .hud-face.is-filled {
+	overflow: hidden;
 	background: color-mix(in srgb, var(--bloom-text, white) 94%, var(--hud-inverse));
 	color: var(--hud-inverse);
-	/* Smooths the steps of the wheel and the keys. A drag moves it directly. */
-	transition: clip-path 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.hud-bar[data-held] .hud-face.is-filled {
+/* The level slides up while its face slides as much the other way, and so stays
+   in place. Smooths the steps of the wheel and the keys; a drag moves it directly. */
+.hud-face.is-filled,
+.hud-face.is-filled > .hud-face {
+	transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.hud-bar[data-held] .hud-face.is-filled,
+.hud-bar[data-held] .hud-face.is-filled > .hud-face {
 	transition: none;
 }
 

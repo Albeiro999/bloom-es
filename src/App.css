@@ -104,6 +104,8 @@ img {
 	flex-direction: column;
 	position: relative;
 	box-sizing: border-box;
+	/* What changes inside is laid out alone. Not `paint`: the flares stick out. */
+	contain: layout style;
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
 	font-family:
@@ -175,53 +177,6 @@ img {
 	position: relative;
 	display: block;
 	/* So block-level child behaves completely normally */
-}
-
-.marquee-content {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	font-size: 11px;
-	color: rgba(255, 255, 255, 0.9);
-	font-weight: 500;
-	white-space: nowrap;
-	width: max-content;
-	min-width: 100%;
-}
-
-.marquee-content.should-animate {
-	/* Use a nice easing for the hold at ends */
-	animation: marquee-scroll 8s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
-}
-
-@keyframes marquee-scroll {
-	0%,
-	15% {
-		transform: translateX(0);
-	}
-
-	85%,
-	100% {
-		transform: translateX(min(0px, calc(100cqw - 100%)));
-	}
-}
-
-.marquee-content .dot {
-	opacity: 0.4;
-	font-size: 8px;
-	flex-shrink: 0;
-}
-
-.marquee-content .title,
-.marquee-content .artist {
-	display: inline-block;
-	/* remove truncation so it can expand fully and scroll */
-	white-space: nowrap;
-}
-
-.marquee-content .artist {
-	opacity: 0.6;
 }
 
 .time-center {
@@ -667,9 +622,8 @@ img {
 	transform: scaleY(0.1);
 	opacity: 0.5;
 	will-change: transform;
-	transition:
-		transform 90ms linear,
-		opacity 0.3s ease;
+	/* The levels arrive 30 times a second: in between there is nothing to draw. */
+	transition: opacity 0.3s ease;
 }
 
 .visualizer-horizontal.is-playing .bar-horizontal {
@@ -819,54 +773,6 @@ img {
 
 .clickable:hover {
 	opacity: 0.7;
-}
-
-/* Volume Blob Styles */
-.volume-blob-container {
-	filter: drop-shadow(0 0 20px rgba(168, 85, 247, 0.5));
-}
-
-.volume-blob-wrapper {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.volume-blob {
-	filter: blur(0.5px);
-}
-
-.volume-blob-glow {
-	filter: blur(8px);
-}
-
-.volume-blob-body {
-	filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.6));
-}
-
-/* Floating particles */
-.volume-particles {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	pointer-events: none;
-}
-
-.volume-particle {
-	position: absolute;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle,
-		rgba(255, 255, 255, 0.8) 0%,
-		rgba(168, 85, 247, 0.4) 70%,
-		transparent 100%
-	);
-	filter: blur(1px);
 }
 
 .screen-corner {
@@ -1562,8 +1468,15 @@ img {
 	display: inline-block;
 }
 
-.premium-title.marquee {
-	animation: marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+/* A long title passes twice and rests; the pointer over it brings it back. */
+.premium-title.marquee,
+.cmp-marquee {
+	animation: marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) 2;
+}
+
+:is(.premium-title-wrap, .cmp-marquee-wrap):hover > :is(.marquee, .cmp-marquee) {
+	animation-name: marquee-scroll-again;
+	animation-iteration-count: infinite;
 }
 
 @keyframes marquee-scroll {
@@ -1667,12 +1580,14 @@ img {
 .slider-progress-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 3px;
 	pointer-events: none;
-	transition: width 0.1s ease-out;
+	transform-origin: left;
+	transition: transform 0.1s ease-out;
 }
 
 .premium-slider {
@@ -1723,21 +1638,6 @@ img {
 	opacity: 1 !important;
 }
 
-.glow-cursor {
-	pointer-events: none;
-	position: absolute;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle,
-		rgba(255, 255, 255, 0.8) 0%,
-		rgba(168, 85, 247, 0.4) 70%,
-		transparent 100%
-	);
-	filter: blur(1px);
-}
-
 /* Ambient Glow Behind Notch content */
 .notch-ambient-glow {
 	position: absolute;
@@ -1751,16 +1651,27 @@ img {
 	border-radius: 0 0 18px 18px;
 }
 
-.notch-ambient-glow img {
+/* Pulses with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
+.notch-glow-light {
+	width: 100%;
+	height: 100%;
+}
+
+.notch-ambient-glow[data-reactive] .notch-glow-light {
+	opacity: var(--notch-glow-level, 1);
+}
+
+.notch-glow-art,
+.notch-glow-art canvas {
+	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: blur(30px) saturate(1.5);
 }
 
 /* The artwork's colour comes from the cover, on the left, and leaves the text
    on the notch's own colour. */
-.notch-ambient-glow:has(img)::after {
+.notch-ambient-glow:has(canvas)::after {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -1772,7 +1683,7 @@ img {
 	);
 }
 
-.light-mode .notch-ambient-glow:has(img)::after {
+.light-mode .notch-ambient-glow:has(canvas)::after {
 	background: linear-gradient(
 		100deg,
 		color-mix(in srgb, var(--notch-bg) 55%, transparent) 0%,
@@ -1791,11 +1702,6 @@ img {
 		color-mix(in srgb, var(--notch-glow-color) 24%, transparent) 55%,
 		transparent 100%
 	);
-}
-
-/* Pulse with the music: App.tsx writes --notch-glow-level (0.35 to 1). */
-.notch-ambient-glow[data-reactive] {
-	filter: opacity(var(--notch-glow-level, 1));
 }
 
 
@@ -2246,10 +2152,6 @@ img {
 	border-top: 1px solid var(--bloom-border);
 }
 
-.light-mode .marquee-content {
-	color: var(--bloom-text);
-}
-
 .light-mode .music-controls svg,
 .light-mode .notch-status-icons svg,
 .light-mode .weather-notch svg {
@@ -2357,11 +2259,8 @@ img {
 	display: inline-block;
 }
 
-.cmp-marquee {
-	animation: cmp-marquee-scroll var(--scroll-duration, 8s) cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
-}
-
-@keyframes cmp-marquee-scroll {
+/* The same, by another name: that is what starts it over. */
+@keyframes marquee-scroll-again {
 	0%,
 	12% {
 		transform: translateX(0);
@@ -2479,12 +2378,14 @@ img {
 .cmp-track-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 2px;
 	pointer-events: none;
-	transition: width 0.1s linear;
+	transform-origin: left;
+	transition: transform 0.1s linear;
 }
 
 .cmp-seek {
@@ -2542,12 +2443,14 @@ img {
 .cmp-volume-fill {
 	position: absolute;
 	left: 0;
+	width: 100%;
 	top: 0;
 	height: 100%;
 	background: var(--bloom-text, white);
 	border-radius: 2px;
 	pointer-events: none;
-	transition: width 0.1s ease-out;
+	transform-origin: left;
+	transition: transform 0.1s ease-out;
 }
 
 .cmp-volume-slider {
