@@ -70,6 +70,7 @@ let hour = "inicio";
 let planted: string[] = [];
 let growing = false;
 let grown = 0;
+let grew = 0;
 
 /** The whole catalog, drawn while the visitor is still a few hours away. */
 async function growGarden() {
@@ -141,7 +142,11 @@ function draw() {
 	const near = ids[way.to] === last.id;
 	const wanted =
 		near && planted.length ? (way.from === way.to ? 1 : smooth((way.share - 0.3) / 0.5)) : 0;
-	grown = still ? wanted : grown + Math.max(-0.05, Math.min(0.012, wanted - grown));
+	// By the clock and not by the frames: a processor alone draws fewer.
+	const time = performance.now();
+	const step = Math.min(8, (time - grew) / 16.7);
+	grew = time;
+	grown = still ? wanted : grown + Math.max(-0.05 * step, Math.min(0.012 * step, wanted - grown));
 	if (ids.indexOf(hour) > 3) void growGarden();
 
 	// At the start the peaks rest just under the eyes; then the mountain goes down.
@@ -191,8 +196,9 @@ if (still) {
 	let place = -1;
 	const loop = (time: number) => {
 		requestAnimationFrame(loop);
-		// While the page moves, as often as the screen can; at rest, some 60 times a second.
-		if (scrollY === place && time - drawn < 12) return;
+		// While the page moves, as often as the screen can; at rest, some 60 times a second,
+		// or half without a graphics card.
+		if (scrollY === place && time - drawn < (world?.soft ? 30 : 12)) return;
 		drawn = time;
 		place = scrollY;
 		draw();

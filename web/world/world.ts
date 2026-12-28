@@ -73,15 +73,17 @@ const spring = (x: number) =>
 	x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-6.2 * x) * Math.cos(7.4 * x);
 
 export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
-	const gl = canvas.getContext("webgl2", {
-		alpha: false,
+	const wish = { alpha: false, powerPreference: "high-performance" } as const;
+	const card = canvas.getContext("webgl2", {
+		...wish,
 		antialias: true,
-		// Without a graphics card this would crawl: better a still picture.
-		failIfMajorPerformanceCaveat: true,
-		powerPreference: "high-performance"
+		failIfMajorPerformanceCaveat: true
 	});
-	// Firefox ignores that option, but it says who draws.
-	if (!gl || /basic render|llvmpipe|swiftshader/i.test(gl.getParameter(gl.RENDERER))) return null;
+	const gl = card ?? canvas.getContext("webgl2", { ...wish, antialias: false });
+	if (!gl) return null;
+	// No graphics card, or a browser told not to use it: the processor draws, with fewer
+	// pixels and less often. Firefox ignores that option, but it says who draws.
+	const soft = !card || /basic render|llvmpipe|swiftshader/i.test(gl.getParameter(gl.RENDERER));
 
 	const backdrop = createBackdrop(gl, [1, 2]);
 	const glass = createGlass(gl, { scene: SCENE, symbol: SYMBOL });
@@ -95,7 +97,7 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 	// edges need several samples per pixel, which a texture cannot have.
 	const sharp = gl.createFramebuffer();
 	const [ink, depth] = [gl.createRenderbuffer(), gl.createRenderbuffer()];
-	const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+	const samples = soft ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
 	const buffer = (kept: WebGLRenderbuffer, format: number, attachment: number) => {
 		gl.bindRenderbuffer(gl.RENDERBUFFER, kept);
 		gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
@@ -118,7 +120,7 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 
 	let [width, height] = [0, 0];
 	// Sharp on a good computer; it gives up detail before it gives up smoothness.
-	let quality = Math.min(devicePixelRatio, 1.5);
+	let quality = soft ? 0.6 : Math.min(devicePixelRatio, 1.5);
 	/** The size of the view, in pixels of the page. */
 	let [wide, tall] = [innerWidth, innerHeight];
 	const resize = (viewWidth: number, viewHeight: number) => {
@@ -298,6 +300,9 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 	const started = performance.now();
 	let last = started;
 	let slow = 0;
+	// Until where it gives up detail, what a slow frame is, in milliseconds, and how many
+	// in a row it bears.
+	const [least, late, lost, patience] = soft ? [0.35, 60, 2000, 8] : [0.65, 40, 200, 24];
 	const paint = (moment: Moment, time: number, born: number) => {
 		gl.bindVertexArray(screenful);
 		gl.viewport(0, 0, width, height);
@@ -390,6 +395,7 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 	const now = () => (still ? 0 : (performance.now() - started) / 1000);
 	let shown: Moment | undefined;
 	return {
+		soft,
 		/** Changes the program of the first flower. */
 		show(look: FlowerLook) {
 			coming = look;
@@ -406,11 +412,14 @@ export function createWorld(canvas: HTMLCanvasElement, still: boolean) {
 			const at = performance.now();
 			// Several slow frames in a row: fewer pixels from now on. An iPhone saving
 			// battery draws 30 a second however little there is to draw.
-			slow = at - last > 40 && at - last < 200 ? slow + 1 : Math.max(0, slow - 0.5);
+			const took = at - last;
+			slow = took > late && took < lost ? slow + 1 : Math.max(0, slow - 0.5);
 			last = at;
-			if (slow > 24 && quality > 0.7) {
-				quality = Math.max(0.65, quality * 0.8);
+			if (slow > patience) {
 				slow = 0;
+				if (quality > least) quality = Math.max(least, quality * 0.8);
+				// Not even so: the still page is better than a slide show.
+				else if (soft && took > 160) gl.getExtension("WEBGL_lose_context")?.loseContext();
 			}
 			resize(canvas.clientWidth, canvas.clientHeight);
 			const follow = still ? 0 : 0.07;
