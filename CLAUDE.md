@@ -3,7 +3,7 @@
 Fecha: 2026-12-01. Dueño: Albeiro (GitHub `Albeiro999`, Bolivia). Habla en español con voseo, tono humano y simple.
 
 ## Qué es esto
-Fork **en español** de `little-systems/bloom` (v3.10.2, base a62c3d7, GPL-3.0). Bloom es una app **solo Windows** (Tauri v2: backend Rust con crate `windows` 0.61 + frontend React 19/TypeScript, Vite, Bun) que reemplaza la barra de tareas por un Dock + notch/"Island". Ventanas: main/notch, dock, overlay, settings. Ajustes en `%APPDATA%/bloom/settings.json` (claves `bloom-*`).
+Fork **en español** de `little-systems/bloom` (v3.10.2 → 3.11+, base a62c3d7, GPL-3.0). Bloom es una app **solo Windows** (Tauri v2: backend Rust con crate `windows` 0.62 + frontend React 19/TypeScript, Vite, Bun) que reemplaza la barra de tareas por un Dock + notch/"Island". Ventanas: main/notch, dock, overlay, settings. Ajustes en `%APPDATA%/com.sehaz.bloom/settings.json` (claves `bloom-*`).
 
 Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial huérfano). Remoto git local se llama `es`.
 
@@ -25,7 +25,7 @@ Repo del usuario: https://github.com/Albeiro999/bloom-es (rama `main`, historial
 - Se quedan: `src/`, `src-tauri/`, `integrations/` (el backend las incluye con `include_str!`), `public/` usado, los HTML, configs, `scripts/i18n-*`, `scripts/i18n.test.ts`, `scripts/bump-version.mjs`, `docs/TRANSLATION_REFERENCE.md` (lo revisa el CI), `TRANSLATING.md`, `SETTINGS.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `LICENSE`.
 
 ## Decisiones
-- Compilar solo con GitHub Actions (windows-latest): la PC de Albeiro no tiene Rust/Bun/VS Build Tools.
+- Compilar localmente en la PC de Albeiro (Windows 11, Rust 1.95.0, Bun 1.4.0, VS Build Tools, con `src-tauri/.cargo/config.toml` en `jobs = 4` para evitar picos de memoria/BSOD — compilar siempre de a uno) y para releases usar GitHub Actions (`windows-latest`).
 - Se quitaron todos los workflows y dependabot de upstream, para que el repo solo ejecute `build-es.yml`.
 - Fallback de idioma: inglés. Texto nativo (bandeja, diálogos) vía `src-tauri/src/i18n.rs` (`native_text`).
 - Windows Defender marca el zip como `Trojan:Script/Wacatac.B!ml`: falso positivo heurístico (instalador NSIS sin firmar). Se le explicó; usar el `.exe` ya extraído.
@@ -63,7 +63,14 @@ En la PC de Albeiro (Windows 11, tiene Rust, Bun y Build Tools) también se corr
 - El proxy del sandbox bloquea crear forks/repos y escribir ajustes del repo vía API (403); eso se hizo desde la UI de GitHub.
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
-## Pendiente para más adelante
-1. Aviso azul de Windows (el instalador no está firmado). SignPath no sirve: a una versión modificada de otro programa la firma solo si el original publica instaladores firmados y el repositorio es un fork visible del suyo (https://signpath.org/terms.html, leído el 2026-12-28). La salida es la tienda de Microsoft, como paquete MSIX.
-2. Dock e Isla en todos los monitores.
-3. Actualización automática propia (necesita guardar una clave secreta en GitHub).
+## Pendiente y Plan Maestro Unificado (225 mejoras aprobadas)
+1. **Aviso azul / SmartScreen (SIN Microsoft Store):** Albeiro **descartó la Microsoft Store / MSIX** (`C-20` excluido). SignPath tampoco aplica (versión modificada sin instaladores upstream firmados). La ruta aprobada sin Store es: **Certum Open Source Code Signing** (`B-104`) + **WinGet** (`B-105`) + **Portable ZIP / Scoop** (`B-106`) + **SLSA L2 / SHA256SUMS / VirusTotal** (`B-107`) + **WDSI** (`C-68`) + **Auto-updater Minisign** (`C-47`) + **Trust Bar & SmartScreen Drawer en `web/`** (`B-108`).
+2. **Plan Unificado de 225 mejoras (`C-1..C-116` sin `C-20` + `B-01..B-110`):** aprobado completo por Albeiro. Referencias locales (excluidas de git en `.claude/`):
+   - `.claude/plan-225/MASTER_PLAN_225.md` — catálogo completo por fases y carriles disjuntos.
+   - `.claude/plan-225/TRACKER.md` — estado de avance por lote y worktree.
+   - `.claude/plan-225/bloom_plus_plan_unificado_225.html` — vista interactiva completa.
+   - `~/.claude/projects/C--dev-bloom-es/listado-de-mejoras/listado/datos.json` — detalle técnico extra por número `n` para los ítems `C-*`.
+3. **Skills y modo de trabajo óptimos para este repo:**
+   - Base: **Opus 5.6 (`medium`) + skill `orquestador-opus5-6`** (`haiku-reader`, `sonnet-coder`, `opus-specialist`). Escalar a `/effort high` solo en `C-9` (sync upstream), bugs Win32/COM/OLE (`B-01..03`, `B-11..13`), arquitectura `B-43`/`B-36`/`B-21`/`C-113` y seguridad `C-47`/`B-82..85`.
+   - Skills activas por especialidad: `vercel-react-best-practices`, `vercel-composition-patterns`, `design-system`, `ui-ux-pro-max`, `ponytail-review`, `handoff`, `claude-security`, `hallmark` (solo `web/`). **No usar `tailwind-design-system`** (la app usa CSS nativo) ni mezclar `cavecrew` con `orquestador-opus5-6`.
+   - En sesiones paralelas, usar **`git worktree`** bajo `.wt/<carril>` (ya excluido en `.git/info/exclude`), respetar el límite de **cero compilaciones `cargo` simultáneas** entre chats, y **nunca hacer `git push`** sin el sí de Albeiro.
