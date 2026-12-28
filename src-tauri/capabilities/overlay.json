@@ -1,0 +1,16 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "overlay",
+	"description": "The volume and brightness bars, the welcome and the updates",
+	"windows": [
+		"overlay",
+		"overlay-*"
+	],
+	"permissions": [
+		"core:event:default",
+		"core:app:allow-version",
+		"core:window:allow-show",
+		"core:window:allow-hide",
+		"autostart:default"
+	]
+}

@@ -1,0 +1,15 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "dock",
+	"description": "The Dock: takes the keyboard for its menus and draws at its own size",
+	"windows": [
+		"dock",
+		"dock-*"
+	],
+	"permissions": [
+		"core:event:default",
+		"core:window:allow-is-visible",
+		"core:window:allow-set-focus",
+		"core:webview:allow-set-webview-zoom"
+	]
+}
