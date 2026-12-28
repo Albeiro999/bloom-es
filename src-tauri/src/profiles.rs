@@ -148,6 +148,7 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-weather-city",
         "bloom-weather-lat",
         "bloom-weather-lon",
+        "bloom-weather-ip-allowed",
     ];
     key.starts_with("bloom-")
         && !key.starts_with("bloom-profile")
