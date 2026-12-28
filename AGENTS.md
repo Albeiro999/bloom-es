@@ -63,4 +63,4 @@ Run from the repo root unless noted. Bun 1.4.0, Rust 1.95.0 (pinned in `rust-too
 
 - The app hides the native Windows taskbar and registers AppBars while running. Any new exit/restart path must restore the taskbar and unregister AppBars, like the tray menu in `main.rs` does. A marker file restores it after a crash
 - The `windows` crate is pinned to 0.62 with an explicit feature list in `Cargo.toml`; add features there when using new Win32 APIs
-- Commits follow conventional commits (`feat:`, `fix:`); the notes of a release are `NOVEDADES.md`, rewritten for each one. A push to `plus` publishes `v<version>` once: to publish again, `bun run bump` first
+- Commits follow conventional commits (`feat:`, `fix:`); the notes of a release are `NOVEDADES.md`, rewritten for each one, first in English and then in Spanish. `README.md` is in English and `README.es.md` in Spanish: change both. A push to `plus` publishes `v<version>` once: to publish again, `bun run bump` first

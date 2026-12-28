@@ -4,105 +4,113 @@
 
 # Bloom Plus
 
-**Un Dock y una Isla para Windows 11. En español, liviano y a tu gusto.**
+**A Dock and an Island for Windows 11. Lightweight, and set up your way.**
 
-[![Descargar](https://img.shields.io/badge/Descargar-Bloom%20Plus-7c4dff?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases/latest)
-[![Versión](https://img.shields.io/github/v/release/Albeiro999/bloom-es?label=versi%C3%B3n&style=for-the-badge&color=2f7fe0)](https://github.com/Albeiro999/bloom-es/releases/latest)
-[![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-1f9d4d?style=for-the-badge)](LICENSE)
+**English** · [Español](README.es.md)
 
-<a href="https://albeiro999.github.io/bloom-es/"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/web.webp" alt="Un día con Bloom Plus: la Isla da los buenos días, los programas son flores de vidrio y al final amanece un jardín con las 501" /></a>
+[![Download](https://img.shields.io/badge/Download-Bloom%20Plus-7c4dff?style=for-the-badge)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![Version](https://img.shields.io/github/v/release/Albeiro999/bloom-es?label=version&style=for-the-badge&color=2f7fe0)](https://github.com/Albeiro999/bloom-es/releases/latest)
+[![License](https://img.shields.io/badge/license-GPL--3.0-1f9d4d?style=for-the-badge)](LICENSE)
 
-### [Probalo en la web, sin instalar nada](https://albeiro999.github.io/bloom-es/)
+<a href="https://albeiro999.github.io/bloom-es/"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/web.webp" alt="A day with Bloom Plus: the Island says good morning, apps are glass flowers, and a garden with all 501 of them blooms at the end" /></a>
 
-El Dock, la Isla y los Ajustes de verdad, funcionando en tu navegador.
+### [Try it on the web, nothing to install](https://albeiro999.github.io/bloom-es/)
+
+The real Dock, Island and Settings, running in your browser. The page is in Spanish for now.
 
 </div>
 
-Bloom Plus reemplaza la barra de tareas de Windows por un **Dock** y suma una **Isla** arriba de la pantalla, con tu música, el clima, los controles rápidos y lo que esté pasando en ese momento.
+Bloom Plus replaces the Windows taskbar with a **Dock** and adds an **Island** at the top of the screen, with your music, the weather, quick controls and whatever is going on at the moment.
 
-Es minimalista a propósito: **las funciones nuevas vienen apagadas** y prendés solo las que quieras, desde **Ajustes → Novedades** o en la pestaña de cada una.
+It is minimal on purpose: **new features come turned off**, and you turn on only the ones you want, from **Settings → What's new** or in the tab of each one.
 
-## ⬇️ Descargar e instalar
+## ⬇️ Download and install
 
-1. Descargá **[la última versión](https://github.com/Albeiro999/bloom-es/releases/latest)**: el archivo `Bloom-Plus_…_x64-setup.exe`, en *Assets*.
-2. Abrilo y seguí los pasos. Si ya tenías Bloom, dejá marcada **No desinstalar**: se instala encima y **conserva tus ajustes**.
-3. Si Windows muestra **"Windows protegió tu PC"**, tocá **Más información → Ejecutar de todas formas**. Aparece porque el instalador no tiene firma digital paga; en la página de la descarga está su huella SHA-256 por si querés comprobarlo.
+1. Download **[the latest version](https://github.com/Albeiro999/bloom-es/releases/latest)**: the file `Bloom-Plus_…_x64-setup.exe`, under *Assets*.
+2. Open it and follow the steps. If you already had Bloom, leave **Do not uninstall** selected: it installs over it and **keeps your settings**.
+3. If Windows shows **"Windows protected your PC"**, choose **More info → Run anyway**. It appears because the installer has no paid digital signature; its SHA-256 hash is on the download page if you want to check it.
 
-Necesitás Windows 10 u 11 de 64 bits. Cuando sale una versión nueva, Bloom te avisa en la Isla.
+You need 64-bit Windows 10 or 11. When a new version comes out, Bloom lets you know in the Island.
 
-## 🌸 Cada programa, su propia flor
+## 🌍 Languages
 
-<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/flores.jpg" alt="Íconos de Bloom: cada programa es una flor con sus colores y su símbolo" /></div>
+Bloom Plus is complete in **English** and **Spanish**, and partly translated into French, Italian and Russian: whatever is missing shows in English. You choose the language on the welcome screen or in **Settings → General**.
 
-Los íconos estilo Bloom dejan de ser todos iguales: hay **501 flores dibujadas, una para cada programa**, con sus colores y su símbolo. Si el tuyo no está en la lista, Bloom toma los colores de su ícono real. Hay cuatro acabados (color, porcelana, noche y plata) y, con clic derecho en el Dock → **Cambiar flor**, elegís vos el símbolo y el color.
+Want to help with yours? Start with [TRANSLATING.md](TRANSLATING.md).
 
-## 🏝️ La Isla
+## 🌸 Every app, its own flower
 
-<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/isla.webp" alt="Paneles de la Isla: centro de control, calendario, portapapeles y música" /></div>
+<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/flores.jpg" alt="Bloom icons: every app is a flower with its own colors and symbol" /></div>
 
-- **Centro de control:** volumen y brillo en barras grandes, salida de audio, Wi-Fi, Bluetooth y los botones que elijas (silenciar el micrófono, mantener despierta la PC, modo oscuro de Windows, captura, bloquear…).
-- **Música:** carátula, controles, visualizador y la **letra sincronizada**.
-- **Calendario** con **recordatorios que entienden cómo hablás** ("mañana a las 6 llamar a Ana", "todos los días a las 8 y a las 20 tomar la pastilla"), temporizador y Pomodoro.
-- **Clima** con los Andes de fondo, por horas y por días.
-- **Saludo del día:** la primera vez de cada día que usás la PC, la Isla te muestra el clima y lo que tenés anotado para hoy.
-- **Notas rápidas**, **historial del portapapeles** (ignora lo que copian los gestores de contraseñas) y **estante** para dejar archivos a mano.
-- **Capturas:** al hacer una, la Isla te deja copiar el texto de la imagen, guardarla o arrastrarla a otro programa.
-- **Punto de privacidad:** naranja si algo usa el micrófono, verde si usa la cámara.
-- **Brillo** con el color de tu fondo de pantalla (también Wallpaper Engine) o de la canción, que puede latir con la música.
+Bloom-style icons no longer look all the same: there are **501 hand-drawn flowers, one for each app**, with its colors and its symbol. If yours isn't on the list, Bloom takes the colors from its real icon. There are four finishes (color, porcelain, night and silver) and, by right-clicking in the Dock → **Change flower**, you pick the symbol and the color yourself.
 
-## 🔎 El Buscador
+## 🏝️ The Island
 
-<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/buscador.webp" alt="El Buscador de Bloom" /></div>
+<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/isla.webp" alt="Island panels: Control Center, calendar, clipboard and music" /></div>
 
-**Alt + Espacio** y escribís: programas, ventanas abiertas, archivos, ajustes de Windows, cuentas ("15% de 200"), conversiones, temporizadores, recordatorios y acciones como bloquear, suspender o apagar. Aprende lo que más usás, y todo se maneja con el teclado.
+- **Control Center:** volume and brightness in large bars, audio output, Wi-Fi, Bluetooth and the buttons you choose (mute the microphone, keep the PC awake, Windows dark mode, screenshot, lock…).
+- **Music:** album art, controls, visualizer and **synced lyrics**.
+- **Calendar** with **reminders that understand the way you talk** ("call Ana tomorrow afternoon", "take the pill every day at 8 am and at 8 pm"), a timer and Pomodoro.
+- **Weather** with the Andes in the background, by hour and by day.
+- **Daily greeting:** the first time you use the PC each day, the Island shows you the weather and what you have written down for today.
+- **Quick notes**, **clipboard history** (it ignores what password managers copy) and a **shelf** to keep files at hand.
+- **Screenshots:** when you take one, the Island lets you copy the text in the image, save it or drag it to another app.
+- **Privacy dot:** orange if something is using the microphone, green if it is using the camera.
+- **Glow** in the color of your wallpaper (Wallpaper Engine too) or of the song, which can pulse with the music.
 
-## 🚢 El Dock
+## 🔎 Search
 
-<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/bloom-plus.webp" alt="El mouse recorre el Dock y abre la Isla" /></div>
+<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/buscador.webp" alt="Bloom's Search" /></div>
 
-- **Lupa** al pasar el mouse, rebote al abrir un programa y vistas previas de las ventanas.
-- **Carpetas en abanico**, **grupos de apps** que se abren juntas, papelera que se vacía desde el Dock.
-- **Insignias de no leídos** en WhatsApp, Discord y el correo.
-- **Modo concentración** y **perfiles automáticos** según la hora o el programa que estés usando.
-- Soltá un archivo sobre un programa y se abre con él. Si uno se cuelga, lo finalizás desde su menú.
+Press **Alt + Space** and type: apps, open windows, files, Windows settings, math ("15% of 200"), conversions, timers, reminders and actions such as lock, sleep or shut down. It learns what you use most, and everything works from the keyboard.
 
-## ⌨️ Atajos
+## 🚢 The Dock
 
-| Tecla | Qué hace |
+<div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/bloom-plus.webp" alt="The pointer moves along the Dock and opens the Island" /></div>
+
+- **Magnifier** as the pointer passes over, a bounce when an app opens, and window previews.
+- **Folders that fan out**, **app groups** that open together, and a Recycle Bin you can empty from the Dock.
+- **Unread badges** on WhatsApp, Discord and mail.
+- **Focus mode** and **automatic profiles** based on the time or the app you are using.
+- Drop a file on an app and it opens with it. If one stops responding, you can end it from its menu.
+
+## ⌨️ Shortcuts
+
+| Key | What it does |
 |---|---|
-| `Alt` + `Espacio` | Abre el Buscador (podés cambiarlo; si otro programa ya lo usa, Bloom toma uno libre) |
-| `Win` + `1` … `9` | Abre o trae al frente ese programa del Dock |
-| Rueda sobre la Isla | Cambia de panel |
+| `Alt` + `Space` | Opens Search (you can change it; if another app already uses it, Bloom takes a free one) |
+| `Win` + `1` … `9` | Opens that app in the Dock or brings it to the front |
+| Wheel over the Island | Switches panels |
 
-## 🔒 Privacidad
+## 🔒 Privacy
 
-Bloom no tiene cuentas, anuncios ni telemetría. Solo se conecta a internet para lo que ves:
+Bloom has no accounts, ads or telemetry. It only goes online for what you see:
 
-- **Clima:** [Open-Meteo](https://open-meteo.com), y [GeoJS](https://www.geojs.io) o [ipapi.co](https://ipapi.co) para ubicarte si no elegiste ciudad.
-- **Letra de las canciones** (si la prendés): [LRCLIB](https://lrclib.net), con el título, el artista y la duración.
-- **Versión nueva:** consulta las descargas de este repositorio en GitHub.
+- **Weather:** [Open-Meteo](https://open-meteo.com), and [GeoJS](https://www.geojs.io) or [ipapi.co](https://ipapi.co) to find where you are if you haven't chosen a city.
+- **Song lyrics** (if you turn them on): [LRCLIB](https://lrclib.net), with the title, the artist and the length.
+- **New version:** it checks this repository's downloads on GitHub.
 
-Tus notas, recordatorios y búsquedas quedan en tu PC, y no se incluyen al exportar los ajustes.
+Your notes, reminders and searches stay on your PC, and they are not included when you export your settings.
 
-## La versión clásica
+## The classic version
 
-¿Preferís el Bloom original, en español y sin funciones nuevas? Descargá **[Bloom 3.10.2 en español](https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20)** (código en la rama [`main`](https://github.com/Albeiro999/bloom-es/tree/main)). Se instala una sola de las dos.
+Prefer the original Bloom, in Spanish and without the new features? Download **[Bloom 3.10.2 in Spanish](https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20)** (code in the [`main`](https://github.com/Albeiro999/bloom-es/tree/main) branch). Only one of the two can be installed at a time.
 
-## 💻 Compilarlo vos
+## 💻 Build it yourself
 
-Con [Rust](https://rustup.rs/), [Bun](https://bun.sh/) y las herramientas de C++ de Visual Studio:
+With [Rust](https://rustup.rs/), [Bun](https://bun.sh/) and the Visual Studio C++ tools:
 
 ```bash
 git clone -b plus https://github.com/Albeiro999/bloom-es.git
 cd bloom-es
 bun install
-bun run tauri dev      # probar
-bun run tauri build    # crear el instalador
-bun run web            # la página web, en http://localhost:1440
+bun run tauri dev      # try it
+bun run tauri build    # create the installer
+bun run web            # the web page, at http://localhost:1440
 ```
 
-## ❤️ Créditos
+## ❤️ Credits
 
-Bloom fue creado por **[sehaz](https://github.com/SehajveerSingh2005)** y [little-systems](https://github.com/little-systems/bloom); si te gusta, [invitale un café](https://buymeacoffee.com/sehaz). Bloom Plus es de **[Albeiro999](https://github.com/Albeiro999)**.
+Bloom was created by **[sehaz](https://github.com/SehajveerSingh2005)** and [little-systems](https://github.com/little-systems/bloom); if you like it, [buy them a coffee](https://buymeacoffee.com/sehaz). Bloom Plus is by **[Albeiro999](https://github.com/Albeiro999)**.
 
-Licencia [GPL-3.0](LICENSE), la misma del proyecto original. Los símbolos de los íconos son dibujos propios; las marcas son de sus dueños.
+[GPL-3.0](LICENSE) license, the same as the original project. The icon symbols are original drawings; trademarks belong to their owners.
