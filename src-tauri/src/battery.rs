@@ -2,7 +2,6 @@
 //! full, the power mode and the battery's health, as the taskbar's battery
 //! icon and Windows' battery settings report them.
 
-use crate::utils::ComGuard;
 use serde::Serialize;
 use windows::core::w;
 use windows::Devices::Power::Battery;
