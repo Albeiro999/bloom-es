@@ -64,6 +64,6 @@ En la PC de Albeiro (Windows 11, tiene Rust, Bun y Build Tools) también se corr
 - Los artefactos de Actions se descargaron en la PC de Albeiro con PowerShell, no desde el sandbox.
 
 ## Pendiente para más adelante
-1. Firma del instalador (SignPath, gratis para código abierto): la tiene que pedir Albeiro. Sin firma, Windows muestra el aviso azul.
+1. Aviso azul de Windows (el instalador no está firmado). SignPath no sirve: a una versión modificada de otro programa la firma solo si el original publica instaladores firmados y el repositorio es un fork visible del suyo (https://signpath.org/terms.html, leído el 2026-12-28). La salida es la tienda de Microsoft, como paquete MSIX.
 2. Dock e Isla en todos los monitores.
 3. Actualización automática propia (necesita guardar una clave secreta en GitHub).
