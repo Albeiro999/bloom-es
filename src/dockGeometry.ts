@@ -56,6 +56,12 @@ export function barBox(
 	};
 }
 
+/** The box of the bar with `by` px more on the side of the desktop. */
+export function growBar(rect: RegionRect, side: DockSide, by: number): RegionRect {
+	if (side === "bottom") return { ...rect, y: rect.y - by, height: rect.height + by };
+	return { ...rect, x: side === "left" ? rect.x : rect.x - by, width: rect.width + by };
+}
+
 /** A box of the bar, up to the edge of the screen: the pointer thrown against it gets there. */
 export function reachEdge(rect: RegionRect, side: DockSide, { width, height }: Size): RegionRect {
 	if (side === "bottom") return { ...rect, height: height - rect.y };
