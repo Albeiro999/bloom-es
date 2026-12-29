@@ -12,6 +12,8 @@ pub const IN_USE: &str = "ERR_IN_USE";
 pub const NOT_FOUND: &str = "ERR_NOT_FOUND";
 pub const ACCESS_DENIED: &str = "ERR_ACCESS_DENIED";
 pub const BUSY: &str = "ERR_BUSY";
+/// Something else has that name already.
+pub const EXISTS: &str = "ERR_EXISTS";
 /// The window belongs to a program with more rights than Bloom.
 pub const UIPI_ELEVATED: &str = "ERR_UIPI_ELEVATED";
 

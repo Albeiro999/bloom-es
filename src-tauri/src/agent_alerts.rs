@@ -1,4 +1,5 @@
 //! Local, opt-in agent notifications. The bridge accepts data only, never commands.
+use crate::local_http::{read_request, respond, BAD_REQUEST, NOT_FOUND};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -12,7 +13,6 @@ use std::{
 use tauri::{Manager, State};
 
 const MAX_BODY: usize = 4096;
-const MAX_HEADERS: usize = 4096;
 const HOOK_SCRIPT: &str = include_str!("../../integrations/agent-hook.ps1");
 const OPENCODE_PLUGIN: &str = include_str!("../../integrations/opencode-bloom.js");
 const OPENCODE_PLUGIN_V1: &str = include_str!("../../integrations/legacy/opencode-bloom-v1.js");
@@ -507,8 +507,10 @@ fn native_hook_command(exe: &Path, agent: &str) -> Option<String> {
 
 /// Whether a command is Bloom as a hook, wherever it was when it was installed.
 fn is_native_hook(command: &str, agent: &str) -> bool {
-    let ending = format!("/bloom.exe --agent-hook {agent}");
-    command.to_ascii_lowercase().ends_with(&ending)
+    let command = command.to_ascii_lowercase();
+    ["--agent-hook", "--agent-ask"]
+        .iter()
+        .any(|mode| command.ends_with(&format!("/bloom.exe {mode} {agent}")))
 }
 
 /// What a hook of `agent` has to tell, from the event it received. Follows
@@ -552,35 +554,121 @@ fn hook_alert(agent: &str, event: &Value) -> Option<Value> {
     Some(alert)
 }
 
-/// Hands an alert to the Bloom that is running, and waits for its answer: it
-/// looks at who sent it.
-fn post_alert(port: u16, token: &str, alert: &Value) -> std::io::Result<()> {
+/// The longest request that is asked from the Island, which shows it on a few lines.
+const MAX_DETAIL: usize = 400;
+
+/// What a tool is about to do, only if it can be read whole: who answers has to see
+/// what they allow. Anything else is asked by the agent in its terminal.
+fn request_detail(tool: &str, input: &Value) -> Option<String> {
+    let field = match tool {
+        "Bash" | "PowerShell" => "command",
+        "Read" | "Edit" | "Write" | "MultiEdit" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        "WebFetch" => "url",
+        "WebSearch" => "query",
+        _ => return None,
+    };
+    // Such as running outside the sandbox.
+    let known = [field, "description", "timeout", "run_in_background"];
+    if field == "command" && input.as_object()?.keys().any(|k| !known.contains(&&**k)) {
+        return None;
+    }
+    let detail = input[field].as_str()?.trim();
+    is_whole_line(detail, MAX_DETAIL).then(|| detail.to_string())
+}
+
+/// Whether the Island shows this text complete, with nothing hidden in it.
+fn is_whole_line(text: &str, max: usize) -> bool {
+    !text.is_empty() && crate::open_api::plain_line(text, max) == text
+}
+
+/// A permission that an agent asks for.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Approval {
+    session: String,
+    project: String,
+    tool: String,
+    detail: String,
+}
+
+/// The question in a permission event, given the alert that was made from it.
+fn approval(event: &Value, alert: &Value) -> Option<Approval> {
+    if event["hook_event_name"] != "PermissionRequest" {
+        return None;
+    }
+    let tool = event["tool_name"].as_str()?;
+    Some(Approval {
+        session: alert["session"].as_str()?.into(),
+        project: alert["project"].as_str()?.into(),
+        tool: tool.into(),
+        detail: request_detail(tool, &event["tool_input"])?,
+    })
+}
+
+/// What Claude Code reads as the answer to its permission event.
+fn decision(allow: bool) -> Value {
+    let decision = if allow {
+        json!({"behavior": "allow"})
+    } else {
+        json!({"behavior": "deny", "message": "Denied by the user from Bloom."})
+    };
+    json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}})
+}
+
+/// Hands something to the Bloom that is running and waits for what it says.
+fn post(
+    (port, token): (u16, &str),
+    path: &str,
+    body: &impl Serialize,
+    limit: Duration,
+) -> std::io::Result<Vec<u8>> {
     // Within the PC it takes no time, and with Bloom closed Windows keeps trying
     // until the limit, with the agent waiting.
     let mut stream =
         TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(250))?;
-    let limit = Duration::from_secs(2);
     stream.set_read_timeout(Some(limit))?;
     stream.set_write_timeout(Some(limit))?;
-    let body = alert.to_string();
+    let body = serde_json::to_string(body)?;
     let request = format!(
-        "POST /agent-alert HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(request.as_bytes())?;
-    stream.read_to_end(&mut Vec::new())?;
-    Ok(())
+    let mut answer = Vec::new();
+    stream.take(MAX_BODY as u64).read_to_end(&mut answer)?;
+    Ok(answer)
+}
+
+/// Hands an alert to Bloom, and waits for its answer: it looks at who sent it.
+fn post_alert(port: u16, token: &str, alert: &Value) -> std::io::Result<()> {
+    let limit = Duration::from_secs(2);
+    post((port, token), "/agent-alert", alert, limit).map(|_| ())
+}
+
+/// Asks Bloom and waits for the user. `None` leaves it to the agent.
+fn post_approval(door: (u16, &str), approval: &Approval) -> Option<bool> {
+    let limit = crate::live_activities::ANSWER_WAIT + Duration::from_secs(5);
+    let answer = post(door, "/agent-approval", approval, limit).ok()?;
+    let answer = std::str::from_utf8(&answer).ok()?;
+    let (head, body) = answer.split_once("\r\n\r\n")?;
+    if !head.starts_with("HTTP/1.1 200 ") {
+        return None;
+    }
+    serde_json::from_str::<Value>(body).ok()?["allow"].as_bool()
 }
 
 /// `bloom.exe --agent-hook claude`: called by the agent with the event on its
-/// input. Always advisory: it decides nothing, and the agent goes on whether or
-/// not Bloom is running.
-pub fn run_agent_hook(agent: &str) {
-    let tell = || -> Option<()> {
+/// input. Advisory: it decides nothing, and the agent goes on whether or not Bloom
+/// is running. With `--agent-ask` a permission can also be answered from the Island;
+/// without an answer the agent asks for it as always.
+pub fn run_agent_hook(agent: &str, asks: bool) {
+    let tell = || -> Option<Value> {
         let mut event = Vec::new();
         std::io::stdin().read_to_end(&mut event).ok()?;
-        let mut alert = hook_alert(agent, &serde_json::from_slice(&event).ok()?)?;
+        let event = serde_json::from_slice(&event).ok()?;
+        let mut alert = hook_alert(agent, &event)?;
         if let Some(started) = process_started(std::process::id()) {
             alert["at"] = json!(started);
         }
@@ -593,13 +681,15 @@ pub fn run_agent_hook(agent: &str) {
         let bridge = std::fs::read(dir.join("agents").join("bridge.json")).ok()?;
         let bridge: Value = serde_json::from_slice(&bridge).ok()?;
         let port = u16::try_from(bridge["port"].as_u64()?).ok()?;
-        post_alert(port, bridge["token"].as_str()?, &alert).ok()
+        let token = bridge["token"].as_str()?;
+        post_alert(port, token, &alert).ok()?;
+        let approval = approval(&event, &alert).filter(|_| asks && agent == "claude")?;
+        post_approval((port, token), &approval).map(decision)
     };
-    if ["claude", "codex"].contains(&agent) {
-        tell();
-    }
+    let known = ["claude", "codex"].contains(&agent);
     // Codex Stop requires valid JSON on stdout; {} makes no lifecycle decisions.
-    let _ = std::io::stdout().write_all(b"{}");
+    let answer = known.then(tell).flatten().unwrap_or_else(|| json!({}));
+    let _ = std::io::stdout().write_all(answer.to_string().as_bytes());
 }
 
 // Only remove exact commands generated by Bloom, preserving other handlers in a group.
@@ -608,6 +698,7 @@ fn merge_hooks(
     command: &str,
     agent: &str,
     install: bool,
+    asks: bool,
 ) -> Result<(), String> {
     let root = config
         .as_object_mut()
@@ -635,7 +726,7 @@ fn merge_hooks(
     hooks.retain(|_, groups| groups.as_array().is_some_and(|g| !g.is_empty()));
     if install {
         for event in hook_events(agent) {
-            let mut group = json!({"hooks": [hook_handler(command, agent)]});
+            let mut group = json!({"hooks": [hook_handler(command, agent, event, asks)]});
             if *event == "Notification" {
                 group["matcher"] = json!("permission_prompt|elicitation_dialog");
             }
@@ -678,8 +769,12 @@ fn hook_events(agent: &str) -> &'static [&'static str] {
 
 // Claude runs async hooks in the background, so a slow PowerShell start never
 // delays the agent; the `at` launch time in the payload restores event order.
-fn hook_handler(command: &str, agent: &str) -> Value {
-    if agent == "claude" {
+// Only the one that `asks` holds it, because only so can it answer.
+fn hook_handler(command: &str, agent: &str, event: &str, asks: bool) -> Value {
+    let path = command.strip_suffix("--agent-hook claude");
+    if let Some(path) = path.filter(|_| asks && event == "PermissionRequest") {
+        json!({"type": "command", "command": format!("{path}--agent-ask claude"), "timeout": 60})
+    } else if agent == "claude" {
         json!({"type": "command", "command": command, "async": true})
     } else {
         json!({"type": "command", "command": command, "timeout": 3})
@@ -687,8 +782,8 @@ fn hook_handler(command: &str, agent: &str) -> Value {
 }
 
 /// True if the event has Bloom's handler exactly as this version installs it.
-fn has_current_hook(config: &Value, event: &str, command: &str, agent: &str) -> bool {
-    let expected = hook_handler(command, agent);
+fn has_current_hook(config: &Value, event: &str, command: &str, agent: &str, asks: bool) -> bool {
+    let expected = hook_handler(command, agent, event, asks);
     config["hooks"][event].as_array().is_some_and(|groups| {
         groups.iter().any(|g| {
             g["hooks"]
@@ -723,6 +818,11 @@ fn hook_command(script: &Path, agent: &str) -> Result<String, String> {
         return Err("Your profile path contains characters unsupported by agent hooks".into());
     }
     Ok(format!("powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{path}\" -Agent {agent}"))
+}
+
+/// Whether the user wants to answer the agents from the Island.
+fn interactive(app: &tauri::AppHandle) -> bool {
+    crate::utils::get_setting_str(app, "bloom-agent-interactive").as_deref() == Some("true")
 }
 
 #[derive(Serialize)]
@@ -769,7 +869,7 @@ pub fn agent_alert_status(
             });
             let complete = hook_events(agent)
                 .iter()
-                .all(|event| has_current_hook(&config, event, &command, agent));
+                .all(|event| has_current_hook(&config, event, &command, agent, interactive(&app)));
             (installed, installed && !complete)
         };
         integrations.push(IntegrationStatus {
@@ -818,8 +918,8 @@ pub async fn configure_agent_alert(
             .map_err(|e| format!("Cannot read {}: {e}", path.display()))?,
         None => json!({}),
     };
-    merge_hooks(&mut config, &script, &agent, false)?;
-    merge_hooks(&mut config, &command, &agent, install)?;
+    merge_hooks(&mut config, &script, &agent, false, false)?;
+    merge_hooks(&mut config, &command, &agent, install, interactive(&app))?;
     if let Some(bytes) = original {
         // One pre-install backup. Never replace an existing backup.
         let backup = path.with_extension("json.bloom-backup");
@@ -867,77 +967,76 @@ pub fn agent_alerts_quiet() -> bool {
     unsafe { SHQueryUserNotificationState().is_ok_and(|s| s != QUNS_ACCEPTS_NOTIFICATIONS) }
 }
 
-/// Minimal bounded HTTP/1 receiver: no chunking, persistence, CORS or browser origins.
-fn read_request(stream: &mut impl Read, token: &str) -> Result<AgentAlert, &'static str> {
-    let mut headers = Vec::new();
-    while !headers.ends_with(b"\r\n\r\n") {
-        if headers.len() >= MAX_HEADERS {
-            return Err("431 Request Header Fields Too Large");
-        }
-        let mut byte = [0];
-        stream
-            .read_exact(&mut byte)
-            .map_err(|_| "400 Bad Request")?;
-        headers.push(byte[0]);
-    }
-    let headers = std::str::from_utf8(&headers).map_err(|_| "400 Bad Request")?;
-    let mut lines = headers.split("\r\n");
-    if lines.next() != Some("POST /agent-alert HTTP/1.1") {
-        return Err("404 Not Found");
-    }
-    let mut length = None;
-    let mut authenticated = false;
-    let mut json_type = false;
-    for line in lines.filter(|l| !l.is_empty()) {
-        let (key, value) = line.split_once(':').ok_or("400 Bad Request")?;
-        let value = value.trim();
-        match key.to_ascii_lowercase().as_str() {
-            "content-length" => {
-                if length.is_some() {
-                    return Err("400 Bad Request");
-                }
-                length = Some(value.parse::<usize>().map_err(|_| "400 Bad Request")?);
-            }
-            "authorization" => authenticated = value.strip_prefix("Bearer ") == Some(token),
-            "content-type" => json_type = value.split(';').next() == Some("application/json"),
-            "origin" | "transfer-encoding" => return Err("403 Forbidden"),
-            _ => {}
-        }
-    }
-    if !authenticated {
-        return Err("401 Unauthorized");
-    }
-    if !json_type {
-        return Err("415 Unsupported Media Type");
-    }
-    let length = length.ok_or("411 Length Required")?;
-    if length > MAX_BODY {
-        return Err("413 Content Too Large");
-    }
-    let mut body = vec![0; length];
-    stream
-        .read_exact(&mut body)
-        .map_err(|_| "400 Bad Request")?;
-    let mut alert: AgentAlert = serde_json::from_slice(&body).map_err(|_| "400 Bad Request")?;
-    alert.validate().map_err(|_| "400 Bad Request")?;
+fn read_alert(body: &[u8]) -> Result<AgentAlert, &'static str> {
+    let mut alert: AgentAlert = serde_json::from_slice(body).map_err(|_| BAD_REQUEST)?;
+    alert.validate().map_err(|_| BAD_REQUEST)?;
     Ok(alert)
+}
+
+fn read_approval(body: &[u8]) -> Result<Approval, &'static str> {
+    let approval: Approval = serde_json::from_slice(body).map_err(|_| BAD_REQUEST)?;
+    let whole = is_whole_line(&approval.detail, MAX_DETAIL)
+        && is_whole_line(&approval.tool, 32)
+        && (1..=256).contains(&approval.session.len());
+    whole.then_some(approval).ok_or(BAD_REQUEST)
+}
+
+/// Shows a permission in the Island and answers with what the user says, or with
+/// nothing (204) for the agent to ask in its terminal.
+fn answer_approval(app: &tauri::AppHandle, stream: &mut TcpStream, approval: Approval) {
+    let wanted = interactive(app)
+        && crate::utils::get_setting_str(app, "bloom-agent-alerts-enabled").as_deref()
+            != Some("false")
+        && !agent_alerts_quiet()
+        && matches!(connection_origin(stream), Origin::Agent(_));
+    let answer = wanted
+        .then(|| {
+            // Nothing more comes from the hook: if this changes, it was closed.
+            let waiting = stream.try_clone().ok()?;
+            waiting.set_nonblocking(true).ok()?;
+            let gone = || {
+                !waiting
+                    .peek(&mut [0])
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+            };
+            let session = format!("claude:{}", approval.session);
+            let title = crate::open_api::plain_line(&approval.project, 64);
+            let subtitle = format!("{}: {}", approval.tool, approval.detail);
+            let answer = crate::live_activities::ask(app, session, title, subtitle, gone);
+            let _ = stream.set_nonblocking(false);
+            answer
+        })
+        .flatten();
+    match answer {
+        Some(allow) => respond(stream, "200 OK", &json!({ "allow": allow }).to_string()),
+        None => respond(stream, "204 No Content", ""),
+    }
 }
 
 fn receive(
     app: &tauri::AppHandle,
-    stream: &mut TcpStream,
+    mut stream: TcpStream,
     token: &str,
     recent: &mut HashMap<String, Instant>,
 ) {
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
-    let status = match read_request(
-        &mut DeadlineReader {
-            stream,
-            deadline: Instant::now() + Duration::from_secs(2),
+    let (head, body) = match read_request(&mut stream, token, MAX_BODY) {
+        Ok(request) => request,
+        Err(status) => return respond(&mut stream, status, ""),
+    };
+    let alert = match (head.method.as_str(), head.path.as_str()) {
+        ("POST", "/agent-alert") => read_alert(&body),
+        ("POST", "/agent-approval") => match read_approval(&body) {
+            Ok(approval) => {
+                // Apart: the user takes their time, and there are more agents.
+                let app = app.clone();
+                std::thread::spawn(move || answer_approval(&app, &mut stream, approval));
+                return;
+            }
+            Err(status) => Err(status),
         },
-        token,
-    ) {
+        _ => Err(NOT_FOUND),
+    };
+    let status = match alert {
         Ok(mut alert) => {
             if let Ok(mut agents) = app.state::<AgentBridge>().verified_agents.lock() {
                 if let std::collections::hash_map::Entry::Vacant(entry) =
@@ -959,12 +1058,16 @@ fn receive(
                 })
             });
             if !stale {
+                if alert.kind != "attention" {
+                    let session = format!("{}:{}", alert.agent, alert.session);
+                    crate::live_activities::drop_questions(&session);
+                }
                 let mut owner = None;
                 if alert.kind != "resolved" && alert.kind != "stopped" {
                     // Looking for it goes through every process of the PC.
                     let origin = known_owner(&alert)
                         .filter(|owner| process_alive(*owner))
-                        .map_or_else(|| connection_origin(stream), Origin::Agent);
+                        .map_or_else(|| connection_origin(&stream), Origin::Agent);
                     match origin {
                         Origin::Agent(agent) => owner = Some(agent),
                         // A late hook from an agent that already exited: clear
@@ -1004,29 +1107,7 @@ fn receive(
         }
         Err(status) => status,
     };
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-    );
-}
-
-struct DeadlineReader<'a> {
-    stream: &'a mut TcpStream,
-    deadline: Instant,
-}
-impl Read for DeadlineReader<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let remaining = self
-            .deadline
-            .checked_duration_since(Instant::now())
-            .filter(|d| !d.is_zero())
-            .ok_or_else(|| {
-                std::io::Error::new(std::io::ErrorKind::TimedOut, "Agent request timed out")
-            })?;
-        self.stream
-            .set_read_timeout(Some(remaining.min(Duration::from_millis(500))))?;
-        self.stream.read(buffer)
-    }
+    respond(&mut stream, status, "");
 }
 
 pub fn setup(app: &tauri::AppHandle) {
@@ -1099,8 +1180,8 @@ fn start_bridge(app: &tauri::AppHandle) {
             let app = app.clone();
             std::thread::spawn(move || {
                 let mut recent = HashMap::new();
-                for mut stream in listener.incoming().flatten() {
-                    receive(&app, &mut stream, &token, &mut recent);
+                for stream in listener.incoming().flatten() {
+                    receive(&app, stream, &token, &mut recent);
                 }
             });
         }
@@ -1116,6 +1197,11 @@ fn start_bridge(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// An alert as it comes in, from anything that can be read.
+    fn read_request(stream: &mut impl Read, token: &str) -> Result<AgentAlert, &'static str> {
+        let head = crate::local_http::read_head(stream, token, MAX_BODY)?;
+        read_alert(&crate::local_http::read_body(stream, &head)?)
+    }
     fn request(extra: &str, body: &str) -> Vec<u8> {
         format!("POST /agent-alert HTTP/1.1\r\nAuthorization: Bearer test-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{extra}\r\n{body}", body.len()).into_bytes()
     }
@@ -1184,17 +1270,17 @@ mod tests {
     fn hook_install_is_idempotent_and_removal_preserves_user_hooks() {
         let mut config = json!({"permissions": {"allow": ["Read"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "my-hook"}]}]}});
         let original = config.clone();
-        merge_hooks(&mut config, "bloom-hook", "claude", true).unwrap();
+        merge_hooks(&mut config, "bloom-hook", "claude", true, false).unwrap();
         let installed = config.clone();
-        merge_hooks(&mut config, "bloom-hook", "claude", true).unwrap();
+        merge_hooks(&mut config, "bloom-hook", "claude", true, false).unwrap();
         assert_eq!(config, installed);
-        merge_hooks(&mut config, "bloom-hook", "claude", false).unwrap();
+        merge_hooks(&mut config, "bloom-hook", "claude", false, false).unwrap();
         assert_eq!(config, original);
     }
     #[test]
     fn connecting_again_replaces_the_script_and_older_places_of_bloom() {
         let mut config = json!({});
-        merge_hooks(&mut config, "powershell script", "claude", true).unwrap();
+        merge_hooks(&mut config, "powershell script", "claude", true, false).unwrap();
         let old = "D:/old/bloom.exe --agent-hook claude";
         config["hooks"]["Stop"][0]["hooks"]
             .as_array_mut()
@@ -1203,10 +1289,10 @@ mod tests {
         let native =
             native_hook_command(Path::new(r"C:\Users\José\bloom\bloom.exe"), "claude").unwrap();
         assert_eq!(native, "C:/Users/José/bloom/bloom.exe --agent-hook claude");
-        merge_hooks(&mut config, "powershell script", "claude", false).unwrap();
-        merge_hooks(&mut config, &native, "claude", true).unwrap();
+        merge_hooks(&mut config, "powershell script", "claude", false, false).unwrap();
+        merge_hooks(&mut config, &native, "claude", true, false).unwrap();
         let mut clean = json!({});
-        merge_hooks(&mut clean, &native, "claude", true).unwrap();
+        merge_hooks(&mut clean, &native, "claude", true, false).unwrap();
         assert_eq!(config, clean);
         // The other agent's stays.
         assert!(!is_native_hook(&native, "codex"));
@@ -1274,7 +1360,7 @@ mod tests {
     fn claude_hooks_run_async_and_codex_hooks_keep_a_timeout() {
         for (agent, is_async) in [("claude", true), ("codex", false)] {
             let mut config = json!({});
-            merge_hooks(&mut config, "bloom", agent, true).unwrap();
+            merge_hooks(&mut config, "bloom", agent, true, false).unwrap();
             for event in hook_events(agent) {
                 let handler = &config["hooks"][*event][0]["hooks"][0];
                 assert_eq!(handler["async"].as_bool().unwrap_or(false), is_async);
@@ -1283,14 +1369,138 @@ mod tests {
         }
     }
     #[test]
+    fn only_claude_waits_for_an_answer_and_only_on_permissions() {
+        let native = "C:/bloom/bloom.exe --agent-hook claude";
+        let mut config = json!({});
+        merge_hooks(&mut config, native, "claude", true, true).unwrap();
+        for event in hook_events("claude") {
+            let handler = &config["hooks"][*event][0]["hooks"][0];
+            let command = handler["command"].as_str().unwrap();
+            assert!(is_native_hook(command, "claude"));
+            assert_eq!(
+                command.ends_with(" --agent-ask claude"),
+                *event == "PermissionRequest"
+            );
+            assert_eq!(handler["async"] == true, *event != "PermissionRequest");
+            assert!(has_current_hook(&config, event, native, "claude", true));
+        }
+        // Turned off, it has to be updated, and that leaves nothing behind.
+        let event = "PermissionRequest";
+        assert!(!has_current_hook(&config, event, native, "claude", false));
+        merge_hooks(&mut config, native, "claude", true, false).unwrap();
+        assert!(has_current_hook(&config, event, native, "claude", false));
+        assert!(!config.to_string().contains("--agent-ask"));
+        merge_hooks(&mut config, native, "claude", true, true).unwrap();
+        merge_hooks(&mut config, native, "claude", false, true).unwrap();
+        assert_eq!(config, json!({"hooks": {}}));
+        // The script and the other agents only tell.
+        for (command, agent) in [
+            ("powershell script -Agent claude", "claude"),
+            ("C:/bloom/bloom.exe --agent-hook codex", "codex"),
+        ] {
+            let mut config = json!({});
+            merge_hooks(&mut config, command, agent, true, true).unwrap();
+            assert!(has_current_hook(&config, event, command, agent, false));
+        }
+    }
+    #[test]
+    fn a_permission_is_asked_only_if_it_can_be_read_whole() {
+        let ask = |tool: &str, input: Value| {
+            let event = json!({
+                "hook_event_name": "PermissionRequest", "session_id": "s1", "cwd": "C:/x/bloom",
+                "tool_name": tool, "tool_input": input
+            });
+            let alert = hook_alert("claude", &event).unwrap();
+            approval(&event, &alert).map(|approval| {
+                let sent = serde_json::to_vec(&approval).unwrap();
+                read_approval(&sent).unwrap().detail
+            })
+        };
+        let bash = |command: &str| ask("Bash", json!({"command": command, "description": "x"}));
+        assert_eq!(bash("cargo test").as_deref(), Some("cargo test"));
+        for hidden in [
+            "echo hi\nrm -rf /",
+            "echo \u{202e}hi",
+            "echo\u{200b} hi",
+            "",
+            &"x".repeat(MAX_DETAIL + 1),
+        ] {
+            assert_eq!(bash(hidden), None, "{hidden:?}");
+        }
+        let outside = json!({"command": "ls", "dangerouslyDisableSandbox": true});
+        assert_eq!(ask("Bash", outside), None);
+        let edit = json!({"file_path": "C:/x/a.rs", "old_string": "a", "new_string": "b"});
+        assert_eq!(ask("Edit", edit).as_deref(), Some("C:/x/a.rs"));
+        assert_eq!(ask("ExitPlanMode", json!({"plan": "x"})), None);
+        assert_eq!(ask("mcp__mail__send", json!({"command": "x"})), None);
+        // What comes in is looked at again.
+        let hidden = br#"{"session":"s","project":"p","tool":"Bash","detail":"a\nb"}"#;
+        assert!(read_approval(hidden).is_err());
+        let other = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash"});
+        assert!(approval(&other, &json!({})).is_none());
+    }
+    #[test]
+    fn an_answer_goes_back_to_the_agent_and_anything_else_decides_nothing() {
+        let ask = |answer: &'static str| {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (head, body) =
+                    crate::local_http::read_request(&mut stream, "test-token", MAX_BODY).unwrap();
+                assert_eq!(head.path, "/agent-approval");
+                read_approval(&body).unwrap();
+                stream.write_all(answer.as_bytes()).unwrap();
+            });
+            let approval = Approval {
+                session: "s1".into(),
+                project: "bloom".into(),
+                tool: "Bash".into(),
+                detail: "ls".into(),
+            };
+            let said = post_approval((port, "test-token"), &approval);
+            server.join().unwrap();
+            said
+        };
+        assert_eq!(ask("HTTP/1.1 200 OK\r\n\r\n{\"allow\":true}"), Some(true));
+        assert_eq!(ask("HTTP/1.1 200 OK\r\n\r\n{\"allow\":false}"), Some(false));
+        assert_eq!(ask("HTTP/1.1 204 No Content\r\n\r\n"), None);
+        assert_eq!(
+            ask("HTTP/1.1 401 Unauthorized\r\n\r\n{\"allow\":true}"),
+            None
+        );
+        assert_eq!(ask("HTTP/1.1 200 OK\r\n\r\n{\"allow\":\"true\"}"), None);
+        assert_eq!(ask(""), None);
+        assert_eq!(
+            decision(true),
+            json!({"hookSpecificOutput": {
+                "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}
+            }})
+        );
+        let denied = &decision(false)["hookSpecificOutput"]["decision"];
+        assert_eq!(denied["behavior"], "deny");
+    }
+    #[test]
     fn older_blocking_claude_hooks_are_reported_as_outdated() {
         let mut config = json!({});
-        merge_hooks(&mut config, "bloom", "claude", true).unwrap();
-        assert!(has_current_hook(&config, "PreToolUse", "bloom", "claude"));
+        merge_hooks(&mut config, "bloom", "claude", true, false).unwrap();
+        assert!(has_current_hook(
+            &config,
+            "PreToolUse",
+            "bloom",
+            "claude",
+            false
+        ));
         config["hooks"]["PreToolUse"][0]["hooks"][0] =
             json!({"type": "command", "command": "bloom", "timeout": 3});
         assert!(has_hook(&config, "PreToolUse", |own| own == "bloom"));
-        assert!(!has_current_hook(&config, "PreToolUse", "bloom", "claude"));
+        assert!(!has_current_hook(
+            &config,
+            "PreToolUse",
+            "bloom",
+            "claude",
+            false
+        ));
     }
     fn alert(session: &str, kind: &str) -> AgentAlert {
         AgentAlert {
@@ -1414,12 +1624,13 @@ mod tests {
     }
     #[test]
     fn malformed_config_is_rejected() {
-        assert!(merge_hooks(&mut json!({"hooks": []}), "bloom", "codex", true).is_err());
+        assert!(merge_hooks(&mut json!({"hooks": []}), "bloom", "codex", true, false).is_err());
         assert!(merge_hooks(
             &mut json!({"hooks": {"Stop": "bad"}}),
             "bloom",
             "codex",
-            true
+            true,
+            false
         )
         .is_err());
     }
@@ -1428,14 +1639,14 @@ mod tests {
     fn live_hooks_cover_work_and_stop_and_preserve_existing_handlers() {
         for agent in ["claude", "codex"] {
             let mut config = json!({"hooks": {"Stop": [{"hooks": [{"type":"command", "command":"bloom"}, {"type":"command", "command":"my-hook"}]}]}});
-            merge_hooks(&mut config, "bloom", agent, true).unwrap();
+            merge_hooks(&mut config, "bloom", agent, true, false).unwrap();
             assert!(hook_events(agent)
                 .iter()
                 .all(|event| has_hook(&config, event, |own| own == "bloom")));
             assert!(has_hook(&config, "Stop", |own| own == "my-hook"));
             assert!(has_hook(&config, "PreToolUse", |own| own == "bloom"));
             assert!(has_hook(&config, "SessionEnd", |own| own == "bloom"));
-            merge_hooks(&mut config, "bloom", agent, false).unwrap();
+            merge_hooks(&mut config, "bloom", agent, false, false).unwrap();
             assert!(hook_events(agent)
                 .iter()
                 .all(|event| !has_hook(&config, event, |own| own == "bloom")));

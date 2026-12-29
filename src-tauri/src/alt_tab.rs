@@ -412,6 +412,7 @@ mod tests {
             hwnd: Some(hwnd),
             executable: None,
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         };
         let mut windows: Vec<AppInfo> = [1, 2, 3, 4, 5].map(window).into();
         by_last_use(&mut windows, 5, |hwnd| match hwnd {

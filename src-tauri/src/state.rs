@@ -82,6 +82,8 @@ pub struct WindowUiState {
     pub dock_edge_armed: bool,
     pub hud_edge_enter_ms: i64,
     pub hud_edge_armed: bool,
+    /// Called by a finger on the edge: until when it stays and takes input.
+    pub touch_until_ms: i64,
 }
 
 impl Default for WindowUiState {
@@ -120,6 +122,7 @@ impl Default for WindowUiState {
             dock_edge_armed: false,
             hud_edge_enter_ms: 0,
             hud_edge_armed: false,
+            touch_until_ms: 0,
         }
     }
 }

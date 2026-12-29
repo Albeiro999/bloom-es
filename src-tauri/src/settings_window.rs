@@ -60,14 +60,20 @@ pub fn with_window<R: Runtime, T>(
 
 pub fn close<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let _guard = CREATION_LOCK.lock().map_err(|e| e.to_string())?;
-    if let Some(window) = app.get_webview_window("settings") {
+    destroy(app, "settings")
+}
+
+/// Takes a window away and waits until it is gone. Whoever calls keeps it from being
+/// made again meanwhile.
+pub(crate) fn destroy<R: Runtime>(app: &AppHandle<R>, label: &str) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(label) {
         window.destroy().map_err(|e| e.to_string())?;
         // Destruction is dispatched to the UI thread. Do not let a fast reopen
         // reuse the dying window while its label is still registered.
         let started = std::time::Instant::now();
-        while app.get_webview_window("settings").is_some() {
+        while app.get_webview_window(label).is_some() {
             if started.elapsed() > std::time::Duration::from_secs(5) {
-                return Err("Settings window did not finish closing".into());
+                return Err(format!("The {label} window did not finish closing"));
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
@@ -90,6 +96,7 @@ pub(crate) mod tests {
             hwnd: Some(42),
             executable: Some("bloom.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         };
         let mut other = settings.clone();
         other.hwnd = Some(43);

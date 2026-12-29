@@ -18,30 +18,39 @@ mod color_picker;
 mod com;
 mod commands;
 mod ddc;
+mod desktop_widgets;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
+mod download_sources;
 mod dwm_thumb;
 mod errors;
+mod everything;
 mod geometry;
+mod hud_service;
 mod i18n;
 mod icon_packs;
 mod jack;
 mod jump_list;
 mod keyboard_layout;
 mod launcher;
+mod live_activities;
+mod local_http;
 mod media_session;
 mod minimize;
 mod monitors;
 mod network;
 mod night_light;
 mod notifications;
+mod obs;
 mod onboarding;
+mod open_api;
 mod pinned;
 mod privacy_watch;
 mod processes;
 mod profiles;
 mod quick_actions;
+mod script_commands;
 mod services;
 mod settings_window;
 mod share_sheet;
@@ -52,6 +61,7 @@ mod startup;
 mod state;
 mod system;
 mod taskbar_pins;
+mod touch;
 mod transfers;
 mod tray;
 mod types;
@@ -65,6 +75,7 @@ mod weather;
 mod wifi;
 mod window_region;
 mod window_snap;
+mod window_tracker;
 mod workspaces;
 
 use std::sync::atomic::Ordering;
@@ -110,8 +121,9 @@ fn main() {
             }
             return;
         }
-        Some(mode) if mode == std::ffi::OsStr::new("--agent-hook") => {
-            agent_alerts::run_agent_hook(&args.next().unwrap_or_default().to_string_lossy());
+        Some(mode) if mode == "--agent-hook" || mode == "--agent-ask" => {
+            let agent = args.next().unwrap_or_default();
+            agent_alerts::run_agent_hook(&agent.to_string_lossy(), mode == "--agent-ask");
             return;
         }
         _ => {}
@@ -418,7 +430,22 @@ fn main() {
             battery::get_battery_saver_active,
             backup::export_full_backup,
             backup::inspect_full_backup,
-            backup::apply_full_backup
+            backup::apply_full_backup,
+            live_activities::get_live_activities,
+            live_activities::respond_live_activity_action,
+            everything::is_everything_available,
+            everything::search_everything,
+            open_api::get_open_api_info,
+            open_api::rotate_open_api_token,
+            open_api::get_bloom_cards,
+            script_commands::list_script_commands,
+            script_commands::run_script_command,
+            script_commands::install_script_command,
+            script_commands::open_scripts_folder,
+            desktop_widgets::open_desktop_widgets,
+            desktop_widgets::close_desktop_widgets,
+            desktop_widgets::sync_desktop_widgets,
+            touch::is_tablet_mode
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -523,6 +550,10 @@ fn main() {
             battery::start(app.handle().clone());
             keyboard_layout::start(app.handle().clone());
             cli::start(app.handle().clone());
+            open_api::start(app.handle().clone());
+            live_activities::start(app.handle());
+            desktop_widgets::start(app.handle());
+            touch::start(app.handle());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

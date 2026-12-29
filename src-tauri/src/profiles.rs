@@ -156,7 +156,15 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-weather-ip-allowed",
         "bloom-search-snippets",
         "bloom-search-extra-roots",
+        "bloom-search-translate",
+        "bloom-search-translate-url",
         "bloom-privacy-ignored",
+        "bloom-desktop-widgets",
+        // Doors for others: a profile, which can come from someone else or change by
+        // itself, never opens them.
+        "bloom-agent-interactive",
+        "bloom-open-api-enabled",
+        "bloom-scripts-enabled",
     ];
     key.starts_with("bloom-")
         && !key.starts_with("bloom-profile")
@@ -206,6 +214,7 @@ pub(crate) fn read_pinned(app: &AppHandle) -> Option<Vec<AppInfo>> {
 pub(crate) fn forget_running(app: &mut AppInfo) {
     app.hwnd = None;
     app.all_hwnds = None;
+    app.minimized_hwnds.clear();
     app.is_running = false;
     app.icon = None;
 }

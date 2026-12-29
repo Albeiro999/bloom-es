@@ -1009,6 +1009,7 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
                         .unwrap_or(0);
                     ts_b.cmp(&ts_a)
                 });
+                app.minimized_hwnds = crate::window_tracker::minimized(hwnds);
             }
         }
 
@@ -2513,6 +2514,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
             hwnd: None,
             executable: Some("explorer.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         },
         AppInfo {
             name: "Microsoft Edge".into(),
@@ -2522,6 +2524,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
             hwnd: None,
             executable: Some("msedge.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         },
         AppInfo {
             name: name("notepad.exe", notepad.as_deref()),
@@ -2531,6 +2534,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
             hwnd: None,
             executable: Some("notepad.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         },
         AppInfo {
             name: crate::i18n::native_text("/settings/title"),
@@ -2540,6 +2544,7 @@ fn default_pinned_apps() -> Vec<AppInfo> {
             hwnd: None,
             executable: None,
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         },
     ]
 }
@@ -5566,6 +5571,7 @@ mod pwa_icon_tests {
             hwnd: None,
             executable: None,
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         }
     }
 
@@ -5730,6 +5736,7 @@ mod pwa_icon_tests {
             hwnd: None,
             executable: Some("brave.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         };
         assert!(is_pwa_shortcut_for(&app, "youtube", "brave.exe"));
         assert!(is_pwa_shortcut_for(&app, "YouTube", "BRAVE.EXE"));
@@ -5770,6 +5777,7 @@ mod pwa_icon_tests {
                 hwnd: None,
                 executable: Some("brave.exe".into()),
                 all_hwnds: None,
+                minimized_hwnds: Vec::new(),
             },
             AppInfo {
                 name: "Netflix".into(),
@@ -5779,6 +5787,7 @@ mod pwa_icon_tests {
                 hwnd: None,
                 executable: Some("msedge.exe".into()),
                 all_hwnds: None,
+                minimized_hwnds: Vec::new(),
             },
         ]));
         assert_eq!(
