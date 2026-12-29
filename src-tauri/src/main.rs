@@ -53,6 +53,7 @@ mod startup;
 mod state;
 mod system;
 mod taskbar_pins;
+mod touch;
 mod transfers;
 mod tray;
 mod types;
@@ -420,7 +421,8 @@ fn main() {
             battery::get_battery_saver_active,
             backup::export_full_backup,
             backup::inspect_full_backup,
-            backup::apply_full_backup
+            backup::apply_full_backup,
+            touch::is_tablet_mode
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
@@ -525,6 +527,7 @@ fn main() {
             battery::start(app.handle().clone());
             keyboard_layout::start(app.handle().clone());
             cli::start(app.handle().clone());
+            touch::start(app.handle());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

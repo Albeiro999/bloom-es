@@ -13,7 +13,7 @@ use std::sync::{PoisonError, RwLock};
 use tauri::{Manager, Window};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
+    CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_DIFF, RGN_OR,
 };
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, WS_EX_LAYERED};
 
@@ -36,14 +36,26 @@ fn physical_rects(rects: &[IntRect], scale: f64) -> Vec<RECT> {
         .collect()
 }
 
+/// What a window shows: its rectangles, less the part it leaves to what is under it.
+#[derive(Clone, Default)]
+struct Shown {
+    rects: Vec<RECT>,
+    free: Option<RECT>,
+}
+
 /// The region of each window, for the mouse hook: reading it back from Windows
 /// means making a GDI object on every click.
-static REGIONS: RwLock<BTreeMap<isize, Vec<RECT>>> = RwLock::new(BTreeMap::new());
+static REGIONS: RwLock<BTreeMap<isize, Shown>> = RwLock::new(BTreeMap::new());
 
-fn note_region(hwnd: HWND, rects: Vec<RECT>) {
+fn note_region(hwnd: HWND, shown: Shown) {
     let mut regions = REGIONS.write().unwrap_or_else(PoisonError::into_inner);
     regions.retain(|&hwnd, _| unsafe { IsWindow(Some(HWND(hwnd as *mut _))) }.as_bool());
-    regions.insert(hwnd.0 as isize, rects);
+    regions.insert(hwnd.0 as isize, shown);
+}
+
+fn shown_by(hwnd: HWND) -> Option<Shown> {
+    let regions = REGIONS.read().unwrap_or_else(PoisonError::into_inner);
+    regions.get(&(hwnd.0 as isize)).cloned()
 }
 
 /// Whether a window's region has this point of the window. One without a region
@@ -52,11 +64,51 @@ pub fn region_contains(hwnd: HWND, x: i32, y: i32) -> bool {
     let Ok(regions) = REGIONS.try_read() else {
         return true;
     };
-    regions.get(&(hwnd.0 as isize)).is_none_or(|rects| {
-        rects
-            .iter()
-            .any(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
-    })
+    let has = |r: &RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    regions
+        .get(&(hwnd.0 as isize))
+        .is_none_or(|shown| shown.rects.iter().any(has) && !shown.free.as_ref().is_some_and(has))
+}
+
+/// Gives a window its region. On the thread that owns it.
+fn apply_region(hwnd: HWND, shown: Shown) {
+    unsafe {
+        let region = CreateRectRgn(0, 0, 0, 0);
+        let combine = |rect: &RECT, how| {
+            let part = CreateRectRgn(rect.left, rect.top, rect.right, rect.bottom);
+            CombineRgn(Some(region), Some(region), Some(part), how);
+            let _ = DeleteObject(part.into());
+        };
+        for rect in &shown.rects {
+            combine(rect, RGN_OR);
+        }
+        if let Some(free) = &shown.free {
+            combine(free, RGN_DIFF);
+        }
+        // The system owns the region from here on, so it isn't deleted on
+        // success. Redraw so the newly uncovered parts paint.
+        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        } else {
+            note_region(hwnd, shown);
+        }
+    }
+}
+
+/// Leaves a part of a window, in its own pixels, to the one that is under it, until
+/// told otherwise. A window without a region yet is left for later.
+pub(crate) fn leave_free(app: &tauri::AppHandle, hwnd: HWND, free: Option<RECT>) {
+    if shown_by(hwnd).is_none_or(|shown| shown.free == free) {
+        return;
+    }
+    let hwnd = hwnd.0 as isize;
+    // The page's own regions are set there too, one after the other.
+    let _ = app.run_on_main_thread(move || {
+        let hwnd = HWND(hwnd as *mut _);
+        if let Some(shown) = shown_by(hwnd) {
+            apply_region(hwnd, Shown { free, ..shown });
+        }
+    });
 }
 
 /// Sets the calling window's region to the union of `rects` (CSS pixels of
@@ -81,22 +133,9 @@ pub fn set_window_region(window: Window, rects: Vec<IntRect>, scale: Option<f64>
     // opaque (see set_click_through). Make sure it's layered before the region
     // lands, keeping whatever click-through state it has.
     crate::utils::update_window_ex_style(hwnd, |ex| ex | WS_EX_LAYERED.0);
-    unsafe {
-        let region = CreateRectRgn(0, 0, 0, 0);
-        let rects = physical_rects(&rects, scale);
-        for rect in &rects {
-            let part = CreateRectRgn(rect.left, rect.top, rect.right, rect.bottom);
-            CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
-            let _ = DeleteObject(part.into());
-        }
-        // The system owns the region from here on, so it isn't deleted on
-        // success. Redraw so the newly uncovered parts paint.
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
-            let _ = DeleteObject(region.into());
-        } else {
-            note_region(hwnd, rects);
-        }
-    }
+    let rects = physical_rects(&rects, scale);
+    let free = shown_by(hwnd).and_then(|shown| shown.free);
+    apply_region(hwnd, Shown { rects, free });
 }
 
 #[cfg(test)]
@@ -131,11 +170,21 @@ mod tests {
         // Not a real window: it has no region until one is noted.
         let hwnd = HWND(0xB100_0001usize as *mut _);
         assert!(region_contains(hwnd, 5, 5));
-        note_region(hwnd, physical_rects(&[rect(10, 0, 100, 40)], 1.0));
+        let mut shown = Shown {
+            rects: physical_rects(&[rect(10, 0, 100, 40)], 1.0),
+            free: None,
+        };
+        note_region(hwnd, shown.clone());
         assert!(region_contains(hwnd, 10, 0));
         assert!(!region_contains(hwnd, 110, 0));
         assert!(!region_contains(hwnd, 5, 5));
-        note_region(hwnd, Vec::new());
+        // The buttons of the window under it.
+        shown.free = physical_rects(&[rect(90, 0, 20, 30)], 1.0).pop();
+        note_region(hwnd, shown);
+        assert!(region_contains(hwnd, 89, 0));
+        assert!(!region_contains(hwnd, 90, 0));
+        assert!(region_contains(hwnd, 90, 30));
+        note_region(hwnd, Shown::default());
         assert!(!region_contains(hwnd, 10, 0));
     }
 

@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TRANSPARENT,
 };
 
-use crate::geometry::{DockPlace, DockSide};
+use crate::geometry::{DockPlace, DockSide, IslandPlace};
 pub(crate) use crate::hud_service as hud;
 use crate::monitors::{emit_to_role, labels_for_role, MonitorInfo, WindowRole};
 pub(crate) use crate::window_tracker::*;
@@ -2043,8 +2043,9 @@ fn start_visibility_worker(app_handle: AppHandle) {
                 let bloom_scale = crate::utils::get_bloom_scale(&app_handle);
                 let dock_scale = crate::geometry::dock_scale(&app_handle);
                 let place = DockPlace::read(&app_handle);
+                let island_place = IslandPlace::read(&app_handle);
                 // How far below the top edge the notch's bar ends.
-                let notch_reach = 36.0 + crate::geometry::island_margin(&app_handle);
+                let notch_reach = island_place.depth() - 4.0;
                 let mut resting = Vec::new();
 
                 // Dock overlap / maximized per dock window and display.
@@ -2134,10 +2135,10 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     let Some(monitor) = monitor_by_id(&cached_monitors, &monitor_id) else {
                         continue;
                     };
-                    let should_notch_overlap = match fg_ctx
+                    let front = fg_ctx
                         .as_ref()
-                        .filter(|ctx| ctx.monitor_id.eq_ignore_ascii_case(&monitor.id))
-                    {
+                        .filter(|ctx| ctx.monitor_id.eq_ignore_ascii_case(&monitor.id));
+                    let should_notch_overlap = match front {
                         Some(ctx) => {
                             if ctx.fullscreen || ctx.maximized {
                                 true
@@ -2165,6 +2166,12 @@ fn start_visibility_worker(app_handle: AppHandle) {
                         None => false,
                     };
                     let island = HWND(window_state(&label).hwnd as *mut _);
+                    let buttons = front.filter(|ctx| !ctx.fullscreen).and_then(|ctx| {
+                        let dpi = monitor.scale_factor;
+                        let scale = bloom_scale * webview_scale(&label, dpi);
+                        island_place.buttons_under(monitor.rect(), ctx.rect, scale, dpi)
+                    });
+                    crate::window_region::leave_free(&app_handle, island, buttons);
                     if IsWindowVisible(island).as_bool() {
                         resting.push((label.clone(), monitor_id_is_fullscreen(&monitor.id)));
                     }
@@ -2468,7 +2475,7 @@ static GAME_RUNNING: AtomicBool = AtomicBool::new(false);
 pub(crate) fn is_game_running() -> bool {
     GAME_RUNNING.load(Ordering::Relaxed)
 }
-static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
+pub(crate) static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_RECHECK: AtomicBool = AtomicBool::new(true);
 /// Until when the notch stays out of the way of a capture that is about to start.
 static CAPTURE_EXPECTED_UNTIL: AtomicI64 = AtomicI64::new(0);
@@ -2632,7 +2639,10 @@ fn end_hud_edge_hovers(app_handle: &AppHandle) {
 
 /// The windows of a role with their handle and display. From the registry and
 /// not from Tauri, whose getters are a round trip through the main thread.
-fn role_windows(app_handle: &AppHandle, role: WindowRole) -> Vec<(String, HWND, MonitorInfo)> {
+pub(crate) fn role_windows(
+    app_handle: &AppHandle,
+    role: WindowRole,
+) -> Vec<(String, HWND, MonitorInfo)> {
     labels_for_role(role)
         .into_iter()
         .filter_map(|label| {
@@ -3020,6 +3030,7 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
                 }
                 if moved {
                     follow_shake(&app_handle, &mut shake, cursor);
+                    crate::touch::step_aside(cursor.x, cursor.y);
                 }
                 // Not in every frame: a pointer that slips off the mixer for an
                 // instant keeps it open.
@@ -3409,7 +3420,7 @@ fn is_near_island(x: i32, island: Option<i32>, monitor: &MonitorInfo) -> bool {
 }
 
 /// The middle of the Island in physical pixels, as its page last said.
-fn island_middle(state: &WindowUiState, scale: f64) -> Option<i32> {
+pub(crate) fn island_middle(state: &WindowUiState, scale: f64) -> Option<i32> {
     let (position, _) = state.main_window_rect?;
     let island = state.notch_rect?;
     let middle = f64::from(island.x) + f64::from(island.width) / 2.0;
@@ -3502,7 +3513,8 @@ fn update_notch(
     let has_keyboard =
         unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } == hwnd;
     let covered = is_monitor_fullscreen(&monitor.id) && !has_keyboard;
-    if !is_active || covered {
+    let touched = now < window_state(label).touch_until_ms;
+    if !(is_active || touched) || covered {
         // The pointer is on another display, or a fullscreen app or capture
         // overlay is on this one: Bloom steps aside and any pending top-edge
         // dwell is dropped.
@@ -3551,6 +3563,8 @@ fn update_notch(
     } else {
         top_edge_armed_for(app_handle, label, cursor, now, monitor)
     };
+
+    let edge_armed = edge_armed || touched;
 
     let state = with_window_state(label, |state| {
         if edge_armed || state.notch_hovered {
@@ -3611,6 +3625,8 @@ fn update_notch(
         is_click_interactive = (state.notch_visible || final_notch_hover || drag_held)
             && (in_notch_rect || in_top_span);
     }
+    // A finger doesn't bring the pointer with it.
+    is_click_interactive |= touched;
 
     let new_val = i32::from(final_notch_hover);
     if state.last_top_edge_hover != new_val {
@@ -3644,7 +3660,7 @@ fn update_notch(
 
     let state = window_state(label);
     let dwelling = state.top_edge_enter_ms != 0 && !state.top_edge_armed;
-    dwelling || (final_notch_hover && !is_notch_hovered)
+    dwelling || touched || (final_notch_hover && !is_notch_hovered)
 }
 
 /// Bottom-edge hover-intent delay in milliseconds. `0` disables the gate so the
@@ -3710,7 +3726,9 @@ fn update_dock(
     is_active: bool,
 ) -> bool {
     let before = window_state(label);
-    if !is_active || (is_monitor_fullscreen(&monitor.id) && !before.shell_interaction) {
+    let touched = now < before.touch_until_ms;
+    let covered = is_monitor_fullscreen(&monitor.id) && !before.shell_interaction;
+    if !(is_active || touched) || covered {
         // The pointer is on another display, or a fullscreen app or capture
         // overlay is on this one: the dock must not intercept input (e.g. a
         // Snipping Tool selection ending at the bottom edge), so keep it
@@ -3735,7 +3753,8 @@ fn update_dock(
     let monitor_scale = monitor.scale_factor;
     let place = DockPlace::read(app_handle);
 
-    let mut is_click_interactive = false;
+    // A finger doesn't bring the pointer with it.
+    let mut is_click_interactive = touched;
     let mut dock_span: Option<(i32, i32)> = None;
 
     if let Some((win_pos, win_size)) = before.dock_window_rect {
@@ -3813,7 +3832,7 @@ fn update_dock(
         edge,
         (BOTTOM_EDGE_BAND_PX * monitor_scale) as i32,
     );
-    let edge_armed = dock_edge_armed_for(app_handle, label, at_dock_edge, now)
+    let edge_armed = (dock_edge_armed_for(app_handle, label, at_dock_edge, now) || touched)
         && dock_edge_reveals(get_setting_str(app_handle, "bloom-focus-mode").as_deref());
 
     let state = with_window_state(label, |state| {
@@ -3860,7 +3879,7 @@ fn update_dock(
     set_click_through(hwnd, should_ignore);
 
     let dwelling = state.dock_edge_enter_ms != 0 && !state.dock_edge_armed;
-    dwelling || (final_dock_hover && !is_hovered)
+    dwelling || touched || (final_dock_hover && !is_hovered)
 }
 
 /// Dock and notch, without the HUDs: all there is to look at while the pointer
@@ -4570,9 +4589,9 @@ pub fn register_appbar(window: tauri::WebviewWindow) {
     };
     let scale = crate::state::webview_scale(&label, monitor.scale_factor);
     let bloom_scale = crate::utils::get_bloom_scale(&app);
-    let margin = crate::geometry::island_margin(&app);
-    let ph = crate::monitors::notch_window_height(margin, bloom_scale, scale) as i32;
-    let pr = (((40.0 + margin) * bloom_scale) * scale) as i32;
+    let place = IslandPlace::read(&app);
+    let ph = crate::monitors::notch_window_height(place.margin, bloom_scale, scale) as i32;
+    let pr = ((place.depth() * bloom_scale) * scale) as i32;
     let m_size = (monitor.width, monitor.height);
     let m_pos = (monitor.x, monitor.y);
 
@@ -4698,7 +4717,7 @@ fn set_main_appbar_reservation(main_win: tauri::WebviewWindow, reserve: bool) {
     }
 }
 
-/// Whether the notch's 40px top strip should currently be reserved as an AppBar.
+/// Whether the notch's top strip should currently be reserved as an AppBar.
 /// Only fixed mode reserves screen space; smart and peek hide the notch freely.
 /// An unset mode defaults to fixed, matching SETTINGS.md and `re_register_appbars`.
 fn notch_mode_reserves_work_area(mode: Option<&str>) -> bool {
@@ -4741,7 +4760,7 @@ pub fn reconcile_main_appbar(app: &AppHandle) {
         if let Some(main_win) = app.get_webview_window(&label) {
             let mode = crate::monitors::notch_mode_for_label(app, &label);
             let reserve = notch_mode_reserves_work_area(Some(mode.as_str()))
-                && crate::geometry::island_reserves_space(app);
+                && IslandPlace::read(app).reserves_space(app);
             set_main_appbar_reservation(main_win, reserve);
         }
     }

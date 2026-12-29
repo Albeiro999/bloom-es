@@ -9,8 +9,11 @@ use crate::utils::get_setting_str;
 /// Between a floating Dock or Island and the edge of the screen, in CSS pixels.
 /// The pages draw it with the same value.
 const FLOATING_MARGIN: f64 = 8.0;
-/// What the Dock's bar takes from the screen, in CSS pixels.
+/// What the Dock's bar takes from the screen, in CSS pixels. Also in capsules
+/// (`split`), as a shelf or without a background: they are drawn inside it.
 const DOCK_BAR: f64 = 56.0;
+/// The buttons of a window, in the corner of a maximized one: three of 46 and a bit.
+const WINDOW_BUTTONS: f64 = 140.0;
 
 /// `(x, y, width, height)` in physical pixels.
 type Bounds = (i32, i32, i32, i32);
@@ -110,18 +113,81 @@ fn dock_own_scale(value: Option<&str>) -> f64 {
         .map_or(1.0, |scale| scale.clamp(0.5, 2.0))
 }
 
-/// What the Island leaves above it, in CSS pixels: the pill floats.
-pub(crate) fn island_margin(app: &AppHandle) -> f64 {
-    if get_setting_str(app, "bloom-notch-shape").as_deref() == Some("pill") {
-        FLOATING_MARGIN
-    } else {
-        0.0
-    }
+/// How the Island is at the top (`bloom-notch-shape`), in CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct IslandPlace {
+    /// Above it: the pills float.
+    pub(crate) margin: f64,
+    /// What it takes below that.
+    bar: f64,
+    /// From side to side of the display.
+    is_wide: bool,
+    /// Whether it can keep the windows below it. A line of light is too little.
+    can_reserve: bool,
 }
 
-/// Whether an Island that is always there keeps the windows below it.
-pub(crate) fn island_reserves_space(app: &AppHandle) -> bool {
-    get_setting_str(app, "bloom-notch-reserve-space").as_deref() != Some("false")
+impl IslandPlace {
+    pub(crate) fn read(app: &AppHandle) -> Self {
+        Self::from(get_setting_str(app, "bloom-notch-shape").as_deref())
+    }
+
+    fn from(shape: Option<&str>) -> Self {
+        let notch = Self {
+            margin: 0.0,
+            bar: 40.0,
+            is_wide: false,
+            can_reserve: true,
+        };
+        match shape {
+            Some("pill" | "split-pill") => Self {
+                margin: FLOATING_MARGIN,
+                ..notch
+            },
+            Some("top-bar") => Self {
+                bar: 30.0,
+                is_wide: true,
+                ..notch
+            },
+            Some("micro-line") => Self {
+                bar: 10.0,
+                can_reserve: false,
+                ..notch
+            },
+            // The one of a corner (`corner-wing`) is as tall as the notch.
+            _ => notch,
+        }
+    }
+
+    /// Whether, when it is always there, it keeps the windows below it.
+    pub(crate) fn reserves_space(self, app: &AppHandle) -> bool {
+        self.can_reserve
+            && get_setting_str(app, "bloom-notch-reserve-space").as_deref() != Some("false")
+    }
+
+    /// The strip of the screen it takes.
+    pub(crate) fn depth(self) -> f64 {
+        self.margin + self.bar
+    }
+
+    /// The buttons of `window` if they are under the bar, in pixels of the Island's
+    /// window. `scale` is the one of the Island and `dpi` the one of the display.
+    pub(crate) fn buttons_under(
+        self,
+        (x, y, width, _): Bounds,
+        window: RECT,
+        scale: f64,
+        dpi: f64,
+    ) -> Option<RECT> {
+        let bar = (self.depth() * scale).ceil() as i32;
+        // Only at the end of the bar: a window that is passing by would leave a hole.
+        let under = window.top < y + bar - 4 && window.right >= x + width - 8;
+        (self.is_wide && under).then(|| RECT {
+            left: width - (WINDOW_BUTTONS * dpi) as i32,
+            top: 0,
+            right: width,
+            bottom: bar,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -165,6 +231,48 @@ mod tests {
         let floating = DockPlace::from(None, Some("floating"));
         assert_eq!(floating.strip(MONITOR, 1.0).top, 1180 - 64);
         assert_eq!(floating.window(MONITOR, 1.0), (-1920, 580, 1920, 600));
+    }
+
+    #[test]
+    fn the_new_shapes_of_the_dock_take_what_the_bar_takes() {
+        let docked = DockPlace::from(None, None).strip(MONITOR, 1.25);
+        for shape in ["split", "shelf-3d", "borderless", "full-width"] {
+            for side in ["left", "right", "bottom"] {
+                let place = DockPlace::from(Some(side), Some(shape));
+                assert_eq!(place, DockPlace::from(Some(side), None));
+            }
+            let place = DockPlace::from(None, Some(shape));
+            assert_eq!(place.strip(MONITOR, 1.25), docked);
+        }
+    }
+
+    #[test]
+    fn each_shape_of_the_island_takes_its_own_strip() {
+        let depth = |shape| IslandPlace::from(shape).depth();
+        for shape in [None, Some("notch"), Some("corner-wing"), Some("unknown")] {
+            assert_eq!((depth(shape), IslandPlace::from(shape).margin), (40.0, 0.0));
+        }
+        for shape in ["pill", "split-pill"] {
+            let place = IslandPlace::from(Some(shape));
+            assert_eq!((place.depth(), place.margin), (48.0, 8.0));
+        }
+        assert_eq!(depth(Some("top-bar")), 30.0);
+        assert!(IslandPlace::from(Some("top-bar")).can_reserve);
+        assert!(!IslandPlace::from(Some("micro-line")).can_reserve);
+    }
+
+    #[test]
+    fn the_top_bar_leaves_the_buttons_of_the_window_under_it() {
+        let bar = IslandPlace::from(Some("top-bar"));
+        let under = |place: IslandPlace, window| place.buttons_under(MONITOR, window, 1.5, 1.5);
+        let maximized = rect(-1920, 100, 0, 1100);
+        assert_eq!(under(bar, maximized), Some(rect(1710, 0, 1920, 45)));
+        // Snapped to the right, and one that is dragged by.
+        assert!(under(bar, rect(-960, 100, 0, 1100)).is_some());
+        assert_eq!(under(bar, rect(-1500, 100, -500, 900)), None);
+        // With the space reserved windows begin below.
+        assert_eq!(under(bar, rect(-1920, 145, 0, 1100)), None);
+        assert_eq!(under(IslandPlace::from(None), maximized), None);
     }
 
     #[test]

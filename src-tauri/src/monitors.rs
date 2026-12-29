@@ -901,7 +901,7 @@ pub fn place_window(
     let (x, y, width, height) = match role {
         WindowRole::Notch => {
             let scale = effective_scale(label, monitor);
-            let margin = crate::geometry::island_margin(app);
+            let margin = crate::geometry::IslandPlace::read(app).margin;
             let height = notch_window_height(margin, get_bloom_scale(app), scale);
             (
                 monitor.x,
