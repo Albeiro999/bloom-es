@@ -13,9 +13,11 @@ import { isImeComposing } from "../ime";
 import { isSearchUrl } from "../search/sources";
 import { hotkeyClash } from "../searchHotkey";
 import { AgentIntegrations } from "./AgentIntegrations";
+import { HiddenOutputs } from "./HiddenOutputs";
 import { HotkeyPicker } from "./HotkeyPicker";
 import { inside, lastPanel, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
+import { OwnRow, StoredSwitch } from "./storeControls";
 import { SettingsViewContext } from "./settingsView";
 import { SEARCH_ENGINES } from "./types";
 import type { useSettings } from "./useSettings";
@@ -90,6 +92,9 @@ export const ToolsTab = memo(function ToolsTab({
 									{t(HOTKEY_NOTICE_KEYS[settings.searchHotkeyNotice])}
 								</p>
 							)}
+							<OwnRow previewId="search-win-key">
+								<StoredSwitch name="bloom-search-win-key" />
+							</OwnRow>
 							<SettingRow
 								previewId="search-files"
 								label={t("settings.plus.search.files")}
@@ -97,6 +102,9 @@ export const ToolsTab = memo(function ToolsTab({
 							>
 								<Switch checked={settings.searchFiles} onChange={settings.toggleSearchFiles} />
 							</SettingRow>
+							<OwnRow previewId="search-bookmarks">
+								<StoredSwitch name="bloom-search-bookmarks" />
+							</OwnRow>
 							<SettingRow previewId="search-engine" label={t("settings.plus.search.engine")}>
 								<select
 									className="settings-select"
@@ -225,6 +233,11 @@ export const ToolsTab = memo(function ToolsTab({
 				>
 					<Switch checked={settings.shelfPersist} onChange={settings.toggleShelfPersist} />
 				</SettingRow>
+			</div>
+
+			<h2 className="setting-group-label">{t("settings5b.groups.sound")}</h2>
+			<div className="setting-group">
+				<HiddenOutputs />
 			</div>
 
 			{!view?.short && (

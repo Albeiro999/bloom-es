@@ -11,6 +11,8 @@ export interface SettingsEntry {
 	label: string;
 	/** i18n key of what it does. */
 	desc?: string;
+	/** i18n key of its other names, when they are not in `settings.words`. */
+	words?: string;
 }
 
 const row = (
@@ -19,6 +21,14 @@ const row = (
 	label: string,
 	desc?: string
 ): SettingsEntry => ({ tab, previewId, label, desc });
+
+/** One with its other names in `settings5b.words`, and its texts too unless they are given. */
+const own = (
+	tab: SettingsTab,
+	previewId: string,
+	label = `settings5b.rows.${previewId}.title`,
+	desc = `settings5b.rows.${previewId}.desc`
+): SettingsEntry => ({ tab, previewId, label, desc, words: `settings5b.words.${previewId}` });
 
 /** Every tab and every row. tests/settingsIndex.test.ts compares it with the tabs. */
 // oxfmt-ignore
@@ -56,6 +66,21 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("appearance", "edge-shine", "settings.plus.look.shine", "settings.plus.look.shineDesc"),
 	row("appearance", "screen-corners", "settings.plus.look.corners", "settings.plus.look.cornersDesc"),
 	row("appearance", "ui-font-scale", "settings.plus.look.size", "settings.plus.look.sizeDesc"),
+	own("appearance", "look-styles", "styles16.studio.title", "styles16.studio.desc"),
+	own("appearance", "look-material", "lookEngine.axis.material", "styles16.studio.materialDesc"),
+	own("appearance", "look-geometry", "lookEngine.axis.geometry", "styles16.studio.geometryDesc"),
+	own("appearance", "look-font", "lookEngine.axis.font", "styles16.studio.fontDesc"),
+	own("appearance", "look-motion", "lookEngine.axis.motion", "styles16.studio.motionDesc"),
+	own("appearance", "look-palettes", "lookEngine.axis.palette", "styles16.studio.mix"),
+	own("appearance", "look-flowers", "settings5b.petals", "styles16.studio.flowers"),
+	own("appearance", "flower-depth", "styles16.studio.depth", "styles16.studio.depthDesc"),
+	own("appearance", "flower-living", "styles16.studio.living", "styles16.studio.livingDesc"),
+	own("appearance", "icon-mask", "styles16.studio.mask", "styles16.studio.maskDesc"),
+	own("appearance", "look-own", "styles16.studio.own", "styles16.studio.mix"),
+	own("appearance", "weather-landscape", "styles16.landscape.title", "styles16.landscape.desc"),
+	own("appearance", "backdrop-mode"),
+	own("appearance", "circadian"),
+	own("appearance", "weather-tint"),
 
 	row("notch", "notch-behavior", "settings.notch.behavior"),
 	row("notch", "peek-delay", "settings.notch.peekDelay", "settings.plus.peekDelayDesc"),
@@ -90,6 +115,32 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("notch", "weather-my-city", "settings.plus.weather.find", "settings.plus.weather.findDesc"),
 	row("notch", "weather-unit", "settings.plus.weather.unit"),
 	row("notch", "weather-wind", "settings.plus.weather.wind"),
+	own("notch", "island-place"),
+	own("notch", "island-offset"),
+	own("notch", "island-shape"),
+	own("notch", "island-reserve-space"),
+	own("notch", "clock-face"),
+	own("notch", "oled-shift"),
+	own("notch", "oled-dim"),
+	own("notch", "app-notifications"),
+	own("notch", "call-indicator"),
+	own("notch", "privacy-ignored"),
+	own("notch", "clipboard-images"),
+	own("notch", "next-meeting"),
+	own("notch", "ics-calendars"),
+	own("notch", "world-clocks"),
+	own("notch", "second-calendar"),
+	own("notch", "focus-garden"),
+	own("notch", "color-picker"),
+	own("notch", "mirror"),
+	own("notch", "ambient-sound"),
+	own("notch", "teleprompter"),
+	own("notch", "voice-notes"),
+	own("notch", "shelf-actions"),
+	own("notch", "shelf-shake"),
+	own("notch", "visualizer-style"),
+	own("notch", "closed-media"),
+	own("notch", "swipe-media"),
 
 	row("dock", "bloom-dock", "settings.dock.enabled", "settings.dock.enabledDesc"),
 	row("dock", "behavior", "settings.dock.behavior"),
@@ -120,6 +171,25 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("dock", "special-folders", "ui.dockTab.specialFolders"),
 	row("dock", "custom-folders", "ui.dockTab.customFolders", "ui.dockTab.addAnyFolderToTheExtrasSection"),
 	row("dock", "folder-stack", "settings.dock.folderStack", "settings.dock.folderStackDesc"),
+	own("dock", "dock-shape"),
+	own("dock", "dock-radius"),
+	own("dock", "dock-side"),
+	own("dock", "dock-scale"),
+	own("dock", "icon-pack"),
+	own("dock", "lens-mode"),
+	own("dock", "lens-peak"),
+	own("dock", "dock-labels"),
+	own("dock", "dock-aura"),
+	own("dock", "dock-launch-anim"),
+	own("dock", "badge-style"),
+	own("dock", "swipe-preview"),
+	own("dock", "dock-progress"),
+	own("dock", "audio-badge"),
+	own("dock", "minimize-fly"),
+	own("dock", "alt-tab"),
+	own("dock", "virtual-desktops"),
+	own("dock", "workspaces"),
+	own("dock", "dock-clock"),
 
 	row("overlays", "volume-hud", "settings.overlays.volume", "settings.overlays.volumeDesc"),
 	row("overlays", "volume-position", "settings.overlays.position", "settings.overlays.volume"),
@@ -128,6 +198,9 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("overlays", "brightness-position", "settings.overlays.position", "settings.overlays.brightness"),
 	row("overlays", "brightness-edge-hover", "settings.overlays.brightnessEdge", "settings.overlays.brightness"),
 	row("overlays", "overlay-edge-delay", "settings.overlays.edgeDelay", "settings.overlays.edgeDelayDesc"),
+	own("overlays", "hud-layout"),
+	own("overlays", "hud-edge"),
+	own("overlays", "hud-meter"),
 
 	row("tools", "search-enabled", "settings.plus.search.title", "settings.plus.search.desc"),
 	row("tools", "search-hotkey", "settings.plus.search.hotkey", "settings.plus.search.hotkeyDesc"),
@@ -142,6 +215,9 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	row("tools", "transfers", "settings.notch.transfers", "settings.notch.transfersDesc"),
 	row("tools", "keep-items", "ui.notchTab.keepItems", "ui.notchTab.keepShelfItemsAfterBloomCloses"),
 	row("tools", "agent-alerts", "agentIntegrations.group", "agentIntegrations.description"),
+	own("tools", "search-win-key"),
+	own("tools", "search-bookmarks"),
+	own("tools", "hidden-outputs"),
 
 	row("about", "about-check", "settings.plus.about.check", "settings.plus.about.checkDesc"),
 	row("about", "about-download", "settings.plus.about.releases", "settings.plus.about.releasesDesc"),
@@ -172,8 +248,8 @@ const LOOSE = 0.4;
 
 /** What else people call a setting, without accents: in `settings.words` of each
  * language, where it is optional, and always in English too. */
-export const wordsKey = ({ tab, previewId }: SettingsEntry) =>
-	`settings.words.${tab}.${previewId ?? "tab"}`;
+export const wordsKey = ({ tab, previewId, words }: SettingsEntry) =>
+	words ?? `settings.words.${tab}.${previewId ?? "tab"}`;
 
 const inEnglish = (key: string) =>
 	key.split(".").reduce<unknown>((at, part) => (at as Record<string, unknown>)?.[part], en) ?? "";

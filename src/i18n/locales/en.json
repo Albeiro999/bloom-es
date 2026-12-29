@@ -2402,5 +2402,407 @@
       "maximize": "Maximize",
       "nextMonitor": "Move to the other display"
     }
+  },
+  "settings5b": {
+    "rows": {
+      "backdrop-mode": {
+        "title": "Windows 11 glass",
+        "desc": "The real glass of Windows behind the Island and the Dock"
+      },
+      "circadian": {
+        "title": "Colors that follow the day",
+        "desc": "Bloom's light turns warmer as the sun goes down"
+      },
+      "weather-tint": {
+        "title": "Tint of the weather",
+        "desc": "A touch of color from the sky of your city"
+      },
+      "island-place": {
+        "title": "Place of the Island",
+        "desc": "On which side of the top edge it sits"
+      },
+      "island-offset": {
+        "title": "Fine adjustment",
+        "desc": "Moves it a little to one side, to clear a camera or a menu"
+      },
+      "island-shape": {
+        "title": "Outline of the Island",
+        "desc": "Attached to the edge, or a pill that floats just below it"
+      },
+      "island-reserve-space": {
+        "title": "Make room for the Island",
+        "desc": "While it is fixed, maximized windows start below it"
+      },
+      "clock-face": {
+        "title": "Clock face",
+        "desc": "How the time is written in the Island"
+      },
+      "oled-shift": {
+        "title": "Move the pixels",
+        "desc": "Every so often the Island shifts a pixel, so nothing is left marked on an OLED screen"
+      },
+      "oled-dim": {
+        "title": "Dim it at rest",
+        "desc": "The Island loses brightness when you have not used the PC for a while"
+      },
+      "app-notifications": {
+        "title": "Notices of your programs",
+        "desc": "They show in the Island for a moment. Their text is not kept"
+      },
+      "call-indicator": {
+        "title": "Call in progress",
+        "desc": "How long you have been on it, with a button to mute yourself"
+      },
+      "privacy-ignored": {
+        "title": "Programs that do not count",
+        "desc": "Their use of the camera or the microphone is not shown"
+      },
+      "clipboard-images": {
+        "title": "Pictures in the clipboard",
+        "desc": "What you copy as a picture is kept in the history too. It turns the clipboard panel on"
+      },
+      "next-meeting": {
+        "title": "Next meeting",
+        "desc": "The Island says when it starts, with a button to join"
+      },
+      "ics-calendars": {
+        "title": "Your calendars",
+        "desc": "Paste the private .ics address of Google, Outlook or iCloud"
+      },
+      "world-clocks": {
+        "title": "World clocks",
+        "desc": "Up to three cities below the calendar, and a second calendar"
+      },
+      "second-calendar": {
+        "title": "Second calendar",
+        "desc": "The date of another tradition beside each day"
+      },
+      "focus-garden": {
+        "title": "Focus garden",
+        "desc": "Each finished round of the timer grows a flower"
+      },
+      "color-picker": {
+        "title": "Eyedropper",
+        "desc": "A button in the control center to copy any color of the screen"
+      },
+      "mirror": {
+        "title": "Mirror",
+        "desc": "A look at yourself before a call. The camera is on only while you see it"
+      },
+      "ambient-sound": {
+        "title": "Background sounds",
+        "desc": "Rain, wind or a café, to concentrate"
+      },
+      "teleprompter": {
+        "title": "Teleprompter",
+        "desc": "Your script moves by right below the camera"
+      },
+      "voice-notes": {
+        "title": "Voice notes",
+        "desc": "Record from the Island and the audio goes to the Shelf. It stays on this PC"
+      },
+      "shelf-actions": {
+        "title": "Actions for your files",
+        "desc": "Compress, convert, share or see a file from the Shelf"
+      },
+      "shelf-shake": {
+        "title": "Shake to bring out the Shelf",
+        "desc": "Shake a file while you drag it and the Shelf comes to you"
+      },
+      "visualizer-style": {
+        "title": "Style of the visualizer",
+        "desc": "What moves with the sound in the closed Island"
+      },
+      "closed-media": {
+        "title": "Song beside the clock",
+        "desc": "What the closed Island shows of it. The lyrics need Synced lyrics on"
+      },
+      "swipe-media": {
+        "title": "Swipe to change songs",
+        "desc": "With two fingers sideways, or by tilting the wheel, over the music"
+      },
+      "dock-shape": {
+        "title": "Shape of the Dock",
+        "desc": "Attached to the edge, floating or from side to side"
+      },
+      "dock-radius": {
+        "title": "Rounded corners",
+        "desc": "How round the corners of the Dock are"
+      },
+      "dock-side": {
+        "title": "Side of the screen",
+        "desc": "The Dock can also stand at the left or at the right"
+      },
+      "dock-scale": {
+        "title": "Size of the Dock",
+        "desc": "On top of the size of all Bloom"
+      },
+      "lens-mode": {
+        "title": "What the magnifier does",
+        "desc": "How the icons react under the pointer"
+      },
+      "lens-peak": {
+        "title": "Strength of the magnifier",
+        "desc": "How much the icon under the pointer grows"
+      },
+      "dock-labels": {
+        "title": "Names and windows",
+        "desc": "The name beside each open app, or a button per window. The magnifier rests meanwhile"
+      },
+      "dock-launch-anim": {
+        "title": "On opening an app",
+        "desc": "How its icon moves while it starts"
+      },
+      "dock-aura": {
+        "title": "Aura of the open apps",
+        "desc": "A soft light with the colors of each icon"
+      },
+      "badge-style": {
+        "title": "Style of the badges",
+        "desc": "How the number of unread messages looks"
+      },
+      "icon-pack": {
+        "title": "Folder of icons",
+        "desc": "Dress many programs at once with your own images"
+      },
+      "dock-progress": {
+        "title": "Progress on the icons",
+        "desc": "Downloads and copies fill up over the icon of their app"
+      },
+      "audio-badge": {
+        "title": "Sound on the icons",
+        "desc": "Shows which app is playing, and mutes it with a click"
+      },
+      "swipe-preview": {
+        "title": "Swipe through the windows",
+        "desc": "Two fingers sideways over an icon go from one window to the next"
+      },
+      "minimize-fly": {
+        "title": "Fly to the icon",
+        "desc": "On minimizing from the Dock, the window goes down to its icon"
+      },
+      "alt-tab": {
+        "title": "Bloom's Alt+Tab",
+        "desc": "Switch windows with cards. In full screen games, the one of Windows stays"
+      },
+      "dock-clock": {
+        "title": "Clock in the Dock",
+        "desc": "The time, the battery and the weather in a corner"
+      },
+      "virtual-desktops": {
+        "title": "Virtual desktops",
+        "desc": "A button for each one; the wheel goes through them"
+      },
+      "workspaces": {
+        "title": "Workspaces",
+        "desc": "Keep the windows you have open and bring them back where they were"
+      },
+      "hud-layout": {
+        "title": "Shape of the bars",
+        "desc": "Where and how the volume and the brightness come out"
+      },
+      "hud-meter": {
+        "title": "Style of the level",
+        "desc": "How the volume and the brightness fill up"
+      },
+      "hud-edge": {
+        "title": "Place of the capsule",
+        "desc": "At the top or at the bottom of the screen"
+      },
+      "search-win-key": {
+        "title": "With the Windows key",
+        "desc": "Pressed alone, it opens the Search in place of the Start menu. Its shortcuts stay the same"
+      },
+      "search-bookmarks": {
+        "title": "Bookmarks of your browser",
+        "desc": "They come up among the results. They are only read on this PC"
+      },
+      "hidden-outputs": {
+        "title": "Sound outputs",
+        "desc": "Leave out the ones you do not use, like a monitor without speakers"
+      }
+    },
+    "choices": {
+      "off": "Off",
+      "center": "Center",
+      "backdrop": {
+        "none": "None",
+        "acrylic": "Acrylic",
+        "mica": "Mica",
+        "mica-alt": "Mica Alt"
+      },
+      "island": {
+        "notch": "Attached",
+        "pill": "Floating"
+      },
+      "dock": {
+        "docked": "Attached",
+        "floating": "Floating",
+        "full-width": "Side to side"
+      },
+      "bottom": "Bottom",
+      "lens": {
+        "wave": "Wave",
+        "pop-lift": "Lift",
+        "flat-glow": "Light"
+      },
+      "labels": {
+        "icons": "Icons only",
+        "names": "With names",
+        "ungrouped": "One per window"
+      },
+      "clock": {
+        "auto": "Without the Island",
+        "always": "Always",
+        "off": "Never"
+      },
+      "launch": {
+        "spring-hop": "Hop",
+        "bloom-unfold": "Bloom",
+        "ripple-ring": "Ripple",
+        "levitate": "Levitate",
+        "specular-flash": "Flash"
+      },
+      "badge": {
+        "classic": "Classic",
+        "accent": "Your color",
+        "calm-dot": "Dot"
+      },
+      "closed": {
+        "cover": "Cover",
+        "title": "Title",
+        "lyrics": "Lyrics"
+      },
+      "bars": "Five bars"
+    },
+    "groups": {
+      "place": "Place and shape",
+      "clock": "Clock and screen",
+      "privacy": "Notices and privacy",
+      "shelf": "Shelf",
+      "size": "Shape and size",
+      "sound": "Sound"
+    },
+    "islandOff": "Turned off. The Search, the reminders and the timer still show up",
+    "petals": "Finish and shape of the petals",
+    "previewOff": "The Island is off",
+    "backdropNote": "It needs Windows 11 with transparency effects on, and it rests in battery saver. In Windows 10, Bloom keeps its own glass.",
+    "notificationsDenied": "Windows did not give permission. Turn it on in Windows Settings › Privacy & security › Notifications, and try again.",
+    "gardenNeedsTimer": "It needs the timer on",
+    "ics": {
+      "address": "Private .ics address",
+      "add": "Add",
+      "name": "Calendar {{number}} · {{host}}",
+      "remove": "Remove {{name}}",
+      "refresh": "Read again",
+      "reading": "Reading…",
+      "read_one": "{{count}} event read",
+      "read_other": "{{count}} events read",
+      "unread": "It was saved, but it could not be read: {{error}}",
+      "failed": "It could not be saved: {{error}}",
+      "private": "Whoever has this address can see your calendar: that is why only its site is shown here. It stays on this PC, out of the backups and the profiles."
+    },
+    "ignored": {
+      "needs": "For when the privacy indicator or the call in progress is on",
+      "program": "Program, like obs64.exe",
+      "add": "Add",
+      "remove": "Count {{name}} again"
+    },
+    "outputs": {
+      "none": "No sound outputs were found",
+      "default": "In use now",
+      "restore": "Show them all"
+    },
+    "pack": {
+      "choose": "Choose folder…",
+      "dialog": "Folder with the icons",
+      "looking": "Looking…",
+      "found_one": "{{count}} image matches a program",
+      "found_other": "{{count}} images match a program",
+      "unmatched_one": "{{count}} image was not recognized",
+      "unmatched_other": "{{count}} images were not recognized",
+      "empty": "There are no images Bloom can use in that folder",
+      "file": "Image",
+      "app": "Program",
+      "own": "Already has one of yours",
+      "nobody": "Not recognized",
+      "overwrite": "Replace the ones that already have an icon of yours",
+      "apply": "Use these icons",
+      "restore": "Undo the last folder",
+      "applied_one": "{{count}} program with a new icon",
+      "applied_other": "{{count}} programs with a new icon",
+      "restored_one": "{{count}} icon is as it was before",
+      "restored_other": "{{count}} icons are as they were before",
+      "nothing": "There is nothing to undo",
+      "failed": "It could not be done: {{error}}"
+    },
+    "words": {
+      "backdrop-mode": "mica acrylic glass real blur transparency windows 11",
+      "circadian": "circadian sun sunset night warm blue light eyes",
+      "weather-tint": "weather rain sun clouds tint color",
+      "island-place": "position move left center right side",
+      "island-offset": "offset pixels move sideways nudge",
+      "island-shape": "shape pill floating notch attached rounded",
+      "island-reserve-space": "reserve space cover overlap maximized windows room",
+      "clock-face": "clock time face flip analog pixel digital hands words",
+      "oled-shift": "oled burn in screen protection pixel shift",
+      "oled-dim": "oled dim idle rest brightness screen",
+      "app-notifications": "notifications toast apps messages whatsapp mail windows",
+      "call-indicator": "call meeting zoom teams meet microphone mute duration",
+      "privacy-ignored": "ignore ignored exclude programs camera microphone",
+      "clipboard-images": "clipboard pictures images copy screenshots",
+      "next-meeting": "meeting join meet teams zoom event soon",
+      "ics-calendars": "ics ical google outlook icloud link address subscribe events",
+      "world-clocks": "world clock time zone cities countries",
+      "second-calendar": "chinese islamic hebrew persian indian buddhist lunar",
+      "focus-garden": "garden pomodoro focus grow streak",
+      "color-picker": "eyedropper color picker hex copy contrast",
+      "mirror": "camera webcam selfie look hair video",
+      "ambient-sound": "ambient noise rain wind cafe brown pink white relax",
+      "teleprompter": "script read speech presentation video text",
+      "voice-notes": "voice record audio memo microphone dictate",
+      "shelf-actions": "shelf files zip compress convert share quick look preview",
+      "shelf-shake": "shelf shake drag file wiggle",
+      "visualizer-style": "visualizer equalizer wave vinyl halo pulse dots",
+      "closed-media": "song title name lyrics cover closed marquee",
+      "swipe-media": "swipe gesture trackpad touchpad tilt next previous song",
+      "dock-shape": "floating attached full width shape mac windows",
+      "dock-radius": "corners radius round square dock",
+      "dock-side": "vertical left right bottom side position dock",
+      "dock-scale": "size big small icons scale dock",
+      "lens-mode": "magnifier wave lift glow mode",
+      "lens-peak": "magnifier strength maximum grow zoom",
+      "dock-labels": "labels names text ungroup never combine buttons",
+      "dock-launch-anim": "launch open animation bounce hop ripple levitate",
+      "dock-aura": "aura backplate color light icons open",
+      "badge-style": "badge style dot accent red unread",
+      "icon-pack": "icon pack folder import png ico custom images",
+      "dock-progress": "progress bar download copy percentage",
+      "audio-badge": "audio sound speaker mute app playing",
+      "swipe-preview": "swipe gesture trackpad touchpad windows preview",
+      "minimize-fly": "minimize genie animation fly window",
+      "alt-tab": "alt tab switcher windows change keyboard",
+      "dock-clock": "clock time battery weather corner tray",
+      "virtual-desktops": "virtual desktops spaces switch pills",
+      "workspaces": "workspaces session layout restore windows save",
+      "hud-layout": "shape capsule pill dial ring line island hud",
+      "hud-meter": "meter steps dots thermal smooth level",
+      "hud-edge": "capsule top bottom edge place",
+      "search-win-key": "windows key start menu super",
+      "search-bookmarks": "bookmarks favorites chrome edge brave browser",
+      "hidden-outputs": "audio output speakers headphones hdmi hide restore device",
+      "look-styles": "styles presets skins look one click",
+      "look-material": "material glass metal paper matte",
+      "look-geometry": "outline shape corners squircle",
+      "look-font": "font typeface letters typography",
+      "look-motion": "motion speed bounce spring calm",
+      "look-palettes": "palette base16 catppuccin nord dracula gruvbox wallpaper",
+      "look-flowers": "finish petals gold crystal holographic",
+      "flower-depth": "petals cut deep",
+      "flower-living": "petals lean pointer alive",
+      "icon-mask": "mask same icons circle square squircle",
+      "look-own": "save share code export my styles",
+      "weather-landscape": "landscape mountains city andes"
+    }
   }
 }

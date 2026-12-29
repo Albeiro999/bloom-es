@@ -14,11 +14,11 @@ const inSpanish = read(es) as (key: string) => string;
 /** Where the rows of each tab are written. */
 const SOURCES: Partial<Record<SettingsTab, string[]>> = {
 	general: ["GeneralTab"],
-	appearance: ["AppearanceTab", "ThemeGallery"],
-	notch: ["NotchTab"],
-	dock: ["DockTab"],
+	appearance: ["AppearanceTab", "ThemeGallery", "LookStudio"],
+	notch: ["NotchTab", "CalendarSources", "PrivacyIgnored"],
+	dock: ["DockTab", "IconPack"],
 	overlays: ["OverlaysTab"],
-	tools: ["ToolsTab", "AgentIntegrations"],
+	tools: ["ToolsTab", "AgentIntegrations", "HiddenOutputs"],
 	about: ["AboutTab"]
 };
 const rowsOf = (files: string[]) =>
@@ -62,6 +62,8 @@ describe("the index of Settings", () => {
 						: Object.keys(words).map((id) => `settings.words.${tab}.${id}`);
 				expect(keys.filter((key) => !known.has(key))).toEqual([]);
 			}
+			const own = Object.keys(catalog.settings5b.words).map((id) => `settings5b.words.${id}`);
+			expect(own.filter((key) => !known.has(key))).toEqual([]);
 		}
 	});
 });

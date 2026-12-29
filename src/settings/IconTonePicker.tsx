@@ -1,38 +1,40 @@
-import { useTranslation } from "../i18n";
 import { bloomLookOf } from "../bloomIcons/match";
 import { BloomBadge } from "../components/BloomBadge";
-import type { BloomIconTone } from "../dockIconStyle";
+import { FLOWER_FINISHES, toneOf, type BloomIconFinish, type FlowerForm } from "../dockIconStyle";
+import { setSettingValues, settingNow, useSettingsRead } from "../hooks/useSettingStore";
+import { t } from "../i18n";
+import { formOfLook, LOOK_KEYS, readRecipe, RECIPE_KEY } from "../lookEngine";
+import { Tiles } from "./storeControls";
 
-const TONES: BloomIconTone[] = ["color", "porcelain", "night", "silver"];
-const SAMPLE = ["chrome", "whatsapp", "explorer"];
+const SAMPLE = ["chrome", "whatsapp", "explorer"].map(bloomLookOf);
 
-/** The four materials of the Bloom icons, shown as they look in the Dock. */
-export function IconTonePicker({
-	value,
-	onChange
-}: {
-	value: BloomIconTone;
-	onChange: (tone: BloomIconTone) => void;
-}) {
-	const { t } = useTranslation();
+export const finishName = (finish: BloomIconFinish) =>
+	t(
+		`${["color", "porcelain", "night", "silver"].includes(finish) ? "lookEngine.flowerFinish" : "styles16.finish"}.${finish}`
+	);
+
+/** The finishes of the Bloom flowers, as they look in the Dock. It is the one of the look
+ * (LookStudio): changed here, it is changed there. */
+export function IconTonePicker() {
+	const form = JSON.parse(
+		useSettingsRead(LOOK_KEYS, () => JSON.stringify(formOfLook(readRecipe(settingNow))))
+	) as FlowerForm;
 	return (
-		<div className="icon-tones" role="radiogroup" aria-label={t("settings.dock.iconTone")}>
-			{TONES.map((tone) => (
-				<label key={tone} className="icon-tone">
-					<input
-						type="radio"
-						name="icon-tone"
-						checked={value === tone}
-						onChange={() => onChange(tone)}
-					/>
-					<span className="icon-tone-sample">
-						{SAMPLE.map((id) => (
-							<BloomBadge key={id} look={bloomLookOf(id)} tone={tone} />
-						))}
-					</span>
-					{t(`settings.dock.iconTones.${tone}`)}
-				</label>
-			))}
-		</div>
+		<Tiles
+			label={t("settings.dock.iconTone")}
+			value={form.finish}
+			options={FLOWER_FINISHES}
+			name={finishName}
+			sample={(finish) =>
+				SAMPLE.map((look, i) => <BloomBadge key={i} look={look} form={{ ...form, finish }} />)
+			}
+			onChange={(flowerFinish) =>
+				void setSettingValues({
+					"bloom-dock-icon-tone": toneOf(flowerFinish),
+					// The look is no longer the one that had that name.
+					[RECIPE_KEY]: JSON.stringify({ ...readRecipe(settingNow), name: undefined, flowerFinish })
+				})
+			}
+		/>
 	);
 }

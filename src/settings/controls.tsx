@@ -100,24 +100,32 @@ export function Segments<T extends string>({
 	);
 }
 
-/** The three ways the Island and the Dock can show, named as in the control center. */
+/** The three ways the Island and the Dock can show, named as in the control center.
+ * `off`: what not showing at all is called, for what can be turned off here. Then they are
+ * four, too many to have them all in sight. */
 export function ModeSegments({
 	value,
+	off,
 	onChange
 }: {
 	value: string;
+	off?: string;
 	onChange: (mode: string) => void;
 }) {
+	const modes = [
+		{ value: "fixed", label: t("common.behavior.fixed") },
+		{ value: "smart", label: t("common.behavior.smart") },
+		{ value: "peek", label: t("notch.commandCenter.hidden") }
+	];
+	if (!off) return <Segments value={value} options={modes} onChange={onChange} />;
 	return (
-		<Segments
-			value={value}
-			options={[
-				{ value: "fixed", label: t("common.behavior.fixed") },
-				{ value: "smart", label: t("common.behavior.smart") },
-				{ value: "peek", label: t("notch.commandCenter.hidden") }
-			]}
-			onChange={onChange}
-		/>
+		<select className="settings-select" value={value} onChange={(e) => onChange(e.target.value)}>
+			{[...modes, { value: "off", label: off }].map((mode) => (
+				<option key={mode.value} value={mode.value}>
+					{mode.label}
+				</option>
+			))}
+		</select>
 	);
 }
 

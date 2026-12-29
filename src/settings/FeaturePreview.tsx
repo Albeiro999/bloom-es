@@ -16,12 +16,21 @@ import {
 import { EdgeSurface } from "../components/EdgeSurface";
 import { BrightnessHud, VolumeHud } from "../components/HudCard";
 import { DeviceArt, DeviceArtDefs } from "../devices/DeviceArt";
+import {
+	HUD_EDGE_KEY,
+	HUD_LAYOUT_KEY,
+	HUD_METER_KEY,
+	parseHudEdge,
+	parseHudLayout,
+	parseHudMeter
+} from "../hudLayout";
 import { useSettingBool } from "../hooks/useSettingStore";
 import { glowColor } from "../notchGlow";
 import type { useSettings } from "./useSettings";
 import type { SettingsTab } from "./types";
 import { PreviewMediaPlayer } from "./PreviewMediaPlayer";
 import { PreviewDock } from "./PreviewDock";
+import { useStored } from "./storeControls";
 import "../App.css";
 import "../Dock.css";
 
@@ -222,6 +231,8 @@ function NotchPreview({
 			);
 		return null;
 	};
+	if (settings.notchMode === "off")
+		return <div className="settings-preview-empty">{t("settings5b.previewOff")}</div>;
 	if (isMusic && !settings.musicModeEnabled)
 		return <div className="settings-preview-empty">{t("ui.featurePreview.musicModeIsOff")}</div>;
 	return (
@@ -364,6 +375,11 @@ function OverlayPreview({ feature, settings }: { feature: Feature; settings: Pre
 	const [muted, setMuted] = useState(false);
 	const [mixerOpen, setMixerOpen] = useState(false);
 	const [app, setApp] = useState(SAMPLE_APP);
+	const look = {
+		layout: parseHudLayout(useStored(HUD_LAYOUT_KEY)),
+		meter: parseHudMeter(useStored(HUD_METER_KEY)),
+		capsuleEdge: parseHudEdge(useStored(HUD_EDGE_KEY))
+	};
 	const enabled = volume ? settings.volumeOverlayEnabled : settings.brightnessOverlayEnabled;
 	const edgeEnabled = volume ? settings.volumeEdgeEnabled : settings.brightnessEdgeEnabled;
 	const side = volume ? settings.volumeOverlayPosition : settings.brightnessOverlayPosition;
@@ -379,6 +395,7 @@ function OverlayPreview({ feature, settings }: { feature: Feature; settings: Pre
 				<VolumeHud
 					key={side}
 					side={side}
+					{...look}
 					percent={level}
 					muted={muted}
 					onPercent={(next) => {
@@ -394,7 +411,7 @@ function OverlayPreview({ feature, settings }: { feature: Feature; settings: Pre
 					onAppMute={() => setApp(app.percent ? { ...app, muted: !app.muted } : SAMPLE_APP)}
 				/>
 			) : (
-				<BrightnessHud key={side} side={side} percent={level} onPercent={setLevel} />
+				<BrightnessHud key={side} side={side} {...look} percent={level} onPercent={setLevel} />
 			)}
 		</div>
 	);

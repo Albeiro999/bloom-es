@@ -132,6 +132,8 @@ const EXTRAS = {
 export type ExtraKey = keyof typeof EXTRAS;
 const EXTRA_KEYS = Object.keys(EXTRAS) as ExtraKey[];
 
+const NOTIFICATIONS_KEY = "bloom-notch-notifications-enabled";
+
 /** For the full copy of About, which is not handed this hook. */
 export const backupHooks = {
 	flush: async () => true,
@@ -1205,6 +1207,24 @@ export function useSettings() {
 		}
 	};
 
+	/** Whether the notices of other programs are read. False when Windows did not allow it:
+	 * then it stays off, so that the switch never says something that is not happening. */
+	const readNotifications = async (enabled: boolean): Promise<boolean> => {
+		const on = await invoke<boolean>("set_app_notifications_enabled", { enabled }).catch(
+			(error) => {
+				console.error("Could not read the notifications:", error);
+				return false;
+			}
+		);
+		return (on === true) === enabled;
+	};
+	const toggleAppNotifications = async (): Promise<boolean> => {
+		const enabled = settingNow(NOTIFICATIONS_KEY) !== "true";
+		const done = await readNotifications(enabled);
+		await saveSetting(NOTIFICATIONS_KEY, String(enabled && done));
+		return done;
+	};
+
 	/** Several settings at once, whichever they are, with what each needs besides being saved. */
 	const applyValues = async (values: Record<string, string>, undoable = true) => {
 		saveSoonNow.current();
@@ -1220,6 +1240,11 @@ export function useSettings() {
 		if ("bloom-hide-from-capture" in entries) {
 			const enabled = entries["bloom-hide-from-capture"] === "true";
 			await invoke("set_hide_from_capture", { enabled }).catch(console.error);
+		}
+		if (NOTIFICATIONS_KEY in entries) {
+			const enabled = entries[NOTIFICATIONS_KEY] === "true";
+			if (!(await readNotifications(enabled)) && enabled)
+				await saveSetting(NOTIFICATIONS_KEY, "false");
 		}
 	};
 
@@ -1283,7 +1308,8 @@ export function useSettings() {
 		if (id === "tools:reminders" && !isOn("bloom-calendar-enabled")) return null;
 		const own: Record<string, () => unknown> = {
 			"tools:search-enabled": toggleSearch,
-			"notch:ambient-glow": toggleAmbience
+			"notch:ambient-glow": toggleAmbience,
+			"notch:app-notifications": toggleAppNotifications
 		};
 		if (id === "notch:ambient-glow")
 			return { on: on && settingNow("bloom-notch-glow") !== "off", toggle: own[id] };
@@ -1699,11 +1725,6 @@ export function useSettings() {
 		const next = parseActiveStyle(style);
 		setDockActiveStyle(next);
 		saveSetting("bloom-dock-active-style", next);
-	};
-
-	const handleDockIconToneChange = (tone: BloomIconTone) => {
-		setDockIconTone(tone);
-		saveSetting("bloom-dock-icon-tone", tone);
 	};
 
 	const toggleDockBadges = () => {
@@ -2183,6 +2204,7 @@ export function useSettings() {
 		setExtra,
 		toggleExtra,
 		toggleHideFromCapture,
+		toggleAppNotifications,
 		agentAlertsEnabled,
 		toggleAgentAlerts: () => {
 			void saveSetting("bloom-agent-alerts-enabled", String(!agentAlertsEnabled));
@@ -2367,7 +2389,6 @@ export function useSettings() {
 		dockActiveStyle,
 		handleDockActiveStyleChange,
 		dockIconTone,
-		handleDockIconToneChange,
 		handleDockIconStyleChange,
 		dockBadges,
 		toggleDockBadges,
