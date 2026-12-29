@@ -36,6 +36,9 @@ use windows::Win32::System::LibraryLoader::{
 };
 
 const SETTING: &str = "bloom-privacy-indicator";
+/// Programs that never count, as a JSON list of file names ("obs64.exe"): the ones
+/// that keep a virtual microphone open all day.
+const IGNORED_SETTING: &str = "bloom-privacy-ignored";
 /// Starting a call opens and closes the devices a few times in a row; changes
 /// are gathered for this long before looking.
 const GATHER: Duration = Duration::from_millis(200);
@@ -174,13 +177,16 @@ pub fn setup(app: AppHandle) {
     for setting in [SETTING, CALLS_SETTING] {
         crate::utils::on_setting_change(&app, setting, follow_settings);
     }
+    crate::utils::on_setting_change(&app, IGNORED_SETTING, |_| look_again());
     // Names come from this list. When Bloom starts during a call it's still empty.
-    app.listen_any("installed-apps-updated", |_| {
-        let Ok(watch) = WATCH.lock() else { return };
-        if let Some(changes) = &watch.changes {
-            let _ = changes.send(Change::Microphone);
-        }
-    });
+    app.listen_any("installed-apps-updated", |_| look_again());
+}
+
+fn look_again() {
+    let Ok(watch) = WATCH.lock() else { return };
+    if let Some(changes) = &watch.changes {
+        let _ = changes.send(Change::Microphone);
+    }
 }
 
 #[tauri::command]
@@ -238,12 +244,15 @@ fn watch_devices(
                 .map(|recordings| unsafe { recordings.read() })
                 .unwrap_or_default();
             if wanted.indicator {
+                let ignored = ignored_programs(
+                    crate::utils::get_setting_str(app, IGNORED_SETTING).as_deref(),
+                );
                 publish(
                     app,
                     turn,
                     PrivacyUse {
-                        mic: program_names(&mic),
-                        camera: program_names(&cameras),
+                        mic: program_names(&mic, &ignored),
+                        camera: program_names(&cameras, &ignored),
                     },
                 );
             }
@@ -318,9 +327,25 @@ fn program_paths(processes: &[u32]) -> impl Iterator<Item = String> + '_ {
     })
 }
 
+/// What `bloom-privacy-ignored` says. Nothing, when it can't be understood: a dot
+/// too many is better than a microphone nobody hears about.
+fn ignored_programs(setting: Option<&str>) -> Vec<String> {
+    setting
+        .and_then(|list| serde_json::from_str(list).ok())
+        .unwrap_or_default()
+}
+
+fn is_ignored(path: &str, ignored: &[String]) -> bool {
+    let program = path.rsplit('\\').next().unwrap_or(path);
+    ignored
+        .iter()
+        .any(|name| name.trim().eq_ignore_ascii_case(program))
+}
+
 /// The names to show for some processes: each program once, in order.
-fn program_names(processes: &[u32]) -> Vec<String> {
+fn program_names(processes: &[u32], ignored: &[String]) -> Vec<String> {
     let mut names: Vec<String> = program_paths(processes)
+        .filter(|path| !is_ignored(path, ignored))
         .map(|path| crate::commands::app_display_name(&path, None))
         .collect();
     names.sort();
@@ -790,7 +815,7 @@ mod tests {
     #[test]
     fn a_process_that_is_gone_is_left_out() {
         assert_eq!(owner_of(99), None);
-        assert_eq!(program_names(&[]), Vec::<String>::new());
+        assert_eq!(program_names(&[], &[]), Vec::<String>::new());
     }
 
     #[test]
@@ -802,9 +827,23 @@ mod tests {
     #[test]
     fn bloom_itself_does_not_count() {
         assert_eq!(
-            program_names(&[std::process::id(), std::process::id()]),
+            program_names(&[std::process::id(), std::process::id()], &[]),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn ignored_programs_go_by_file_name() {
+        let ignored = ignored_programs(Some(r#"["Obs64.EXE ", "whatsapp.root.exe"]"#));
+        assert!(is_ignored(
+            r"C:\Program Files\obs-studio\obs64.exe",
+            &ignored
+        ));
+        assert!(is_ignored(WHATSAPP, &ignored));
+        assert!(!is_ignored(r"C:\obs64.exe\zoom.exe", &ignored));
+        for nothing in [None, Some(""), Some("{}"), Some("[1]")] {
+            assert!(ignored_programs(nothing).is_empty());
+        }
     }
 
     #[test]

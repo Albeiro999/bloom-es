@@ -130,6 +130,22 @@ pub async fn set_notch_visible(window: Window, visible: bool) {
     update_window_state(&label, |state| state.notch_visible = visible);
     crate::services::wake_cursor_worker();
     crate::services::wake_visualizer();
+    let app = window.app_handle();
+    if !crate::state::NOTCH_ACTIVE.load(Ordering::Relaxed)
+        || crate::monitors::notch_mode_for_label(app, &label) != "off"
+    {
+        return;
+    }
+    if !visible {
+        // It has yet to finish leaving.
+        tokio::time::sleep(tokio::time::Duration::from_millis(400)).await;
+    }
+    // A capture hides it, and shows it again when it ends.
+    if crate::services::dock_popup_allowed() {
+        if let Some(island) = app.get_webview_window(&label) {
+            crate::monitors::show_notch(app, &island);
+        }
+    }
 }
 
 #[tauri::command]
@@ -434,7 +450,7 @@ pub async fn change_notch_mode(app: AppHandle, mode: String) {
         let Some(main_win) = app.get_webview_window(&label) else {
             continue;
         };
-        let _ = main_win.show();
+        crate::monitors::show_notch(&app, &main_win);
         if let Some(monitor) = crate::monitors::monitor_for_label(&app, &label) {
             crate::monitors::place_window(
                 &app,
@@ -4069,13 +4085,14 @@ pub async fn close_window(app: AppHandle, hwnd: isize) -> Result<(), String> {
     check_closable(&app, HWND(hwnd as *mut _))?;
     tauri::async_runtime::spawn_blocking(move || unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+        let window = HWND(hwnd as *mut _);
         PostMessageW(
-            Some(HWND(hwnd as *mut _)),
+            Some(window),
             WM_CLOSE,
             windows::Win32::Foundation::WPARAM(0),
             windows::Win32::Foundation::LPARAM(0),
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| crate::errors::on_window(error, window))
     })
     .await
     .map_err(|error| error.to_string())?
@@ -4098,7 +4115,7 @@ pub async fn close_single_window(app: AppHandle, hwnd: u64) -> Result<(), String
         (WM_CLOSE, 0)
     };
     unsafe { PostMessageW(Some(window), message, WPARAM(command), LPARAM(0)) }
-        .map_err(|error| error.to_string())
+        .map_err(|error| crate::errors::on_window(error, window))
 }
 
 #[tauri::command]
@@ -4108,7 +4125,7 @@ pub async fn hide_notch_for_capture(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())?
 }
 
-fn is_monitor_setting_key(key: &str) -> bool {
+pub(crate) fn is_monitor_setting_key(key: &str) -> bool {
     matches!(
         key,
         crate::monitors::NOTCH_MONITORS_KEY
@@ -4122,6 +4139,13 @@ fn is_monitor_setting_key(key: &str) -> bool {
             | "bloom-dock-mode"
             | "bloom-dock-enabled"
             | "bloom-focus-mode"
+            | "bloom-dock-scale"
+            | "bloom-dock-shape"
+            | "bloom-dock-side"
+            | "bloom-notch-position"
+            | "bloom-notch-offset-x"
+            | "bloom-notch-shape"
+            | "bloom-notch-reserve-space"
     )
 }
 

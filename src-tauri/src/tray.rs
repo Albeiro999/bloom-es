@@ -11,6 +11,8 @@ use windows::Win32::{
     UI::{Accessibility::*, Shell::*, WindowsAndMessaging::*},
 };
 
+use crate::geometry::{DockPlace, DockSide};
+
 #[derive(Clone, Serialize)]
 pub struct TrayApp {
     pub name: String,
@@ -858,17 +860,25 @@ fn is_same_app_family(process_path: &str, app_path: &str) -> bool {
         && process_path.to_lowercase().starts_with(&directory)
 }
 
-fn dock_bar_top() -> Option<i32> {
+/// The dock's bar on the screen, and the edge it's at.
+fn dock_bar() -> Option<(DockSide, RECT)> {
     let app = crate::state::DISPLAY_MONITOR_HANDLE.get()?;
     let label = crate::monitors::active_dock_label(app)
         .or_else(|| crate::monitors::primary_role_label(app, crate::monitors::WindowRole::Dock))?;
     let state = crate::state::window_state(&label);
     let monitor = crate::monitors::monitor_for_label(app, &label)?;
     let scale =
-        crate::monitors::dock_effective_scale(&label, &monitor, crate::utils::get_bloom_scale(app));
+        crate::monitors::dock_effective_scale(&label, &monitor, crate::geometry::dock_scale(app));
     let (position, _) = state.dock_window_rect?;
     let bar = state.dock_rect?;
-    Some(position.y + (bar.y as f64 * scale) as i32)
+    let px = |css: i32| (css as f64 * scale) as i32;
+    let rect = RECT {
+        left: position.x + px(bar.x),
+        top: position.y + px(bar.y),
+        right: position.x + px(bar.x) + px(bar.width),
+        bottom: position.y + px(bar.y) + px(bar.height),
+    };
+    Some((DockPlace::read(app).side, rect))
 }
 
 /// Apps open their tray menu at their notification icon, which stays in the
@@ -915,11 +925,16 @@ unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Op
         if !GetMonitorInfoW(monitor, &mut info).as_bool() {
             return None;
         }
-        let area = info.rcMonitor;
+        let (mut area, mut bottom) = (info.rcMonitor, anchor.y);
+        match dock_bar() {
+            Some((DockSide::Bottom, bar)) => bottom = bottom.min(bar.top),
+            Some((DockSide::Left, bar)) => area.left = area.left.max(bar.right),
+            Some((DockSide::Right, bar)) => area.right = area.right.min(bar.left),
+            None => {}
+        }
         let x = anchor
             .x
             .clamp(area.left, (area.right - width).max(area.left));
-        let bottom = dock_bar_top().map_or(anchor.y, |top| top.min(anchor.y));
         let y = (bottom - height).clamp(area.top, (area.bottom - height).max(area.top));
         let _ = SetWindowPos(
             menu,

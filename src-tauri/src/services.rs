@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
+use crate::geometry::{DockPlace, DockSide};
 use crate::monitors::{emit_to_role, labels_for_role, MonitorInfo, WindowRole};
 
 static KEYBOARD_HOOK_APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
@@ -2341,6 +2342,10 @@ fn start_visibility_worker(app_handle: AppHandle) {
 
                 let resend = now_ms() < VISIBILITY_RESEND_UNTIL.load(Ordering::Relaxed);
                 let bloom_scale = crate::utils::get_bloom_scale(&app_handle);
+                let dock_scale = crate::geometry::dock_scale(&app_handle);
+                let place = DockPlace::read(&app_handle);
+                // How far below the top edge the notch's bar ends.
+                let notch_reach = 36.0 + crate::geometry::island_margin(&app_handle);
                 let mut resting = Vec::new();
 
                 // Dock overlap / maximized per dock window and display.
@@ -2361,28 +2366,28 @@ fn start_visibility_worker(app_handle: AppHandle) {
                                 true
                             } else {
                                 let state = window_state(&label);
-                                // The dock's reported DPR includes bloom-scale
+                                // The dock's reported DPR includes its scale
                                 // (it is applied with WebView page zoom).
                                 let scale = crate::monitors::dock_effective_scale(
-                                    &label,
-                                    &monitor,
-                                    bloom_scale,
+                                    &label, &monitor, dock_scale,
                                 );
                                 state
                                     .dock_overlap_rect
                                     .map(|rect| {
-                                        let win_x = state
+                                        let (win_x, win_y) = state
                                             .dock_window_rect
-                                            .map(|(position, _)| position.x)
-                                            .unwrap_or(monitor.x);
-                                        let left = win_x + (rect.x as f64 * scale) as i32;
-                                        let right = left + (rect.width as f64 * scale) as i32;
-                                        let trigger_y =
-                                            ctx.monitor_rect.bottom - (56.0 * scale) as i32;
-                                        window_reaches_dock(
-                                            (left, right),
-                                            (ctx.rect.left, ctx.rect.right, ctx.rect.bottom),
-                                            trigger_y,
+                                            .map(|(position, _)| (position.x, position.y))
+                                            .unwrap_or((monitor.x, monitor.y));
+                                        let (from, length) = match place.side {
+                                            DockSide::Bottom => (win_x, (rect.x, rect.width)),
+                                            _ => (win_y, (rect.y, rect.height)),
+                                        };
+                                        let start = from + (length.0 as f64 * scale) as i32;
+                                        let end = start + (length.1 as f64 * scale) as i32;
+                                        place.is_reached(
+                                            place.strip(monitor.rect(), scale),
+                                            (start, end),
+                                            ctx.rect,
                                         )
                                     })
                                     .unwrap_or(false)
@@ -2449,7 +2454,7 @@ fn start_visibility_worker(app_handle: AppHandle) {
                                             .unwrap_or((monitor.x, monitor.y));
                                         let n_left = win_x + (nr.x as f64 * scale) as i32;
                                         let n_right = n_left + (nr.width as f64 * scale) as i32;
-                                        let res_h = (36.0 * bloom_scale * scale) as i32;
+                                        let res_h = (notch_reach * bloom_scale * scale) as i32;
                                         let trigger_y = ctx.monitor_rect.top + res_h;
                                         ctx.rect.left < n_right - 4
                                             && ctx.rect.right > n_left + 4
@@ -2541,16 +2546,6 @@ fn visibility_wait(now: i64, scan_at: Option<i64>, expected_until: i64) -> Durat
 fn monitor_id_is_fullscreen(monitor_id: &str) -> bool {
     crate::state::is_monitor_fullscreen(monitor_id)
 }
-#[cfg(test)]
-fn dock_span_px(dock: IntRect, scale: f64) -> (i32, i32) {
-    let left = (dock.x as f64 * scale) as i32;
-    (left, left + (dock.width as f64 * scale) as i32)
-}
-
-fn window_reaches_dock(span: (i32, i32), window: (i32, i32, i32), trigger_y: i32) -> bool {
-    window.0 < span.1 - 4 && window.1 > span.0 + 4 && window.2 > trigger_y + 4
-}
-
 /// Explorer-owned windows that host the Windows 11 volume/brightness flyout.
 /// The flyout lives in a small, non-activating `XamlExplorerHostIslandWindow`;
 /// the same class also hosts full-screen surfaces (Alt+Tab, Task View), which
@@ -3077,6 +3072,22 @@ mod hud {
     /// coordinates.
     pub(super) type MonitorRect = (i32, i32, i32, i32);
 
+    /// Where the lying capsule goes, in the middle of the top or bottom edge.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum CapsuleEdge {
+        Top,
+        Bottom,
+    }
+
+    /// From `bloom-hud-layout` and `bloom-hud-edge`; none for the other shapes.
+    pub(super) fn capsule(layout: Option<&str>, edge: Option<&str>) -> Option<CapsuleEdge> {
+        (layout == Some("horizontal-pill")).then_some(if edge == Some("top") {
+            CapsuleEdge::Top
+        } else {
+            CapsuleEdge::Bottom
+        })
+    }
+
     /// Whether the cursor is in the `EDGE_BAND_PX` band at `side` of the
     /// monitor. It is the band `in_monitor_edge_band` uses for the top and
     /// bottom edges: it stops at the monitor's far edge, so a cursor on a
@@ -3111,12 +3122,24 @@ mod hud {
     /// The part of the display the overlay window takes while it only has the
     /// HUDs to show, at the same middle height as the display, where the cards
     /// are. From side to side when each HUD has its own edge.
-    pub(super) fn band(config: HudConfig, monitor: MonitorRect, scale: f64) -> MonitorRect {
+    pub(super) fn band(
+        config: HudConfig,
+        capsule: Option<CapsuleEdge>,
+        monitor: MonitorRect,
+        scale: f64,
+    ) -> MonitorRect {
         if !scale.is_finite() || scale <= 0.0 {
             return monitor;
         }
         let (x, y, full_width, full_height) = monitor;
         let height = ((BAND_HEIGHT * scale).ceil() as i32).min(full_height);
+        match capsule {
+            Some(CapsuleEdge::Top) => return (x, y, full_width, height),
+            Some(CapsuleEdge::Bottom) => {
+                return (x, y + full_height - height, full_width, height);
+            }
+            None => {}
+        }
         let width = if config.volume_side == config.brightness_side {
             ((BAND_WIDTH * scale).ceil() as i32).min(full_width)
         } else {
@@ -3874,7 +3897,7 @@ mod hud {
             let monitor = (-3840, 100, 3840, 2160);
             for config in every_config() {
                 for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
-                    let (x, y, width, height) = band(config, monitor, scale);
+                    let (x, y, width, height) = band(config, None, monitor, scale);
                     assert!(((y + height / 2) - (100 + 1080)).abs() <= 1);
                     for hud in [Hud::Volume, Hud::Brightness] {
                         let card = hud_slot_rect(config, hud, monitor, scale);
@@ -3884,11 +3907,27 @@ mod hud {
                 }
             }
             let stacked = config(HudSide::Right, HudSide::Right, true, true);
-            assert_eq!(band(stacked, monitor, 1.0), (-320, 920, 320, 520));
+            assert_eq!(band(stacked, None, monitor, 1.0), (-320, 920, 320, 520));
             // A display smaller than the strip, and a scale nobody knows yet.
             let small = (0, 0, 300, 400);
-            assert_eq!(band(stacked, small, 1.0), small);
-            assert_eq!(band(stacked, monitor, f64::NAN), monitor);
+            assert_eq!(band(stacked, None, small, 1.0), small);
+            assert_eq!(band(stacked, None, monitor, f64::NAN), monitor);
+        }
+
+        #[test]
+        fn the_band_of_the_capsule_is_at_its_edge() {
+            let monitor = (-1920, 100, 1920, 1080);
+            let at = |layout, edge| {
+                let stacked = config(HudSide::Right, HudSide::Right, true, true);
+                band(stacked, capsule(layout, edge), monitor, 1.5)
+            };
+            let pill = Some("horizontal-pill");
+            assert_eq!(at(pill, Some("top")), (-1920, 100, 1920, 780));
+            assert_eq!(at(pill, None), (-1920, 400, 1920, 780));
+            // The other shapes stay in the middle of their side.
+            for layout in [None, Some("radial-dial")] {
+                assert_eq!(at(layout, Some("top")), (-480, 250, 480, 780));
+            }
         }
 
         #[test]
@@ -4856,7 +4895,11 @@ pub(crate) fn overlay_rect(
         return monitor.rect();
     }
     let scale = overlay_hud_scale(app_handle, label, monitor);
-    hud::band(hud::current(), monitor.rect(), scale)
+    let capsule = hud::capsule(
+        get_setting_str(app_handle, "bloom-hud-layout").as_deref(),
+        get_setting_str(app_handle, "bloom-hud-edge").as_deref(),
+    );
+    hud::band(hud::current(), capsule, monitor.rect(), scale)
 }
 
 /// Once the pointer is off the open mixer (and off the volume HUD's edge, read
@@ -5022,10 +5065,7 @@ fn apply_capture_ui_state(app: &AppHandle, active: bool) {
                 }
                 let _ = main_win.hide();
             } else {
-                let _ = main_win.show();
-                if let Ok(hwnd) = main_win.hwnd() {
-                    re_assert_topmost(hwnd);
-                }
+                crate::monitors::show_notch(app, &main_win);
             }
         }
     }
@@ -5487,14 +5527,25 @@ fn in_monitor_edge_band(
     inside && near
 }
 
-/// Whether the pointer is close enough to the Island to call it. On a display of
-/// 21:9 or wider the corners are far from it, and they belong to other windows;
-/// on the rest the whole edge does.
-fn is_near_island(x: i32, monitor: &MonitorInfo) -> bool {
+/// Whether the pointer is close enough to the Island, in the middle of `island`,
+/// to call it. On a display of 21:9 or wider the corners are far from it, and they
+/// belong to other windows; on the rest the whole edge does, unless the Island was
+/// moved to a side.
+fn is_near_island(x: i32, island: Option<i32>, monitor: &MonitorInfo) -> bool {
     const REACH_PX: f64 = 280.0;
+    let near = |a: i32, b: i32| f64::from((a - b).abs()) <= REACH_PX * monitor.scale_factor;
     let is_ultrawide = u64::from(monitor.width) * 9 >= u64::from(monitor.height) * 21;
-    let center = monitor.x + monitor.width as i32 / 2;
-    !is_ultrawide || f64::from((x - center).abs()) <= REACH_PX * monitor.scale_factor
+    let middle = monitor.x + monitor.width as i32 / 2;
+    let island = island.unwrap_or(middle);
+    (!is_ultrawide && near(island, middle)) || near(x, island)
+}
+
+/// The middle of the Island in physical pixels, as its page last said.
+fn island_middle(state: &WindowUiState, scale: f64) -> Option<i32> {
+    let (position, _) = state.main_window_rect?;
+    let island = state.notch_rect?;
+    let middle = f64::from(island.x) + f64::from(island.width) / 2.0;
+    Some(position.x + (middle * scale) as i32)
 }
 
 /// True once the cursor has stayed inside the top band long enough to count as
@@ -5512,7 +5563,11 @@ fn top_edge_armed_for(
     now: i64,
     monitor: &MonitorInfo,
 ) -> bool {
-    let in_band = in_top_edge_band(cursor, monitor) && is_near_island(cursor.x, monitor);
+    let island = island_middle(
+        &window_state(label),
+        webview_scale(label, monitor.scale_factor),
+    );
+    let in_band = in_top_edge_band(cursor, monitor) && is_near_island(cursor.x, island, monitor);
     let dwell_ms = top_edge_dwell_ms(app_handle);
     with_window_state(label, |state| {
         edge_armed(
@@ -5615,12 +5670,11 @@ fn update_notch(
     // scaling); the physical edge bands use the monitor DPI.
     let scale = webview_scale(label, monitor.scale_factor);
     // The top-edge reveal exists only to bring a hidden notch on screen: it is
-    // dwell-gated, and fixed mode (always visible) skips it entirely. This is
-    // about showing the notch — the hit-testing continuity below is separate
-    // and must stay immediate.
-    let edge_armed = if notch_mode_reserves_work_area(Some(
-        crate::monitors::notch_mode_for_monitor(app_handle, &monitor.id).as_str(),
-    )) {
+    // dwell-gated, and fixed mode (always visible) skips it entirely, as does one
+    // that's turned off. This is about showing the notch — the hit-testing
+    // continuity below is separate and must stay immediate.
+    let mode = crate::monitors::notch_mode_for_monitor(app_handle, &monitor.id);
+    let edge_armed = if mode == "fixed" || mode == "off" {
         update_window_state(label, |state| {
             state.top_edge_enter_ms = 0;
             state.top_edge_armed = false;
@@ -5664,7 +5718,9 @@ fn update_notch(
         let rx = win_pos.x + (r.x as f64 * scale) as i32 - pad_x - hyst;
         let rw = (r.width as f64 * scale) as i32 + (pad_x * 2) + (hyst * 2);
         let ry_top = win_pos.y;
-        let ry_bottom = win_pos.y + (r.height as f64 * scale) as i32 + pad_y_bottom + hyst;
+        // With what's above it, which the pill has: the way there from the edge.
+        let ry_bottom =
+            win_pos.y + ((r.y.max(0) + r.height) as f64 * scale) as i32 + pad_y_bottom + hyst;
 
         let in_notch_rect =
             cursor.x >= rx && cursor.x <= (rx + rw) && cursor.y >= ry_top && cursor.y <= ry_bottom;
@@ -5809,6 +5865,7 @@ fn update_dock(
         return false;
     }
     let monitor_scale = monitor.scale_factor;
+    let place = DockPlace::read(app_handle);
 
     let mut is_click_interactive = false;
     let mut dock_span: Option<(i32, i32)> = None;
@@ -5823,9 +5880,15 @@ fn update_dock(
 
         if in_window {
             if let Some(r) = before.dock_rect {
-                let pad_x = (5.0 * scale) as i32;
-                let pad_y_top = (8.0 * scale) as i32;
-                let pad_y_bottom = (5.0 * scale) as i32;
+                let along = (5.0 * scale) as i32;
+                let inner = (8.0 * scale) as i32;
+                // To the edge of the screen: a floating dock takes its last pixel.
+                let outer = ((5.0 + place.margin) * scale) as i32;
+                let (pad_left, pad_top, pad_right, pad_bottom) = match place.side {
+                    DockSide::Bottom => (along, inner, along, outer),
+                    DockSide::Left => (outer, along, inner, along),
+                    DockSide::Right => (inner, along, outer, along),
+                };
                 // Hysteresis keeps the dock interactive a little past
                 // its bounds once grabbed, so removing the edge-forced
                 // interactivity doesn't reintroduce boundary flicker.
@@ -5834,10 +5897,10 @@ fn update_dock(
                 } else {
                     0
                 };
-                let rx = win_pos.x + (r.x as f64 * scale) as i32 - pad_x - hyst;
-                let ry = win_pos.y + (r.y as f64 * scale) as i32 - pad_y_top - hyst;
-                let rw = (r.width as f64 * scale) as i32 + (pad_x * 2) + (hyst * 2);
-                let rh = (r.height as f64 * scale) as i32 + pad_y_top + pad_y_bottom + (hyst * 2);
+                let rx = win_pos.x + (r.x as f64 * scale) as i32 - pad_left - hyst;
+                let ry = win_pos.y + (r.y as f64 * scale) as i32 - pad_top - hyst;
+                let rw = (r.width as f64 * scale) as i32 + pad_left + pad_right + (hyst * 2);
+                let rh = (r.height as f64 * scale) as i32 + pad_top + pad_bottom + (hyst * 2);
                 if cursor.x >= rx
                     && cursor.x <= (rx + rw)
                     && cursor.y >= ry
@@ -5845,7 +5908,10 @@ fn update_dock(
                 {
                     is_click_interactive = true;
                 }
-                dock_span = Some((rx, rx + rw));
+                dock_span = Some(match place.side {
+                    DockSide::Bottom => (rx, rx + rw),
+                    _ => (ry, ry + rh),
+                });
             }
 
             if let Some(r) = before.menu_rect.filter(|_| before.menu_open) {
@@ -5864,17 +5930,22 @@ fn update_dock(
         }
     }
 
-    // Hot-edge detection (Bottom edge). Only a dwelled (armed) edge, a dock
+    // Hot-edge detection (the dock's edge). Only a dwelled (armed) edge, a dock
     // hover, or a recent hover reveals the dock — a pass through the band does
     // not.
-    let at_bottom_edge = in_monitor_edge_band(
+    let (edge, cursor_along) = match place.side {
+        DockSide::Bottom => (ScreenEdge::Bottom, cursor.x),
+        DockSide::Left => (ScreenEdge::Left, cursor.y),
+        DockSide::Right => (ScreenEdge::Right, cursor.y),
+    };
+    let at_dock_edge = in_monitor_edge_band(
         cursor.x,
         cursor.y,
         monitor.rect(),
-        ScreenEdge::Bottom,
+        edge,
         (BOTTOM_EDGE_BAND_PX * monitor_scale) as i32,
     );
-    let edge_armed = dock_edge_armed_for(app_handle, label, at_bottom_edge, now)
+    let edge_armed = dock_edge_armed_for(app_handle, label, at_dock_edge, now)
         && dock_edge_reveals(get_setting_str(app_handle, "bloom-focus-mode").as_deref());
 
     let state = with_window_state(label, |state| {
@@ -5885,14 +5956,14 @@ fn update_dock(
     });
     let is_hovered = edge_armed || state.dock_hovered;
 
-    // Approaching along the bottom edge keeps the dock interactive while near
-    // its horizontal span, so the reveal can't be clicked through mid-animation.
+    // Approaching along its edge keeps the dock interactive while near the span
+    // it takes there, so the reveal can't be clicked through mid-animation.
     // Only an armed edge may claim the strip; the corners and a mere pass stay
     // click-through.
-    if at_bottom_edge && edge_armed {
-        if let Some((span_left, span_right)) = dock_span {
+    if at_dock_edge && edge_armed {
+        if let Some((from, to)) = dock_span {
             let edge_pad = (60.0 * monitor_scale) as i32;
-            if cursor.x >= span_left - edge_pad && cursor.x <= span_right + edge_pad {
+            if cursor_along >= from - edge_pad && cursor_along <= to + edge_pad {
                 is_click_interactive = true;
             }
         }
@@ -6067,6 +6138,14 @@ fn process_mouse_position(
         .then(|| crate::monitors::primary_role_label(app_handle, WindowRole::Overlay))
         .flatten();
     let mut hud_pending = false;
+    let dock_side = match DockPlace::read(app_handle).side {
+        DockSide::Bottom => None,
+        DockSide::Left => Some(hud::HudSide::Left),
+        DockSide::Right => Some(hud::HudSide::Right),
+    };
+    let has_dock = |monitor: &MonitorInfo| {
+        crate::utils::dock_enabled() && crate::monitors::has_dock_on_monitor(&monitor.id)
+    };
     for (label, hwnd, monitor) in role_windows(app_handle, WindowRole::Overlay) {
         let fullscreen = is_monitor_fullscreen(&monitor.id);
         let bounds = monitor.rect();
@@ -6096,6 +6175,10 @@ fn process_mouse_position(
                 && hud::at_side_edge(point, bounds, hud_config.volume_side)
                 && hud::stacked(hud_config, bounds.3, scale);
             let (volume_edge, brightness_edge) = hud::edge_hits(hud_config, point, bounds, stacked);
+            // Where a dock is, the edge calls the dock.
+            let free = |hud| dock_side != Some(hud_config.side(hud)) || !has_dock(&monitor);
+            let volume_edge = volume_edge && free(hud::Hud::Volume);
+            let brightness_edge = brightness_edge && free(hud::Hud::Brightness);
 
             let state = window_state(&label);
             // Coming out takes staying a moment beside the card, without
@@ -6615,8 +6698,9 @@ pub fn register_appbar(window: tauri::WebviewWindow) {
     };
     let scale = crate::state::webview_scale(&label, monitor.scale_factor);
     let bloom_scale = crate::utils::get_bloom_scale(&app);
-    let ph = crate::monitors::notch_window_height(bloom_scale, scale) as i32;
-    let pr = ((40.0 * bloom_scale) * scale) as i32;
+    let margin = crate::geometry::island_margin(&app);
+    let ph = crate::monitors::notch_window_height(margin, bloom_scale, scale) as i32;
+    let pr = (((40.0 + margin) * bloom_scale) * scale) as i32;
     let m_size = (monitor.width, monitor.height);
     let m_pos = (monitor.x, monitor.y);
 
@@ -6784,7 +6868,8 @@ pub fn reconcile_main_appbar(app: &AppHandle) {
     {
         if let Some(main_win) = app.get_webview_window(&label) {
             let mode = crate::monitors::notch_mode_for_label(app, &label);
-            let reserve = notch_mode_reserves_work_area(Some(mode.as_str()));
+            let reserve = notch_mode_reserves_work_area(Some(mode.as_str()))
+                && crate::geometry::island_reserves_space(app);
             set_main_appbar_reservation(main_win, reserve);
         }
     }
@@ -6843,21 +6928,16 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
-    let bloom_scale = crate::utils::get_bloom_scale(&app);
-    let scale = crate::monitors::dock_effective_scale(&label, &monitor, bloom_scale);
-    let m_size = (monitor.width, monitor.height);
-    let m_pos = (monitor.x, monitor.y);
-
-    // Full physical window height, from the same effective-scale formula used
-    // to place the dock window, so a newly created dock on another display gets
-    // the right height even before Windows reports its outer size. The dock's
-    // page zoom is already part of its reported DPR.
-    let ph = crate::monitors::dock_window_height(scale).min(m_size.1) as i32;
+    let scale =
+        crate::monitors::dock_effective_scale(&label, &monitor, crate::geometry::dock_scale(&app));
+    let place = DockPlace::read(&app);
+    // The same bounds `place_window` gives it, so a newly created dock on another
+    // display gets the right size even before Windows reports its outer size. The
+    // dock's page zoom is already part of its reported DPR.
+    let (_, y, pw, ph) = place.window(monitor.rect(), scale);
     if ph <= 0 {
         return;
     }
-
-    let pr = (56.0 * scale) as i32;
 
     let _guard = lock_dock_appbar();
     if !crate::utils::dock_enabled() {
@@ -6867,7 +6947,8 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
     unsafe {
         use windows::Win32::Foundation::RECT;
         use windows::Win32::UI::Shell::{
-            SHAppBarMessage, ABE_BOTTOM, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA,
+            SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE,
+            ABM_SETPOS, APPBARDATA,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowRect, RegisterWindowMessageW, SetWindowPos, SWP_FRAMECHANGED, SWP_NOACTIVATE,
@@ -6914,19 +6995,29 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
 
         crate::utils::record_appbar_hwnd(hwnd);
 
-        abd.uEdge = ABE_BOTTOM;
-        abd.rc = RECT {
-            left: m_pos.0,
-            top: m_pos.1 + m_size.1 as i32 - pr,
-            right: m_pos.0 + m_size.0 as i32,
-            bottom: m_pos.1 + m_size.1 as i32,
+        abd.uEdge = match place.side {
+            DockSide::Bottom => ABE_BOTTOM,
+            DockSide::Left => ABE_LEFT,
+            DockSide::Right => ABE_RIGHT,
         };
+        let strip = place.strip(monitor.rect(), scale);
+        abd.rc = strip;
 
         SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+        // Another bar at that side moves the edge, and the width has to follow.
+        match place.side {
+            DockSide::Bottom => {}
+            DockSide::Left => abd.rc.right = abd.rc.left + (strip.right - strip.left),
+            DockSide::Right => abd.rc.left = abd.rc.right - (strip.right - strip.left),
+        }
         SHAppBarMessage(ABM_SETPOS, &mut abd);
 
-        let final_y = m_pos.1 + m_size.1 as i32 - ph;
-        let final_width = abd.rc.right - abd.rc.left;
+        let final_y = y;
+        let (final_x, final_width) = match place.side {
+            DockSide::Bottom => (abd.rc.left, abd.rc.right - abd.rc.left),
+            DockSide::Left => (abd.rc.left, pw),
+            DockSide::Right => (abd.rc.right - pw, pw),
+        };
         if final_width <= 0 {
             return;
         }
@@ -6936,7 +7027,7 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
         if GetWindowRect(hwnd, &mut current_rect).is_ok() {
             let current_width = current_rect.right - current_rect.left;
             let current_height = current_rect.bottom - current_rect.top;
-            if current_rect.left == abd.rc.left
+            if current_rect.left == final_x
                 && current_rect.top == final_y
                 && current_width == final_width
                 && current_height == ph
@@ -6949,7 +7040,7 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
             && SetWindowPos(
                 hwnd,
                 None,
-                abd.rc.left,
+                final_x,
                 final_y,
                 final_width,
                 ph,
@@ -6961,14 +7052,14 @@ fn register_dock_appbar_inner(window: tauri::WebviewWindow) {
         }
         let mut placed = RECT::default();
         if GetWindowRect(hwnd, &mut placed).is_err()
-            || placed.left != abd.rc.left
+            || placed.left != final_x
             || placed.top != final_y
             || placed.right - placed.left != final_width
             || placed.bottom - placed.top != ph
         {
             return;
         }
-        crate::state::set_expected_dock_rect(&label, abd.rc.left, final_y, final_width, ph);
+        crate::state::set_expected_dock_rect(&label, final_x, final_y, final_width, ph);
 
         re_assert_topmost(hwnd);
 
@@ -8452,40 +8543,6 @@ mod tests {
         assert_eq!(visibility_wait(1_000, Some(200), 0), ms(0));
     }
 
-    #[test]
-    fn smart_dock_overlap_uses_the_expanded_bar_instead_of_the_live_pill() {
-        let expanded = super::dock_span_px(
-            crate::types::IntRect {
-                x: 320,
-                y: 0,
-                width: 640,
-                height: 56,
-            },
-            1.5,
-        );
-        assert_eq!(expanded, (480, 1440));
-        let pill = (935, 985);
-        let run_dialog = (12, 620, 1190);
-        let trigger_y = 1116;
-        assert!(super::window_reaches_dock(expanded, run_dialog, trigger_y));
-        assert!(!super::window_reaches_dock(pill, run_dialog, trigger_y));
-        assert!(!super::window_reaches_dock(
-            expanded,
-            (12, 620, 900),
-            trigger_y
-        ));
-        assert!(!super::window_reaches_dock(
-            expanded,
-            (0, 400, 1190),
-            trigger_y
-        ));
-        assert!(!super::window_reaches_dock(
-            expanded,
-            (1500, 1800, 1190),
-            trigger_y
-        ));
-    }
-
     use super::{
         is_helper_name, is_launchable_entry, is_start_menu_process_path, is_web_app_shortcut,
         notch_mode_reserves_work_area, pack_cursor, process_exe_name, trim_thumbnail_cache,
@@ -8508,7 +8565,7 @@ mod tests {
             scale_factor,
             is_primary: true,
         };
-        let near = super::is_near_island;
+        let near = |x, monitor: &_| super::is_near_island(x, None, monitor);
         let wide = monitor(0, 5120, 1440, 1.0);
         assert!(near(2560, &wide) && near(2280, &wide) && near(2840, &wide));
         assert!(!near(2279, &wide) && !near(0, &wide) && !near(5119, &wide));
@@ -8518,6 +8575,28 @@ mod tests {
         // The whole edge of a common display, wide or tall.
         assert!(near(0, &monitor(0, 1920, 1080, 1.0)));
         assert!(near(0, &monitor(0, 1080, 1920, 1.0)));
+        // Moved to the left, it's called only from there.
+        let common = monitor(0, 1920, 1080, 1.0);
+        let moved = |x| super::is_near_island(x, Some(140), &common);
+        assert!(moved(0) && moved(420) && !moved(421) && !moved(1919));
+    }
+
+    #[test]
+    fn the_middle_of_the_island_comes_from_its_page() {
+        let mut state = crate::state::WindowUiState::default();
+        assert_eq!(super::island_middle(&state, 1.0), None);
+        state.notch_rect = Some(crate::types::IntRect {
+            x: 100,
+            y: 8,
+            width: 200,
+            height: 36,
+        });
+        let (position, size) = (
+            tauri::PhysicalPosition::new(-1920, 0),
+            tauri::PhysicalSize::new(1920, 420),
+        );
+        state.main_window_rect = Some((position, size));
+        assert_eq!(super::island_middle(&state, 1.5), Some(-1920 + 300));
     }
 
     #[test]

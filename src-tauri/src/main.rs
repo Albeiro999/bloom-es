@@ -21,6 +21,7 @@ mod dock_drop;
 mod dock_extras;
 mod dwm_thumb;
 mod errors;
+mod geometry;
 mod i18n;
 mod icon_packs;
 mod jack;
@@ -323,11 +324,13 @@ fn main() {
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
             clipboard_history::paste_text,
+            clipboard_history::copy_clipboard_image,
             clipboard_history::load_clipboard_history,
             clipboard_history::save_clipboard_history,
             clipboard_history::load_clipboard_rich_history,
             clipboard_history::save_clipboard_rich_history,
             profiles::save_profile_from_current,
+            profiles::hold_profile,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
             wifi::wifi_list_networks,
@@ -362,6 +365,7 @@ fn main() {
             quick_actions::lock_windows,
             quick_actions::get_audio_outputs,
             quick_actions::set_audio_output,
+            quick_actions::set_audio_input,
             quick_actions::user_is_here,
             quick_actions::power_action,
             quick_actions::hung_window,

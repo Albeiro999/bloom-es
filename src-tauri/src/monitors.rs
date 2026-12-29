@@ -458,9 +458,11 @@ pub fn dock_apps_per_monitor(app: &AppHandle) -> bool {
 
 fn parse_behavior_mode(value: &str) -> Option<&'static str> {
     match value.trim().to_ascii_lowercase().as_str() {
-        "fixed" => Some("fixed"),
+        "fixed" | "always" => Some("fixed"),
         "smart" | "auto-hide" => Some("smart"),
-        "peek" => Some("peek"),
+        "peek" | "hidden" => Some("peek"),
+        // Only for the Island: the Dock has a switch of its own.
+        "off" => Some("off"),
         _ => None,
     }
 }
@@ -514,7 +516,7 @@ pub fn notch_default_mode(app: &AppHandle) -> String {
 }
 
 pub fn dock_default_mode(app: &AppHandle, default_override: Option<&str>) -> String {
-    let raw = get_setting_str(app, "bloom-dock-mode");
+    let raw = get_setting_str(app, "bloom-dock-mode").filter(|mode| mode != "off");
     normalize_behavior_mode(raw.as_deref().or(default_override), "smart")
 }
 
@@ -532,7 +534,8 @@ pub fn dock_mode_for_monitor(
 ) -> String {
     let default = dock_default_mode(app, default_override);
     let raw = get_setting_str(app, DOCK_MONITOR_MODES_KEY);
-    let overrides = parse_monitor_modes(raw.as_deref());
+    let mut overrides = parse_monitor_modes(raw.as_deref());
+    overrides.retain(|_, mode| mode != "off");
     in_focus_mode(
         app,
         &resolve_behavior_mode(&default, &overrides, monitor_id),
@@ -559,16 +562,32 @@ pub fn dock_mode_for_label(app: &AppHandle, label: &str, default_override: Optio
     }
 }
 
-/// Physical window height for a notch at the given bloom scale and effective
-/// (WebView DPR or monitor DPI) scale.
-pub fn notch_window_height(bloom_scale: f64, effective_scale: f64) -> u32 {
-    ((NOTCH_WINDOW_HEIGHT_CSS * bloom_scale * effective_scale).round()).max(1.0) as u32
+/// Shows an Island, or hides it when it's turned off and has nothing to show: a
+/// search, a reminder or a timer still bring it out (`set_notch_visible`).
+pub fn show_notch(app: &AppHandle, window: &WebviewWindow) {
+    let label = window.label();
+    if notch_mode_for_label(app, label) == "off" && !crate::state::window_state(label).notch_visible
+    {
+        let _ = window.hide();
+        return;
+    }
+    let _ = window.show();
+    if let Ok(hwnd) = window.hwnd() {
+        re_assert_topmost(hwnd);
+    }
+}
+
+/// Physical window height for a notch `margin` CSS px below the edge, at the
+/// given bloom scale and effective (WebView DPR or monitor DPI) scale.
+pub fn notch_window_height(margin: f64, bloom_scale: f64, effective_scale: f64) -> u32 {
+    (((NOTCH_WINDOW_HEIGHT_CSS + margin) * bloom_scale * effective_scale).round()).max(1.0) as u32
 }
 
 /// Physical window height for a dock at its effective scale. The dock content is
 /// anchored to the bottom of this window. The dock scales its content with
-/// WebView2 page zoom (`setZoom(bloom-scale)`), so its reported DPR already
-/// includes `bloom-scale`; before the first report, the fallback below applies it.
+/// WebView2 page zoom (`geometry::dock_scale`), so its reported DPR already
+/// includes it; before the first report, the fallback below applies it. At a side
+/// of the screen, this is the window's width.
 pub fn dock_window_height(effective_scale: f64) -> u32 {
     ((DOCK_WINDOW_HEIGHT_CSS * effective_scale).round()).max(1.0) as u32
 }
@@ -577,12 +596,12 @@ fn effective_scale(label: &str, monitor: &MonitorInfo) -> f64 {
     webview_scale(label, monitor.scale_factor)
 }
 
-/// The dock's CSS-pixel-to-physical ratio. The dock applies `bloom-scale` via
-/// WebView page zoom, which is included in the reported `devicePixelRatio`
-/// (along with display and text scaling), so only the unreported fallback
-/// multiplies it in here.
-pub fn dock_effective_scale(label: &str, monitor: &MonitorInfo, bloom_scale: f64) -> f64 {
-    webview_scale(label, monitor.scale_factor * bloom_scale)
+/// The dock's CSS-pixel-to-physical ratio. The dock applies `dock_scale`
+/// (`geometry::dock_scale`) via WebView page zoom, which is included in the
+/// reported `devicePixelRatio` (along with display and text scaling), so only the
+/// unreported fallback multiplies it in here.
+pub fn dock_effective_scale(label: &str, monitor: &MonitorInfo, dock_scale: f64) -> f64 {
+    webview_scale(label, monitor.scale_factor * dock_scale)
 }
 
 pub fn monitor_for_label(app: &AppHandle, label: &str) -> Option<MonitorInfo> {
@@ -879,26 +898,23 @@ pub fn place_window(
     monitor: &MonitorInfo,
 ) {
     let label = window.label();
-    let bloom_scale = get_bloom_scale(app);
     let (x, y, width, height) = match role {
         WindowRole::Notch => {
             let scale = effective_scale(label, monitor);
+            let margin = crate::geometry::island_margin(app);
+            let height = notch_window_height(margin, get_bloom_scale(app), scale);
             (
                 monitor.x,
                 monitor.y,
                 monitor.width,
-                notch_window_height(bloom_scale, scale).min(monitor.height),
+                height.min(monitor.height),
             )
         }
         WindowRole::Dock => {
-            let scale = dock_effective_scale(label, monitor, bloom_scale);
-            let height = dock_window_height(scale).min(monitor.height);
-            (
-                monitor.x,
-                monitor.y + monitor.height as i32 - height as i32,
-                monitor.width,
-                height,
-            )
+            let scale = dock_effective_scale(label, monitor, crate::geometry::dock_scale(app));
+            let place = crate::geometry::DockPlace::read(app);
+            let (x, y, width, height) = place.window(monitor.rect(), scale);
+            (x, y, width as u32, height as u32)
         }
         WindowRole::Overlay => {
             let (x, y, width, height) = crate::services::overlay_rect(app, label, monitor);
@@ -1364,10 +1380,7 @@ fn reconcile_role(
         match role {
             WindowRole::Notch => {
                 if NOTCH_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
-                    let _ = window.show();
-                    if let Ok(hwnd) = window.hwnd() {
-                        re_assert_topmost(hwnd);
-                    }
+                    show_notch(app, &window);
                 }
             }
             WindowRole::Dock => {
@@ -1421,10 +1434,7 @@ fn reconcile_role(
         match role {
             WindowRole::Notch => {
                 if NOTCH_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
-                    let _ = window.show();
-                    if let Ok(hwnd) = window.hwnd() {
-                        re_assert_topmost(hwnd);
-                    }
+                    show_notch(app, &window);
                 }
             }
             WindowRole::Dock => {
@@ -1680,14 +1690,21 @@ mod tests {
         assert!(parse_monitor_modes(Some("not json")).is_empty());
         assert_eq!(normalize_behavior_mode(Some("auto-hide"), "fixed"), "smart");
         assert_eq!(normalize_behavior_mode(Some("unknown"), "peek"), "peek");
+        assert_eq!(normalize_behavior_mode(Some("always"), "peek"), "fixed");
+        assert_eq!(normalize_behavior_mode(Some("hidden"), "fixed"), "peek");
+        // Off everywhere but on one display.
+        let overrides = parse_monitor_modes(Some(r#"{"A":"smart"}"#));
+        assert_eq!(resolve_behavior_mode("off", &overrides, "a"), "smart");
+        assert_eq!(resolve_behavior_mode("off", &overrides, "b"), "off");
     }
 
     #[test]
     fn window_heights_use_bloom_and_effective_scale() {
-        assert_eq!(notch_window_height(1.0, 1.0), 420);
-        assert_eq!(notch_window_height(1.25, 1.5), 788); // 420 * 1.25 * 1.5 = 787.5
+        assert_eq!(notch_window_height(0.0, 1.0, 1.0), 420);
+        assert_eq!(notch_window_height(0.0, 1.25, 1.5), 788); // 420 * 1.25 * 1.5 = 787.5
+        assert_eq!(notch_window_height(8.0, 1.0, 1.0), 428);
         assert_eq!(dock_window_height(1.425), 855); // includes text scaling and page zoom
-        assert!(notch_window_height(0.1, 0.1) >= 1);
+        assert!(notch_window_height(0.0, 0.1, 0.1) >= 1);
     }
 
     #[test]
