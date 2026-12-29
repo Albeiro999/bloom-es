@@ -125,13 +125,12 @@ export function motionVariables(profile: MotionProfile): Record<string, string> 
 		const { easing, ms } = springCss(of);
 		return [
 			[`--motion-${name}`, still ? "linear" : easing],
-			// Not 0: the ones that wait for `transitionend` would wait forever.
-			[`--motion-${name}-time`, still ? "0.01ms" : `${ms}ms`]
+			[`--motion-${name}-time`, still ? "0ms" : `${ms}ms`]
 		];
 	});
 	return {
 		...Object.fromEntries(curves),
-		"--motion-fade-time": still ? "0.01ms" : `${Math.round(200 * feel.rate)}ms`,
+		"--motion-fade-time": still ? "0ms" : `${Math.round(200 * feel.rate)}ms`,
 		"--motion-rate": still ? "0" : String(feel.rate)
 	};
 }

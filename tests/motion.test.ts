@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
 	MOTION_PROFILES,
 	applyMotionProfile,
@@ -85,6 +87,12 @@ describe("springsOf", () => {
 });
 
 describe("CSS", () => {
+	test("no motion does not turn on the transitions of what had none", () => {
+		const css = readFileSync(path.join(import.meta.dir, "../src/components/Motion.css"), "utf8");
+		expect(css).toContain("transition: none !important");
+		expect(css).not.toContain("transition-duration");
+	});
+
 	test("the curve is the same spring, from 0 to 1", () => {
 		for (const profile of MOVING) {
 			const { box } = springs(profile);
@@ -100,10 +108,10 @@ describe("CSS", () => {
 		}
 	});
 
-	test("without motion it still ends: nobody waits forever", () => {
+	test("without motion there is the same, and it takes no time", () => {
 		const still = motionVariables("off");
 		expect(still).toEqual(motionVariables("zero-motion"));
-		expect(still["--motion-box-time"]).toBe("0.01ms");
+		expect(still["--motion-box-time"]).toBe("0ms");
 		expect(still["--motion-rate"]).toBe("0");
 		expect(Object.keys(still)).toEqual(Object.keys(motionVariables("normal")));
 	});

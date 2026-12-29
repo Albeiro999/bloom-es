@@ -1,6 +1,8 @@
 /* «No animations», only in Bloom (bloom-motion-profile, which motion.ts marks on the
    page). The ones of Framer Motion stop in Motion.tsx, and these are the ones of CSS.
-   Not 0: what waits for its transition or its animation to end still hears it. */
+   An animation ends at once instead of not running: some leave their element visible.
+   A transition does not run at all. With a duration, however short, every element would
+   have one of each property, since `all` is what they come with. */
 html[data-motion="zero-motion"],
 html[data-motion="zero-motion"] *,
 html[data-motion="zero-motion"] *::before,
@@ -8,7 +10,6 @@ html[data-motion="zero-motion"] *::after {
 	animation-delay: 0s !important;
 	animation-duration: 0.01ms !important;
 	animation-iteration-count: 1 !important;
-	transition-delay: 0s !important;
-	transition-duration: 0.01ms !important;
+	transition: none !important;
 	scroll-behavior: auto !important;
 }
