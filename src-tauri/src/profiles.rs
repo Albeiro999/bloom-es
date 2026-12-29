@@ -148,6 +148,7 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-shelf-persist",
         "bloom-notch-clipboard-enabled",
         "bloom-clipboard-persist",
+        "bloom-clipboard-images",
         "bloom-device-looks",
         "bloom-weather-city",
         "bloom-weather-lat",

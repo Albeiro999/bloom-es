@@ -1374,7 +1374,7 @@ const ICON_CACHE_FILE: &str = "icons_cache_v2.json";
 const MAX_CACHED_ICONS: usize = 800;
 const OLD_ICON_CACHE_FILES: &[&str] = &["icons_cache.json"];
 
-fn get_cache_key(path: &str, name: Option<&str>) -> String {
+pub(crate) fn get_cache_key(path: &str, name: Option<&str>) -> String {
     let path_lc = path.to_lowercase();
     let name_lc = name.map(|n| n.to_lowercase()).unwrap_or_default();
     if path_lc.contains("msedge.exe")
@@ -1388,7 +1388,7 @@ fn get_cache_key(path: &str, name: Option<&str>) -> String {
     }
 }
 
-fn get_custom_icons_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+pub(crate) fn get_custom_icons_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = crate::utils::config_dir(app)
         .map_err(|e| e.to_string())?
         .join("custom_icons");
@@ -1396,7 +1396,7 @@ fn get_custom_icons_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(dir)
 }
 
-fn sanitize_filename(key: &str) -> String {
+pub(crate) fn sanitize_filename(key: &str) -> String {
     key.replace(
         |c: char| {
             c == ':'
@@ -2689,9 +2689,13 @@ pub async fn remove_custom_icon(
     path: String,
     name: Option<String>,
 ) -> Result<(), String> {
-    let cache_key = get_cache_key(&path, name.as_deref());
-    let icons_dir = get_custom_icons_dir(&app)?;
-    let sanitized = sanitize_filename(&cache_key);
+    forget_custom_icon(&app, &get_cache_key(&path, name.as_deref()))
+}
+
+/// Takes a program's custom icon away, so its own one shows again.
+pub(crate) fn forget_custom_icon(app: &AppHandle, cache_key: &str) -> Result<(), String> {
+    let icons_dir = get_custom_icons_dir(app)?;
+    let sanitized = sanitize_filename(cache_key);
     let filename = format!("{}.png", sanitized);
     let file_path = icons_dir.join(&filename);
     if file_path.exists() {
@@ -2713,10 +2717,10 @@ pub async fn remove_custom_icon(
     // Also remove from persistent cache so the original icon is re-fetched
     if let Some(c) = ICON_CACHE.get() {
         if let Ok(mut lock) = c.lock() {
-            lock.remove(&cache_key);
+            lock.remove(cache_key);
         }
     }
-    schedule_icon_cache_save(app);
+    schedule_icon_cache_save(app.clone());
     Ok(())
 }
 

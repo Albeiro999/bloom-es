@@ -29,9 +29,13 @@ pub fn saving(app: &AppHandle) -> bool {
             != Some("false")
 }
 
+pub(crate) fn saver_is_on() -> bool {
+    SAVER.load(Ordering::Relaxed)
+}
+
 #[tauri::command]
 pub async fn get_battery_saver_active() -> bool {
-    SAVER.load(Ordering::Relaxed)
+    saver_is_on()
 }
 
 /// Follows Windows' battery saver, which tells when it changes.

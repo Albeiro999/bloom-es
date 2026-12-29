@@ -64,6 +64,7 @@ windows = { version = "0.62", features = [
 	"Win32_System_Ole",
 	"Data_Pdf",
 	"Storage",
+	"Storage_Search",
 	"Storage_Streams",
 	"Win32_System_Console",
 	"Graphics_Imaging",
@@ -94,7 +95,11 @@ windows = { version = "0.62", features = [
 	"Win32_System_Power",
 	"Win32_NetworkManagement_Ndis",
 	"Win32_NetworkManagement_WiFi",
-	"Win32_NetworkManagement_WNet"
+	"Win32_NetworkManagement_WNet",
+	"ApplicationModel",
+	"ApplicationModel_DataTransfer",
+	"UI_Notifications",
+	"UI_Notifications_Management"
 ] }
 base64 = "0.22"
 tauri-plugin-autostart = "2.5.1"

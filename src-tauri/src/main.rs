@@ -2,11 +2,13 @@
 
 mod agent_alerts;
 mod audio_pro;
+mod backdrop;
 mod backup;
 mod battery;
 mod bluetooth;
 mod bookmarks;
 mod buds;
+mod calendar_ics;
 mod captures;
 mod cli;
 mod clipboard_history;
@@ -20,6 +22,7 @@ mod dock_extras;
 mod dwm_thumb;
 mod errors;
 mod i18n;
+mod icon_packs;
 mod jack;
 mod jump_list;
 mod keyboard_layout;
@@ -28,13 +31,16 @@ mod media_session;
 mod monitors;
 mod network;
 mod night_light;
+mod notifications;
 mod onboarding;
+mod pinned;
 mod privacy_watch;
 mod processes;
 mod profiles;
 mod quick_actions;
 mod services;
 mod settings_window;
+mod share_sheet;
 mod shelf;
 mod shelf_actions;
 mod shelf_preview;
@@ -48,6 +54,7 @@ mod types;
 mod updater;
 mod usb;
 mod utils;
+mod voice_memo;
 mod wallpaper;
 mod weather;
 mod wifi;
@@ -298,6 +305,8 @@ fn main() {
             battery::get_battery_details,
             get_system_accent_color,
             wallpaper::get_wallpaper_color,
+            wallpaper::get_wallpaper_palette,
+            backdrop::apply_window_backdrop,
             get_cpu_usage,
             get_ram_usage,
             get_disk_space,
@@ -316,6 +325,8 @@ fn main() {
             clipboard_history::paste_text,
             clipboard_history::load_clipboard_history,
             clipboard_history::save_clipboard_history,
+            clipboard_history::load_clipboard_rich_history,
+            clipboard_history::save_clipboard_rich_history,
             profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
@@ -359,6 +370,19 @@ fn main() {
             quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures,
+            captures::save_annotated_capture,
+            pinned::open_pinned_capture,
+            shelf_preview::quick_look_file,
+            share_sheet::share_shelf_files,
+            voice_memo::save_voice_memo,
+            calendar_ics::set_ics_calendar_urls,
+            calendar_ics::get_ics_calendar_urls,
+            calendar_ics::get_calendar_events,
+            calendar_ics::refresh_calendar_ics,
+            notifications::set_app_notifications_enabled,
+            icon_packs::preview_icon_pack,
+            icon_packs::apply_icon_pack,
+            icon_packs::restore_icon_pack_backup,
             jump_list::get_jump_list,
             jump_list::launch_jump_list_item,
             dwm_thumb::register_live_thumbnail,
@@ -472,6 +496,7 @@ fn main() {
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
             clipboard_history::start(app.handle().clone());
+            calendar_ics::start(app.handle().clone());
             profiles::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
             network::start(app.handle().clone());
