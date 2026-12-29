@@ -1,0 +1,2725 @@
+{
+  "common": {
+    "cancel": "取消",
+    "dismiss": "忽略",
+    "learnMore": "了解详情",
+    "remove": "移除",
+    "swapSide": "换到另一侧",
+    "left": "左",
+    "right": "右",
+    "dropHere": "拖放到此处",
+    "behavior": {
+      "fixed": "固定",
+      "smart": "智能",
+      "peek": "贴边"
+    },
+    "mediaLayout": {
+      "classic": "经典",
+      "compact": "紧凑"
+    },
+    "moveEarlier": "前移",
+    "moveLater": "后移"
+  },
+  "settings": {
+    "title": "设置",
+    "closeTitle": "关闭设置",
+    "tabs": {
+      "general": "通用",
+      "appearance": "外观",
+      "notch": "灵动岛",
+      "dock": "程序坞",
+      "overlays": "音量和亮度",
+      "about": "关于",
+      "whatsnew": "新功能",
+      "tools": "工具"
+    },
+    "groups": {
+      "theme": "主题",
+      "display": "显示",
+      "notch": "灵动岛",
+      "weather": "天气",
+      "updates": "软件更新",
+      "data": "数据"
+    },
+    "general": {
+      "language": "语言",
+      "languageDesc": "Bloom 界面使用的语言",
+      "languageSystem": "跟随 Windows",
+      "languagePartial": "部分翻译",
+      "languageMissing": "目前已翻译 {{percent}}%，其余内容显示为英语。",
+      "languageHelp": "帮助翻译 Bloom",
+      "launchAtLogin": "登录时启动",
+      "launchAtLoginDesc": "Bloom 随 Windows 一起启动",
+      "updateIndicator": "新版本提示",
+      "updateIndicatorDesc": "有更新时，时钟旁显示绿点",
+      "time24h": "24 小时制",
+      "time24hDesc": "显示为 18:30，而不是下午 6:30",
+      "lowBattery": "低电量提醒",
+      "reset": "恢复默认设置",
+      "resetDesc": "将所有设置恢复为默认值，并重启 Bloom",
+      "restart": "重启 Bloom",
+      "restartDesc": "关闭 Bloom 后重新打开",
+      "quit": "退出 Bloom",
+      "quitDesc": "关闭 Bloom，恢复 Windows 任务栏",
+      "profiles": "自动情景模式",
+      "profilesEmpty": "还没有情景模式。把 Bloom 调成想要的样子，然后在下方保存。",
+      "profilesName": "情景模式名称",
+      "profilesSaveFailed": "无法保存情景模式：{{error}}",
+      "profilesActive": "已启用",
+      "profilesNormal": "默认",
+      "profilesDelete": "删除情景模式",
+      "profilesRuleApp": "应用",
+      "profilesRuleFrom": "开始",
+      "profilesRuleTo": "结束",
+      "profilesRuleRemove": "移除规则",
+      "hideFromCapture": "共享屏幕时隐藏 Bloom",
+      "hideFromCaptureDesc": "别人看不到，你自己的截图里也不会出现。这并非万无一失的保护",
+      "hideFromCaptureFailed": "Windows 无法隐藏 Bloom。",
+      "batterySaver": "节能模式下减少活动",
+      "batterySaverDesc": "Windows 节省电量时，Bloom 也会少做一些事",
+      "setupFailed": "无法打开欢迎向导，请重试。",
+      "tryAgain": "请稍后重试。"
+    },
+    "appearance": {
+      "animatedAurora": "极光",
+      "animatedPulse": "脉动"
+    },
+    "displays": {
+      "showOn": "显示器",
+      "primaryDisplay": "仅主显示器",
+      "allDisplays": "全部",
+      "selectedDisplays": "自行选择",
+      "displayName": "显示器 {{number}}",
+      "primaryBadge": "主",
+      "selectedHint": "请至少选择一个。在此之前将显示在主显示器上。",
+      "notchDescription": "在哪些显示器上显示灵动岛",
+      "dockDescription": "在哪些显示器上显示程序坞"
+    },
+    "dock": {
+      "enabled": "Bloom 程序坞",
+      "enabledDesc": "代替 Windows 任务栏；关闭后任务栏会恢复",
+      "behavior": "何时显示",
+      "previews": "窗口预览",
+      "previewsDesc": "指向应用时显示其窗口缩略图",
+      "showHiddenIcons": "隐藏的托盘图标",
+      "showHiddenIconsDesc": "在程序坞中添加一个按钮，收纳未固定的后台应用",
+      "iconOnly": "仅图标",
+      "iconOnlyDesc": "去掉图标的背景和内边距",
+      "iconStyle": "图标样式",
+      "iconStyleDesc": "保持原样、黑白，或让每个应用化作专属的 Bloom 花朵",
+      "iconStyleSystem": "系统",
+      "iconStyleMono": "黑白",
+      "iconStyleBloom": "Bloom",
+      "badges": "未读角标",
+      "badgesDesc": "在 WhatsApp、Discord 等有未读消息的应用上显示红色数字",
+      "winNumber": "Win + 数字快捷键",
+      "winNumberDesc": "按 Win + 1 到 Win + 9 打开已固定的应用",
+      "folderStack": "文件夹扇形展开",
+      "folderStackDesc": "单击文件夹查看最新文件，按 Ctrl + 单击在文件资源管理器中打开",
+      "adaptive": "自适应模式",
+      "adaptiveDesc": "有窗口最大化时，固定的程序坞会占满整个宽度",
+      "startIcon": "“开始”图标",
+      "startIconCustom": "自定义图标",
+      "groups": "应用组",
+      "groupsDesc": "多个应用收在一个图标下。也可以在程序坞中把一个图标拖到另一个上",
+      "groupName": "组名称",
+      "groupCreate": "创建组",
+      "groupApps_one": "{{count}} 个应用",
+      "groupApps_other": "{{count}} 个应用",
+      "groupDelete": "删除",
+      "groupSearch": "搜索应用",
+      "groupEdit": "编辑",
+      "groupSave": "保存更改",
+      "groupCancel": "取消",
+      "groupRemoveApp": "移除 {{name}}",
+      "groupNoResults": "未找到应用",
+      "groupLoading": "正在加载应用…",
+      "iconBloom": "Bloom",
+      "iconColorful": "彩色",
+      "iconGolden": "金色",
+      "iconOrange": "橙色",
+      "iconWindows": "Windows",
+      "driveNotConnected": "{{letter}}:（未连接）",
+      "iconTone": "Bloom 图标质感",
+      "iconTones": {
+        "color": "彩色",
+        "porcelain": "瓷白",
+        "night": "夜色",
+        "silver": "银色"
+      },
+      "perMonitorApps": "按显示器区分应用",
+      "perMonitorAppsDesc": "每个程序坞只显示本屏幕上打开的应用；固定的应用在所有屏幕上都显示",
+      "activeStyle": "当前应用",
+      "activeStyleDesc": "程序坞如何标记你正在使用的应用",
+      "activeStyles": {
+        "line": "横线",
+        "dot": "圆点",
+        "pill": "胶囊",
+        "glow": "光晕",
+        "none": "无"
+      },
+      "flashAlerts": "应用呼叫时提醒",
+      "flashAlertsDesc": "当 Windows 要在任务栏闪烁该应用时，突出显示它的图标",
+      "jumplist": "右键显示最近项目",
+      "jumplistDesc": "像 Windows 任务栏一样，列出各应用的最近文件和操作",
+      "wheelVolume": "滚轮调节音量",
+      "wheelVolumeDesc": "在程序坞上滚动鼠标滚轮即可调节音量",
+      "middleClick": "中键单击应用",
+      "middleClickNew": "新建窗口",
+      "middleClickClose": "关闭",
+      "livePreview": "实时预览",
+      "livePreviewDesc": "预览中的画面实时变化。最小化的窗口显示静态画面",
+      "livePeek": "原大查看",
+      "livePeekDesc": "指针停在预览上，即可按实际大小查看窗口"
+    },
+    "notch": {
+      "behavior": "何时显示",
+      "peekDelay": "贴边延迟",
+      "peekDelayed": "指针在屏幕顶端停留 {{ms}} 毫秒后显示",
+      "calendar": "日历",
+      "calendarDesc": "整月一目了然",
+      "timer": "计时器和番茄钟",
+      "timerDesc": "位于日历下方，支持工作与休息循环",
+      "timerSound": "提示音",
+      "timerSoundDesc": "计时结束和每次提醒时响铃",
+      "music": "音乐模式",
+      "musicDesc": "显示正在播放的歌曲和控制按钮",
+      "compact": "灵动岛收起时",
+      "compactDesc": "显示专辑封面和可视化效果",
+      "mediaLayout": "播放器布局",
+      "glow": "灵动岛光晕",
+      "glowDesc": "展开时泛起彩色光晕",
+      "glowAlbum": "专辑封面",
+      "glowAccent": "Windows 颜色",
+      "glowWallpaper": "壁纸",
+      "glowRed": "红色",
+      "glowOrange": "橙色",
+      "glowPink": "粉色",
+      "glowPurple": "紫色",
+      "glowBlue": "蓝色",
+      "glowGreen": "绿色",
+      "glowWhite": "白色",
+      "glowReactive": "随音乐律动",
+      "glowReactiveDesc": "光晕随歌曲音量起伏",
+      "glowAlways": "始终显示",
+      "glowAlwaysDesc": "没有播放音乐时也显示",
+      "compactGlow": "封面光晕",
+      "compactGlowDesc": "灵动岛收起时，环绕在缩略图周围",
+      "cityClear": "清除城市",
+      "notes": "快速笔记",
+      "notesDesc": "随手记一笔，不必打开其他应用",
+      "clipboard": "剪贴板历史",
+      "clipboardDesc": "保留最近复制的 20 条文本，单击即可粘贴",
+      "clipboardPersist": "重启后保留",
+      "clipboardPersistDesc": "关闭后，历史记录会在 Bloom 退出时清除",
+      "transfers": "下载和复制",
+      "transfersDesc": "灵动岛收起时显示进度",
+      "visualizer": "音频可视化",
+      "visualizerDesc": "随音乐跳动的音柱",
+      "mediaAllDisplays": "所有灵动岛显示音乐",
+      "mediaAllDisplaysDesc": "关闭时仅在主显示器上显示",
+      "wheel": "在灵动岛上滚动滚轮",
+      "wheelDesc": "滚动滚轮时执行的操作",
+      "wheelPanels": "切换面板",
+      "wheelVolume": "调节音量",
+      "offlineBadge": "断网标记",
+      "offlineBadgeDesc": "电脑断网时在灵动岛上显示",
+      "notices": "通知",
+      "noticesDesc": "灵动岛会主动显示的内容",
+      "noticesNote": "提醒事项和计时器是你自己设置的，始终会响铃。"
+    },
+    "widgets": {
+      "weather": "天气",
+      "battery": "电池",
+      "cpu": "CPU",
+      "ram": "内存",
+      "disk": "磁盘",
+      "net": "网络",
+      "date": "日期",
+      "keyboard": "键盘语言"
+    },
+    "overlays": {
+      "volume": "音量条",
+      "volumeDesc": "音量变化时出现",
+      "volumeEdge": "从屏幕边缘呼出",
+      "brightness": "亮度条",
+      "brightnessDesc": "亮度变化时出现",
+      "brightnessEdge": "从屏幕边缘呼出",
+      "position": "屏幕哪一侧",
+      "volumePositionDesc": "从哪一侧滑出",
+      "brightnessPositionDesc": "从哪一侧滑出",
+      "edgeDescLeft": "指针移到屏幕左边缘时",
+      "edgeDescRight": "指针移到屏幕右边缘时",
+      "edgeSharedDesc": "与音量条位于同一边缘；空间不足时音量条优先",
+      "edgeDelay": "贴边等待",
+      "edgeDelayDesc": "指针在边缘停留多久后呼出（0 为立即呼出）",
+      "ultrawide": "屏幕这么宽，把音量和亮度放在同一侧更方便查看。",
+      "ultrawideAction": "放到一起"
+    },
+    "about": {
+      "version": "版本 {{version}}",
+      "authorTitle": "GitHub 上的 sehaz",
+      "export": "导出设置",
+      "exporting": "正在导出…",
+      "exported": "已导出！",
+      "exportDesc": "将设置另存为一个文件",
+      "import": "导入设置",
+      "importing": "正在导入…",
+      "imported": "已导入！",
+      "importDesc": "用文件中的设置替换当前设置",
+      "exportDialogTitle": "导出 Bloom 设置",
+      "importDialogTitle": "导入 Bloom 设置",
+      "esCredit": "优化与改进：",
+      "esAuthorTitle": "GitHub 上 Albeiro999 的 Bloom Plus",
+      "backup": {
+        "title": "完整备份",
+        "desc": "设置、固定的应用、应用组和你的图标，可带到另一台电脑",
+        "export": "导出",
+        "import": "导入",
+        "withPersonal": "导出时包含笔记和提醒事项",
+        "review": "应用前请先检查此备份",
+        "settings_one": "{{count}} 项设置",
+        "settings_other": "{{count}} 项设置",
+        "icons_one": "{{count}} 个自定义图标",
+        "icons_other": "{{count}} 个自定义图标",
+        "present": "本机已安装的应用",
+        "missing": "本机缺少的应用",
+        "skipMissing": "跳过缺少的应用",
+        "includePersonal": "包含笔记和提醒事项",
+        "confirm": "应用",
+        "failed": "无法完成完整备份，请重试。"
+      }
+    },
+    "dialogs": {
+      "resetTitle": "将 Bloom 恢复默认设置？",
+      "resetBody": "所有设置恢复为默认值，Bloom 将重启。固定的应用、应用组、图标、花朵、笔记和提醒事项都会保留。",
+      "resetConfirm": "恢复并重启",
+      "exportTitle": "导出 Bloom 设置",
+      "importTitle": "导入 Bloom 设置"
+    },
+    "plus": {
+      "whatsNewCopy": "本版本的全部新内容，在这里就能试用",
+      "search": {
+        "title": "搜索",
+        "desc": "查找应用、文件和网页，还能快速计算",
+        "hotkey": "快捷键",
+        "hotkeyDesc": "在任何应用中呼出搜索",
+        "inUse": "该快捷键已被其他应用占用，请换一个。",
+        "invalid": "该快捷键无法使用，请换一个。",
+        "engine": "网页搜索引擎",
+        "files": "包含文件",
+        "filesDesc": "按名称查找你的文档",
+        "keys": {
+          "altSpace": "Alt + 空格",
+          "ctrlSpace": "Ctrl + 空格",
+          "ctrlAltSpace": "Ctrl + Alt + 空格",
+          "winAltSpace": "Win + Alt + 空格",
+          "ctrlShiftSpace": "Ctrl + Shift + 空格",
+          "shift": "Shift",
+          "space": "空格"
+        },
+        "replaced": "之前的快捷键已被其他应用占用，搜索现改用此快捷键。",
+        "record": "自定义…",
+        "recording": "请按下按键…",
+        "clash": {
+          "altGr": "在部分键盘上，这组按键相当于 AltGr，用于输入 @、€ 等字符。",
+          "ime": "Windows 也用这组按键切换键盘语言。"
+        },
+        "url": "自定义搜索引擎",
+        "urlDesc": "搜索引擎网址，用 %s 代表关键词。留空则使用上面的选项",
+        "urlInvalid": "该网址无法使用：必须以 https:// 开头并包含 %s。"
+      },
+      "reminders": {
+        "title": "提醒事项",
+        "desc": "输入“18:00 给家里打电话”，灵动岛会提醒你"
+      },
+      "lyrics": {
+        "title": "同步歌词",
+        "desc": "显示正在唱的那一句。为查找歌词，Bloom 会将歌名、歌手和时长发送到 lrclib.net。"
+      },
+      "weather": {
+        "desc": "未来数小时和数天的天气，衬以安第斯山景",
+        "panel": "天气面板",
+        "city": "城市",
+        "unit": "温度单位",
+        "cityFor": "查看哪里的天气",
+        "type": "输入你的城市",
+        "find": "按网络连接定位",
+        "findDesc": "每天一次向 GeoJS 查询你网络连接的所在地。清除城市后即关闭",
+        "findFailed": "未能定位，请在上方输入城市",
+        "wind": "风速单位",
+        "windAuto": "跟随 Windows",
+        "searching": "正在搜索…",
+        "pick": "从列表中选择一个即可保存。",
+        "none": "没有叫这个名字的城市。",
+        "offline": "无网络连接，联网后将继续搜索。",
+        "byConnection": "{{city}}（按网络定位）"
+      },
+      "privacy": {
+        "title": "隐私指示器",
+        "desc": "应用使用麦克风或相机时，时钟旁显示相应图标"
+      },
+      "captures": {
+        "title": "截图",
+        "desc": "按 Win + Shift + S 截图，即可在灵动岛上复制其中文字，或拖到任意位置"
+      },
+      "controls": {
+        "title": "控制中心按钮",
+        "desc": "最多选 {{max}} 个，拖动可排序",
+        "shownLabel": "控制中心里的按钮",
+        "hiddenLabel": "可添加的按钮",
+        "names": {
+          "focus": "专注模式",
+          "battery": "节能模式",
+          "tray": "系统托盘",
+          "bell": "通知",
+          "settings": "设置",
+          "restart": "重启 Bloom",
+          "mic": "麦克风",
+          "awake": "保持唤醒",
+          "dark": "深色模式",
+          "capture": "截图",
+          "lock": "锁定屏幕",
+          "night": "夜间模式",
+          "power": "电源"
+        },
+        "add": "添加",
+        "remove": "移除",
+        "full": "没有空位了，请先移除一个。",
+        "placed": "{{name}}：第 {{place}} 位，共 {{total}} 位",
+        "removed": "{{name}}：已移除"
+      },
+      "dockLens": {
+        "title": "放大镜",
+        "desc": "指针经过时图标放大"
+      },
+      "options": "{{name}} 的选项",
+      "previewPlayer": "播放器",
+      "instant": "立即",
+      "peekDelayDesc": "指针需要停留多久",
+      "modes": {
+        "island": {
+          "fixed": "始终显示，窗口会为它留出空间",
+          "smart": "窗口需要这块空间时自动隐藏",
+          "peek": "指针移到屏幕顶端时显示"
+        },
+        "dock": {
+          "fixed": "始终显示，窗口会为它留出空间",
+          "smart": "窗口需要这块空间时自动隐藏",
+          "peek": "指针移到屏幕底端时显示"
+        }
+      },
+      "lowBatteryDesc": "电量降到此值时，灵动岛会提醒你",
+      "profiles": {
+        "desc": "按时间段或正在使用的应用，切换设置和固定的应用",
+        "note": "情景模式生效时，可在上方选择将更改保存到该模式还是默认模式。从未改动过的设置沿用默认模式的值。",
+        "normalDesc": "没有规则生效时使用的常规设置",
+        "atTime": "按时间",
+        "withApp": "按应用",
+        "choose": "选择应用",
+        "names": "工作、居家、游戏…",
+        "save": "保存 Bloom 当前状态",
+        "when": "选择何时启用",
+        "same": "与默认模式相同",
+        "changes_one": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
+        "try": "试用",
+        "tryDesc": "让它生效几秒钟，然后全部复原",
+        "update": "用当前设置更新",
+        "updateDesc": "将 Bloom 当前状态保存到此情景模式",
+        "trying": "正在试用“{{name}}”，几秒后将全部复原。",
+        "stopTrial": "立即复原",
+        "inEffect": "“{{name}}”已生效。你的更改保存到："
+      },
+      "setup": {
+        "title": "初始设置",
+        "desc": "重看欢迎页和快速指南"
+      },
+      "opening": {
+        "title": "展开时",
+        "desc": "单击灵动岛时显示的面板",
+        "last": "上次使用的"
+      },
+      "widgets": {
+        "title": "时钟旁",
+        "none": "暂无内容",
+        "always": "始终显示",
+        "alwaysDesc": "不只在指针停在灵动岛上时显示。音乐仍然优先"
+      },
+      "mediaLayout": {
+        "classic": "大幅专辑封面，旁边是控制按钮",
+        "compact": "更窄，控制按钮在下方"
+      },
+      "glow": {
+        "color": "颜色",
+        "needsColor": "请选择颜色：只有播放音乐时专辑封面才会发光"
+      },
+      "filesGroup": "文件和截图",
+      "lookGroup": "外观",
+      "appsGroup": "应用",
+      "extrasGroup": "附加功能",
+      "find": {
+        "label": "搜索设置项",
+        "placeholder": "搜索",
+        "shortcut": "Ctrl F",
+        "none": "没有与“{{query}}”匹配的设置",
+        "noneHint": "换个词试试，比如“时钟”或“图标”。",
+        "all": "查看全部 {{total}} 条结果",
+        "toggle": "在此开启或关闭（Ctrl+Enter）",
+        "on": "开",
+        "off": "关"
+      },
+      "look": {
+        "mode": "模式",
+        "modeDesc": "深色、浅色或任意喜欢的颜色",
+        "modes": {
+          "dark": "深色",
+          "light": "浅色",
+          "custom": "自选颜色",
+          "adaptive": "Windows 颜色",
+          "system": "跟随 Windows"
+        },
+        "color": "颜色",
+        "colorDesc": "为背景和按钮着色",
+        "pick": "选择颜色",
+        "saturation": "饱和度",
+        "saturationDesc": "背景色彩的浓淡",
+        "brightness": "明暗",
+        "brightnessDesc": "背景较浅时，文字会自动变为深色",
+        "opacity": "不透明度",
+        "opacityDesc": "遮住后方内容的程度",
+        "blur": "玻璃模糊",
+        "blurDesc": "用于程序坞的菜单和预览",
+        "animated": "动态背景",
+        "animatedDesc": "灵动岛和程序坞背后缓缓流动的光",
+        "still": "静止",
+        "shine": "边缘反光",
+        "shineDesc": "灵动岛和程序坞周围的柔和反光",
+        "corners": "屏幕圆角",
+        "cornersDesc": "像手机那样，屏幕顶部呈圆角",
+        "size": "大小",
+        "sizeDesc": "调整灵动岛、程序坞和此窗口的大小",
+        "smaller": "缩小",
+        "bigger": "放大",
+        "colorGroup": "颜色和玻璃"
+      },
+      "about": {
+        "version": "版本 {{version}}",
+        "basedOn": "基于 Bloom 开发，原作者倾心打造：",
+        "license": "以 GPL-3.0 许可证发布的自由软件",
+        "source": "源代码",
+        "check": "检查更新",
+        "checkDesc": "有新版本时，灵动岛也会告诉你",
+        "checkAction": "检查",
+        "checking": "正在检查…",
+        "latest": "已是最新版本",
+        "found": "Bloom Plus {{version}} 可供下载",
+        "foundDesc": "覆盖安装即可，设置会保留",
+        "download": "下载",
+        "offline": "无法连接 GitHub",
+        "offlineDesc": "请检查网络连接后重试",
+        "retry": "重试",
+        "releases": "所有版本",
+        "releasesDesc": "各版本的更新内容和下载",
+        "support": "帮助",
+        "report": "复制支持报告",
+        "reportDesc": "包含版本、Windows、屏幕和设置信息。绝不含笔记、城市、文件夹或应用。",
+        "reportCopied": "报告已复制",
+        "reportCopiedDesc": "在求助时粘贴即可",
+        "reportFailed": "无法复制，请重试。",
+        "original": "原版 Bloom",
+        "install": "安装",
+        "installing": "正在安装…",
+        "downloading": "正在下载… {{progress}}%",
+        "installFailed": "无法安装，请从 GitHub 下载。"
+      },
+      "day": {
+        "title": "每日问候",
+        "desc": "每天首次使用电脑时显示一次：日期、天气和提醒事项"
+      },
+      "tools": {
+        "copy": "搜索、笔记、提醒事项、截图和编程智能体",
+        "keep": "记录与提醒"
+      },
+      "view": {
+        "essential": "基本",
+        "advanced": "高级",
+        "modeDesc": "“基本”只显示最常用的设置。搜索始终涵盖全部设置。",
+        "more": "显示所有选项",
+        "resetTab": "恢复此页默认值",
+        "resetRow": "恢复默认值：{{name}}",
+        "undo": "撤销上一步更改（Ctrl+Z）",
+        "backdrop": "预览背景",
+        "backdrops": {
+          "wallpaper": "你的壁纸",
+          "oled": "纯黑",
+          "light": "明亮白天",
+          "vivid": "鲜艳色彩"
+        }
+      }
+    },
+    "themes": {
+      "title": "主题",
+      "desc": "一键更换灵动岛、程序坞及其窗口的颜色",
+      "bloomMood": "原版配色",
+      "uyuniMood": "盐原与天空",
+      "illimaniMood": "拉巴斯的雪峰",
+      "titicacaMood": "流动的湖水",
+      "yungasMood": "雾中青翠",
+      "coloradaMood": "跃动的红",
+      "tiwanakuMood": "晨曦中的石城",
+      "own": "你的",
+      "ownMood": "你亲手调制的"
+    },
+    "news": {
+      "hero": "喜欢什么就开启什么。新功能默认都是关闭的。",
+      "icons": {
+        "title": "Bloom 图标",
+        "line": "每个应用都以自己的颜色和符号绽放。这些是你的应用。"
+      },
+      "flower": {
+        "title": "换一朵花",
+        "line": "右键单击程序坞中的应用，选择它的符号和颜色。"
+      },
+      "themes": {
+        "title": "玻利维亚六处胜景",
+        "line": "从盐沼到蒂亚瓦纳科：单击一下，满屏换色。"
+      },
+      "search": {
+        "title": "搜索",
+        "line": "按 {{keys}} 后直接输入：应用、文件、算式或网页。"
+      },
+      "reminders": {
+        "title": "提醒事项",
+        "line": "像说话一样写下来，灵动岛会准时提醒你。"
+      },
+      "captures": {
+        "title": "能读出文字的截图",
+        "line": "按 Win + Shift + S，灵动岛就能复制图中文字。"
+      },
+      "weather": {
+        "title": "安第斯山天气",
+        "line": "未来数小时和数天的天气，以伊伊马尼雪山为背景。把指针移上去看看。"
+      },
+      "lyrics": {
+        "title": "同步歌词",
+        "line": "唱到哪句，灵动岛就显示哪句。"
+      },
+      "lens": {
+        "title": "程序坞放大镜",
+        "line": "指针靠近，图标随之放大。在这里试试。"
+      },
+      "control": {
+        "title": "控制中心",
+        "line": "大号音量和亮度滑块，按钮由你挑选。"
+      },
+      "privacy": {
+        "title": "隐私指示点",
+        "line": "橙色：有应用在使用麦克风。绿色：相机。"
+      },
+      "also": {
+        "title": "还有",
+        "menus": "全新的程序坞菜单，带图标，支持键盘操作",
+        "folders": "扇形展开的文件夹",
+        "notes": "带复选框的笔记",
+        "clipboard": "可搜索的剪贴板",
+        "find": "在设置中按 Ctrl + F 搜索",
+        "light": "更省资源：看不见的部分不运行",
+        "all": "全部更新内容"
+      },
+      "demo": {
+        "program": "应用",
+        "calculator": "计算器",
+        "calendar": "日历",
+        "searchSum": "200 × 15%",
+        "searchTimer": "10 min",
+        "timer": "10 分钟计时器",
+        "reminder": "18:00 给家里打电话",
+        "reminderText": "给家里打电话",
+        "tomorrow": "今天 {{time}}",
+        "done": "完成",
+        "sheetTitle": "团队会议",
+        "sheetText": "周四 18:30，2 号会议室",
+        "copyText": "复制文字",
+        "copied": "已复制",
+        "city": "拉巴斯",
+        "lyric1": "黄昏缓缓落下",
+        "lyric2": "城市点亮了灯火",
+        "lyric3": "我把寒意握在手中",
+        "lyric4": "风在念你的名字",
+        "microphone": "麦克风使用中",
+        "camera": "相机使用中",
+        "start": "开始"
+      },
+      "greeting": {
+        "title": "每日问候",
+        "line": "每天开始使用时显示一次：日期、天气和提醒事项。"
+      }
+    },
+    "behavior": {
+      "useDefault": "同上（{{mode}}）",
+      "behaviorFor": "{{display}} 上的行为"
+    },
+    "privacy": {
+      "title": "隐私和许可",
+      "desc": "哪些数据会离开电脑、如何关闭，以及 Bloom 用到了什么",
+      "leaves": "哪些数据会离开电脑",
+      "promise": "Bloom 没有账号、广告和遥测。你的笔记、提醒事项、剪贴板、截图和文件都留在电脑上。只有下列数据会发出，并且和访问任何网站一样，接收方能看到你的 IP 地址。",
+      "change": "更改",
+      "weather": {
+        "title": "天气",
+        "text": "发送给 Open-Meteo：你所在城市的坐标（每小时一次），以及查找城市时输入的内容。如需关闭，请从时钟旁移除“天气”，并关闭天气面板"
+      },
+      "place": {
+        "title": "按网络定位城市",
+        "text": "发送给 GeoJS：仅你的 IP 地址，且仅在你要求时发送。手动选择或清除城市后即关闭"
+      },
+      "lyrics": {
+        "title": "歌词",
+        "text": "发送给 LRCLIB：正在播放内容的标题、歌手和时长，仅在开启同步歌词时发送"
+      },
+      "updates": {
+        "title": "新版本",
+        "text": "发送给 GitHub：只查询最新版本号，不发送任何与你有关的信息"
+      },
+      "search": {
+        "title": "搜索网页",
+        "text": "发送给你选择的搜索引擎：仅当你选择“搜索网页”时发送你输入的内容，结果在浏览器中打开"
+      },
+      "credits": "致谢",
+      "creditOf": {
+        "openMeteo": "天气数据，CC BY 4.0",
+        "geoNames": "城市和地名，CC BY 4.0",
+        "geoJs": "按网络连接查询城市",
+        "lrclib": "同步歌词",
+        "inter": "字体，SIL Open Font License 1.1",
+        "metNorway": "备用天气数据，CC BY 4.0",
+        "frankfurter": "可选的汇率数据（欧洲央行）"
+      },
+      "brands": "各应用和服务的名称、徽标及图标归其所有者所有。Bloom 展示它们仅为便于识别，与其无任何关联。",
+      "licenses": "许可证",
+      "licensesText": "Bloom Plus 是以 GPL-3.0 许可证发布的自由软件，凝聚了下列所有项目的成果。单击名称可打开其页面。",
+      "npm": "界面",
+      "crates": "引擎",
+      "seeSource": "查看其页面",
+      "weatherBackup": {
+        "title": "备用天气源",
+        "text": "发送给 MET Norway（api.met.no）：你所在城市的坐标，仅在 Open-Meteo 无响应时发送。关闭天气即停止"
+      },
+      "currency": {
+        "title": "货币汇率",
+        "text": "发送给 Frankfurter（api.frankfurter.dev）：仅当你在搜索中开启在线汇率后，才会获取每日汇率。默认关闭，使用内置的离线汇率表"
+      },
+      "calendarIcs": {
+        "title": "私人日历（.ics）",
+        "text": "发送到你添加的 https:// 或 webcal:// 日历链接：直接在本机下载即将开始的日程。链接加密保存在本地，添加之前不会获取任何内容"
+      }
+    }
+  },
+  "dock": {
+    "tray": {
+      "title": "显示隐藏的图标",
+      "empty": "没有隐藏的托盘图标",
+      "iconLabel": "{{name}}，托盘图标 {{index}}"
+    },
+    "menu": {
+      "openNewInstance": "打开新窗口",
+      "pin": "固定到程序坞",
+      "unpin": "从程序坞取消固定",
+      "changeIcon": "更改图标…",
+      "resetIcon": "还原图标",
+      "hideInBackground": "后台运行时从程序坞隐藏",
+      "showInBackground": "后台运行时在程序坞显示",
+      "addApp": "添加应用到程序坞…",
+      "bloomOptions": "Bloom 选项",
+      "quitApp": "退出 {{name}}",
+      "closeWindows_one": "关闭 个窗口",
+      "closeWindows_other": "关闭 {{count}} 个窗口",
+      "middleClick": "中键单击",
+      "ctrlClick": "Ctrl + 单击",
+      "changeFlower": "更换花朵…",
+      "notResponding": "未响应",
+      "endProgram": "结束任务",
+      "endProgramConfirm": "确定吗？未保存的内容将丢失",
+      "runAsAdmin": "以管理员身份运行",
+      "ctrlShiftClick": "Ctrl + Shift + 单击",
+      "openLocation": "打开文件所在的位置",
+      "endTask": "结束任务",
+      "power": "关机或注销",
+      "powerConfirm": "确定吗？再单击一次",
+      "showDesktop": "显示桌面"
+    },
+    "options": {
+      "openSettings": "打开设置",
+      "restart": "重启 Bloom",
+      "clearIconCache": "重新加载图标",
+      "showHiddenBackground": "显示已隐藏的后台应用",
+      "quit": "退出 Bloom"
+    },
+    "addApp": {
+      "searchPlaceholder": "搜索应用…",
+      "noResults": "无结果",
+      "emptyHint": "正在运行的应用显示在这里，其他应用可搜索后固定",
+      "running": "正在运行",
+      "allApps": "所有应用"
+    },
+    "tooltip": {
+      "start": "开始",
+      "closeWindow": "关闭窗口"
+    },
+    "toast": {
+      "setIconFailed": "无法更改图标",
+      "actionFailed": "无法完成此操作。",
+      "respondingAgain": "已恢复响应。"
+    },
+    "actionFailed": "无法完成此操作。",
+    "badge": {
+      "unread_one": "{{count}} 条未读",
+      "unread_other": "{{count}} 条未读"
+    },
+    "jumpList": {
+      "recent": "最近",
+      "actions": "操作"
+    },
+    "a11y": {
+      "attention": "需要处理"
+    },
+    "wheel": {
+      "level": "{{name}} · {{percent}}%"
+    }
+  },
+  "notch": {
+    "status": {
+      "weatherTooltip": "{{condition}} — {{city}}",
+      "cpuUsage": "CPU 使用率",
+      "ramUsage": "内存使用率",
+      "freeDiskSpace": "磁盘可用空间",
+      "networkSpeed": "网速",
+      "updateAvailable": "有可用更新",
+      "lowBattery": "电量低",
+      "charging": "正在充电",
+      "onBattery": "使用电池",
+      "updateTo": "Bloom Plus {{version}} 已发布。\n单击下载。",
+      "focusOff": "专注模式已开启：不显示通知，程序坞已隐藏。\n单击关闭。",
+      "capsLock": "大写锁定已开启",
+      "keyboardNext": "{{name}}\n单击切换到下一个。",
+      "offline": "无网络连接。\n单击打开 Windows 网络设置。",
+      "island": "灵动岛，{{time}}"
+    },
+    "music": {
+      "artAlt": "专辑封面",
+      "position": "播放进度",
+      "player": "播放器 {{number}}",
+      "openSourceApp": "打开正在播放的应用",
+      "volume": "音量",
+      "audioOutput": "音频输出"
+    },
+    "transfers": {
+      "download": "{{mb}} MB · {{speed}} MB/s",
+      "downloadNoSpeed": "{{mb}} MB",
+      "percent": "{{percent}}%",
+      "copying": "正在复制文件",
+      "finished": "下载完成"
+    },
+    "pomodoro": {
+      "start": "番茄钟",
+      "work": "专注",
+      "shortBreak": "短休息",
+      "longBreak": "长休息",
+      "round": "第 {{n}}/{{total}} 轮",
+      "next": "下一阶段",
+      "hint": "番茄钟：工作 25 分钟，休息 5 分钟，共四轮"
+    },
+    "calendar": {
+      "start": "开始",
+      "pause": "暂停",
+      "resume": "继续",
+      "restart": "重新开始",
+      "reset": "重置",
+      "setDuration": "设定时长",
+      "timesUp": "时间到",
+      "clickToEdit": "单击编辑",
+      "endsAt": "{{time}} 结束",
+      "pausedEndsAt": "已暂停 · {{time}} 结束",
+      "clickToSetDuration": "单击设定时长",
+      "timerDurationAria": "设定计时器时长",
+      "presetMinutes": "{{count}} 分钟",
+      "reminders": "提醒事项",
+      "timer": "计时器"
+    },
+    "notes": {
+      "title": "笔记",
+      "placeholder": "想记什么就写什么。\n以“- ”开头的行会变成待办。",
+      "saved": "已保存",
+      "task": "待办",
+      "addTask": "+ 待办",
+      "copy": "复制",
+      "copied": "已复制"
+    },
+    "clipboard": {
+      "title": "剪贴板",
+      "empty": "复制的文本会显示在这里",
+      "clear": "清除历史记录",
+      "search": "搜索复制过的内容",
+      "nothingFound": "没有与“{{query}}”匹配的内容",
+      "copy": "复制",
+      "copied": "已复制",
+      "remove": "删除",
+      "removed_one": "已删除 {{count}} 条",
+      "removed_other": "已删除 {{count}} 条",
+      "undo": "撤销",
+      "closeSearch": "关闭搜索"
+    },
+    "commandCenter": {
+      "toggleHint": "单击开启或关闭，右键单击打开设置",
+      "wifi": "Wi-Fi",
+      "on": "开",
+      "off": "关",
+      "connected": "已连接",
+      "notConnected": "未连接",
+      "bluetooth": "蓝牙",
+      "focusDnd": "专注模式：{{state}}",
+      "focusHint": "{{state}} — 不显示通知，程序坞已隐藏。右键单击打开 Windows 通知",
+      "energySaver": "节能模式：{{state}} — 单击打开设置",
+      "systemTray": "系统托盘",
+      "notificationCenter": "通知中心",
+      "bloomSettings": "Bloom 设置",
+      "restartBloom": "重启 Bloom",
+      "volume": "音量",
+      "brightness": "亮度",
+      "label": "控制中心",
+      "hidden": "已隐藏",
+      "dockLabel": "程序坞",
+      "islandLabel": "灵动岛",
+      "mic": "麦克风",
+      "keepAwake": "保持唤醒",
+      "darkMode": "深色模式",
+      "screenshot": "截图",
+      "lock": "锁定屏幕",
+      "outputs": "音频输出",
+      "noOutputs": "未找到音频输出设备",
+      "micMuted": "麦克风已关闭",
+      "nightLight": "夜间模式",
+      "power": "电源",
+      "cable": "有线网络",
+      "mobile": "移动数据",
+      "noInternet": "无 Internet",
+      "networkSettings": "打开 Windows 网络设置",
+      "short": {
+        "focus": "专注",
+        "battery": "节能",
+        "tray": "托盘",
+        "bell": "通知",
+        "settings": "设置",
+        "restart": "重启",
+        "mic": "麦克风",
+        "awake": "常亮",
+        "dark": "深色",
+        "capture": "截图",
+        "lock": "锁定",
+        "night": "夜间",
+        "power": "电源"
+      },
+      "hideOutputHint": "单击使用 · 右键单击隐藏此输出设备"
+    },
+    "system": {
+      "title": "系统",
+      "processor": "处理器",
+      "memory": "内存",
+      "storage": "磁盘",
+      "network": "网络",
+      "graphics": "显卡",
+      "coreCount_one": "{{count}} 个内核",
+      "coreCount_other": "{{count}} 个内核",
+      "ofTotal": "共 {{total}}",
+      "freeOfTotal": "可用，共 {{total}}",
+      "download": "↓ {{value}}",
+      "upload": "↑ {{value}}",
+      "quiet": "空闲",
+      "active": "活跃",
+      "busy": "繁忙"
+    },
+    "search": {
+      "open": "搜索",
+      "placeholder": "搜索应用、文件或设置",
+      "clear": "清除",
+      "results": "搜索结果",
+      "program": "应用",
+      "isOpen": "已打开",
+      "openWindows_one": "已打开 · {{count}} 个窗口",
+      "openWindows_other": "已打开 · {{count}} 个窗口",
+      "windowOf": "{{app}} 的窗口",
+      "windowsSettings": "Windows 设置",
+      "web": "在网页中搜索“{{query}}”",
+      "goTo": "前往 {{site}}",
+      "site": "网站",
+      "newWindow": "新建窗口",
+      "reveal": "在文件夹中显示",
+      "timerEnds": "计时器 · {{time}} 结束",
+      "reminder": "提醒事项",
+      "forExample": "例如",
+      "when": "什么时候？例如“18:00”",
+      "exampleTime": "18:00",
+      "exampleReminder": "18:00 给家里打电话",
+      "copy": "复制",
+      "copied": "已复制",
+      "start": "开始",
+      "save": "保存",
+      "saved": "已保存",
+      "use": "使用",
+      "failed": "无法打开",
+      "suggestions": {
+        "sum": "200 × 15%",
+        "timer": "10 min",
+        "remind": "记得…",
+        "remindText": "记得"
+      },
+      "actions": {
+        "screenshot": {
+          "label": "截图",
+          "detail": "框选需要的屏幕区域"
+        },
+        "lock": {
+          "label": "锁定电脑",
+          "detail": "重新进入需要 PIN 或密码"
+        },
+        "darkMode": {
+          "label": "开启深色模式",
+          "off": "开启浅色模式",
+          "detail": "应用于 Windows 和各应用"
+        },
+        "microphone": {
+          "label": "将麦克风静音",
+          "off": "取消麦克风静音",
+          "detail": "对所有应用同时生效"
+        },
+        "keepAwake": {
+          "label": "保持电脑唤醒",
+          "off": "允许电脑睡眠",
+          "detail": "关闭此功能前屏幕一直亮着"
+        },
+        "emptyBin": {
+          "label": "清空回收站",
+          "detail": "删除前 Windows 会先询问"
+        },
+        "focusMode": {
+          "label": "开启专注模式",
+          "off": "关闭专注模式",
+          "detail": "不弹通知，程序坞也不打扰"
+        },
+        "bloomSettings": {
+          "label": "Bloom 设置",
+          "detail": "程序坞、灵动岛、主题等"
+        },
+        "sleep": {
+          "label": "让电脑睡眠",
+          "detail": "回来时一切保持原样"
+        },
+        "signOut": {
+          "label": "注销",
+          "detail": "关闭所有应用并返回登录界面"
+        },
+        "restart": {
+          "label": "重启电脑",
+          "detail": "关闭所有内容后重新启动"
+        },
+        "shutDown": {
+          "label": "关机",
+          "detail": "关闭所有内容并关闭电脑"
+        }
+      },
+      "pages": {
+        "display": "屏幕",
+        "nightLight": "夜间模式",
+        "graphics": "图形",
+        "sound": "声音",
+        "mixer": "音量合成器",
+        "notifications": "通知",
+        "power": "电源和电池",
+        "storage": "存储",
+        "clipboard": "剪贴板",
+        "about": "系统信息",
+        "bluetooth": "蓝牙和其他设备",
+        "printers": "打印机和扫描仪",
+        "mouse": "鼠标",
+        "touchpad": "触摸板",
+        "typing": "键盘和输入",
+        "network": "网络和 Internet",
+        "wifi": "Wi-Fi",
+        "ethernet": "以太网",
+        "vpn": "VPN",
+        "hotspot": "移动热点",
+        "airplane": "飞行模式",
+        "background": "桌面背景",
+        "colors": "Windows 颜色",
+        "lockScreen": "锁屏界面",
+        "start": "“开始”菜单",
+        "taskbar": "任务栏",
+        "fonts": "字体",
+        "apps": "安装的应用",
+        "defaultApps": "默认应用",
+        "startup": "启动应用",
+        "account": "你的账户",
+        "signIn": "PIN、密码和指纹",
+        "dateTime": "日期和时间",
+        "language": "语言和区域",
+        "gameMode": "游戏模式",
+        "accessibility": "辅助功能",
+        "microphone": "麦克风权限",
+        "camera": "相机权限",
+        "location": "位置权限",
+        "update": "Windows 更新",
+        "security": "Windows 安全中心",
+        "recovery": "恢复"
+      },
+      "confirm": "确定吗？再按一次确认"
+    },
+    "privacy": {
+      "camera": "相机：{{apps}}",
+      "mic": "麦克风：{{apps}}"
+    },
+    "capture": {
+      "title": "截图完成",
+      "hint": "可拖到任意位置",
+      "open": "打开截图",
+      "copyText": "复制文字",
+      "reading": "正在识别…",
+      "copied": "已复制",
+      "noText": "未发现文字",
+      "failed": "无法识别文字",
+      "keep": "放入暂存架",
+      "close": "关闭"
+    },
+    "day": {
+      "morning": "早上好",
+      "afternoon": "下午好",
+      "night": "晚上好",
+      "nothing": "今天没有待办了",
+      "close": "单击关闭",
+      "lateNight": "还没睡？"
+    },
+    "reminders": {
+      "title": "提醒事项",
+      "placeholder": "提醒我…",
+      "full": "完成一项后才能再添加",
+      "when": "什么时候？",
+      "inAnHour": "1 小时后",
+      "thisAfternoon": "今天下午",
+      "tonight": "今晚",
+      "tomorrow": "明天",
+      "morning": "上午",
+      "afternoon": "下午",
+      "evening": "晚上",
+      "empty": "没有待办",
+      "emptyDay": "这天没有提醒",
+      "example": "18:00 给妈妈打电话",
+      "allDays": "返回全部提醒",
+      "now": "现在",
+      "done": "完成",
+      "later": "10 分钟后",
+      "onDay_one": "{{day}}，{{count}} 条提醒",
+      "onDay_other": "{{day}}，{{count}} 条提醒",
+      "inDays_one": "{{count}} 天后",
+      "inDays_other": "{{count}} 天后",
+      "every": "每{{what}}",
+      "everyDay": "每天",
+      "everyRange": "{{from}}至{{to}}",
+      "everyMonth": "每月 {{day}} 日",
+      "remove": "删除提醒",
+      "everyYear": "每年{{day}}"
+    },
+    "tabs": {
+      "label": "面板",
+      "calendar": "日历",
+      "command-center": "控制",
+      "weather": "天气",
+      "system": "系统",
+      "devices": "设备",
+      "notes": "笔记",
+      "clipboard": "剪贴板"
+    },
+    "menu": {
+      "label": "灵动岛选项",
+      "mode": "显示方式",
+      "hideHour": "隐藏一小时",
+      "show": "重新显示",
+      "focusOn": "开启专注模式",
+      "focusOff": "关闭专注模式",
+      "settings": "Bloom 设置"
+    }
+  },
+  "weather": {
+    "conditions": {
+      "clear": "晴",
+      "mostlyClear": "大部晴朗",
+      "partlyCloudy": "多云",
+      "overcast": "阴",
+      "fog": "雾",
+      "drizzle": "毛毛雨",
+      "freezingDrizzle": "冻毛毛雨",
+      "rain": "雨",
+      "freezingRain": "冻雨",
+      "snow": "雪",
+      "showers": "阵雨",
+      "snowShowers": "阵雪",
+      "thunderstorm": "雷暴",
+      "unknown": "未知"
+    },
+    "panel": {
+      "label": "天气",
+      "today": "今天",
+      "high": "最高 {{value}}",
+      "low": "最低 {{value}}",
+      "feelsLike": "体感 {{value}}",
+      "humidity": "湿度 {{value}}%",
+      "hours": "未来几小时",
+      "days": "未来几天",
+      "dayRange": "{{day}}：{{condition}}，{{min}} 至 {{max}}",
+      "loading": "正在加载天气…",
+      "noPlace": "想查看哪个城市的天气？",
+      "choosePlace": "选择城市",
+      "failed": "无法加载天气。",
+      "retry": "重试",
+      "readAt": "更新于 {{time}}",
+      "source": "天气数据来自 Open-Meteo",
+      "windSpeed": "风速 {{speed}} {{unit}}",
+      "sourceMet": "天气：MET Norway",
+      "changePlace": "更换城市",
+      "reload": "刷新预报",
+      "offline": "无网络连接，联网后将获取预报。"
+    }
+  },
+  "overlay": {
+    "volume": {
+      "mute": "静音",
+      "unmute": "取消静音",
+      "mixer": "音量合成器",
+      "loading": "正在加载…",
+      "sessionsError": "无法查看哪些应用在播放声音",
+      "noApps": "没有应用在播放声音"
+    },
+    "update": {
+      "checking": "正在检查更新…",
+      "downloading": "正在下载更新… {{percent}}%",
+      "installing": "正在安装更新…"
+    }
+  },
+  "ui": {
+    "app": {
+      "f": "F",
+      "c": "C",
+      "previousPanel": "上一个面板",
+      "nextPanel": "下一个面板",
+      "openMusic": "打开音乐",
+      "leftClickToToggleRightClickForNetworks": "单击开启或关闭，右键单击查看网络",
+      "wiFiNetworks": "Wi-Fi 网络",
+      "leftClickToToggleRightClickForDevices": "单击开启或关闭，右键单击查看设备",
+      "connectedCount_one": "已连接 {{count}} 个",
+      "connectedCount_other": "已连接 {{count}} 个",
+      "bluetoothDevices": "蓝牙设备",
+      "doNotDisturbOpenWindowsNotificationSettings": "请勿打扰 — 打开 Windows 通知设置",
+      "muteVolume": "静音",
+      "restoreVolume": "取消静音",
+      "minimizeBrightness": "亮度调至最低",
+      "restoreBrightness": "恢复之前的亮度",
+      "typeToSetDuration": "输入数字设定时长",
+      "setTimerDurationAsMinutesAndSecondsForExample1230": "按分秒设定计时器，例如输入 1230 表示 12 分 30 秒",
+      "dropFilesOrSelectedTextHere": "把文件或文字拖到这里，暂存备用",
+      "textValue1Chars": "文本 · {{value1}} 个字符",
+      "removeFromShelf": "从暂存架移除",
+      "openShelfCount_one": "打开暂存架：{{count}} 项",
+      "openShelfCount_other": "打开暂存架：{{count}} 项",
+      "openMusicValue1": "打开音乐：{{value1}}",
+      "inserted": "已插入",
+      "removed": "已移除",
+      "unplugged": "已拔出",
+      "disconnected": "已断开连接",
+      "case": "充电盒",
+      "shelfIsFullShelfMaxItemsRemoveAnItemFirst": "暂存架已满（{{SHELF_MAX_ITEMS}} 项），请先移除一项",
+      "shelfIsFullAddedRoomOfValue2Items": "暂存架已满，{{value2}} 项中仅添加了 {{room}} 项",
+      "copiedToClipboard": "已复制到剪贴板",
+      "fileNoLongerExistsRemovedFromShelf": "文件已不存在，已从暂存架移除",
+      "couldnTOpenTheFile": "无法打开文件",
+      "budLeft": "左",
+      "budRight": "右"
+    },
+    "bluetoothPanel": {
+      "typePin": "请在设备上输入 {{pin}}，然后按 Enter。",
+      "deviceShowsPin": "设备上显示的是 {{pin}} 吗？",
+      "yesPair": "是，配对",
+      "no": "否",
+      "pinShownOnTheDevice": "设备上显示的 PIN",
+      "pair": "配对",
+      "lookingForDevicesMakeSureYoursIsInPairingMode": "正在查找设备。请确认你的设备处于配对模式。",
+      "pairing": "正在配对…",
+      "clickToPair": "单击配对",
+      "looksLike": "外观显示为",
+      "noPairedDevices": "没有已配对的设备",
+      "addDevice": "添加设备",
+      "connectsOnItsOwnWhenItSTurnedOnAnd": "开机并在范围内时会自动连接。",
+      "disconnect": "断开连接",
+      "connect": "连接",
+      "backToDevices": "返回设备列表",
+      "backToControls": "返回控制项",
+      "addADevice": "添加设备",
+      "removeConfirm": "是，移除",
+      "removeWarning": "需要重新配对才能使用。",
+      "bluetoothIsOff": "蓝牙已关闭",
+      "moreBluetoothSettings": "更多蓝牙设置",
+      "refreshAndTryAgain": "刷新后重试",
+      "bloomCanConnectHeadphonesAndSpeakersOnly": "Bloom 只能连接耳机和扬声器",
+      "theDeviceDidnTAnswerInTime": "设备响应超时",
+      "pairingWasCancelled": "配对已取消",
+      "couldnTPairWithThisDevice": "无法与此设备配对",
+      "putTheDeviceInPairingModeFirst": "请先让设备进入配对模式",
+      "disconnecting": "正在断开连接…",
+      "connecting": "正在连接…",
+      "turnOn": "开启"
+    },
+    "calendar": {
+      "calendarPageUpAndPageDownChangeMonthHoldShift": "日历。Page Up 和 Page Down 切换月份，按住 Shift 切换年份。Home 返回今天。",
+      "month": "月",
+      "year": "年",
+      "doneChoosingMonth": "确定月份",
+      "changeMonthOrYearScrollToBrowseShiftScrollChanges": "更改月份或年份。滚动滚轮浏览，Shift + 滚轮切换年份。",
+      "browseMonths": "浏览月份",
+      "previousMonth": "上个月",
+      "nextMonth": "下个月",
+      "today": "今天"
+    },
+    "connectedDevicesPanel": {
+      "noBatteryInfo": "无电量信息",
+      "connectedDevices": "已连接的设备",
+      "noDevicesConnected": "没有已连接的设备",
+      "minutesMin": "{{minutes}} 分钟",
+      "hoursHRestMin": "{{hours}} 小时 {{rest}} 分钟",
+      "hoursH": "{{hours}} 小时",
+      "chargingValue1ToFull": "正在充电 · {{value1}}后充满",
+      "value1Left": "剩余 {{value1}}",
+      "onBattery": "使用电池",
+      "headphoneJack": "耳机插孔",
+      "usb": "USB",
+      "eachBudAndTheCase": "左右耳机和充电盒",
+      "connectOne": "连接设备"
+    },
+    "wifiPanel": {
+      "thisNetworkNeedsASignInWindowsHandles": "此网络需要通过 Windows 登录。",
+      "password": "密码",
+      "forget": "忘记",
+      "forgetConfirm": "是，忘记",
+      "forgetWarning": "此电脑将删除它的密码。",
+      "wiFiIsOff": "Wi-Fi 已关闭",
+      "windowsOnlyListsWiFiNetworksForAppsWithLocation": "Windows 仅向有位置访问权限的应用列出 Wi-Fi 网络。",
+      "locationSettings": "位置设置",
+      "lookingForNetworks": "正在查找网络…",
+      "noNetworksFound": "未找到网络",
+      "scanForNetworks": "扫描网络",
+      "moreWiFiSettings": "更多 Wi-Fi 设置",
+      "wrongPassword": "密码错误",
+      "enterThePassword": "输入密码",
+      "wiFiPasswordsAre8To63Characters": "Wi-Fi 密码为 8 到 63 个字符",
+      "connectToThisNetworkInWindowsSettings": "请在 Windows 设置中连接此网络",
+      "thisNetworkIsOutOfRange": "此网络不在范围内",
+      "couldnTConnectInTime": "连接超时",
+      "noWiFiAdapterFound": "未找到 Wi-Fi 适配器",
+      "locationAccessIsOff": "位置访问权限已关闭",
+      "saved": "已保存",
+      "secured": "加密",
+      "couldnTConnect": "无法连接，请重试。",
+      "couldnTDisconnect": "无法断开连接。",
+      "openNetwork": "开放"
+    },
+    "connectedDevices": {
+      "needsCharging": "电量低",
+      "thisPc": "本机",
+      "audio": "音频",
+      "phoneWatch": "手机和手表",
+      "accessories": "配件",
+      "drivesCameras": "驱动器和相机",
+      "other": "其他"
+    },
+    "deviceLooks": {
+      "headphones": "头戴式耳机",
+      "earbuds": "耳塞式耳机",
+      "stemBuds": "带柄耳机",
+      "neckband": "颈挂式耳机",
+      "speaker": "扬声器",
+      "earbudsUsbC": "耳塞式耳机（USB-C）",
+      "earbuds35Mm": "耳塞式耳机（3.5 mm）",
+      "microphone": "麦克风"
+    },
+    "dock": {
+      "runningInBackground": "正在后台运行",
+      "countOpenWindows_one": "{{count}} 个打开的窗口",
+      "countOpenWindows_other": "{{count}} 个打开的窗口",
+      "taskView": "任务视图",
+      "open": "打开",
+      "eject": "弹出",
+      "emptyRecycleBin": "清空回收站",
+      "removeGroup": "移除组",
+      "groupAppMissing": "无法打开：{{name}}",
+      "openInExplorer": "在文件资源管理器中打开",
+      "folderEmpty": "此文件夹为空",
+      "folderLoading": "正在加载…",
+      "folderError": "无法打开此文件夹",
+      "removeFromDock": "从程序坞移除",
+      "openTaskView": "打开任务视图",
+      "hideTaskView": "隐藏任务视图",
+      "trayMenuValue1": "托盘菜单 {{value1}}",
+      "appTrayMenu": "应用托盘菜单",
+      "installedApps": "安装的应用",
+      "powerOptions": "电源选项",
+      "deviceManager": "设备管理器",
+      "networkConnections": "网络连接",
+      "diskManagement": "磁盘管理",
+      "computerManagement": "计算机管理",
+      "taskManager": "任务管理器",
+      "taskbarSettings": "任务栏设置",
+      "windowsSettings": "Windows 设置",
+      "openAll": "全部打开",
+      "groupAsFolder": "单击时展开",
+      "groupAtOnce": "单击时全部打开",
+      "newFolder": "新建文件夹",
+      "groupFull": "该组已满"
+    },
+    "dockExtras": {
+      "desktop": "桌面",
+      "downloads": "下载",
+      "documents": "文档",
+      "pictures": "图片",
+      "music": "音乐",
+      "videos": "视频",
+      "removableDisk": "可移动磁盘",
+      "localDisk": "本地磁盘",
+      "networkDrive": "网络驱动器",
+      "dvdDrive": "DVD 驱动器",
+      "ramDisk": "RAM 磁盘",
+      "drive": "驱动器"
+    },
+    "aboutTab": {
+      "sehaz": "sehaz",
+      "exportFailedTryAgain": "无法导出设置，请重试。",
+      "importFailedCheckTheFileAndTryAgain": "无法导入设置，请检查文件后重试。"
+    },
+    "dockTab": {
+      "showBackgroundApps": "后台应用",
+      "keepAppsInTheDockWhenTheyCloseToThe": "应用关闭到系统托盘后仍留在程序坞",
+      "appSeparator": "分隔线",
+      "showADividerBeforeUnpinnedApps": "在未固定的应用前显示一条线",
+      "showTheTaskViewButtonBesideStart": "在“开始”旁显示按钮",
+      "dockExtras": "程序坞扩展项",
+      "showDrivesFoldersAndTheRecycleBinBesideTheApps": "在应用旁显示驱动器、文件夹和回收站",
+      "drives": "驱动器",
+      "fixedRemovableAndConnectedNetworkDrives": "硬盘、U 盘和网络驱动器",
+      "recycleBin": "回收站",
+      "specialFolders": "文件夹",
+      "customFolders": "其他文件夹",
+      "addAnyFolderToTheExtrasSection": "电脑上的任意文件夹",
+      "removeFolder": "移除文件夹",
+      "addFolder": "添加"
+    },
+    "featurePreview": {
+      "clock": "时钟",
+      "batteryAlert": "电池提醒",
+      "resting": "静息状态",
+      "deviceAlert": "设备提醒",
+      "1mb": "1 MB",
+      "musicModeIsOff": "音乐模式已关闭",
+      "flashDrive": "U 盘",
+      "pluggedIn": "已插入",
+      "updateIndicator": "新版本提示",
+      "featurePreview": "功能预览",
+      "preview": "预览",
+      "replayPreview": "重播预览"
+    },
+    "generalTab": {
+      "saveBeforeSetup": "上一次更改未能保存。请重试后再打开初始设置。"
+    },
+    "notchTab": {
+      "atLeastOnePanel": "灵动岛至少需要一个面板",
+      "panels": "面板",
+      "mondayFirstCalendar": "每周从周一开始",
+      "commandCenter": "控制中心",
+      "quickTogglesWiFiAndBluetooth": "快捷开关、Wi-Fi 和蓝牙",
+      "system": "系统",
+      "systemPanelDesc": "实时显示 CPU、内存、磁盘、网络和显卡",
+      "connectedDevices": "已连接的设备",
+      "batteriesAndAudioOfYourConnectedDevices": "各设备的电量和音频",
+      "keepItems": "保留暂存架内容",
+      "keepShelfItemsAfterBloomCloses": "暂存架用于临时存放文件。重新打开 Bloom 后，放进去的内容仍在"
+    },
+    "previewDock": {
+      "dockIsOff": "程序坞已关闭",
+      "previewName": "预览 {{name}}",
+      "folders": "文件夹",
+      "customFolder": "自定义文件夹"
+    },
+    "previewMediaPlayer": {
+      "sampleTrack": "示例歌曲",
+      "bloomPreview": "Bloom 预览",
+      "nextTrack": "下一首歌",
+      "anotherTrack": "另一首歌",
+      "previousSampleTrack": "上一首示例歌曲",
+      "pauseSampleTrack": "暂停示例歌曲",
+      "playSampleTrack": "播放示例歌曲",
+      "nextSampleTrack": "下一首示例歌曲",
+      "sampleVolume": "示例音量",
+      "showClassicMediaLayout": "显示经典播放器布局",
+      "showClassicLayout": "显示经典布局",
+      "playing": "正在播放",
+      "paused": "已暂停",
+      "sampleTrackPosition": "示例歌曲进度",
+      "showSampleVolume": "显示示例音量",
+      "sampleAudioOutput": "示例音频输出",
+      "speakersSampleOutput": "扬声器 · 示例输出",
+      "showCompactMediaLayout": "显示紧凑播放器布局",
+      "showCompactLayout": "显示紧凑布局"
+    },
+    "useSettings": {
+      "addAFolderToTheDock": "添加文件夹到程序坞"
+    },
+    "settings": {
+      "theEssentialsForHowBloomStartsAndRuns": "Bloom 如何启动和运行",
+      "makeEverySurfaceFeelAtHomeOnYourDesktop": "颜色、透明度和大小",
+      "chooseWhatAppearsAtTheTopOfYourScreen": "屏幕顶端显示的内容",
+      "shapeTheTaskbarReplacementAroundYourWorkflow": "任务栏，随你定制",
+      "keepQuickControlsVisibleOnlyWhenYouNeedThem": "调节时出现的滑条",
+      "versionUpdatesAndYourSettingsData": "版本、更新和设置备份",
+      "changesCouldNotBeSavedYourSavedSettingsHaveBeen": "无法保存更改，已还原为之前保存的设置。",
+      "dismissSaveError": "关闭此消息"
+    },
+    "batteryTooltip": {
+      "restMin": "{{rest}} 分钟",
+      "hoursHr": "{{hours}} 小时",
+      "hoursHrRestMin": "{{hours}} 小时 {{rest}} 分钟",
+      "fullyChargedPercent": "已充满（{{percent}}%）",
+      "value1PercentRemaining": "剩余 {{value1}}（{{percent}}%）",
+      "percentRemaining": "剩余 {{percent}}%",
+      "aboutValue1UntilFull": "约 {{value1}}后充满",
+      "powerModeValue1": "电源模式：{{value1}}",
+      "energySaverIsOn": "节能模式已开启",
+      "batteryHealthValue1OfOriginalCapacity": "电池健康度：原始容量的 {{value1}}%",
+      "powerModeEfficiency": "最佳能效",
+      "powerModeBalanced": "平衡",
+      "powerModeBetterPerformance": "更好的性能",
+      "powerModeBestPerformance": "最佳性能"
+    },
+    "usbDevice": {
+      "camera": "USB 相机",
+      "microphone": "USB 麦克风",
+      "audio": "USB 音频设备",
+      "drive": "U 盘"
+    },
+    "errorBoundary": {
+      "title": "出了点问题",
+      "restart": "重启",
+      "panel": "此面板暂不可用"
+    }
+  },
+  "preview": {
+    "volumeOff": "音量条已关闭",
+    "brightnessOff": "亮度条已关闭",
+    "panels": {
+      "calendar": "日历",
+      "command-center": "控制中心",
+      "system": "系统",
+      "devices": "设备",
+      "notes": "笔记",
+      "clipboard": "剪贴板",
+      "weather": "天气"
+    },
+    "themes": {
+      "dark": "深色",
+      "light": "浅色",
+      "custom": "自定义",
+      "adaptive": "自适应"
+    }
+  },
+  "battery": {
+    "pluggedCharging": "电量 {{percent}}%（已接通电源，正在充电）",
+    "pluggedNotCharging": "电量 {{percent}}%（已接通电源，未充电）",
+    "chargingPercent": "{{level}}%，正在充电"
+  },
+  "agentIntegrations": {
+    "group": "AI 智能体（开发者）",
+    "description": "智能体工作时显示实时动态，需要你时发出提醒",
+    "previewLabel": "智能体提醒预览",
+    "previewAgent": "预览的智能体",
+    "previewEvent": "预览的时刻",
+    "test": "在灵动岛上试试",
+    "connectGroup": "连接你的智能体",
+    "updateOpenCode": "更新以支持 OpenCode 2",
+    "updateActivity": "更新后可查看实时动态",
+    "connected": "已连接",
+    "awaiting": "已安装，等待首条提醒",
+    "plugin": "向其设置添加一个插件",
+    "codexApproval": "需在 Codex 中批准一次",
+    "hooks": "向其设置添加钩子",
+    "help": "后续步骤",
+    "update": "更新",
+    "disconnect": "断开连接",
+    "setup": "设置",
+    "connect": "连接",
+    "loading": "正在加载集成…",
+    "verifyDescription": "Bloom 收到首条提醒后，这里会显示“已连接”。",
+    "allowHooks": "允许 Bloom 的钩子",
+    "reviewHooks": "请在 Codex 设置中检查 Bloom 的钩子，或在终端中使用 /hooks。",
+    "restartOpenCode": "重启 OpenCode。如果使用 OpenCode 2 共享服务，请用 opencode service stop 停止该服务，然后重新打开 OpenCode。",
+    "restartDescription": "重启智能体以加载集成。",
+    "openCodex": "打开 Codex 设置",
+    "sendPrompt": "发送一条新提示词",
+    "previewSent": "已发送到灵动岛。待灵动岛空闲且 Windows 允许通知时显示。",
+    "disconnected": "{{agent}} 已断开连接。重启智能体使更改生效。",
+    "setupLabel": "{{agent}} 设置",
+    "restart": "重启 {{agent}}",
+    "configurationNote": "连接时会向智能体的设置添加 Bloom 的钩子或插件，并保留原有配置。连接或断开后请重启智能体。仅支持本机 Windows 会话。",
+    "activityNote": "你的消息、回复内容和工具接收的数据绝不会被转发。",
+    "previewProject": "你的项目",
+    "oldConnection": "正在使用较慢的旧版连接",
+    "updateConnection": "更新连接",
+    "failed": "操作未成功，请重试。"
+  },
+  "agentActivity": {
+    "thinking": "正在思考",
+    "reading": "正在读取",
+    "editing": "正在编辑",
+    "running": "正在运行",
+    "working": "正在工作",
+    "ready": "回复已就绪",
+    "attention": "需要处理",
+    "error": "会话出错",
+    "resolved": "已继续",
+    "stopped": "已停止",
+    "description": "{{agent}} · {{project}}：{{status}}",
+    "sessions": "智能体会话",
+    "showSessions_one": "显示 {{count}} 个智能体会话",
+    "showSessions_other": "显示 {{count}} 个智能体会话",
+    "hideSessions": "隐藏智能体会话",
+    "unreadBadge_one": "{{count}} 个智能体会话待查看。前往第一个。",
+    "unreadBadge_other": "{{count}} 个智能体会话待查看。前往第一个。",
+    "attentionBadge_one": "{{count}} 个智能体会话需要你处理。显示提醒。",
+    "attentionBadge_other": "{{count}} 个智能体会话需要你处理。显示提醒。"
+  },
+  "flowers": {
+    "title": "{{name}} 的花朵",
+    "own": "此应用专属",
+    "auto": "自动",
+    "real": "原有图标",
+    "color": "花瓣颜色",
+    "search": "搜索 {{count}} 个符号",
+    "none": "没有叫这个名字的符号",
+    "colors": {
+      "auto": "应用原色",
+      "red": "红色",
+      "orange": "橙色",
+      "yellow": "黄色",
+      "green": "绿色",
+      "teal": "青色",
+      "sky": "天蓝色",
+      "blue": "蓝色",
+      "violet": "紫色",
+      "pink": "粉色",
+      "graphite": "石墨色",
+      "white": "白色"
+    },
+    "groups": {
+      "web": "互联网",
+      "chat": "聊天和邮件",
+      "ai": "人工智能",
+      "media": "音乐和视频",
+      "games": "游戏",
+      "office": "办公和笔记",
+      "design": "设计",
+      "code": "编程",
+      "system": "Windows",
+      "tools": "实用工具"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "欢迎使用 Bloom Plus",
+      "text": "为你的 Windows 桌面带来程序坞和灵动岛。一分钟即可调成你喜欢的样子。",
+      "start": "开始使用"
+    },
+    "island": {
+      "title": "认识灵动岛",
+      "text": "它位于屏幕顶端，时间、音乐和快捷控制触手可及。",
+      "open": "单击展开",
+      "switch": "在上面滚动滚轮可切换面板",
+      "control": "Wi-Fi、声音和设置都在控制中心里"
+    },
+    "dock": {
+      "title": "认识程序坞",
+      "text": "你的应用现在排列在屏幕下方，不再使用 Windows 任务栏。",
+      "windows": "指向应用即可查看其窗口",
+      "order": "拖动应用，按喜好排序",
+      "menu": "右键单击应用可固定、分组等"
+    },
+    "controls": {
+      "title": "音量和亮度",
+      "text": "用键盘调节时，它们会从两侧滑出。试一试。",
+      "drag": "拖动滑条，或在上面滚动滚轮",
+      "mute": "单击扬声器静音，再次单击恢复",
+      "mixer": "单击下方数字可调节各应用音量"
+    },
+    "style": {
+      "title": "选择你的风格",
+      "text": "单击一下，整个 Bloom 焕然一新。之后可随时在设置中更改。",
+      "mac": "Mac Pure",
+      "macText": "放大镜、圆点和圆角",
+      "win11": "Win11 Pro",
+      "win11Text": "Windows“开始”按钮，程序坞常驻",
+      "focus": "Focus",
+      "focusText": "没有色彩，也没有干扰",
+      "dev": "Dev",
+      "devText": "处理器、内存和网络一目了然",
+      "aesthetic": "Aesthetic",
+      "aestheticText": "每个应用都是一朵花，配以极光",
+      "gamer": "Gamer",
+      "gamerText": "全部隐藏，红色光晕加性能指标",
+      "undo": "保持原样",
+      "tools": "工具",
+      "essential": "基本",
+      "complete": "完整",
+      "mine": "你的",
+      "essentialText": "仅基础功能，可在设置中添加更多",
+      "completeText": "搜索、笔记、剪贴板、提醒事项和天气",
+      "mineText": "之前已开启的工具"
+    },
+    "preferences": {
+      "title": "最后调整",
+      "text": "今后 Bloom 就是这个样子。",
+      "modes": {
+        "fixed": "始终显示",
+        "smart": "挡住窗口时隐藏",
+        "peek": "指针移到边缘时显示"
+      },
+      "city": "天气城市",
+      "cityText": "Bloom 不会自行定位",
+      "cityFailed": "未能找到，稍后可在设置中输入",
+      "keyboard": "键盘语言",
+      "keyboardText": "位于时钟旁，单击切换"
+    },
+    "finish": {
+      "title": "一切就绪",
+      "text": "Bloom 已经在运行了。有三点值得了解：",
+      "search": "在任何应用中按 {{keys}} 即可呼出搜索",
+      "searchTaken": "其他应用占用了 {{keys}}。请在设置中为搜索另选快捷键",
+      "settings": "设置位于灵动岛的控制中心",
+      "menu": "右键单击程序坞查看更多选项",
+      "quit": "退出 Bloom 后，Windows 任务栏会恢复",
+      "done": "尽情绽放",
+      "autostart": "开机时启动 Bloom？",
+      "autostartYes": "是",
+      "autostartNo": "暂不"
+    },
+    "next": "继续",
+    "skip": "跳过",
+    "back": "返回",
+    "progress": "第 {{step}} 步，共 {{total}} 步",
+    "loadError": "无法读取设置：{{reason}}",
+    "saveError": "无法保存，请重试：{{reason}}"
+  },
+  "errors": {
+    "inUse": "正在使用中。请关闭其中的文件后重试。",
+    "notFound": "它已不在此电脑上。",
+    "accessDenied": "Windows 不允许此操作。请尝试以管理员身份运行。",
+    "busy": "Bloom 还在处理其他任务，请稍后重试。",
+    "calendarUrl": "日历地址无效。请使用 https:// 或 webcal:// 链接。",
+    "calendarLimit": "此日历过大，或链接过多。",
+    "calendarFormat": "无法读取该日历订阅。请确认它是 .ics 地址。",
+    "uipiElevated": "该窗口属于以管理员身份运行的应用，Windows 会阻止此操作。"
+  },
+  "notices": {
+    "charger": "插拔充电器",
+    "lowBattery": "电量低",
+    "devices": "设备连接或移除",
+    "music": "灵动岛隐藏时切换歌曲",
+    "capsLock": "大写锁定（键盘语言显示在时钟旁时）",
+    "update": "Bloom 有新版本",
+    "agents": "编程智能体的动态",
+    "transfers": "下载和复制",
+    "captures": "新截图",
+    "greeting": "早安问候",
+    "hide": "不再显示"
+  },
+  "searchPro": {
+    "actions": "操作",
+    "actionsOf": "{{name}} 的操作",
+    "failed": "操作未成功",
+    "updating": "正在更新…",
+    "clip": "复制记录",
+    "panelOf": "灵动岛面板",
+    "answer": {
+      "uuid": "随机 UUID（v4）",
+      "password": "随机密码，在本机生成",
+      "rates": "官方汇率，{{date}}",
+      "savedRates": "官方汇率，{{date}}，Bloom 内置"
+    },
+    "do": {
+      "open": "打开",
+      "openThis": "打开 {{name}}",
+      "admin": "以管理员身份运行",
+      "copyPath": "复制路径",
+      "copyName": "复制名称",
+      "copyThis": "复制 {{text}}",
+      "close": "关闭窗口",
+      "end": "结束任务",
+      "paste": "粘贴",
+      "edit": "编辑",
+      "drop": "删除",
+      "rates": "每天联网更新汇率（frankfurter.dev）"
+    },
+    "tone": {
+      "0": "无肤色",
+      "1": "较浅肤色",
+      "2": "中等-浅肤色",
+      "3": "中等肤色",
+      "4": "中等-深肤色",
+      "5": "较深肤色"
+    },
+    "snippet": {
+      "save": "保存文本片段“{{name}}”",
+      "new": "创建文本片段“{{name}}”",
+      "how": "先输入 =，再输入内容。可使用 {date}、{time}、{clipboard}、{cursor} 和 {enter}"
+    },
+    "shortcut": {
+      "search": "在 {{name}} 中搜索“{{query}}”"
+    },
+    "panel": {
+      "calendar": "日历",
+      "notes": "快速笔记",
+      "reminders": "提醒事项",
+      "music": "音乐",
+      "weather": "天气",
+      "system": "系统",
+      "shelf": "暂存架",
+      "command-center": "控制中心",
+      "clipboard": "剪贴板"
+    }
+  },
+  "islandWidgets": {
+    "mirror": {
+      "title": "镜子",
+      "camera": "相机",
+      "cameraNumber": "相机 {{number}}",
+      "preview": "相机预览（镜像）",
+      "starting": "正在启动相机…",
+      "denied": "相机访问被阻止。请在 Windows 设置 › 隐私和安全性 › 相机中允许访问。",
+      "missing": "未找到相机。请连接后重试。",
+      "busy": "无法启动相机，可能有其他应用正在使用。",
+      "unavailable": "这里无法使用相机。",
+      "retry": "重试"
+    },
+    "ambient": {
+      "title": "背景音",
+      "play": "播放",
+      "pause": "暂停",
+      "volume": "音量",
+      "ducked": "播放音乐时调低",
+      "withTimer": "随专注计时器播放",
+      "rain": "雨声",
+      "brown": "棕噪声",
+      "pink": "粉红噪声",
+      "wind": "风声",
+      "cafe": "咖啡馆",
+      "focus40": "40 Hz 脉冲"
+    },
+    "qr": {
+      "title": "二维码",
+      "kind": "包含内容",
+      "text": "文本或链接",
+      "wifi": "Wi-Fi",
+      "close": "关闭",
+      "alt": "用手机扫描的二维码",
+      "tooLong": "内容太长，无法生成二维码。",
+      "empty": "填写信息后即可看到二维码。",
+      "placeholder": "输入或粘贴文本或链接…",
+      "content": "文本或链接",
+      "network": "网络名称",
+      "security": "安全性",
+      "open": "无密码",
+      "password": "密码",
+      "copyPng": "复制图片",
+      "copySvg": "复制 SVG",
+      "copied": "已复制",
+      "failed": "无法复制。"
+    },
+    "prompter": {
+      "title": "提词器",
+      "script": "讲稿",
+      "placeholder": "输入或粘贴讲稿…",
+      "read": "阅读",
+      "reading": "讲稿。空格键播放或暂停，上下键调节速度，R 键重新开始，加减键调节字号。",
+      "play": "播放",
+      "pause": "暂停",
+      "restart": "重新开始",
+      "edit": "编辑讲稿",
+      "speed": "速度",
+      "size": "字号",
+      "opacity": "文字不透明度",
+      "speedValue": "{{value}} px/s",
+      "less": "减小：{{name}}",
+      "more": "增大：{{name}}",
+      "hoverPause": "指针停在文字上时暂停",
+      "visible": "共享屏幕时他人可以看到它，除非开启“共享屏幕时隐藏 Bloom”。",
+      "hide": "开启"
+    },
+    "clocks": {
+      "title": "世界时钟",
+      "add": "添加城市",
+      "search": "搜索城市",
+      "results": "城市",
+      "noResults": "无匹配结果。试试国家名或附近的大城市。",
+      "remove": "移除 {{city}}",
+      "sameTime": "时间相同",
+      "tomorrow": "明天",
+      "yesterday": "昨天",
+      "secondCalendar": "第二历法",
+      "none": "无",
+      "calendars": {
+        "chinese": "农历",
+        "islamic-civil": "伊斯兰历",
+        "hebrew": "希伯来历",
+        "persian": "波斯历",
+        "indian": "印度历",
+        "buddhist": "佛历"
+      }
+    },
+    "garden": {
+      "flowers_one": "{{count}} 朵花",
+      "flowers_other": "{{count}} 朵花",
+      "thisWeek": "本周：{{flowers}}",
+      "empty": "你的花朵会出现在这里。"
+    }
+  },
+  "lookEngine": {
+    "axis": {
+      "style": "风格",
+      "material": "材质",
+      "geometry": "形状",
+      "palette": "配色",
+      "font": "字体",
+      "flowerFinish": "花朵质感",
+      "motion": "动效"
+    },
+    "style": {
+      "bloom": "Bloom",
+      "liquid-glass": "Liquid Glass",
+      "vision-spatial": "Vision Spatial",
+      "fluent-2": "Fluent 2",
+      "oled-stealth": "OLED Stealth",
+      "swiss-bento": "Swiss Bento",
+      "tactile-ceramic": "Tactile Ceramic",
+      "warm-paper": "Warm Paper",
+      "nothing-dot-matrix": "Nothing Dot-Matrix",
+      "cyber-hud": "Cyber HUD",
+      "botanical-luxury": "Botanical Luxury",
+      "petalo": "花瓣",
+      "pixel": "像素",
+      "calcomanias": "贴纸",
+      "rocio": "露珠",
+      "burbuja": "气泡",
+      "telar": "织机"
+    },
+    "material": {
+      "glass": "玻璃",
+      "liquid": "液态玻璃",
+      "frosted": "磨砂玻璃",
+      "mica": "Mica",
+      "solid": "纯色",
+      "ceramic": "陶瓷",
+      "paper": "纸张",
+      "sticker": "贴纸",
+      "woven": "织物"
+    },
+    "geometry": {
+      "flare": "垂挂于边缘",
+      "soft": "柔和圆角",
+      "capsule": "胶囊",
+      "sharp": "直角",
+      "bevel": "切角",
+      "pixel": "阶梯角",
+      "scallop": "花瓣"
+    },
+    "font": {
+      "bloom": "Bloom（Inter）",
+      "system": "Windows（Segoe UI）",
+      "condensed": "窄体",
+      "custom": "其他已安装字体"
+    },
+    "flowerFinish": {
+      "color": "彩色",
+      "porcelain": "瓷白",
+      "night": "夜色",
+      "silver": "银色"
+    },
+    "motion": {
+      "normal": "标准",
+      "crisp-apple": "干脆",
+      "playful-spring": "弹跳",
+      "snappy-pro": "迅捷",
+      "silk-slow": "丝滑",
+      "zero-motion": "无位移",
+      "off": "无动画"
+    },
+    "error": {
+      "format": "这不是 Bloom 风格，或内容不完整",
+      "version": "此风格由更新版本的 Bloom 制作",
+      "value": "此风格包含不允许的内容：{{field}}"
+    }
+  },
+  "styles16": {
+    "places": {
+      "title": "环游世界",
+      "fujiMood": "晨光初雪",
+      "serengetiMood": "雨前金原",
+      "santoriniMood": "白垩与深蓝",
+      "uluruMood": "暮色红岩",
+      "moraineMood": "冰川之水",
+      "antarcticaMood": "冰与寂静"
+    },
+    "landscape": {
+      "title": "天气风景",
+      "desc": "灵动岛中天气预报的背景画面",
+      "andes": "安第斯",
+      "coast": "海岸",
+      "city": "城市",
+      "desert": "沙漠",
+      "forest": "森林",
+      "plains": "平原"
+    },
+    "studio": {
+      "title": "风格",
+      "desc": "单击一下，整个 Bloom 换装：材质、形状、配色、字体、花朵和动效。",
+      "mix": "自由搭配",
+      "materialDesc": "灵动岛和程序坞的质地",
+      "geometryDesc": "灵动岛、程序坞及其窗口的轮廓",
+      "fontDesc": "用于时钟、菜单和面板",
+      "fontName": "字体名称",
+      "fontNameDesc": "按 Windows 中显示的名称填写。若未安装，Bloom 使用自带字体",
+      "motionDesc": "动作的快慢和回弹幅度",
+      "wallpaper": "取自壁纸",
+      "flowers": "花朵和图标",
+      "shape": "花朵形状",
+      "depth": "花瓣深度",
+      "depthDesc": "花瓣之间切口的深浅",
+      "living": "灵动花瓣",
+      "livingDesc": "指针移上时，花朵朝它倾斜",
+      "useFlowers": "在程序坞中使用花朵",
+      "useFlowersDesc": "程序坞目前显示的是 Windows 图标",
+      "mask": "Windows 图标轮廓",
+      "maskDesc": "统一形状，各用自己的底色",
+      "own": "你的风格",
+      "name": "风格名称",
+      "keep": "保存",
+      "badName": "请使用字母、数字和空格，并以字母或数字开头",
+      "copy": "复制代码",
+      "copied": "代码已复制，可粘贴分享",
+      "notCopied": "无法复制代码",
+      "paste": "在此粘贴风格代码或 base16 调色板",
+      "open": "打开文件…",
+      "wear": "使用",
+      "forget": "删除 {{name}}",
+      "modeWallpaper": "跟随壁纸"
+    },
+    "finish": {
+      "liquid-glass": "玻璃",
+      "neon": "霓虹",
+      "duotone": "双色",
+      "ceramic": "陶瓷",
+      "adaptive": "强调色",
+      "mono-dot": "点阵"
+    },
+    "shape": {
+      "natural": "各不相同",
+      "flower": "花形",
+      "squircle": "圆角方形",
+      "hex": "六边形",
+      "circle": "圆形"
+    },
+    "depth": {
+      "low": "浅",
+      "normal": "适中",
+      "high": "深"
+    },
+    "mask": {
+      "off": "原样",
+      "circle": "圆形",
+      "squircle": "圆角方形",
+      "flower": "花形",
+      "natural": "一应用一花"
+    }
+  },
+  "surfaces4c": {
+    "hud": {
+      "layout": {
+        "title": "滑条形状",
+        "side-reflective": "侧边",
+        "horizontal-pill": "横向胶囊",
+        "radial-dial": "圆盘",
+        "hairline": "细线",
+        "island-unified": "灵动岛内"
+      },
+      "layoutDesc": {
+        "side-reflective": "从屏幕边缘滑出的竖直滑条",
+        "horizontal-pill": "居中偏下的胶囊，类似 Windows 样式",
+        "radial-dial": "细圆环，中间显示数值",
+        "hairline": "边缘仅一条细线，鼠标移上时变粗",
+        "island-unified": "在灵动岛上显示数值，两侧不弹出任何内容"
+      },
+      "meter": {
+        "title": "刻度样式",
+        "fluid": "平滑",
+        "steps-16": "16 格",
+        "dot-matrix": "点阵",
+        "thermal": "冷暖渐变"
+      },
+      "edge": {
+        "title": "胶囊位置",
+        "top": "顶部",
+        "bottom": "底部"
+      }
+    },
+    "system": {
+      "warm": "偏高",
+      "hot": "很高",
+      "lastMinute": "{{label}}，最近一分钟",
+      "diskUsed": "已用 {{value}}"
+    },
+    "visualizer": {
+      "title": "可视化效果",
+      "equalizer-pro": "均衡器",
+      "liquid-wave": "液态波浪",
+      "halo-spectrum": "光环",
+      "spinning-vinyl": "黑胶唱片",
+      "ambient-pulse": "柔和脉动",
+      "dot-matrix-vu": "点阵电平"
+    },
+    "clock": {
+      "title": "表盘样式",
+      "face": {
+        "classic": "经典",
+        "bold": "粗体",
+        "thin": "纤细",
+        "flip": "翻页",
+        "analog": "指针",
+        "pixel": "像素",
+        "words": "文字"
+      },
+      "hour": {
+        "1": "一点",
+        "2": "两点",
+        "3": "三点",
+        "4": "四点",
+        "5": "五点",
+        "6": "六点",
+        "7": "七点",
+        "8": "八点",
+        "9": "九点",
+        "10": "十点",
+        "11": "十一点",
+        "12": "十二点"
+      },
+      "phrase": {
+        "0": "{{hour}}整",
+        "5": "{{hour}}零五分",
+        "10": "{{hour}}十分",
+        "15": "{{hour}}一刻",
+        "20": "{{hour}}二十分",
+        "25": "{{hour}}二十五分",
+        "30": "{{hour}}半",
+        "35": "差二十五分{{next}}",
+        "40": "差二十分{{next}}",
+        "45": "差一刻{{next}}",
+        "50": "差十分{{next}}",
+        "55": "差五分{{next}}"
+      }
+    },
+    "voice": {
+      "title": "语音备忘",
+      "record": "录音",
+      "stop": "停止并保存",
+      "discard": "丢弃",
+      "again": "再录一条",
+      "retry": "重试",
+      "starting": "正在开启麦克风…",
+      "recording": "正在录音",
+      "saving": "正在保存…",
+      "saved": "已存入暂存架，可直接拖出",
+      "denied": "Windows 未允许 Bloom 使用麦克风",
+      "missing": "没有麦克风",
+      "busy": "无法开启麦克风，可能有其他应用正在使用",
+      "unavailable": "此电脑无法录音",
+      "failed": "无法保存语音备忘",
+      "elapsed": "已录制：{{time}}",
+      "hint": "仅保存在本机"
+    },
+    "media": {
+      "sleep": {
+        "title": "定时暂停音乐…",
+        "track": "本曲结束时",
+        "cancel": "取消定时",
+        "left": "{{time}} 后暂停音乐",
+        "atEnd": "本曲播完后暂停音乐"
+      },
+      "back": "后退 10 秒",
+      "forward": "快进 30 秒",
+      "remaining": "剩余 {{time}}"
+    }
+  },
+  "wire3c": {
+    "calendar": {
+      "clocks": "世界时钟",
+      "back": "返回日历"
+    },
+    "island": {
+      "tabs": {
+        "mirror": "镜子",
+        "ambient": "背景音",
+        "prompter": "提词器"
+      },
+      "profile": "情景模式：{{name}}",
+      "join": "加入",
+      "now": "现在",
+      "garden": "专注花园",
+      "shelf": {
+        "label": "文件操作",
+        "pick": "Ctrl + 单击选择文件；未选择时对全部操作",
+        "zipHint": "压缩为 ZIP",
+        "convert": "转换",
+        "convertHint": "转换 PNG、JPG 或 WebP 图片",
+        "clean": "去除元数据",
+        "cleanHint": "生成不含拍摄信息（如地点）的副本",
+        "back": "返回操作列表",
+        "hash": "复制 SHA-256",
+        "base64": "复制为 Base64（单个文件，最大 2 MB）",
+        "share": "共享",
+        "shareHint": "使用 Windows 共享",
+        "failed": "未能完成",
+        "tooLarge": "文件超过 2 MB"
+      }
+    },
+    "search": {
+      "loading": "正在读取进程…",
+      "noProcesses": "没有叫这个名称的进程",
+      "critical": "Windows 必需",
+      "noWindows": "没有打开的窗口",
+      "chooseSpot": "{{app}} · 选择放置位置",
+      "showQr": "显示二维码",
+      "qrFor": "“{{text}}”的二维码",
+      "copyAddress": "复制地址",
+      "snap": {
+        "left": "左半屏",
+        "right": "右半屏",
+        "top": "上半屏",
+        "bottom": "下半屏",
+        "top-left": "左上角",
+        "top-right": "右上角",
+        "bottom-left": "左下角",
+        "bottom-right": "右下角",
+        "left-third": "左侧三分之一",
+        "center-third": "中间三分之一",
+        "right-third": "右侧三分之一",
+        "left-two-thirds": "左侧三分之二",
+        "right-two-thirds": "右侧三分之二",
+        "center-75": "居中 75%",
+        "maximize": "最大化",
+        "next-monitor": "移到另一台显示器"
+      }
+    },
+    "controls": {
+      "monitors": "显示器",
+      "brightnessOf": "{{name}} 的亮度",
+      "contrastOf": "{{name}} 的对比度",
+      "inputOf": "{{name}} 的输入源",
+      "micVolume": "麦克风音量",
+      "programs": "应用",
+      "muteApp": "将 {{name}} 静音",
+      "unmuteApp": "取消 {{name}} 静音",
+      "outputOf": "{{name}} 的音频输出",
+      "defaultOutput": "默认输出",
+      "picker": "取色器",
+      "pickerShort": "取色",
+      "pickerHint": "按住此处并拖到屏幕任意位置",
+      "copy": "复制 {{value}}",
+      "onWhite": "与白色的对比度",
+      "onBlack": "与黑色的对比度",
+      "noLevel": "未达 AA 级",
+      "history": "最近取过的颜色"
+    },
+    "dock": {
+      "alwaysOnTop": "窗口置顶",
+      "percent": "{{percent}}%",
+      "dropToUnpin": "松开即取消固定",
+      "unpinned": "{{name}} 已取消固定",
+      "pinned": "已固定",
+      "newest": "最近的 {{max}} 项",
+      "ownImage": "自选图片…",
+      "muteApp": "将 {{name}} 静音",
+      "unmuteApp": "取消 {{name}} 静音",
+      "playing": "正在播放声音",
+      "muted": "已静音",
+      "snapLeft": "左半屏",
+      "snapRight": "右半屏",
+      "maximize": "最大化",
+      "nextMonitor": "移到另一台显示器"
+    }
+  },
+  "settings5b": {
+    "rows": {
+      "backdrop-mode": {
+        "title": "Windows 11 玻璃效果",
+        "desc": "在灵动岛和程序坞背后使用 Windows 原生玻璃效果"
+      },
+      "circadian": {
+        "title": "颜色随昼夜变化",
+        "desc": "太阳西沉时，Bloom 的光色逐渐变暖"
+      },
+      "weather-tint": {
+        "title": "天气色调",
+        "desc": "依所在城市的天色添一抹颜色"
+      },
+      "island-place": {
+        "title": "灵动岛位置",
+        "desc": "位于屏幕顶端的哪一处"
+      },
+      "island-offset": {
+        "title": "位置微调",
+        "desc": "稍向一侧移动，避开摄像头或菜单"
+      },
+      "island-shape": {
+        "title": "灵动岛外形",
+        "desc": "紧贴屏幕边缘，或悬浮在其下方的胶囊"
+      },
+      "island-reserve-space": {
+        "title": "为灵动岛留出空间",
+        "desc": "固定显示时，最大化的窗口从它下方开始"
+      },
+      "clock-face": {
+        "title": "表盘样式",
+        "desc": "灵动岛中时间的呈现方式"
+      },
+      "oled-shift": {
+        "title": "像素位移",
+        "desc": "灵动岛不时移动一个像素，避免 OLED 屏幕烧屏"
+      },
+      "oled-dim": {
+        "title": "闲置时调暗",
+        "desc": "一段时间未使用电脑时，灵动岛会变暗"
+      },
+      "app-notifications": {
+        "title": "应用通知",
+        "desc": "在灵动岛上短暂显示，通知内容不会保存"
+      },
+      "call-indicator": {
+        "title": "通话状态",
+        "desc": "显示通话时长，并提供静音按钮"
+      },
+      "privacy-ignored": {
+        "title": "忽略的应用",
+        "desc": "这些应用使用相机或麦克风时不提示"
+      },
+      "clipboard-images": {
+        "title": "剪贴板图片",
+        "desc": "复制的图片也保存到历史记录。开启后会启用剪贴板面板"
+      },
+      "next-meeting": {
+        "title": "下一场会议",
+        "desc": "灵动岛在会议开始时提醒，并提供加入按钮"
+      },
+      "ics-calendars": {
+        "title": "你的日历",
+        "desc": "粘贴 Google、Outlook 或 iCloud 的私人 .ics 地址"
+      },
+      "world-clocks": {
+        "title": "世界时钟",
+        "desc": "日历下方最多显示三个城市，另可添加第二历法"
+      },
+      "second-calendar": {
+        "title": "第二历法",
+        "desc": "在每一天旁显示另一种历法的日期"
+      },
+      "focus-garden": {
+        "title": "专注花园",
+        "desc": "计时器每完成一轮，就开出一朵花"
+      },
+      "color-picker": {
+        "title": "取色器",
+        "desc": "控制中心里的按钮，可复制屏幕上任意颜色"
+      },
+      "mirror": {
+        "title": "镜子",
+        "desc": "通话前照一照。仅在查看时开启相机"
+      },
+      "ambient-sound": {
+        "title": "背景音",
+        "desc": "雨声、风声或咖啡馆声，助你专注"
+      },
+      "teleprompter": {
+        "title": "提词器",
+        "desc": "讲稿紧贴摄像头下方滚动"
+      },
+      "voice-notes": {
+        "title": "语音备忘",
+        "desc": "在灵动岛上录音，音频存入暂存架，只留在本机"
+      },
+      "shelf-actions": {
+        "title": "文件操作",
+        "desc": "在暂存架上压缩、转换、共享或查看文件"
+      },
+      "shelf-shake": {
+        "title": "晃动呼出暂存架",
+        "desc": "拖动文件时晃一晃，暂存架就会出现"
+      },
+      "visualizer-style": {
+        "title": "可视化样式",
+        "desc": "收起的灵动岛中随声音舞动的图案"
+      },
+      "closed-media": {
+        "title": "时钟旁的歌曲",
+        "desc": "收起的灵动岛显示歌曲的哪些信息。显示歌词需开启“同步歌词”"
+      },
+      "swipe-media": {
+        "title": "滑动切歌",
+        "desc": "在音乐区域双指左右滑动，或左右倾斜滚轮"
+      },
+      "dock-shape": {
+        "title": "程序坞外形",
+        "desc": "贴边、悬浮或横贯两端"
+      },
+      "dock-radius": {
+        "title": "圆角",
+        "desc": "程序坞边角的圆润程度"
+      },
+      "dock-side": {
+        "title": "屏幕哪一侧",
+        "desc": "程序坞也可以竖放在左侧或右侧"
+      },
+      "dock-scale": {
+        "title": "程序坞大小",
+        "desc": "在 Bloom 整体大小的基础上叠加"
+      },
+      "lens-mode": {
+        "title": "放大镜效果",
+        "desc": "图标在指针下如何反应"
+      },
+      "lens-peak": {
+        "title": "放大强度",
+        "desc": "指针下的图标放大多少"
+      },
+      "dock-labels": {
+        "title": "名称和窗口",
+        "desc": "在打开的应用旁显示名称，或每个窗口一个按钮。此时放大镜停用"
+      },
+      "dock-launch-anim": {
+        "title": "打开应用时",
+        "desc": "应用启动时图标的动画"
+      },
+      "dock-aura": {
+        "title": "打开应用的光晕",
+        "desc": "与各图标颜色相配的柔光"
+      },
+      "badge-style": {
+        "title": "角标样式",
+        "desc": "未读消息数的显示方式"
+      },
+      "icon-pack": {
+        "title": "图标文件夹",
+        "desc": "用自己的图片批量更换应用图标"
+      },
+      "dock-progress": {
+        "title": "图标上的进度",
+        "desc": "下载和复制进度显示在对应应用的图标上"
+      },
+      "audio-badge": {
+        "title": "图标上的声音标记",
+        "desc": "显示哪个应用在播放声音，单击即可静音"
+      },
+      "swipe-preview": {
+        "title": "滑动切换窗口",
+        "desc": "在图标上双指左右滑动，在各窗口间切换"
+      },
+      "minimize-fly": {
+        "title": "飞向图标",
+        "desc": "从程序坞最小化时，窗口飞入对应图标"
+      },
+      "alt-tab": {
+        "title": "Bloom 的 Alt+Tab",
+        "desc": "用卡片切换窗口。全屏游戏中仍使用 Windows 自带的"
+      },
+      "dock-clock": {
+        "title": "程序坞时钟",
+        "desc": "在角落显示时间、电量和天气"
+      },
+      "virtual-desktops": {
+        "title": "虚拟桌面",
+        "desc": "每个桌面一个按钮，滚动滚轮可依次切换"
+      },
+      "workspaces": {
+        "title": "工作区",
+        "desc": "保存打开的窗口，之后按原位置恢复"
+      },
+      "hud-layout": {
+        "title": "滑条形状",
+        "desc": "音量和亮度在何处、以何种形式出现"
+      },
+      "hud-meter": {
+        "title": "刻度样式",
+        "desc": "音量和亮度的填充方式"
+      },
+      "hud-edge": {
+        "title": "胶囊位置",
+        "desc": "屏幕顶部或底部"
+      },
+      "search-win-key": {
+        "title": "使用 Windows 键",
+        "desc": "单独按下时打开搜索而非“开始”菜单，它的组合快捷键不受影响"
+      },
+      "search-bookmarks": {
+        "title": "浏览器书签",
+        "desc": "显示在搜索结果中，仅在本机读取"
+      },
+      "hidden-outputs": {
+        "title": "声音输出设备",
+        "desc": "排除不用的设备，比如没有扬声器的显示器"
+      }
+    },
+    "choices": {
+      "off": "关",
+      "center": "居中",
+      "backdrop": {
+        "none": "无",
+        "acrylic": "亚克力",
+        "mica": "Mica",
+        "mica-alt": "Mica Alt"
+      },
+      "island": {
+        "notch": "贴边",
+        "pill": "悬浮"
+      },
+      "dock": {
+        "docked": "贴边",
+        "floating": "悬浮",
+        "full-width": "通栏"
+      },
+      "bottom": "底部",
+      "lens": {
+        "wave": "波浪",
+        "pop-lift": "上浮",
+        "flat-glow": "光晕"
+      },
+      "labels": {
+        "icons": "仅图标",
+        "names": "带名称",
+        "ungrouped": "按窗口"
+      },
+      "clock": {
+        "auto": "无灵动岛时",
+        "always": "始终",
+        "off": "从不"
+      },
+      "launch": {
+        "spring-hop": "轻跳",
+        "bloom-unfold": "绽放",
+        "ripple-ring": "涟漪",
+        "levitate": "漂浮",
+        "specular-flash": "闪光"
+      },
+      "badge": {
+        "classic": "经典",
+        "accent": "你的颜色",
+        "calm-dot": "圆点"
+      },
+      "closed": {
+        "cover": "封面",
+        "title": "歌名",
+        "lyrics": "歌词"
+      },
+      "bars": "五条音柱"
+    },
+    "groups": {
+      "place": "位置和外形",
+      "clock": "时钟和屏幕",
+      "privacy": "通知和隐私",
+      "shelf": "暂存架",
+      "size": "外形和大小",
+      "sound": "声音"
+    },
+    "islandOff": "已关闭。搜索、提醒事项和计时器仍会弹出",
+    "petals": "花瓣的质感和形状",
+    "previewOff": "灵动岛已关闭",
+    "backdropNote": "需要 Windows 11 并开启透明效果，节能模式下暂停。在 Windows 10 上，Bloom 继续使用自带的玻璃效果。",
+    "notificationsDenied": "Windows 未授予权限。请在 Windows 设置 › 隐私和安全性 › 通知中开启，然后重试。",
+    "gardenNeedsTimer": "需要开启计时器",
+    "ics": {
+      "address": "私人 .ics 地址",
+      "add": "添加",
+      "name": "日历 {{number}} · {{host}}",
+      "remove": "移除 {{name}}",
+      "refresh": "重新读取",
+      "reading": "正在读取…",
+      "read_one": "已读取 {{count}} 个日程",
+      "read_other": "已读取 {{count}} 个日程",
+      "unread": "已保存，但无法读取：{{error}}",
+      "failed": "无法保存：{{error}}",
+      "private": "拿到此地址的人都能查看你的日历，因此这里只显示网站名。它仅保存在本机，不会进入备份和情景模式。"
+    },
+    "ignored": {
+      "needs": "在开启隐私指示器或通话状态时生效",
+      "program": "程序名，如 obs64.exe",
+      "add": "添加",
+      "remove": "重新提示 {{name}}"
+    },
+    "outputs": {
+      "none": "未找到声音输出设备",
+      "default": "正在使用",
+      "restore": "全部显示"
+    },
+    "pack": {
+      "choose": "选择文件夹…",
+      "dialog": "图标所在文件夹",
+      "looking": "正在查找…",
+      "found_one": "{{count}} 张图片匹配到应用",
+      "found_other": "{{count}} 张图片匹配到应用",
+      "unmatched_one": "{{count}} 张图片未能识别",
+      "unmatched_other": "{{count}} 张图片未能识别",
+      "empty": "该文件夹中没有 Bloom 可用的图片",
+      "file": "图片",
+      "app": "应用",
+      "own": "已有自定义图标",
+      "nobody": "未识别",
+      "overwrite": "替换已有的自定义图标",
+      "apply": "使用这些图标",
+      "restore": "撤销上次导入",
+      "applied_one": "{{count}} 个应用换上了新图标",
+      "applied_other": "{{count}} 个应用换上了新图标",
+      "restored_one": "{{count}} 个图标已恢复原状",
+      "restored_other": "{{count}} 个图标已恢复原状",
+      "nothing": "没有可撤销的操作",
+      "failed": "操作失败：{{error}}"
+    }
+  },
+  "island5c": {
+    "call": {
+      "withApp": "通话中：{{app}}",
+      "plain": "通话中",
+      "pcMic": "电脑麦克风",
+      "pcMicOff": "电脑麦克风已静音",
+      "mute": "将电脑麦克风静音",
+      "unmute": "取消电脑麦克风静音",
+      "failed": "无法更改电脑麦克风"
+    },
+    "appNotice": {
+      "title": "来自 {{app}} 的通知",
+      "open": "打开 {{app}}",
+      "close": "忽略通知"
+    },
+    "hud": {
+      "volume": "音量 {{percent}}%",
+      "brightness": "亮度 {{percent}}%",
+      "muted": "已静音",
+      "mixer": "打开音量合成器"
+    },
+    "shelf": {
+      "look": "快速查看 {{name}}"
+    },
+    "look": {
+      "title": "快速查看",
+      "close": "关闭快速查看",
+      "loading": "正在打开…",
+      "failed": "无法打开此文件",
+      "unsupported": "此类文件不支持快速查看",
+      "open": "打开文件",
+      "pin": "固定到屏幕",
+      "previous": "上一页",
+      "next": "下一页",
+      "page": "第 {{page}} 页，共 {{total}} 页",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomReset": "适应窗口",
+      "zoom": "{{percent}}%",
+      "entries_one": "{{count}} 项",
+      "entries_other": "{{count}} 项",
+      "emptyZip": "此文件为空"
+    },
+    "annotate": {
+      "title": "标注截图",
+      "close": "不保存并关闭",
+      "tools": "工具",
+      "arrow": "箭头",
+      "rectangle": "矩形",
+      "text": "文字",
+      "blur": "模糊",
+      "colors": "颜色",
+      "red": "红色",
+      "yellow": "黄色",
+      "green": "绿色",
+      "blue": "蓝色",
+      "white": "白色",
+      "black": "黑色",
+      "undo": "撤销",
+      "save": "保存",
+      "saving": "正在保存…",
+      "failed": "无法保存截图",
+      "loadFailed": "无法打开截图",
+      "typeHere": "输入后按 Enter",
+      "canvas": "待标注的截图"
+    },
+    "capture": {
+      "pin": "固定到屏幕",
+      "pinned": "已固定",
+      "pinFailed": "无法固定",
+      "annotate": "标注"
+    },
+    "clipboard": {
+      "filter": "显示",
+      "all": "全部",
+      "texts": "文本",
+      "images": "图片",
+      "pin": "固定",
+      "unpin": "取消固定",
+      "image": "图片，{{width}} × {{height}}",
+      "copyImage": "复制图片",
+      "copyFailed": "无法复制图片",
+      "noTexts": "没有复制过文本",
+      "noImages": "没有复制过图片",
+      "empty": "复制的内容会显示在这里"
+    }
+  },
+  "dock5d": {
+    "separator": {
+      "add": "添加分隔线",
+      "remove": "移除分隔线"
+    },
+    "minimized": "已最小化",
+    "progress": "已完成 {{percent}}%",
+    "working": "进行中",
+    "clock": {
+      "label": "时间、电量和天气",
+      "battery": "电量 {{percent}}%",
+      "charging": "电量 {{percent}}%，正在充电"
+    },
+    "desktops": {
+      "label": "虚拟桌面",
+      "number": "桌面 {{number}}"
+    },
+    "workspaces": {
+      "title": "工作区",
+      "empty": "排好窗口并保存到这里，即可随时原样打开。",
+      "name": "工作区名称",
+      "placeholder": "工作、学习…",
+      "save": "保存当前窗口",
+      "windows_one": "{{count}} 个窗口",
+      "windows_other": "{{count}} 个窗口",
+      "open": "打开 {{name}}",
+      "delete": "删除 {{name}}",
+      "confirmDelete": "删除？",
+      "missing": "无法打开：{{names}}"
+    },
+    "altTab": {
+      "label": "打开的窗口",
+      "minimized": "已最小化"
+    }
+  }
+}

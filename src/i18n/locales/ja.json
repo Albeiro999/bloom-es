@@ -1,0 +1,2725 @@
+{
+  "common": {
+    "cancel": "キャンセル",
+    "dismiss": "消去",
+    "learnMore": "詳細",
+    "remove": "外す",
+    "swapSide": "反対側に移動",
+    "left": "左",
+    "right": "右",
+    "dropHere": "ここにドロップ",
+    "behavior": {
+      "fixed": "固定",
+      "smart": "スマート",
+      "peek": "端から表示"
+    },
+    "mediaLayout": {
+      "classic": "クラシック",
+      "compact": "コンパクト"
+    },
+    "moveEarlier": "前へ移動",
+    "moveLater": "後ろへ移動"
+  },
+  "settings": {
+    "title": "設定",
+    "closeTitle": "設定を閉じる",
+    "tabs": {
+      "general": "一般",
+      "appearance": "外観",
+      "notch": "アイランド",
+      "dock": "Dock",
+      "overlays": "音量と明るさ",
+      "about": "情報",
+      "whatsnew": "新機能",
+      "tools": "ツール"
+    },
+    "groups": {
+      "theme": "テーマ",
+      "display": "画面",
+      "notch": "アイランド",
+      "weather": "天気",
+      "updates": "ソフトウェア更新",
+      "data": "データ"
+    },
+    "general": {
+      "language": "言語",
+      "languageDesc": "Bloomの表示言語",
+      "languageSystem": "Windowsと同じ",
+      "languagePartial": "一部翻訳済み",
+      "languageMissing": "{{percent}}%翻訳済みです。残りは英語で表示されます。",
+      "languageHelp": "Bloomの翻訳に協力する",
+      "launchAtLogin": "サインイン時に起動",
+      "launchAtLoginDesc": "Windowsと一緒にBloomが起動します",
+      "updateIndicator": "新バージョンの通知",
+      "updateIndicatorDesc": "更新があると時計の横に緑の点を表示します",
+      "time24h": "24時間表示",
+      "time24hDesc": "午後6:30ではなく18:30と表示",
+      "lowBattery": "バッテリー残量低下の通知",
+      "reset": "初期設定に戻す",
+      "resetDesc": "すべての設定を初期状態に戻してBloomを再起動します",
+      "restart": "Bloomを再起動",
+      "restartDesc": "Bloomを閉じて開き直します",
+      "quit": "Bloomを終了",
+      "quitDesc": "Bloomを終了してWindowsのタスク バーを元に戻します",
+      "profiles": "自動プロファイル",
+      "profilesEmpty": "プロファイルはまだありません。Bloomを好みの状態にして、下で保存してください。",
+      "profilesName": "プロファイル名",
+      "profilesSaveFailed": "プロファイルを保存できませんでした：{{error}}",
+      "profilesActive": "使用中",
+      "profilesNormal": "標準",
+      "profilesDelete": "プロファイルを削除",
+      "profilesRuleApp": "アプリ",
+      "profilesRuleFrom": "開始",
+      "profilesRuleTo": "終了",
+      "profilesRuleRemove": "ルールを外す",
+      "hideFromCapture": "画面共有中はBloomを隠す",
+      "hideFromCaptureDesc": "相手の画面にも、自分のスクリーンショットにも映りません。完全な保護ではありません",
+      "hideFromCaptureFailed": "WindowsでBloomを隠せませんでした。",
+      "batterySaver": "省エネ中は控えめに動作",
+      "batterySaverDesc": "Windowsの省エネ機能がオンの間はBloomの処理を減らします",
+      "setupFailed": "ようこそ画面を開けませんでした。もう一度お試しください。",
+      "tryAgain": "しばらくしてからもう一度お試しください。"
+    },
+    "appearance": {
+      "animatedAurora": "オーロラ",
+      "animatedPulse": "パルス"
+    },
+    "displays": {
+      "showOn": "表示する画面",
+      "primaryDisplay": "メインのみ",
+      "allDisplays": "すべて",
+      "selectedDisplays": "選んだ画面",
+      "displayName": "ディスプレイ{{number}}",
+      "primaryBadge": "メイン",
+      "selectedHint": "1つ以上選んでください。選ぶまではメインの画面に表示します。",
+      "notchDescription": "アイランドを表示する画面",
+      "dockDescription": "Dockを表示する画面"
+    },
+    "dock": {
+      "enabled": "BloomのDock",
+      "enabledDesc": "Windowsのタスク バーの代わりに使います。オフにするとタスク バーが戻ります",
+      "behavior": "表示のしかた",
+      "previews": "ウィンドウのプレビュー",
+      "previewsDesc": "アプリにポインターを合わせるとウィンドウのサムネイルを表示します",
+      "showHiddenIcons": "隠れたトレイアイコン",
+      "showHiddenIconsDesc": "Dockにボタンを追加し、ピン留めしていないバックグラウンドアプリをまとめます",
+      "iconOnly": "アイコンのみ",
+      "iconOnlyDesc": "アイコンの背景と余白をなくします",
+      "iconStyle": "アイコンのスタイル",
+      "iconStyleDesc": "そのまま、白黒、またはアプリごとのBloomの花",
+      "iconStyleSystem": "システム",
+      "iconStyleMono": "白黒",
+      "iconStyleBloom": "Bloom",
+      "badges": "未読バッジ",
+      "badgesDesc": "WhatsAppやDiscordなど、未読があるアプリに赤い数字を表示します",
+      "winNumber": "Win + 数字のショートカット",
+      "winNumberDesc": "Win + 1～Win + 9でピン留めしたアプリを開きます",
+      "folderStack": "フォルダーを扇状に展開",
+      "folderStackDesc": "クリックで新しいファイルを表示、Ctrl + クリックでエクスプローラーで開きます",
+      "adaptive": "アダプティブモード",
+      "adaptiveDesc": "固定したDockは、ウィンドウの最大化中に画面の幅いっぱいに広がります",
+      "startIcon": "スタートアイコン",
+      "startIconCustom": "カスタムアイコン",
+      "groups": "アプリのグループ",
+      "groupsDesc": "複数のアプリを1つのアイコンにまとめます。Dockでアイコンを重ねても作れます",
+      "groupName": "グループ名",
+      "groupCreate": "グループを作成",
+      "groupApps_one": "{{count}}個のアプリ",
+      "groupApps_other": "{{count}}個のアプリ",
+      "groupDelete": "削除",
+      "groupSearch": "アプリを検索",
+      "groupEdit": "編集",
+      "groupSave": "変更を保存",
+      "groupCancel": "キャンセル",
+      "groupRemoveApp": "{{name}}を外す",
+      "groupNoResults": "アプリが見つかりません",
+      "groupLoading": "アプリを読み込み中…",
+      "iconBloom": "Bloom",
+      "iconColorful": "カラフル",
+      "iconGolden": "ゴールド",
+      "iconOrange": "オレンジ",
+      "iconWindows": "Windows",
+      "driveNotConnected": "{{letter}}:（未接続）",
+      "iconTone": "Bloomアイコンの仕上げ",
+      "iconTones": {
+        "color": "カラー",
+        "porcelain": "磁器",
+        "night": "ナイト",
+        "silver": "シルバー"
+      },
+      "perMonitorApps": "画面ごとのアプリ",
+      "perMonitorAppsDesc": "各Dockにはその画面で開いているアプリを表示し、ピン留めはすべてに表示します",
+      "activeStyle": "使用中のアプリ",
+      "activeStyleDesc": "使用中のアプリをDockで示す方法",
+      "activeStyles": {
+        "line": "線",
+        "dot": "点",
+        "pill": "ピル",
+        "glow": "グロー",
+        "none": "なし"
+      },
+      "flashAlerts": "アプリの呼び出しを知らせる",
+      "flashAlertsDesc": "タスク バーで点滅する場面で、アイコンを目立たせます",
+      "jumplist": "右クリックで最近の項目",
+      "jumplistDesc": "Windowsのタスク バーと同じように、アプリの最近のファイルと操作を表示します",
+      "wheelVolume": "ホイールで音量調節",
+      "wheelVolumeDesc": "Dockの上でマウスホイールを回すと音量が変わります",
+      "middleClick": "アプリの中クリック",
+      "middleClickNew": "新しいウィンドウ",
+      "middleClickClose": "閉じる",
+      "livePreview": "ライブプレビュー",
+      "livePreviewDesc": "プレビュー内でウィンドウが動きます。最小化中は静止画です",
+      "livePeek": "実寸で表示",
+      "livePeekDesc": "プレビューにポインターを置くと、ウィンドウを実際の大きさで表示します"
+    },
+    "notch": {
+      "behavior": "表示のしかた",
+      "peekDelay": "端での待ち時間",
+      "peekDelayed": "ポインターを画面上端に{{ms}}ミリ秒置くと表示します",
+      "calendar": "カレンダー",
+      "calendarDesc": "ひと月をひと目で確認",
+      "timer": "タイマーとポモドーロ",
+      "timerDesc": "カレンダーの下で、作業と休憩を繰り返します",
+      "timerSound": "通知音",
+      "timerSoundDesc": "タイマー終了時と各リマインダーで鳴ります",
+      "music": "音楽モード",
+      "musicDesc": "再生中の曲と操作ボタン",
+      "compact": "アイランドを閉じているとき",
+      "compactDesc": "アートワークとビジュアライザーを表示します",
+      "mediaLayout": "プレーヤーのレイアウト",
+      "glow": "アイランドのグロー",
+      "glowDesc": "開いたときの色付きの光",
+      "glowAlbum": "アートワーク",
+      "glowAccent": "Windowsの色",
+      "glowWallpaper": "壁紙",
+      "glowRed": "赤",
+      "glowOrange": "オレンジ",
+      "glowPink": "ピンク",
+      "glowPurple": "紫",
+      "glowBlue": "青",
+      "glowGreen": "緑",
+      "glowWhite": "白",
+      "glowReactive": "音楽に合わせて明滅",
+      "glowReactiveDesc": "グローが曲の音量に合わせて変化します",
+      "glowAlways": "常に表示",
+      "glowAlwaysDesc": "音楽が流れていないときも表示します",
+      "compactGlow": "アートワークのグロー",
+      "compactGlowDesc": "アイランドを閉じている間、サムネイルの周りを光らせます",
+      "cityClear": "都市を消去",
+      "notes": "クイックメモ",
+      "notesDesc": "ほかのアプリを開かずに書き留めます",
+      "clipboard": "クリップボードの履歴",
+      "clipboardDesc": "コピーした直近20件のテキストを保存し、クリックで貼り付けます",
+      "clipboardPersist": "再起動後も保持",
+      "clipboardPersistDesc": "オフにすると、Bloomの終了時に履歴が消えます",
+      "transfers": "ダウンロードとコピー",
+      "transfersDesc": "アイランドを閉じている間も進行状況を表示します",
+      "visualizer": "オーディオビジュアライザー",
+      "visualizerDesc": "音楽に合わせて動くバー",
+      "mediaAllDisplays": "すべてのアイランドに音楽を表示",
+      "mediaAllDisplaysDesc": "オフの場合はメインの画面にのみ表示します",
+      "wheel": "アイランド上のマウスホイール",
+      "wheelDesc": "ホイールを回したときの動作",
+      "wheelPanels": "パネル",
+      "wheelVolume": "音量",
+      "offlineBadge": "オフラインマーク",
+      "offlineBadgeDesc": "PCがオフラインのとき、アイランドに表示します",
+      "notices": "お知らせ",
+      "noticesDesc": "アイランドが自動で表示する内容",
+      "noticesNote": "リマインダーとタイマーは自分で設定したものなので、必ず鳴ります。"
+    },
+    "widgets": {
+      "weather": "天気",
+      "battery": "バッテリー",
+      "cpu": "CPU",
+      "ram": "RAM",
+      "disk": "ディスク",
+      "net": "ネットワーク",
+      "date": "日付",
+      "keyboard": "キーボードの言語"
+    },
+    "overlays": {
+      "volume": "音量バー",
+      "volumeDesc": "音量が変わると表示します",
+      "volumeEdge": "画面の端から表示",
+      "brightness": "明るさバー",
+      "brightnessDesc": "明るさが変わると表示します",
+      "brightnessEdge": "画面の端から表示",
+      "position": "表示する側",
+      "volumePositionDesc": "バーが出てくる端",
+      "brightnessPositionDesc": "バーが出てくる端",
+      "edgeDescLeft": "ポインターが左端に届いたとき",
+      "edgeDescRight": "ポインターが右端に届いたとき",
+      "edgeSharedDesc": "音量バーと同じ端を使います。両方が収まらない場合は音量バーを優先します",
+      "edgeDelay": "端での待ち時間",
+      "edgeDelayDesc": "バーが開くまでポインターを端に置く時間（0はすぐに開きます）",
+      "ultrawide": "これほど横長の画面では、音量と明るさを同じ端にまとめると見やすくなります。",
+      "ultrawideAction": "まとめる"
+    },
+    "about": {
+      "version": "バージョン{{version}}",
+      "authorTitle": "GitHubのsehaz",
+      "export": "設定をエクスポート",
+      "exporting": "エクスポート中…",
+      "exported": "エクスポート完了",
+      "exportDesc": "設定のコピーをファイルに保存します",
+      "import": "設定をインポート",
+      "importing": "インポート中…",
+      "imported": "インポート完了",
+      "importDesc": "現在の設定をファイルの内容に置き換えます",
+      "exportDialogTitle": "Bloomの設定をエクスポート",
+      "importDialogTitle": "Bloomの設定をインポート",
+      "esCredit": "最適化と改良：",
+      "esAuthorTitle": "GitHubのAlbeiro999によるBloom Plus",
+      "backup": {
+        "title": "完全バックアップ",
+        "desc": "設定、ピン留め、グループ、自分のアイコンを別のPCに移せます",
+        "export": "エクスポート",
+        "import": "インポート",
+        "withPersonal": "メモとリマインダーも含めてエクスポート",
+        "review": "適用する前に内容を確認してください",
+        "settings_one": "{{count}}件の設定",
+        "settings_other": "{{count}}件の設定",
+        "icons_one": "{{count}}個のカスタムアイコン",
+        "icons_other": "{{count}}個のカスタムアイコン",
+        "present": "このPCにあるアプリ",
+        "missing": "このPCにないアプリ",
+        "skipMissing": "ないアプリをスキップ",
+        "includePersonal": "メモとリマインダーを含める",
+        "confirm": "適用",
+        "failed": "完全バックアップを処理できませんでした。もう一度お試しください。"
+      }
+    },
+    "dialogs": {
+      "resetTitle": "Bloomを初期設定に戻しますか？",
+      "resetBody": "すべての設定が初期状態に戻り、Bloomが再起動します。ピン留めしたアプリ、グループ、アイコン、花、メモ、リマインダーは残ります。",
+      "resetConfirm": "戻して再起動",
+      "exportTitle": "Bloomの設定をエクスポート",
+      "importTitle": "Bloomの設定をインポート"
+    },
+    "plus": {
+      "whatsNewCopy": "このバージョンの新機能を、ここですぐに試せます",
+      "search": {
+        "title": "検索",
+        "desc": "アプリ、ファイル、Webを検索し、簡単な計算もできます",
+        "hotkey": "ショートカット",
+        "hotkeyDesc": "どのアプリからでも検索を開けます",
+        "inUse": "このショートカットはほかのアプリが使用しています。別のものを選んでください。",
+        "invalid": "このショートカットは使えませんでした。別のものを選んでください。",
+        "engine": "Web検索に使うサービス",
+        "files": "ファイルを含める",
+        "filesDesc": "ドキュメントを名前で検索します",
+        "keys": {
+          "altSpace": "Alt + スペース",
+          "ctrlSpace": "Ctrl + スペース",
+          "ctrlAltSpace": "Ctrl + Alt + スペース",
+          "winAltSpace": "Win + Alt + スペース",
+          "ctrlShiftSpace": "Ctrl + Shift + スペース",
+          "shift": "Shift",
+          "space": "スペース"
+        },
+        "replaced": "以前のショートカットはほかのアプリが使用していたため、検索はこのキーで開きます。",
+        "record": "自分で指定…",
+        "recording": "キーを押してください…",
+        "clash": {
+          "altGr": "一部のキーボードでは、このキーはAltGrにあたり、@や€などの文字を入力します。",
+          "ime": "このキーはWindowsがキーボードの言語の切り替えにも使います。"
+        },
+        "url": "独自の検索エンジン",
+        "urlDesc": "検索語の位置に%sを入れたアドレス。空欄の場合は上の設定を使います",
+        "urlInvalid": "このアドレスは使えません。https://で始まり、%sを含める必要があります。"
+      },
+      "reminders": {
+        "title": "リマインダー",
+        "desc": "「18:00 実家に電話」と入力すると、アイランドがお知らせします"
+      },
+      "lyrics": {
+        "title": "同期歌詞",
+        "desc": "再生中の行を表示します。歌詞の検索のため、曲名、アーティスト名、曲の長さをlrclib.netに送信します。"
+      },
+      "weather": {
+        "desc": "数時間後と数日先の天気をアンデスの風景とともに表示",
+        "panel": "天気パネル",
+        "city": "都市",
+        "unit": "温度の単位",
+        "cityFor": "天気を表示する場所",
+        "type": "都市名を入力",
+        "find": "接続から自動検出",
+        "findDesc": "インターネット接続の場所を1日1回GeoJSに問い合わせます。都市を消去するとオフになります",
+        "findFailed": "見つかりませんでした。上に都市名を入力してください",
+        "wind": "風速の単位",
+        "windAuto": "Windowsに合わせる",
+        "searching": "検索中…",
+        "pick": "保存するには一覧から選んでください。",
+        "none": "その名前の都市はありません。",
+        "offline": "接続がありません。復帰したら検索します。",
+        "byConnection": "{{city}}（接続から検出）"
+      },
+      "privacy": {
+        "title": "プライバシーインジケーター",
+        "desc": "アプリがマイクやカメラを使用中は、時計の横にアイコンを表示します"
+      },
+      "captures": {
+        "title": "スクリーンショット",
+        "desc": "Win + Shift + Sで撮影すると、アイランドで文字のコピーやドラッグができます"
+      },
+      "controls": {
+        "title": "コントロールセンターのボタン",
+        "desc": "最大{{max}}個まで選び、ドラッグで並べ替えます",
+        "shownLabel": "コントロールセンターに表示中のボタン",
+        "hiddenLabel": "追加できるボタン",
+        "names": {
+          "focus": "集中モード",
+          "battery": "省エネ機能",
+          "tray": "システム トレイ",
+          "bell": "通知",
+          "settings": "設定",
+          "restart": "Bloomを再起動",
+          "mic": "マイク",
+          "awake": "スリープしない",
+          "dark": "ダークモード",
+          "capture": "スクリーンショット",
+          "lock": "画面ロック",
+          "night": "夜間モード",
+          "power": "電源"
+        },
+        "add": "追加",
+        "remove": "外す",
+        "full": "空きがありません。先にどれかを外してください。",
+        "placed": "{{name}}：{{total}}個中{{place}}番目",
+        "removed": "{{name}}：外しました"
+      },
+      "dockLens": {
+        "title": "拡大ルーペ",
+        "desc": "ポインターを重ねるとアイコンが大きくなります"
+      },
+      "options": "{{name}}のオプション",
+      "previewPlayer": "プレーヤー",
+      "instant": "すぐに",
+      "peekDelayDesc": "ポインターを置き続ける時間",
+      "modes": {
+        "island": {
+          "fixed": "常に表示し、ウィンドウはその分を空けます",
+          "smart": "ウィンドウが場所を必要とすると隠れます",
+          "peek": "ポインターを画面上端に移動すると表示します"
+        },
+        "dock": {
+          "fixed": "常に表示し、ウィンドウはその分を空けます",
+          "smart": "ウィンドウが場所を必要とすると隠れます",
+          "peek": "ポインターを画面下端に移動すると表示します"
+        }
+      },
+      "lowBatteryDesc": "残量がこの値になるとアイランドでお知らせします",
+      "profiles": {
+        "desc": "時刻や使用中のアプリに応じて、設定とピン留めを切り替えます",
+        "note": "プロファイルの使用中は、変更の保存先（そのプロファイルか標準）を上で選びます。一度も変更していない設定には標準の値が使われます。",
+        "normalDesc": "どのルールにも当てはまらないときの、ふだんの設定",
+        "atTime": "時刻で指定",
+        "withApp": "アプリで指定",
+        "choose": "アプリを選択",
+        "names": "仕事、自宅、ゲーム…",
+        "save": "現在のBloomを保存",
+        "when": "有効にする条件を選択",
+        "same": "標準と同じ",
+        "changes_one": "{{count}}件の変更",
+        "changes_other": "{{count}}件の変更",
+        "try": "試す",
+        "tryDesc": "数秒間だけ適用して、元に戻します",
+        "update": "現在の設定で更新",
+        "updateDesc": "現在のBloomの状態をこのプロファイルに保存します",
+        "trying": "「{{name}}」を試しています。数秒後に元に戻ります。",
+        "stopTrial": "今すぐ戻す",
+        "inEffect": "「{{name}}」を使用中です。変更の保存先："
+      },
+      "setup": {
+        "title": "初期セットアップ",
+        "desc": "ようこそ画面とクイックガイドをもう一度表示します"
+      },
+      "opening": {
+        "title": "開いたときの表示",
+        "desc": "アイランドをクリックすると表示するパネル",
+        "last": "前回のパネル"
+      },
+      "widgets": {
+        "title": "時計の横",
+        "none": "まだ何もありません",
+        "always": "常に表示",
+        "alwaysDesc": "ポインターを合わせなくても表示します。音楽の表示が優先です"
+      },
+      "mediaLayout": {
+        "classic": "大きなアートワークと操作ボタンを横並び",
+        "compact": "幅を抑え、操作ボタンを下に配置"
+      },
+      "glow": {
+        "color": "色",
+        "needsColor": "色を選んでください。アートワークの色は音楽の再生中しか光りません"
+      },
+      "filesGroup": "ファイルとスクリーンショット",
+      "lookGroup": "見た目",
+      "appsGroup": "アプリ",
+      "extrasGroup": "その他",
+      "find": {
+        "label": "設定を検索",
+        "placeholder": "検索",
+        "shortcut": "Ctrl F",
+        "none": "「{{query}}」に一致する設定はありません",
+        "noneHint": "「時計」や「アイコン」など、別の言葉でお試しください。",
+        "all": "{{total}}件の結果をすべて表示",
+        "toggle": "ここでオン／オフを切り替え（Ctrl+Enter）",
+        "on": "オン",
+        "off": "オフ"
+      },
+      "look": {
+        "mode": "モード",
+        "modeDesc": "ダーク、ライト、または好きな色",
+        "modes": {
+          "dark": "ダーク",
+          "light": "ライト",
+          "custom": "好きな色",
+          "adaptive": "Windowsの色",
+          "system": "Windowsと同じ"
+        },
+        "color": "色",
+        "colorDesc": "背景とボタンに色を付けます",
+        "pick": "色を選択",
+        "saturation": "色の濃さ",
+        "saturationDesc": "背景の色みの強さ",
+        "brightness": "色の明度",
+        "brightnessDesc": "背景が明るいと、文字は自動で暗くなります",
+        "opacity": "不透明度",
+        "opacityDesc": "背後をどの程度隠すか",
+        "blur": "ガラスのぼかし",
+        "blurDesc": "Dockのメニューとプレビューに適用します",
+        "animated": "動く背景",
+        "animatedDesc": "アイランドとDockの後ろでゆっくり動く光",
+        "still": "静止",
+        "shine": "縁のつや",
+        "shineDesc": "アイランドとDockの周りのやわらかな反射",
+        "corners": "画面の角を丸く",
+        "cornersDesc": "スマートフォンのように画面上部の角を丸くします",
+        "size": "サイズ",
+        "sizeDesc": "アイランド、Dock、この画面の大きさ",
+        "smaller": "小さく",
+        "bigger": "大きく",
+        "colorGroup": "色とガラス"
+      },
+      "about": {
+        "version": "バージョン{{version}}",
+        "basedOn": "ベースのBloomを心を込めて作ったのは",
+        "license": "GPL-3.0ライセンスのフリーソフトウェア",
+        "source": "ソースコード",
+        "check": "更新の確認",
+        "checkDesc": "新しいバージョンはアイランドでもお知らせします",
+        "checkAction": "確認",
+        "checking": "確認中…",
+        "latest": "最新バージョンです",
+        "found": "Bloom Plus {{version}}を利用できます",
+        "foundDesc": "上書きインストールされ、設定は引き継がれます",
+        "download": "ダウンロード",
+        "offline": "GitHubに接続できませんでした",
+        "offlineDesc": "接続を確認して、もう一度お試しください",
+        "retry": "再試行",
+        "releases": "すべてのバージョン",
+        "releasesDesc": "各バージョンの変更点とダウンロード",
+        "support": "ヘルプ",
+        "report": "サポート用レポートをコピー",
+        "reportDesc": "バージョン、Windows、画面、設定の情報です。メモ、都市、フォルダー、アプリは含みません。",
+        "reportCopied": "レポートをコピーしました",
+        "reportCopiedDesc": "問い合わせ先に貼り付けてください",
+        "reportFailed": "コピーできませんでした。もう一度お試しください。",
+        "original": "オリジナルのBloom",
+        "install": "インストール",
+        "installing": "インストール中…",
+        "downloading": "ダウンロード中… {{progress}}%",
+        "installFailed": "インストールできませんでした。GitHubからダウンロードしてください。"
+      },
+      "day": {
+        "title": "今日のあいさつ",
+        "desc": "1日1回、PCを使い始めるときに日付、天気、リマインダーを表示します"
+      },
+      "tools": {
+        "copy": "検索、メモ、リマインダー、スクリーンショット、コーディングエージェント",
+        "keep": "メモとリマインド"
+      },
+      "view": {
+        "essential": "基本",
+        "advanced": "詳細",
+        "modeDesc": "「基本」はよく使う設定を表示します。検索は常にすべての設定が対象です。",
+        "more": "すべての項目を表示",
+        "resetTab": "このタブを初期値に戻す",
+        "resetRow": "初期値に戻す：{{name}}",
+        "undo": "直前の変更を元に戻す（Ctrl+Z）",
+        "backdrop": "プレビューの背景",
+        "backdrops": {
+          "wallpaper": "現在の壁紙",
+          "oled": "真っ黒",
+          "light": "明るい昼",
+          "vivid": "鮮やかな色"
+        }
+      }
+    },
+    "themes": {
+      "title": "テーマ",
+      "desc": "アイランド、Dock、各ウィンドウの色をワンクリックで変えます",
+      "bloomMood": "オリジナル",
+      "uyuniMood": "塩と空",
+      "illimaniMood": "ラパスを望む雪",
+      "titicacaMood": "揺れる水面",
+      "yungasMood": "霧にけむる緑",
+      "coloradaMood": "脈打つ赤",
+      "tiwanakuMood": "朝日を浴びる石",
+      "own": "自分のテーマ",
+      "ownMood": "自分で作ったテーマ"
+    },
+    "news": {
+      "hero": "好きな機能をオンにしてください。新機能はすべてオフの状態です。",
+      "icons": {
+        "title": "Bloomアイコン",
+        "line": "どのアプリも、それぞれの色とシンボルで花開きます。こちらがあなたのアプリです。"
+      },
+      "flower": {
+        "title": "花を変える",
+        "line": "Dockのアプリを右クリックして、シンボルと色を選びます。"
+      },
+      "themes": {
+        "title": "ボリビアの6つの風景",
+        "line": "ウユニ塩原からティワナクまで。ワンクリックで全体の色が変わります。"
+      },
+      "search": {
+        "title": "検索",
+        "line": "{{keys}}を押して入力すると、アプリ、ファイル、計算、Webを検索できます。"
+      },
+      "reminders": {
+        "title": "リマインダー",
+        "line": "話し言葉のまま書けます。時間ちょうどにアイランドがお知らせします。"
+      },
+      "captures": {
+        "title": "文字を読み取る撮影",
+        "line": "Win + Shift + Sで撮影すると、アイランドで画像内の文字をコピーできます。"
+      },
+      "weather": {
+        "title": "アンデスの天気",
+        "line": "数時間後と数日先の天気を、イリマニ山を背景に表示します。ポインターを重ねてみてください。"
+      },
+      "lyrics": {
+        "title": "同期歌詞",
+        "line": "歌に合わせて、アイランドに1行ずつ表示します。"
+      },
+      "lens": {
+        "title": "Dockの拡大ルーペ",
+        "line": "ポインターを近づけるとアイコンが大きくなります。ここで試せます。"
+      },
+      "control": {
+        "title": "コントロールセンター",
+        "line": "大きな音量と明るさのスライダーに、好きなボタンを並べられます。"
+      },
+      "privacy": {
+        "title": "プライバシードット",
+        "line": "オレンジはアプリがマイクを、緑はカメラを使用中です。"
+      },
+      "also": {
+        "title": "ほかにも",
+        "menus": "アイコンとキーボード操作に対応した新しいDockメニュー",
+        "folders": "扇状に開くフォルダー",
+        "notes": "チェックボックス付きのメモ",
+        "clipboard": "検索できるクリップボード",
+        "find": "Ctrl + Fで設定内を検索",
+        "light": "さらに軽量に。見えない部分は動作しません",
+        "all": "すべての変更点"
+      },
+      "demo": {
+        "program": "アプリ",
+        "calculator": "電卓",
+        "calendar": "カレンダー",
+        "searchSum": "200 × 15%",
+        "searchTimer": "10 min",
+        "timer": "10分タイマー",
+        "reminder": "18:00 実家に電話",
+        "reminderText": "実家に電話",
+        "tomorrow": "今日 {{time}}",
+        "done": "完了",
+        "sheetTitle": "チーム会議",
+        "sheetText": "木曜日18:30、会議室2",
+        "copyText": "テキストをコピー",
+        "copied": "コピーしました",
+        "city": "ラパス",
+        "lyric1": "夕暮れがゆっくり降りて",
+        "lyric2": "街に明かりが灯る",
+        "lyric3": "手の中に冷たさを抱いて",
+        "lyric4": "風があなたの名を呼ぶ",
+        "microphone": "マイク使用中",
+        "camera": "カメラ使用中",
+        "start": "開始"
+      },
+      "greeting": {
+        "title": "今日のあいさつ",
+        "line": "1日1回、使い始めに日付、天気、リマインダーを表示します。"
+      }
+    },
+    "behavior": {
+      "useDefault": "上の設定と同じ（{{mode}}）",
+      "behaviorFor": "{{display}}での動作"
+    },
+    "privacy": {
+      "title": "プライバシーとライセンス",
+      "desc": "PCから送信される情報、オフにする方法、Bloomを構成するもの",
+      "leaves": "PCから送信される情報",
+      "promise": "Bloomにはアカウントも広告もテレメトリもありません。メモ、リマインダー、クリップボード、スクリーンショット、ファイルはPC内に保存されます。外部に送るのは以下の情報だけで、一般のWebサイトと同じく、受信側にはIPアドレスが伝わります。",
+      "change": "変更",
+      "weather": {
+        "title": "天気",
+        "text": "送信先はOpen-Meteoです。都市の座標を1時間ごとに、都市の検索時は入力した文字を送ります。止めるには、時計の横から「天気」を外し、天気パネルをオフにします"
+      },
+      "place": {
+        "title": "接続から検出する都市",
+        "text": "送信先はGeoJSです。依頼した場合にIPアドレスだけを送ります。都市を選ぶか消去するとオフになります"
+      },
+      "lyrics": {
+        "title": "曲の歌詞",
+        "text": "送信先はLRCLIBです。同期歌詞がオンの場合だけ、再生中の曲名、アーティスト名、長さを送ります"
+      },
+      "updates": {
+        "title": "新しいバージョン",
+        "text": "GitHubに最新バージョンを問い合わせます。利用者の情報は送りません"
+      },
+      "search": {
+        "title": "Webを検索",
+        "text": "「Webを検索」を選んだときだけ、入力した言葉を選択中の検索エンジンに送り、ブラウザーで開きます"
+      },
+      "credits": "クレジット",
+      "creditOf": {
+        "openMeteo": "天気データ（CC BY 4.0）",
+        "geoNames": "都市名と地名（CC BY 4.0）",
+        "geoJs": "接続元の都市の判定",
+        "lrclib": "同期歌詞",
+        "inter": "書体（SIL Open Font License 1.1）",
+        "metNorway": "予備の天気データ（CC BY 4.0）",
+        "frankfurter": "任意の為替レート（ECB）"
+      },
+      "brands": "アプリやサービスの名称、ロゴ、アイコンは各所有者に帰属します。Bloomは識別のためにのみ表示しており、いずれとも提携していません。",
+      "licenses": "ライセンス",
+      "licensesText": "Bloom PlusはGPL-3.0ライセンスのフリーソフトウェアで、以下のすべてのプロジェクトの成果を使って作られています。名前を選ぶとそのページが開きます。",
+      "npm": "インターフェイス",
+      "crates": "エンジン",
+      "seeSource": "ページを見る",
+      "weatherBackup": {
+        "title": "予備の天気",
+        "text": "送信先はMET Norway（api.met.no）です。Open-Meteoが応答しない間だけ、都市の座標を送ります。天気をオフにすると停止します"
+      },
+      "currency": {
+        "title": "為替レート",
+        "text": "送信先はFrankfurter（api.frankfurter.dev）です。検索でオンラインのレートをオンにした場合だけ、毎日のレートを取得します。初期設定はオフで、内蔵の表を使います"
+      },
+      "calendarIcs": {
+        "title": "非公開カレンダー（.ics）",
+        "text": "追加したhttps://またはwebcal://のリンクから、今後の予定をこのPCに直接ダウンロードします。リンクは暗号化してPC内に保存し、追加するまで何も取得しません"
+      }
+    }
+  },
+  "dock": {
+    "tray": {
+      "title": "隠れたアイコンを表示",
+      "empty": "隠れたトレイアイコンはありません",
+      "iconLabel": "{{name}}、トレイアイコン{{index}}"
+    },
+    "menu": {
+      "openNewInstance": "新しいウィンドウを開く",
+      "pin": "Dockにピン留め",
+      "unpin": "Dockからピン留めを外す",
+      "changeIcon": "アイコンを変更…",
+      "resetIcon": "アイコンを元に戻す",
+      "hideInBackground": "バックグラウンド時はDockに表示しない",
+      "showInBackground": "バックグラウンド時もDockに表示",
+      "addApp": "Dockにアプリを追加…",
+      "bloomOptions": "Bloomのオプション",
+      "quitApp": "{{name}}を終了",
+      "closeWindows_one": "個のウィンドウを閉じる",
+      "closeWindows_other": "{{count}}個のウィンドウを閉じる",
+      "middleClick": "中クリック",
+      "ctrlClick": "Ctrl + クリック",
+      "changeFlower": "花を変更…",
+      "notResponding": "応答なし",
+      "endProgram": "タスクの終了",
+      "endProgramConfirm": "よろしいですか？未保存の内容は失われます",
+      "runAsAdmin": "管理者として実行",
+      "ctrlShiftClick": "Ctrl + Shift + クリック",
+      "openLocation": "ファイルの場所を開く",
+      "endTask": "タスクの終了",
+      "power": "シャットダウンまたはサインアウト",
+      "powerConfirm": "よろしいですか？もう一度クリック",
+      "showDesktop": "デスクトップを表示"
+    },
+    "options": {
+      "openSettings": "設定を開く",
+      "restart": "Bloomを再起動",
+      "clearIconCache": "アイコンを再読み込み",
+      "showHiddenBackground": "非表示のバックグラウンドアプリを表示",
+      "quit": "Bloomを終了"
+    },
+    "addApp": {
+      "searchPlaceholder": "アプリを検索…",
+      "noResults": "結果はありません",
+      "emptyHint": "実行中のアプリがここに表示されます。ほかのアプリは検索してピン留めできます",
+      "running": "実行中",
+      "allApps": "すべてのアプリ"
+    },
+    "tooltip": {
+      "start": "スタート",
+      "closeWindow": "ウィンドウを閉じる"
+    },
+    "toast": {
+      "setIconFailed": "アイコンを変更できませんでした",
+      "actionFailed": "この操作を完了できませんでした。",
+      "respondingAgain": "応答が再開しました。"
+    },
+    "actionFailed": "この操作を完了できませんでした。",
+    "badge": {
+      "unread_one": "未読{{count}}件",
+      "unread_other": "未読{{count}}件"
+    },
+    "jumpList": {
+      "recent": "最近の項目",
+      "actions": "操作"
+    },
+    "a11y": {
+      "attention": "確認が必要です"
+    },
+    "wheel": {
+      "level": "{{name}} · {{percent}}%"
+    }
+  },
+  "notch": {
+    "status": {
+      "weatherTooltip": "{{condition}} — {{city}}",
+      "cpuUsage": "CPU使用率",
+      "ramUsage": "RAM使用率",
+      "freeDiskSpace": "ディスクの空き容量",
+      "networkSpeed": "ネットワーク速度",
+      "updateAvailable": "更新があります",
+      "lowBattery": "バッテリー残量低下",
+      "charging": "充電中",
+      "onBattery": "バッテリー使用中",
+      "updateTo": "Bloom Plus {{version}}が公開されました。\nクリックしてダウンロードします。",
+      "focusOff": "集中モードがオンです。通知を止め、Dockを隠しています。\nクリックするとオフになります。",
+      "capsLock": "Caps Lockがオンです",
+      "keyboardNext": "{{name}}\nクリックで次の言語に切り替えます。",
+      "offline": "インターネットに接続されていません。\nクリックするとWindowsのネットワーク設定が開きます。",
+      "island": "アイランド、{{time}}"
+    },
+    "music": {
+      "artAlt": "アートワーク",
+      "position": "再生位置",
+      "player": "プレーヤー{{number}}",
+      "openSourceApp": "再生中のアプリを開く",
+      "volume": "音量",
+      "audioOutput": "オーディオ出力"
+    },
+    "transfers": {
+      "download": "{{mb}} MB · {{speed}} MB/s",
+      "downloadNoSpeed": "{{mb}} MB",
+      "percent": "{{percent}}%",
+      "copying": "ファイルをコピー中",
+      "finished": "ダウンロード完了"
+    },
+    "pomodoro": {
+      "start": "ポモドーロ",
+      "work": "集中",
+      "shortBreak": "短い休憩",
+      "longBreak": "長い休憩",
+      "round": "ラウンド{{n}}/{{total}}",
+      "next": "次のフェーズ",
+      "hint": "ポモドーロ：25分の作業と5分の休憩を4回"
+    },
+    "calendar": {
+      "start": "開始",
+      "pause": "一時停止",
+      "resume": "再開",
+      "restart": "最初から",
+      "reset": "リセット",
+      "setDuration": "時間を設定",
+      "timesUp": "時間です",
+      "clickToEdit": "クリックして編集",
+      "endsAt": "{{time}}に終了",
+      "pausedEndsAt": "一時停止中 · {{time}}に終了",
+      "clickToSetDuration": "クリックして時間を設定",
+      "timerDurationAria": "タイマーの時間を設定",
+      "presetMinutes": "{{count}}分",
+      "reminders": "リマインダー",
+      "timer": "タイマー"
+    },
+    "notes": {
+      "title": "メモ",
+      "placeholder": "自由に入力してください。\n行の先頭に「- 」を付けるとタスクになります。",
+      "saved": "保存しました",
+      "task": "タスク",
+      "addTask": "+ タスク",
+      "copy": "コピー",
+      "copied": "コピーしました"
+    },
+    "clipboard": {
+      "title": "クリップボード",
+      "empty": "コピーしたテキストがここに表示されます",
+      "clear": "履歴を消去",
+      "search": "コピーした内容を検索",
+      "nothingFound": "「{{query}}」は見つかりません",
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "remove": "削除",
+      "removed_one": "{{count}}件を削除しました",
+      "removed_other": "{{count}}件を削除しました",
+      "undo": "元に戻す",
+      "closeSearch": "検索を閉じる"
+    },
+    "commandCenter": {
+      "toggleHint": "クリックでオン／オフ、右クリックで設定",
+      "wifi": "Wi-Fi",
+      "on": "オン",
+      "off": "オフ",
+      "connected": "接続済み",
+      "notConnected": "未接続",
+      "bluetooth": "Bluetooth",
+      "focusDnd": "集中モード：{{state}}",
+      "focusHint": "{{state}} — 通知を止めてDockを隠します。右クリックでWindowsの通知設定",
+      "energySaver": "省エネ機能：{{state}} — クリックで設定を開く",
+      "systemTray": "システム トレイ",
+      "notificationCenter": "通知センター",
+      "bloomSettings": "Bloomの設定",
+      "restartBloom": "Bloomを再起動",
+      "volume": "音量",
+      "brightness": "明るさ",
+      "label": "コントロールセンター",
+      "hidden": "非表示",
+      "dockLabel": "Dock",
+      "islandLabel": "アイランド",
+      "mic": "マイク",
+      "keepAwake": "スリープしない",
+      "darkMode": "ダークモード",
+      "screenshot": "スクリーンショット",
+      "lock": "画面ロック",
+      "outputs": "オーディオ出力",
+      "noOutputs": "オーディオ出力が見つかりません",
+      "micMuted": "マイクオフ",
+      "nightLight": "夜間モード",
+      "power": "電源",
+      "cable": "有線",
+      "mobile": "モバイルデータ",
+      "noInternet": "インターネットなし",
+      "networkSettings": "Windowsのネットワーク設定を開く",
+      "short": {
+        "focus": "集中",
+        "battery": "省エネ",
+        "tray": "トレイ",
+        "bell": "通知",
+        "settings": "設定",
+        "restart": "再起動",
+        "mic": "マイク",
+        "awake": "常時オン",
+        "dark": "ダーク",
+        "capture": "撮影",
+        "lock": "ロック",
+        "night": "夜間",
+        "power": "電源"
+      },
+      "hideOutputHint": "クリックで使用 · 右クリックでこの出力を非表示"
+    },
+    "system": {
+      "title": "システム",
+      "processor": "プロセッサー",
+      "memory": "メモリ",
+      "storage": "ディスク",
+      "network": "ネットワーク",
+      "graphics": "グラフィックス",
+      "coreCount_one": "{{count}}コア",
+      "coreCount_other": "{{count}}コア",
+      "ofTotal": "全{{total}}",
+      "freeOfTotal": "全{{total}}中の空き",
+      "download": "↓ {{value}}",
+      "upload": "↑ {{value}}",
+      "quiet": "低負荷",
+      "active": "稼働中",
+      "busy": "高負荷"
+    },
+    "search": {
+      "open": "検索",
+      "placeholder": "アプリ、ファイル、設定を検索",
+      "clear": "クリア",
+      "results": "検索結果",
+      "program": "アプリ",
+      "isOpen": "実行中",
+      "openWindows_one": "実行中 · ウィンドウ{{count}}個",
+      "openWindows_other": "実行中 · ウィンドウ{{count}}個",
+      "windowOf": "{{app}}のウィンドウ",
+      "windowsSettings": "Windowsの設定",
+      "web": "「{{query}}」をWebで検索",
+      "goTo": "{{site}}に移動",
+      "site": "Webサイト",
+      "newWindow": "新しいウィンドウ",
+      "reveal": "フォルダーに表示",
+      "timerEnds": "タイマー · {{time}}に終了",
+      "reminder": "リマインダー",
+      "forExample": "入力例",
+      "when": "いつにしますか？ 例：「18:00」",
+      "exampleTime": "18:00",
+      "exampleReminder": "18:00 実家に電話",
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "start": "開始",
+      "save": "保存",
+      "saved": "保存しました",
+      "use": "使用",
+      "failed": "開けませんでした",
+      "suggestions": {
+        "sum": "200 × 15%",
+        "timer": "10 min",
+        "remind": "忘れずに…",
+        "remindText": "忘れずに"
+      },
+      "actions": {
+        "screenshot": {
+          "label": "スクリーンショットを撮る",
+          "detail": "画面の撮りたい範囲を選択します"
+        },
+        "lock": {
+          "label": "PCをロック",
+          "detail": "戻るにはPINかパスワードが必要です"
+        },
+        "darkMode": {
+          "label": "ダークモードをオン",
+          "off": "ライトモードをオン",
+          "detail": "Windowsとアプリに適用します"
+        },
+        "microphone": {
+          "label": "マイクをミュート",
+          "off": "マイクのミュートを解除",
+          "detail": "すべてのアプリに一括で適用します"
+        },
+        "keepAwake": {
+          "label": "PCをスリープさせない",
+          "off": "スリープを許可",
+          "detail": "オフにするまで画面は消えません"
+        },
+        "emptyBin": {
+          "label": "ごみ箱を空にする",
+          "detail": "削除の前にWindowsが確認します"
+        },
+        "focusMode": {
+          "label": "集中モードをオン",
+          "off": "集中モードをオフ",
+          "detail": "通知を止め、Dockを隠します"
+        },
+        "bloomSettings": {
+          "label": "Bloomの設定",
+          "detail": "Dock、アイランド、テーマなど"
+        },
+        "sleep": {
+          "label": "PCをスリープ",
+          "detail": "開いているものはそのまま残ります"
+        },
+        "signOut": {
+          "label": "サインアウト",
+          "detail": "アプリを閉じてサインイン画面に戻ります"
+        },
+        "restart": {
+          "label": "PCを再起動",
+          "detail": "すべて閉じて起動し直します"
+        },
+        "shutDown": {
+          "label": "PCをシャットダウン",
+          "detail": "すべて閉じて電源を切ります"
+        }
+      },
+      "pages": {
+        "display": "ディスプレイ",
+        "nightLight": "夜間モード",
+        "graphics": "グラフィック",
+        "sound": "サウンド",
+        "mixer": "音量ミキサー",
+        "notifications": "通知",
+        "power": "電源とバッテリー",
+        "storage": "ストレージ",
+        "clipboard": "クリップボード",
+        "about": "バージョン情報",
+        "bluetooth": "Bluetoothとデバイス",
+        "printers": "プリンターとスキャナー",
+        "mouse": "マウス",
+        "touchpad": "タッチパッド",
+        "typing": "キーボードと入力",
+        "network": "ネットワークとインターネット",
+        "wifi": "Wi-Fi",
+        "ethernet": "イーサネット",
+        "vpn": "VPN",
+        "hotspot": "モバイル ホットスポット",
+        "airplane": "機内モード",
+        "background": "デスクトップの背景",
+        "colors": "Windowsの色",
+        "lockScreen": "ロック画面",
+        "start": "スタート メニュー",
+        "taskbar": "タスク バー",
+        "fonts": "フォント",
+        "apps": "インストールされているアプリ",
+        "defaultApps": "既定のアプリ",
+        "startup": "スタートアップ アプリ",
+        "account": "アカウント",
+        "signIn": "PIN、パスワード、指紋",
+        "dateTime": "日付と時刻",
+        "language": "言語と地域",
+        "gameMode": "ゲーム モード",
+        "accessibility": "アクセシビリティ",
+        "microphone": "マイクへのアクセス",
+        "camera": "カメラへのアクセス",
+        "location": "位置情報へのアクセス",
+        "update": "Windows Update",
+        "security": "Windowsセキュリティ",
+        "recovery": "回復"
+      },
+      "confirm": "よろしいですか？もう一度押して確定"
+    },
+    "privacy": {
+      "camera": "カメラ：{{apps}}",
+      "mic": "マイク：{{apps}}"
+    },
+    "capture": {
+      "title": "撮影しました",
+      "hint": "好きな場所にドラッグできます",
+      "open": "スクリーンショットを開く",
+      "copyText": "テキストをコピー",
+      "reading": "読み取り中…",
+      "copied": "コピーしました",
+      "noText": "テキストが見つかりません",
+      "failed": "テキストを読み取れませんでした",
+      "keep": "シェルフに保管",
+      "close": "閉じる"
+    },
+    "day": {
+      "morning": "おはようございます",
+      "afternoon": "こんにちは",
+      "night": "こんばんは",
+      "nothing": "今日の予定はもうありません",
+      "close": "クリックして閉じる",
+      "lateNight": "夜更かしですか？"
+    },
+    "reminders": {
+      "title": "リマインダー",
+      "placeholder": "リマインドする内容…",
+      "full": "追加するには、どれかを完了してください",
+      "when": "いつ？",
+      "inAnHour": "1時間後",
+      "thisAfternoon": "今日の午後",
+      "tonight": "今夜",
+      "tomorrow": "明日",
+      "morning": "午前",
+      "afternoon": "午後",
+      "evening": "夜",
+      "empty": "予定はありません",
+      "emptyDay": "この日の予定はありません",
+      "example": "18:00 母に電話",
+      "allDays": "すべてのリマインダーに戻る",
+      "now": "今",
+      "done": "完了",
+      "later": "10分後",
+      "onDay_one": "{{day}}、リマインダー{{count}}件",
+      "onDay_other": "{{day}}、リマインダー{{count}}件",
+      "inDays_one": "{{count}}日後",
+      "inDays_other": "{{count}}日後",
+      "every": "{{what}}ごと",
+      "everyDay": "毎日",
+      "everyRange": "{{from}}～{{to}}",
+      "everyMonth": "毎月{{day}}日",
+      "remove": "リマインダーを削除",
+      "everyYear": "毎年{{day}}"
+    },
+    "tabs": {
+      "label": "パネル",
+      "calendar": "カレンダー",
+      "command-center": "コントロール",
+      "weather": "天気",
+      "system": "システム",
+      "devices": "デバイス",
+      "notes": "メモ",
+      "clipboard": "クリップボード"
+    },
+    "menu": {
+      "label": "アイランドのオプション",
+      "mode": "表示のしかた",
+      "hideHour": "1時間隠す",
+      "show": "再び表示",
+      "focusOn": "集中モードをオン",
+      "focusOff": "集中モードをオフ",
+      "settings": "Bloomの設定"
+    }
+  },
+  "weather": {
+    "conditions": {
+      "clear": "快晴",
+      "mostlyClear": "晴れ",
+      "partlyCloudy": "晴れ時々曇り",
+      "overcast": "曇り",
+      "fog": "霧",
+      "drizzle": "霧雨",
+      "freezingDrizzle": "着氷性の霧雨",
+      "rain": "雨",
+      "freezingRain": "着氷性の雨",
+      "snow": "雪",
+      "showers": "にわか雨",
+      "snowShowers": "にわか雪",
+      "thunderstorm": "雷雨",
+      "unknown": "不明"
+    },
+    "panel": {
+      "label": "天気",
+      "today": "今日",
+      "high": "最高{{value}}",
+      "low": "最低{{value}}",
+      "feelsLike": "体感{{value}}",
+      "humidity": "湿度{{value}}%",
+      "hours": "時間ごとの予報",
+      "days": "週間予報",
+      "dayRange": "{{day}}：{{condition}}、{{min}}～{{max}}",
+      "loading": "天気を読み込み中…",
+      "noPlace": "どの都市の天気を表示しますか？",
+      "choosePlace": "都市を選択",
+      "failed": "天気を読み込めませんでした。",
+      "retry": "再試行",
+      "readAt": "{{time}}に更新",
+      "source": "天気データ：Open-Meteo",
+      "windSpeed": "風速{{speed}} {{unit}}",
+      "sourceMet": "天気：MET Norway",
+      "changePlace": "都市を変更",
+      "reload": "予報を更新",
+      "offline": "接続がありません。復帰したら予報を表示します。"
+    }
+  },
+  "overlay": {
+    "volume": {
+      "mute": "ミュート",
+      "unmute": "ミュート解除",
+      "mixer": "音量ミキサー",
+      "loading": "読み込み中…",
+      "sessionsError": "音を出しているアプリを確認できませんでした",
+      "noApps": "音を出しているアプリはありません"
+    },
+    "update": {
+      "checking": "更新を確認中…",
+      "downloading": "更新をダウンロード中… {{percent}}%",
+      "installing": "更新をインストール中…"
+    }
+  },
+  "ui": {
+    "app": {
+      "f": "F",
+      "c": "C",
+      "previousPanel": "前のパネル",
+      "nextPanel": "次のパネル",
+      "openMusic": "音楽を開く",
+      "leftClickToToggleRightClickForNetworks": "クリックでオン／オフ、右クリックでネットワーク一覧",
+      "wiFiNetworks": "Wi-Fiネットワーク",
+      "leftClickToToggleRightClickForDevices": "クリックでオン／オフ、右クリックでデバイス一覧",
+      "connectedCount_one": "{{count}}台接続中",
+      "connectedCount_other": "{{count}}台接続中",
+      "bluetoothDevices": "Bluetoothデバイス",
+      "doNotDisturbOpenWindowsNotificationSettings": "応答不可 — Windowsの通知設定を開く",
+      "muteVolume": "ミュート",
+      "restoreVolume": "ミュート解除",
+      "minimizeBrightness": "明るさを最小にする",
+      "restoreBrightness": "元の明るさに戻す",
+      "typeToSetDuration": "入力して時間を設定",
+      "setTimerDurationAsMinutesAndSecondsForExample1230": "タイマーを分と秒で設定します。たとえば1230は12分30秒です",
+      "dropFilesOrSelectedTextHere": "ファイルやテキストをここにドロップすると、一時的に置いておけます",
+      "textValue1Chars": "テキスト · {{value1}}文字",
+      "removeFromShelf": "シェルフから外す",
+      "openShelfCount_one": "シェルフを開く：{{count}}個",
+      "openShelfCount_other": "シェルフを開く：{{count}}個",
+      "openMusicValue1": "音楽を開く：{{value1}}",
+      "inserted": "挿入されました",
+      "removed": "取り外されました",
+      "unplugged": "ケーブルが抜けました",
+      "disconnected": "切断されました",
+      "case": "ケース",
+      "shelfIsFullShelfMaxItemsRemoveAnItemFirst": "シェルフがいっぱいです（{{SHELF_MAX_ITEMS}}個）。先にどれかを外してください",
+      "shelfIsFullAddedRoomOfValue2Items": "シェルフがいっぱいです。{{value2}}個中{{room}}個を追加しました",
+      "copiedToClipboard": "クリップボードにコピーしました",
+      "fileNoLongerExistsRemovedFromShelf": "ファイルが存在しないため、シェルフから外しました",
+      "couldnTOpenTheFile": "ファイルを開けませんでした",
+      "budLeft": "L",
+      "budRight": "R"
+    },
+    "bluetoothPanel": {
+      "typePin": "デバイスで{{pin}}を入力して、Enterキーを押してください。",
+      "deviceShowsPin": "デバイスに{{pin}}と表示されていますか？",
+      "yesPair": "はい、ペアリング",
+      "no": "いいえ",
+      "pinShownOnTheDevice": "デバイスに表示されたPIN",
+      "pair": "ペアリング",
+      "lookingForDevicesMakeSureYoursIsInPairingMode": "デバイスを検索しています。デバイスがペアリングモードになっていることを確認してください。",
+      "pairing": "ペアリング中…",
+      "clickToPair": "クリックでペアリング",
+      "looksLike": "見た目",
+      "noPairedDevices": "ペアリング済みのデバイスはありません",
+      "addDevice": "デバイスを追加",
+      "connectsOnItsOwnWhenItSTurnedOnAnd": "電源が入っていて通信範囲内にあると自動で接続します。",
+      "disconnect": "切断",
+      "connect": "接続",
+      "backToDevices": "デバイスに戻る",
+      "backToControls": "コントロールに戻る",
+      "addADevice": "デバイスの追加",
+      "removeConfirm": "はい、外す",
+      "removeWarning": "再び使うにはペアリングし直す必要があります。",
+      "bluetoothIsOff": "Bluetoothはオフです",
+      "moreBluetoothSettings": "その他のBluetooth設定",
+      "refreshAndTryAgain": "一覧を更新して、もう一度お試しください",
+      "bloomCanConnectHeadphonesAndSpeakersOnly": "Bloomで接続できるのはヘッドホンとスピーカーだけです",
+      "theDeviceDidnTAnswerInTime": "デバイスが時間内に応答しませんでした",
+      "pairingWasCancelled": "ペアリングはキャンセルされました",
+      "couldnTPairWithThisDevice": "このデバイスとペアリングできませんでした",
+      "putTheDeviceInPairingModeFirst": "先にデバイスをペアリングモードにしてください",
+      "disconnecting": "切断中…",
+      "connecting": "接続中…",
+      "turnOn": "オンにする"
+    },
+    "calendar": {
+      "calendarPageUpAndPageDownChangeMonthHoldShift": "カレンダー。Page UpとPage Downで月を移動し、Shiftを押しながらだと年を移動します。Homeで今日に戻ります。",
+      "month": "月",
+      "year": "年",
+      "doneChoosingMonth": "月を確定",
+      "changeMonthOrYearScrollToBrowseShiftScrollChanges": "月または年を変更します。スクロールで移動、Shift + スクロールで年を変更します。",
+      "browseMonths": "月を移動",
+      "previousMonth": "前の月",
+      "nextMonth": "次の月",
+      "today": "今日"
+    },
+    "connectedDevicesPanel": {
+      "noBatteryInfo": "バッテリー情報なし",
+      "connectedDevices": "接続中のデバイス",
+      "noDevicesConnected": "接続中のデバイスはありません",
+      "minutesMin": "{{minutes}}分",
+      "hoursHRestMin": "{{hours}}時間{{rest}}分",
+      "hoursH": "{{hours}}時間",
+      "chargingValue1ToFull": "充電中 · 完了まで{{value1}}",
+      "value1Left": "残り{{value1}}",
+      "onBattery": "バッテリー使用中",
+      "headphoneJack": "ヘッドホン端子",
+      "usb": "USB",
+      "eachBudAndTheCase": "左右のイヤホンとケース",
+      "connectOne": "接続する"
+    },
+    "wifiPanel": {
+      "thisNetworkNeedsASignInWindowsHandles": "このネットワークはWindowsからのサインインが必要です。",
+      "password": "パスワード",
+      "forget": "削除",
+      "forgetConfirm": "はい、削除",
+      "forgetWarning": "このPCからパスワードが削除されます。",
+      "wiFiIsOff": "Wi-Fiはオフです",
+      "windowsOnlyListsWiFiNetworksForAppsWithLocation": "Windowsは、位置情報へのアクセスを許可されたアプリにだけWi-Fiネットワークを表示します。",
+      "locationSettings": "位置情報の設定",
+      "lookingForNetworks": "ネットワークを検索中…",
+      "noNetworksFound": "ネットワークが見つかりません",
+      "scanForNetworks": "ネットワークを検索",
+      "moreWiFiSettings": "その他のWi-Fi設定",
+      "wrongPassword": "パスワードが違います",
+      "enterThePassword": "パスワードを入力",
+      "wiFiPasswordsAre8To63Characters": "Wi-Fiのパスワードは8～63文字です",
+      "connectToThisNetworkInWindowsSettings": "このネットワークにはWindowsの設定から接続してください",
+      "thisNetworkIsOutOfRange": "このネットワークは圏外です",
+      "couldnTConnectInTime": "時間内に接続できませんでした",
+      "noWiFiAdapterFound": "Wi-Fiアダプターが見つかりません",
+      "locationAccessIsOff": "位置情報へのアクセスはオフです",
+      "saved": "保存済み",
+      "secured": "保護あり",
+      "couldnTConnect": "接続できませんでした。もう一度お試しください。",
+      "couldnTDisconnect": "切断できませんでした。",
+      "openNetwork": "オープン"
+    },
+    "connectedDevices": {
+      "needsCharging": "バッテリー残量低下",
+      "thisPc": "このPC",
+      "audio": "オーディオ",
+      "phoneWatch": "スマートフォンと時計",
+      "accessories": "アクセサリ",
+      "drivesCameras": "ドライブとカメラ",
+      "other": "その他"
+    },
+    "deviceLooks": {
+      "headphones": "ヘッドホン",
+      "earbuds": "イヤホン",
+      "stemBuds": "軸付きイヤホン",
+      "neckband": "ネックバンド",
+      "speaker": "スピーカー",
+      "earbudsUsbC": "イヤホン（USB-C）",
+      "earbuds35Mm": "イヤホン（3.5 mm）",
+      "microphone": "マイク"
+    },
+    "dock": {
+      "runningInBackground": "バックグラウンドで実行中",
+      "countOpenWindows_one": "{{count}}個のウィンドウ",
+      "countOpenWindows_other": "{{count}}個のウィンドウ",
+      "taskView": "タスク ビュー",
+      "open": "開く",
+      "eject": "取り出す",
+      "emptyRecycleBin": "ごみ箱を空にする",
+      "removeGroup": "グループを解除",
+      "groupAppMissing": "開けませんでした：{{name}}",
+      "openInExplorer": "エクスプローラーで開く",
+      "folderEmpty": "このフォルダーは空です",
+      "folderLoading": "読み込み中…",
+      "folderError": "このフォルダーを開けませんでした",
+      "removeFromDock": "Dockから外す",
+      "openTaskView": "タスク ビューを開く",
+      "hideTaskView": "タスク ビューを非表示",
+      "trayMenuValue1": "トレイメニュー{{value1}}",
+      "appTrayMenu": "アプリのトレイメニュー",
+      "installedApps": "インストールされているアプリ",
+      "powerOptions": "電源オプション",
+      "deviceManager": "デバイス マネージャー",
+      "networkConnections": "ネットワーク接続",
+      "diskManagement": "ディスクの管理",
+      "computerManagement": "コンピューターの管理",
+      "taskManager": "タスク マネージャー",
+      "taskbarSettings": "タスク バーの設定",
+      "windowsSettings": "Windowsの設定",
+      "openAll": "すべて開く",
+      "groupAsFolder": "クリックで展開",
+      "groupAtOnce": "クリックですべて開く",
+      "newFolder": "新しいフォルダー",
+      "groupFull": "このグループにはもう追加できません"
+    },
+    "dockExtras": {
+      "desktop": "デスクトップ",
+      "downloads": "ダウンロード",
+      "documents": "ドキュメント",
+      "pictures": "ピクチャ",
+      "music": "ミュージック",
+      "videos": "ビデオ",
+      "removableDisk": "リムーバブル ディスク",
+      "localDisk": "ローカル ディスク",
+      "networkDrive": "ネットワーク ドライブ",
+      "dvdDrive": "DVDドライブ",
+      "ramDisk": "RAMディスク",
+      "drive": "ドライブ"
+    },
+    "aboutTab": {
+      "sehaz": "sehaz",
+      "exportFailedTryAgain": "設定をエクスポートできませんでした。もう一度お試しください。",
+      "importFailedCheckTheFileAndTryAgain": "設定をインポートできませんでした。ファイルを確認して、もう一度お試しください。"
+    },
+    "dockTab": {
+      "showBackgroundApps": "バックグラウンドアプリ",
+      "keepAppsInTheDockWhenTheyCloseToThe": "システム トレイに閉じてもDockに残します",
+      "appSeparator": "区切り線",
+      "showADividerBeforeUnpinnedApps": "ピン留めしていないアプリの前に線を表示します",
+      "showTheTaskViewButtonBesideStart": "スタートの横にボタンを表示します",
+      "dockExtras": "Dockの追加項目",
+      "showDrivesFoldersAndTheRecycleBinBesideTheApps": "アプリの横にドライブ、フォルダー、ごみ箱を表示します",
+      "drives": "ドライブ",
+      "fixedRemovableAndConnectedNetworkDrives": "ハードディスク、USBドライブ、ネットワーク ドライブ",
+      "recycleBin": "ごみ箱",
+      "specialFolders": "フォルダー",
+      "customFolders": "その他のフォルダー",
+      "addAnyFolderToTheExtrasSection": "PC内の好きなフォルダー",
+      "removeFolder": "フォルダーを外す",
+      "addFolder": "追加"
+    },
+    "featurePreview": {
+      "clock": "時計",
+      "batteryAlert": "バッテリーの通知",
+      "resting": "待機中",
+      "deviceAlert": "デバイスの通知",
+      "1mb": "1 MB",
+      "musicModeIsOff": "音楽モードはオフです",
+      "flashDrive": "USBドライブ",
+      "pluggedIn": "接続されました",
+      "updateIndicator": "新バージョンの通知",
+      "featurePreview": "機能のプレビュー",
+      "preview": "プレビュー",
+      "replayPreview": "プレビューをもう一度再生"
+    },
+    "generalTab": {
+      "saveBeforeSetup": "直前の変更を保存できませんでした。もう一度保存してからセットアップを開いてください。"
+    },
+    "notchTab": {
+      "atLeastOnePanel": "アイランドにはパネルが1つ以上必要です",
+      "panels": "パネル",
+      "mondayFirstCalendar": "週の始まりを月曜日にする",
+      "commandCenter": "コントロールセンター",
+      "quickTogglesWiFiAndBluetooth": "クイック切り替え、Wi-Fi、Bluetooth",
+      "system": "システム",
+      "systemPanelDesc": "CPU、メモリ、ディスク、ネットワーク、グラフィックスをリアルタイムで表示",
+      "connectedDevices": "接続中のデバイス",
+      "batteriesAndAudioOfYourConnectedDevices": "各デバイスのバッテリーとオーディオ",
+      "keepItems": "シェルフの中身を保持",
+      "keepShelfItemsAfterBloomCloses": "シェルフはファイルを一時的に置く場所です。置いたものはBloomを開き直しても残ります"
+    },
+    "previewDock": {
+      "dockIsOff": "Dockはオフです",
+      "previewName": "{{name}}のプレビュー",
+      "folders": "フォルダー",
+      "customFolder": "カスタムフォルダー"
+    },
+    "previewMediaPlayer": {
+      "sampleTrack": "サンプル曲",
+      "bloomPreview": "Bloomのプレビュー",
+      "nextTrack": "次の曲",
+      "anotherTrack": "もう1曲",
+      "previousSampleTrack": "前のサンプル曲",
+      "pauseSampleTrack": "サンプル曲を一時停止",
+      "playSampleTrack": "サンプル曲を再生",
+      "nextSampleTrack": "次のサンプル曲",
+      "sampleVolume": "サンプルの音量",
+      "showClassicMediaLayout": "プレーヤーのクラシックレイアウトを表示",
+      "showClassicLayout": "クラシックレイアウトを表示",
+      "playing": "再生中",
+      "paused": "一時停止中",
+      "sampleTrackPosition": "サンプル曲の再生位置",
+      "showSampleVolume": "サンプルの音量を表示",
+      "sampleAudioOutput": "サンプルのオーディオ出力",
+      "speakersSampleOutput": "スピーカー · サンプル出力",
+      "showCompactMediaLayout": "プレーヤーのコンパクトレイアウトを表示",
+      "showCompactLayout": "コンパクトレイアウトを表示"
+    },
+    "useSettings": {
+      "addAFolderToTheDock": "Dockにフォルダーを追加"
+    },
+    "settings": {
+      "theEssentialsForHowBloomStartsAndRuns": "Bloomの起動と動作",
+      "makeEverySurfaceFeelAtHomeOnYourDesktop": "色、透明度、サイズ",
+      "chooseWhatAppearsAtTheTopOfYourScreen": "画面の上端に置くもの",
+      "shapeTheTaskbarReplacementAroundYourWorkflow": "タスク バーを自分好みに",
+      "keepQuickControlsVisibleOnlyWhenYouNeedThem": "音量や明るさを変えると現れるバー",
+      "versionUpdatesAndYourSettingsData": "バージョン、更新、設定のコピー",
+      "changesCouldNotBeSavedYourSavedSettingsHaveBeen": "変更を保存できませんでした。保存済みの設定に戻しました。",
+      "dismissSaveError": "このメッセージを閉じる"
+    },
+    "batteryTooltip": {
+      "restMin": "{{rest}}分",
+      "hoursHr": "{{hours}}時間",
+      "hoursHrRestMin": "{{hours}}時間{{rest}}分",
+      "fullyChargedPercent": "充電完了（{{percent}}%）",
+      "value1PercentRemaining": "残り{{value1}}（{{percent}}%）",
+      "percentRemaining": "残量{{percent}}%",
+      "aboutValue1UntilFull": "充電完了まで約{{value1}}",
+      "powerModeValue1": "電源モード：{{value1}}",
+      "energySaverIsOn": "省エネ機能がオンです",
+      "batteryHealthValue1OfOriginalCapacity": "バッテリーの状態：本来の容量の{{value1}}%",
+      "powerModeEfficiency": "トップクラスの電力効率",
+      "powerModeBalanced": "バランス",
+      "powerModeBetterPerformance": "より良いパフォーマンス",
+      "powerModeBestPerformance": "最適なパフォーマンス"
+    },
+    "usbDevice": {
+      "camera": "USBカメラ",
+      "microphone": "USBマイク",
+      "audio": "USBオーディオ",
+      "drive": "USBドライブ"
+    },
+    "errorBoundary": {
+      "title": "問題が発生しました",
+      "restart": "再起動",
+      "panel": "このパネルは利用できません"
+    }
+  },
+  "preview": {
+    "volumeOff": "音量バーはオフです",
+    "brightnessOff": "明るさバーはオフです",
+    "panels": {
+      "calendar": "カレンダー",
+      "command-center": "コントロールセンター",
+      "system": "システム",
+      "devices": "デバイス",
+      "notes": "メモ",
+      "clipboard": "クリップボード",
+      "weather": "天気"
+    },
+    "themes": {
+      "dark": "ダーク",
+      "light": "ライト",
+      "custom": "カスタム",
+      "adaptive": "アダプティブ"
+    }
+  },
+  "battery": {
+    "pluggedCharging": "残量{{percent}}%（電源接続中、充電中）",
+    "pluggedNotCharging": "残量{{percent}}%（電源接続中、充電していません）",
+    "chargingPercent": "{{level}}%、充電中"
+  },
+  "agentIntegrations": {
+    "group": "AIエージェント（Dev）",
+    "description": "エージェントの作業中はライブ表示し、対応が必要なときにお知らせします",
+    "previewLabel": "エージェント通知のプレビュー",
+    "previewAgent": "プレビューするエージェント",
+    "previewEvent": "プレビューする場面",
+    "test": "アイランドで試す",
+    "connectGroup": "エージェントを接続",
+    "updateOpenCode": "OpenCode 2に対応させるには更新",
+    "updateActivity": "ライブ表示を使うには更新",
+    "connected": "接続済み",
+    "awaiting": "インストール済み、最初の通知を待っています",
+    "plugin": "その設定にプラグインを追加します",
+    "codexApproval": "Codexで承認を1回求めます",
+    "hooks": "その設定にフックを追加します",
+    "help": "次の手順",
+    "update": "更新",
+    "disconnect": "接続解除",
+    "setup": "セットアップ",
+    "connect": "接続",
+    "loading": "連携機能を読み込み中…",
+    "verifyDescription": "Bloomが最初の通知を受け取ると、ここに「接続済み」と表示されます。",
+    "allowHooks": "Bloomのフックを許可",
+    "reviewHooks": "Codexの設定でBloomのフックを確認するか、ターミナルで/hooksを使ってください。",
+    "restartOpenCode": "OpenCodeを再起動してください。OpenCode 2の共有サービスを使っている場合は、opencode service stopで停止してから、OpenCodeを開き直してください。",
+    "restartDescription": "連携機能を読み込むにはエージェントを再起動してください。",
+    "openCodex": "Codexの設定を開く",
+    "sendPrompt": "新しいプロンプトを送信",
+    "previewSent": "アイランドに送りました。アイランドが空いていて、Windowsで通知が許可されていると表示されます。",
+    "disconnected": "{{agent}}の接続を解除しました。変更を反映するにはエージェントを再起動してください。",
+    "setupLabel": "{{agent}}のセットアップ",
+    "restart": "{{agent}}を再起動",
+    "configurationNote": "接続すると、エージェントの設定にBloomのフックかプラグインを追加し、既存のものは残します。接続や解除の後はエージェントを再起動してください。ローカルのWindowsセッションでのみ動作します。",
+    "activityNote": "入力したメッセージ、回答、ツールが受け取る内容は転送されません。",
+    "previewProject": "プロジェクト名",
+    "oldConnection": "低速な旧方式で接続しています",
+    "updateConnection": "接続を更新",
+    "failed": "うまくいきませんでした。もう一度お試しください。"
+  },
+  "agentActivity": {
+    "thinking": "思考中",
+    "reading": "読み取り中",
+    "editing": "編集中",
+    "running": "実行中",
+    "working": "作業中",
+    "ready": "回答の準備完了",
+    "attention": "要対応",
+    "error": "セッションのエラー",
+    "resolved": "再開",
+    "stopped": "停止",
+    "description": "{{agent}} · {{project}}：{{status}}",
+    "sessions": "エージェントのセッション",
+    "showSessions_one": "{{count}}件のエージェントのセッションを表示",
+    "showSessions_other": "{{count}}件のエージェントのセッションを表示",
+    "hideSessions": "エージェントのセッションを隠す",
+    "unreadBadge_one": "{{count}}件のエージェントのセッションが確認待ちです。最初のものに移動します。",
+    "unreadBadge_other": "{{count}}件のエージェントのセッションが確認待ちです。最初のものに移動します。",
+    "attentionBadge_one": "{{count}}件のエージェントのセッションで対応が必要です。通知を表示します。",
+    "attentionBadge_other": "{{count}}件のエージェントのセッションで対応が必要です。通知を表示します。"
+  },
+  "flowers": {
+    "title": "{{name}}の花",
+    "own": "このアプリ用",
+    "auto": "自動",
+    "real": "元のアイコン",
+    "color": "花びらの色",
+    "search": "{{count}}個のシンボルを検索",
+    "none": "その名前のシンボルはありません",
+    "colors": {
+      "auto": "アプリ本来の色",
+      "red": "赤",
+      "orange": "オレンジ",
+      "yellow": "黄",
+      "green": "緑",
+      "teal": "青緑",
+      "sky": "空色",
+      "blue": "青",
+      "violet": "紫",
+      "pink": "ピンク",
+      "graphite": "グラファイト",
+      "white": "白"
+    },
+    "groups": {
+      "web": "インターネット",
+      "chat": "チャットとメール",
+      "ai": "人工知能",
+      "media": "音楽と動画",
+      "games": "ゲーム",
+      "office": "オフィスとメモ",
+      "design": "デザイン",
+      "code": "プログラミング",
+      "system": "Windows",
+      "tools": "ユーティリティ"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Bloom Plusへようこそ",
+      "text": "WindowsのデスクトップにDockとアイランドを。1分で自分好みにできます。",
+      "start": "はじめる"
+    },
+    "island": {
+      "title": "アイランドのご紹介",
+      "text": "画面の上部で、時刻や音楽、クイック操作をいつでも使えます。",
+      "open": "クリックで開きます",
+      "switch": "上でスクロールするとパネルが切り替わります",
+      "control": "Wi-Fi、サウンド、設定はコントロールセンターにあります"
+    },
+    "dock": {
+      "title": "Dockのご紹介",
+      "text": "アプリはWindowsのタスク バーに代わって、この下部に並びます。",
+      "windows": "アプリにポインターを合わせるとウィンドウが見えます",
+      "order": "ドラッグで好きな順に並べ替えられます",
+      "menu": "右クリックでピン留めやグループ化などができます"
+    },
+    "controls": {
+      "title": "音量と明るさ",
+      "text": "キーボードで変更すると、画面の左右からバーが現れます。試してみてください。",
+      "drag": "バーをドラッグするか、上でスクロールします",
+      "mute": "スピーカーをクリックでミュート、もう一度で解除します",
+      "mixer": "下の数字でアプリごとの音量を開きます"
+    },
+    "style": {
+      "title": "スタイルを選択",
+      "text": "ワンクリックでBloom全体が着替えます。後から設定ですべて変更できます。",
+      "mac": "Mac Pure",
+      "macText": "拡大ルーペ、点、丸い角",
+      "win11": "Win11 Pro",
+      "win11Text": "WindowsのスタートとDockを常に表示",
+      "focus": "Focus",
+      "focusText": "色も気を散らすものもなし",
+      "dev": "Dev",
+      "devText": "CPU、メモリ、ネットワークを常に確認",
+      "aesthetic": "Aesthetic",
+      "aestheticText": "すべてのアプリが花に。オーロラ付き",
+      "gamer": "Gamer",
+      "gamerText": "すべて隠し、赤いグローと計測値を表示",
+      "undo": "元のままにする",
+      "tools": "ツール",
+      "essential": "基本",
+      "complete": "すべて",
+      "mine": "現在の設定",
+      "essentialText": "必要最小限。追加は設定から",
+      "completeText": "検索、メモ、クリップボード、リマインダー、天気",
+      "mineText": "これまでオンにしていた機能"
+    },
+    "preferences": {
+      "title": "最後の仕上げ",
+      "text": "今後のBloomはこのように表示されます。",
+      "modes": {
+        "fixed": "常に表示",
+        "smart": "邪魔になるときは隠れる",
+        "peek": "ポインターを端に移動すると表示"
+      },
+      "city": "天気の都市",
+      "cityText": "Bloomが自動で調べることはありません",
+      "cityFailed": "見つかりませんでした。後で設定から入力してください",
+      "keyboard": "キーボードの言語",
+      "keyboardText": "時計の横に表示し、クリックで切り替えます"
+    },
+    "finish": {
+      "title": "準備完了です",
+      "text": "Bloomが動き始めました。覚えておくと便利な3つのこと：",
+      "search": "{{keys}}でどのアプリからでも検索を開けます",
+      "searchTaken": "{{keys}}はほかのアプリが使用しています。設定で検索の別のショートカットを選んでください",
+      "settings": "設定はアイランドのコントロールセンターにあります",
+      "menu": "Dockを右クリックするとほかのオプションが表示されます",
+      "quit": "Bloomを終了すると、Windowsのタスク バーが戻ります",
+      "done": "さあ、咲かせよう",
+      "autostart": "PCの起動時にBloomを開きますか？",
+      "autostartYes": "はい",
+      "autostartNo": "今はしない"
+    },
+    "next": "次へ",
+    "skip": "スキップ",
+    "back": "戻る",
+    "progress": "ステップ{{step}}/{{total}}",
+    "loadError": "設定を読み込めませんでした：{{reason}}",
+    "saveError": "保存できませんでした。もう一度お試しください：{{reason}}"
+  },
+  "errors": {
+    "inUse": "使用中です。そのファイルを閉じてから、もう一度お試しください。",
+    "notFound": "このPCにはもうありません。",
+    "accessDenied": "Windowsで許可されませんでした。管理者としてお試しください。",
+    "busy": "Bloomは別の処理を実行中です。しばらくしてからもう一度お試しください。",
+    "calendarUrl": "このカレンダーのアドレスは無効です。https://またはwebcal://のリンクを使ってください。",
+    "calendarLimit": "このカレンダーは大きすぎるか、リンクが多すぎます。",
+    "calendarFormat": "カレンダーを読み込めませんでした。.icsのアドレスか確認してください。",
+    "uipiElevated": "このウィンドウは管理者として実行中のアプリのものなので、Windowsがこの操作をブロックします。"
+  },
+  "notices": {
+    "charger": "充電器の抜き差し",
+    "lowBattery": "バッテリー残量低下",
+    "devices": "デバイスの接続と取り外し",
+    "music": "新しい曲（アイランドが隠れているとき）",
+    "capsLock": "Caps Lock（時計の横にキーボードの言語を表示している場合）",
+    "update": "Bloomの新バージョン",
+    "agents": "コーディングエージェントの動き",
+    "transfers": "ダウンロードとコピー",
+    "captures": "新しいスクリーンショット",
+    "greeting": "朝のあいさつ",
+    "hide": "今後表示しない"
+  },
+  "searchPro": {
+    "actions": "操作",
+    "actionsOf": "{{name}}の操作",
+    "failed": "うまくいきませんでした",
+    "updating": "更新中…",
+    "clip": "コピー履歴",
+    "panelOf": "アイランドのパネル",
+    "answer": {
+      "uuid": "ランダムなUUID（v4）",
+      "password": "このPCで生成したランダムなパスワード",
+      "rates": "公式レート、{{date}}",
+      "savedRates": "公式レート、{{date}}、Bloomに保存済み"
+    },
+    "do": {
+      "open": "開く",
+      "openThis": "{{name}}を開く",
+      "admin": "管理者として実行",
+      "copyPath": "パスをコピー",
+      "copyName": "名前をコピー",
+      "copyThis": "{{text}}をコピー",
+      "close": "ウィンドウを閉じる",
+      "end": "タスクの終了",
+      "paste": "貼り付け",
+      "edit": "編集",
+      "drop": "削除",
+      "rates": "レートを毎日オンラインで更新（frankfurter.dev）"
+    },
+    "tone": {
+      "0": "肌の色の指定なし",
+      "1": "明るい肌色",
+      "2": "やや明るい肌色",
+      "3": "中間の肌色",
+      "4": "やや濃い肌色",
+      "5": "濃い肌色"
+    },
+    "snippet": {
+      "save": "スニペット「{{name}}」を保存",
+      "new": "スニペット「{{name}}」を作成",
+      "how": "「=」に続けて本文を入力します。{date}、{time}、{clipboard}、{cursor}、{enter}を使えます"
+    },
+    "shortcut": {
+      "search": "{{name}}で「{{query}}」を検索"
+    },
+    "panel": {
+      "calendar": "カレンダー",
+      "notes": "クイックメモ",
+      "reminders": "リマインダー",
+      "music": "音楽",
+      "weather": "天気",
+      "system": "システム",
+      "shelf": "シェルフ",
+      "command-center": "コントロールセンター",
+      "clipboard": "クリップボード"
+    }
+  },
+  "islandWidgets": {
+    "mirror": {
+      "title": "ミラー",
+      "camera": "カメラ",
+      "cameraNumber": "カメラ{{number}}",
+      "preview": "カメラのプレビュー（左右反転）",
+      "starting": "カメラを起動中…",
+      "denied": "カメラへのアクセスがブロックされています。Windowsの設定 › プライバシーとセキュリティ › カメラで許可してください。",
+      "missing": "カメラが見つかりません。接続して、もう一度お試しください。",
+      "busy": "カメラを起動できませんでした。ほかのアプリが使用している可能性があります。",
+      "unavailable": "ここではカメラを使用できません。",
+      "retry": "再試行"
+    },
+    "ambient": {
+      "title": "環境音",
+      "play": "再生",
+      "pause": "一時停止",
+      "volume": "音量",
+      "ducked": "音楽の再生中は小さくする",
+      "withTimer": "集中タイマーと一緒に再生",
+      "rain": "雨",
+      "brown": "ブラウンノイズ",
+      "pink": "ピンクノイズ",
+      "wind": "風",
+      "cafe": "カフェ",
+      "focus40": "40 Hzパルス"
+    },
+    "qr": {
+      "title": "QRコード",
+      "kind": "含める内容",
+      "text": "テキストまたはリンク",
+      "wifi": "Wi-Fi",
+      "close": "閉じる",
+      "alt": "スマートフォンで読み取るQRコード",
+      "tooLong": "長すぎてQRコードにできません。",
+      "empty": "内容を入力するとコードが表示されます。",
+      "placeholder": "テキストかリンクを入力または貼り付け…",
+      "content": "テキストまたはリンク",
+      "network": "ネットワーク名",
+      "security": "セキュリティ",
+      "open": "パスワードなし",
+      "password": "パスワード",
+      "copyPng": "画像をコピー",
+      "copySvg": "SVGをコピー",
+      "copied": "コピーしました",
+      "failed": "コピーできませんでした。"
+    },
+    "prompter": {
+      "title": "プロンプター",
+      "script": "原稿",
+      "placeholder": "原稿を入力または貼り付け…",
+      "read": "読む",
+      "reading": "原稿。スペースで再生と一時停止、上下で速度の変更、Rで最初から、プラスとマイナスでサイズを変更します。",
+      "play": "再生",
+      "pause": "一時停止",
+      "restart": "最初から",
+      "edit": "原稿を編集",
+      "speed": "速度",
+      "size": "文字サイズ",
+      "opacity": "文字の不透明度",
+      "speedValue": "{{value}} px/s",
+      "less": "減らす：{{name}}",
+      "more": "増やす：{{name}}",
+      "hoverPause": "ポインターが文字の上にある間は一時停止",
+      "visible": "「画面共有中はBloomを隠す」がオフの場合、画面を共有すると相手にも見えます。",
+      "hide": "オンにする"
+    },
+    "clocks": {
+      "title": "世界時計",
+      "add": "都市を追加",
+      "search": "都市を検索",
+      "results": "都市",
+      "noResults": "一致する都市がありません。国名か、近くの大きな都市でお試しください。",
+      "remove": "{{city}}を外す",
+      "sameTime": "同じ時刻",
+      "tomorrow": "明日",
+      "yesterday": "昨日",
+      "secondCalendar": "第2の暦",
+      "none": "なし",
+      "calendars": {
+        "chinese": "中国暦",
+        "islamic-civil": "イスラム暦",
+        "hebrew": "ヘブライ暦",
+        "persian": "ペルシア暦",
+        "indian": "インド暦",
+        "buddhist": "仏暦"
+      }
+    },
+    "garden": {
+      "flowers_one": "{{count}}輪の花",
+      "flowers_other": "{{count}}輪の花",
+      "thisWeek": "今週：{{flowers}}",
+      "empty": "育った花がここに並びます。"
+    }
+  },
+  "lookEngine": {
+    "axis": {
+      "style": "スタイル",
+      "material": "素材",
+      "geometry": "形",
+      "palette": "配色",
+      "font": "フォント",
+      "flowerFinish": "花の仕上げ",
+      "motion": "動き"
+    },
+    "style": {
+      "bloom": "Bloom",
+      "liquid-glass": "Liquid Glass",
+      "vision-spatial": "Vision Spatial",
+      "fluent-2": "Fluent 2",
+      "oled-stealth": "OLED Stealth",
+      "swiss-bento": "Swiss Bento",
+      "tactile-ceramic": "Tactile Ceramic",
+      "warm-paper": "Warm Paper",
+      "nothing-dot-matrix": "Nothing Dot-Matrix",
+      "cyber-hud": "Cyber HUD",
+      "botanical-luxury": "Botanical Luxury",
+      "petalo": "花びら",
+      "pixel": "ピクセル",
+      "calcomanias": "ステッカー",
+      "rocio": "朝露",
+      "burbuja": "バブル",
+      "telar": "機織り"
+    },
+    "material": {
+      "glass": "ガラス",
+      "liquid": "リキッドガラス",
+      "frosted": "すりガラス",
+      "mica": "Mica",
+      "solid": "単色",
+      "ceramic": "陶器",
+      "paper": "紙",
+      "sticker": "ステッカー",
+      "woven": "織物"
+    },
+    "geometry": {
+      "flare": "端から吊り下げ",
+      "soft": "やわらかな角",
+      "capsule": "カプセル",
+      "sharp": "直角",
+      "bevel": "面取り",
+      "pixel": "階段状の角",
+      "scallop": "花びら形"
+    },
+    "font": {
+      "bloom": "Bloom（Inter）",
+      "system": "Windows（Segoe UI）",
+      "condensed": "長体",
+      "custom": "ほかのインストール済みフォント"
+    },
+    "flowerFinish": {
+      "color": "カラー",
+      "porcelain": "磁器",
+      "night": "ナイト",
+      "silver": "シルバー"
+    },
+    "motion": {
+      "normal": "標準",
+      "crisp-apple": "くっきり",
+      "playful-spring": "弾む",
+      "snappy-pro": "高速",
+      "silk-slow": "なめらか",
+      "zero-motion": "動きなし",
+      "off": "アニメーションなし"
+    },
+    "error": {
+      "format": "Bloomのスタイルではないか、一部が欠けています",
+      "version": "このスタイルは新しいバージョンのBloomで作られています",
+      "value": "このスタイルには使用できない内容があります：{{field}}"
+    }
+  },
+  "styles16": {
+    "places": {
+      "title": "世界の風景",
+      "fujiMood": "朝一番の光と雪",
+      "serengetiMood": "雨を待つ黄金色",
+      "santoriniMood": "石灰の白と深い青",
+      "uluruMood": "夕暮れの赤い岩",
+      "moraineMood": "氷河の水",
+      "antarcticaMood": "氷と静寂"
+    },
+    "landscape": {
+      "title": "天気の風景",
+      "desc": "アイランドの予報の背景に表示する景色",
+      "andes": "アンデス",
+      "coast": "海岸",
+      "city": "都市",
+      "desert": "砂漠",
+      "forest": "森",
+      "plains": "平原"
+    },
+    "studio": {
+      "title": "スタイル",
+      "desc": "素材、形、配色、フォント、花、動きまで、ワンクリックでBloom全体が着替えます。",
+      "mix": "自分で組み合わせる",
+      "materialDesc": "アイランドとDockの素材",
+      "geometryDesc": "アイランド、Dock、各ウィンドウの輪郭",
+      "fontDesc": "時計、メニュー、パネルの文字",
+      "fontName": "フォント名",
+      "fontNameDesc": "Windowsに表示される名前を入力します。未インストールの場合はBloomのフォントを使います",
+      "motionDesc": "動きの速さと弾み具合",
+      "wallpaper": "壁紙の色",
+      "flowers": "花とアイコン",
+      "shape": "花の形",
+      "depth": "花びらの深さ",
+      "depthDesc": "花びらの切れ込みの深さ",
+      "living": "動く花びら",
+      "livingDesc": "ポインターを重ねると花がそちらに傾きます",
+      "useFlowers": "Dockで花を使う",
+      "useFlowersDesc": "現在、DockにはWindowsのアイコンが表示されています",
+      "mask": "Windowsアイコンの形",
+      "maskDesc": "すべて同じ形にそろえ、それぞれの色を背景にします",
+      "own": "自分のスタイル",
+      "name": "このスタイルの名前",
+      "keep": "保存",
+      "badName": "文字、数字、スペースが使えます。先頭は文字か数字にしてください",
+      "copy": "コードをコピー",
+      "copied": "コードをコピーしました。共有したい場所に貼り付けてください",
+      "notCopied": "コードをコピーできませんでした",
+      "paste": "スタイルのコードかbase16パレットを貼り付け",
+      "open": "ファイルを開く…",
+      "wear": "使う",
+      "forget": "{{name}}を削除",
+      "modeWallpaper": "壁紙に合わせる"
+    },
+    "finish": {
+      "liquid-glass": "ガラス",
+      "neon": "ネオン",
+      "duotone": "2色",
+      "ceramic": "陶器",
+      "adaptive": "アクセント",
+      "mono-dot": "ドット"
+    },
+    "shape": {
+      "natural": "アプリごと",
+      "flower": "花",
+      "squircle": "角丸",
+      "hex": "六角形",
+      "circle": "円"
+    },
+    "depth": {
+      "low": "浅め",
+      "normal": "標準",
+      "high": "深め"
+    },
+    "mask": {
+      "off": "そのまま",
+      "circle": "円",
+      "squircle": "角丸",
+      "flower": "花",
+      "natural": "アプリごとの花"
+    }
+  },
+  "surfaces4c": {
+    "hud": {
+      "layout": {
+        "title": "バーの形",
+        "side-reflective": "左右",
+        "horizontal-pill": "横型カプセル",
+        "radial-dial": "ダイヤル",
+        "hairline": "細い線",
+        "island-unified": "アイランド"
+      },
+      "layoutDesc": {
+        "side-reflective": "画面の端から出る縦型のバー",
+        "horizontal-pill": "Windowsのような、中央の低いカプセル",
+        "radial-dial": "中央に数字がある細いリング",
+        "hairline": "端の細い線だけを表示し、マウスを重ねると太くなります",
+        "island-unified": "アイランドにレベルを表示し、左右には何も出ません"
+      },
+      "meter": {
+        "title": "レベルの表示",
+        "fluid": "なめらか",
+        "steps-16": "16段階",
+        "dot-matrix": "ドット",
+        "thermal": "寒色から暖色"
+      },
+      "edge": {
+        "title": "カプセルの位置",
+        "top": "上",
+        "bottom": "下"
+      }
+    },
+    "system": {
+      "warm": "高い",
+      "hot": "非常に高い",
+      "lastMinute": "{{label}}、過去1分",
+      "diskUsed": "{{value}}使用中"
+    },
+    "visualizer": {
+      "title": "ビジュアライザー",
+      "equalizer-pro": "イコライザー",
+      "liquid-wave": "液体の波",
+      "halo-spectrum": "ハロー",
+      "spinning-vinyl": "レコード",
+      "ambient-pulse": "ソフトパルス",
+      "dot-matrix-vu": "ドットメーター"
+    },
+    "clock": {
+      "title": "時計の文字盤",
+      "face": {
+        "classic": "クラシック",
+        "bold": "太字",
+        "thin": "細字",
+        "flip": "パタパタ",
+        "analog": "アナログ",
+        "pixel": "ピクセル",
+        "words": "言葉"
+      },
+      "hour": {
+        "1": "一時",
+        "2": "二時",
+        "3": "三時",
+        "4": "四時",
+        "5": "五時",
+        "6": "六時",
+        "7": "七時",
+        "8": "八時",
+        "9": "九時",
+        "10": "十時",
+        "11": "十一時",
+        "12": "十二時"
+      },
+      "phrase": {
+        "0": "{{hour}}ちょうど",
+        "5": "{{hour}}五分",
+        "10": "{{hour}}十分",
+        "15": "{{hour}}十五分",
+        "20": "{{hour}}二十分",
+        "25": "{{hour}}二十五分",
+        "30": "{{hour}}半",
+        "35": "{{next}}二十五分前",
+        "40": "{{next}}二十分前",
+        "45": "{{next}}十五分前",
+        "50": "{{next}}十分前",
+        "55": "{{next}}五分前"
+      }
+    },
+    "voice": {
+      "title": "ボイスメモ",
+      "record": "録音",
+      "stop": "停止して保存",
+      "discard": "破棄",
+      "again": "もう一度録音",
+      "retry": "再試行",
+      "starting": "マイクを起動中…",
+      "recording": "録音中",
+      "saving": "保存中…",
+      "saved": "シェルフに入りました。ドラッグして使えます",
+      "denied": "WindowsがBloomにマイクの使用を許可していません",
+      "missing": "マイクがありません",
+      "busy": "マイクを起動できませんでした。ほかのアプリが使用している可能性があります",
+      "unavailable": "このPCでは録音できません",
+      "failed": "メモを保存できませんでした",
+      "elapsed": "録音時間：{{time}}",
+      "hint": "データはこのPC内に残ります"
+    },
+    "media": {
+      "sleep": {
+        "title": "音楽を一時停止するまで…",
+        "track": "曲の終わり",
+        "cancel": "タイマーをキャンセル",
+        "left": "{{time}}後に音楽を一時停止します",
+        "atEnd": "この曲の終了後に一時停止します"
+      },
+      "back": "10秒戻る",
+      "forward": "30秒進む",
+      "remaining": "残り{{time}}"
+    }
+  },
+  "wire3c": {
+    "calendar": {
+      "clocks": "世界時計",
+      "back": "カレンダーに戻る"
+    },
+    "island": {
+      "tabs": {
+        "mirror": "ミラー",
+        "ambient": "環境音",
+        "prompter": "プロンプター"
+      },
+      "profile": "プロファイル：{{name}}",
+      "join": "参加",
+      "now": "今",
+      "garden": "集中ガーデン",
+      "shelf": {
+        "label": "ファイルの操作",
+        "pick": "Ctrl + クリックでファイルを選択します。未選択の場合はすべてが対象です",
+        "zipHint": "ZIPに圧縮",
+        "convert": "変換",
+        "convertHint": "PNG、JPG、WebP画像を変換",
+        "clean": "情報を削除",
+        "cleanHint": "撮影場所などのカメラ情報を除いたコピーを作ります",
+        "back": "操作に戻る",
+        "hash": "SHA-256をコピー",
+        "base64": "Base64でコピー（2 MBまでのファイル1個）",
+        "share": "共有",
+        "shareHint": "Windowsで共有",
+        "failed": "完了できませんでした",
+        "tooLarge": "ファイルが2 MBを超えています"
+      }
+    },
+    "search": {
+      "loading": "プロセスを読み込み中…",
+      "noProcesses": "その名前のプロセスはありません",
+      "critical": "Windowsに必要なプロセス",
+      "noWindows": "開いているウィンドウはありません",
+      "chooseSpot": "{{app}} · 配置先を選択",
+      "showQr": "QRを表示",
+      "qrFor": "「{{text}}」のQR",
+      "copyAddress": "アドレスをコピー",
+      "snap": {
+        "left": "左半分",
+        "right": "右半分",
+        "top": "上半分",
+        "bottom": "下半分",
+        "top-left": "左上",
+        "top-right": "右上",
+        "bottom-left": "左下",
+        "bottom-right": "右下",
+        "left-third": "左3分の1",
+        "center-third": "中央3分の1",
+        "right-third": "右3分の1",
+        "left-two-thirds": "左3分の2",
+        "right-two-thirds": "右3分の2",
+        "center-75": "中央に75%で配置",
+        "maximize": "最大化",
+        "next-monitor": "別のモニターに移動"
+      }
+    },
+    "controls": {
+      "monitors": "モニター",
+      "brightnessOf": "{{name}}の明るさ",
+      "contrastOf": "{{name}}のコントラスト",
+      "inputOf": "{{name}}の入力",
+      "micVolume": "マイクの音量",
+      "programs": "アプリ",
+      "muteApp": "{{name}}をミュート",
+      "unmuteApp": "{{name}}のミュートを解除",
+      "outputOf": "{{name}}のオーディオ出力",
+      "defaultOutput": "既定の出力",
+      "picker": "スポイト",
+      "pickerShort": "色",
+      "pickerHint": "ここを押したまま、画面上の好きな場所へドラッグします",
+      "copy": "{{value}}をコピー",
+      "onWhite": "白とのコントラスト",
+      "onBlack": "黒とのコントラスト",
+      "noLevel": "AA未満",
+      "history": "最近の色"
+    },
+    "dock": {
+      "alwaysOnTop": "常に手前に表示",
+      "percent": "{{percent}}%",
+      "dropToUnpin": "ドロップでピン留めを外す",
+      "unpinned": "{{name}}のピン留めを外しました",
+      "pinned": "ピン留め",
+      "newest": "最新{{max}}件",
+      "ownImage": "自分の画像…",
+      "muteApp": "{{name}}をミュート",
+      "unmuteApp": "{{name}}のミュートを解除",
+      "playing": "音声再生中",
+      "muted": "ミュート中",
+      "snapLeft": "左半分",
+      "snapRight": "右半分",
+      "maximize": "最大化",
+      "nextMonitor": "別の画面に移動"
+    }
+  },
+  "settings5b": {
+    "rows": {
+      "backdrop-mode": {
+        "title": "Windows 11のガラス効果",
+        "desc": "アイランドとDockの背後に、Windows本来のガラス効果を使います"
+      },
+      "circadian": {
+        "title": "時間帯で変わる色",
+        "desc": "日が沈むにつれてBloomの光が暖かくなります"
+      },
+      "weather-tint": {
+        "title": "天気の色合い",
+        "desc": "都市の空模様に合わせた色をほんのり加えます"
+      },
+      "island-place": {
+        "title": "アイランドの位置",
+        "desc": "画面上端のどこに置くか"
+      },
+      "island-offset": {
+        "title": "位置の微調整",
+        "desc": "カメラやメニューを避けるため、左右に少しずらします"
+      },
+      "island-shape": {
+        "title": "アイランドの輪郭",
+        "desc": "端に接した形か、少し下に浮かぶピル形"
+      },
+      "island-reserve-space": {
+        "title": "アイランドの場所を確保",
+        "desc": "固定中は、最大化したウィンドウがアイランドの下から始まります"
+      },
+      "clock-face": {
+        "title": "時計の文字盤",
+        "desc": "アイランドでの時刻の表し方"
+      },
+      "oled-shift": {
+        "title": "ピクセルシフト",
+        "desc": "OLED画面の焼き付きを防ぐため、ときどきアイランドを1ピクセル動かします"
+      },
+      "oled-dim": {
+        "title": "待機中は暗くする",
+        "desc": "しばらくPCを操作しないと、アイランドが暗くなります"
+      },
+      "app-notifications": {
+        "title": "アプリの通知",
+        "desc": "アイランドに少しの間表示します。本文は保存しません"
+      },
+      "call-indicator": {
+        "title": "通話中の表示",
+        "desc": "通話時間と、自分をミュートするボタンを表示します"
+      },
+      "privacy-ignored": {
+        "title": "対象外のアプリ",
+        "desc": "これらのアプリのカメラやマイクの使用は表示しません"
+      },
+      "clipboard-images": {
+        "title": "クリップボードの画像",
+        "desc": "コピーした画像も履歴に残します。クリップボードパネルがオンになります"
+      },
+      "next-meeting": {
+        "title": "次の会議",
+        "desc": "開始時刻をアイランドでお知らせし、参加ボタンを表示します"
+      },
+      "ics-calendars": {
+        "title": "自分のカレンダー",
+        "desc": "Google、Outlook、iCloudの非公開.icsアドレスを貼り付けます"
+      },
+      "world-clocks": {
+        "title": "世界時計",
+        "desc": "カレンダーの下に最大3都市と、第2の暦を表示します"
+      },
+      "second-calendar": {
+        "title": "第2の暦",
+        "desc": "各日付の横に別の暦の日付を表示します"
+      },
+      "focus-garden": {
+        "title": "集中ガーデン",
+        "desc": "タイマーを1ラウンド終えるごとに花が育ちます"
+      },
+      "color-picker": {
+        "title": "スポイト",
+        "desc": "画面上の色をコピーするボタンをコントロールセンターに追加します"
+      },
+      "mirror": {
+        "title": "ミラー",
+        "desc": "通話の前に身だしなみを確認できます。カメラは表示中だけ動作します"
+      },
+      "ambient-sound": {
+        "title": "環境音",
+        "desc": "集中のための雨、風、カフェの音"
+      },
+      "teleprompter": {
+        "title": "プロンプター",
+        "desc": "カメラのすぐ下を原稿が流れます"
+      },
+      "voice-notes": {
+        "title": "ボイスメモ",
+        "desc": "アイランドから録音すると、音声がシェルフに入ります。このPCの外には出ません"
+      },
+      "shelf-actions": {
+        "title": "ファイルの操作",
+        "desc": "シェルフから圧縮、変換、共有、中身の確認ができます"
+      },
+      "shelf-shake": {
+        "title": "振ってシェルフを呼び出す",
+        "desc": "ドラッグ中のファイルを振ると、シェルフが現れます"
+      },
+      "visualizer-style": {
+        "title": "ビジュアライザーのスタイル",
+        "desc": "閉じたアイランドで音に合わせて動く表示"
+      },
+      "closed-media": {
+        "title": "時計の横の曲情報",
+        "desc": "閉じたアイランドに表示する内容。歌詞には同期歌詞をオンにする必要があります"
+      },
+      "swipe-media": {
+        "title": "スワイプで曲を切り替え",
+        "desc": "音楽の上で2本指の左右スワイプ、またはホイールの左右チルト"
+      },
+      "dock-shape": {
+        "title": "Dockの形",
+        "desc": "端に接した形、浮いた形、端から端までの形"
+      },
+      "dock-radius": {
+        "title": "角の丸み",
+        "desc": "Dockの角をどの程度丸くするか"
+      },
+      "dock-side": {
+        "title": "表示する側",
+        "desc": "Dockは左右の端に縦向きでも置けます"
+      },
+      "dock-scale": {
+        "title": "Dockのサイズ",
+        "desc": "Bloom全体のサイズに重ねて適用します"
+      },
+      "lens-mode": {
+        "title": "拡大ルーペの効果",
+        "desc": "ポインターを重ねたときのアイコンの反応"
+      },
+      "lens-peak": {
+        "title": "拡大ルーペの強さ",
+        "desc": "ポインターの下のアイコンがどれだけ大きくなるか"
+      },
+      "dock-labels": {
+        "title": "名前とウィンドウ",
+        "desc": "実行中のアプリの横に名前を表示するか、ウィンドウごとにボタンを表示します。その間、拡大ルーペは停止します"
+      },
+      "dock-launch-anim": {
+        "title": "アプリを開くとき",
+        "desc": "起動中のアイコンの動き"
+      },
+      "dock-aura": {
+        "title": "実行中アプリのオーラ",
+        "desc": "各アイコンの色をしたやわらかな光"
+      },
+      "badge-style": {
+        "title": "バッジのスタイル",
+        "desc": "未読件数の見た目"
+      },
+      "icon-pack": {
+        "title": "アイコンのフォルダー",
+        "desc": "自分の画像で、多くのアプリのアイコンを一括で変えます"
+      },
+      "dock-progress": {
+        "title": "アイコンに進行状況を表示",
+        "desc": "ダウンロードやコピーの進み具合を、そのアプリのアイコンに表示します"
+      },
+      "audio-badge": {
+        "title": "アイコンに音声を表示",
+        "desc": "音を出しているアプリを示し、クリックでミュートします"
+      },
+      "swipe-preview": {
+        "title": "スワイプでウィンドウ移動",
+        "desc": "アイコンの上で2本指を左右に動かすと、ウィンドウを順に切り替えます"
+      },
+      "minimize-fly": {
+        "title": "アイコンへ飛ぶ演出",
+        "desc": "Dockから最小化すると、ウィンドウがアイコンへ吸い込まれます"
+      },
+      "alt-tab": {
+        "title": "BloomのAlt+Tab",
+        "desc": "カードでウィンドウを切り替えます。全画面のゲーム中はWindowsのAlt+Tabを使います"
+      },
+      "dock-clock": {
+        "title": "Dockの時計",
+        "desc": "隅に時刻、バッテリー、天気を表示します"
+      },
+      "virtual-desktops": {
+        "title": "仮想デスクトップ",
+        "desc": "デスクトップごとのボタンを表示し、ホイールで順に切り替えます"
+      },
+      "workspaces": {
+        "title": "ワークスペース",
+        "desc": "開いているウィンドウを保存し、元の配置で復元します"
+      },
+      "hud-layout": {
+        "title": "バーの形",
+        "desc": "音量と明るさを表示する場所と方法"
+      },
+      "hud-meter": {
+        "title": "レベルの表示",
+        "desc": "音量と明るさの目盛りの埋まり方"
+      },
+      "hud-edge": {
+        "title": "カプセルの位置",
+        "desc": "画面の上か下"
+      },
+      "search-win-key": {
+        "title": "Windowsキーで検索",
+        "desc": "単独で押すと、スタート メニューの代わりに検索を開きます。Windowsキーのショートカットは変わりません"
+      },
+      "search-bookmarks": {
+        "title": "ブラウザーのブックマーク",
+        "desc": "検索結果に表示します。読み取りはこのPC内だけです"
+      },
+      "hidden-outputs": {
+        "title": "サウンド出力",
+        "desc": "スピーカーのないモニターなど、使わない出力を除外します"
+      }
+    },
+    "choices": {
+      "off": "オフ",
+      "center": "中央",
+      "backdrop": {
+        "none": "なし",
+        "acrylic": "アクリル",
+        "mica": "Mica",
+        "mica-alt": "Mica Alt"
+      },
+      "island": {
+        "notch": "端に固定",
+        "pill": "フロート"
+      },
+      "dock": {
+        "docked": "端に固定",
+        "floating": "フロート",
+        "full-width": "全幅"
+      },
+      "bottom": "下",
+      "lens": {
+        "wave": "波",
+        "pop-lift": "浮上",
+        "flat-glow": "光"
+      },
+      "labels": {
+        "icons": "アイコンのみ",
+        "names": "名前付き",
+        "ungrouped": "ウィンドウ別"
+      },
+      "clock": {
+        "auto": "アイランド非使用時",
+        "always": "常に",
+        "off": "表示しない"
+      },
+      "launch": {
+        "spring-hop": "ジャンプ",
+        "bloom-unfold": "開花",
+        "ripple-ring": "波紋",
+        "levitate": "浮遊",
+        "specular-flash": "閃光"
+      },
+      "badge": {
+        "classic": "クラシック",
+        "accent": "好きな色",
+        "calm-dot": "点"
+      },
+      "closed": {
+        "cover": "アートワーク",
+        "title": "曲名",
+        "lyrics": "歌詞"
+      },
+      "bars": "5本バー"
+    },
+    "groups": {
+      "place": "位置と形",
+      "clock": "時計と画面",
+      "privacy": "通知とプライバシー",
+      "shelf": "シェルフ",
+      "size": "形とサイズ",
+      "sound": "サウンド"
+    },
+    "islandOff": "オフです。検索、リマインダー、タイマーは引き続き表示されます",
+    "petals": "花びらの仕上げと形",
+    "previewOff": "アイランドはオフです",
+    "backdropNote": "透明効果をオンにしたWindows 11が必要で、省エネ機能の使用中は停止します。Windows 10ではBloom独自のガラス効果を使います。",
+    "notificationsDenied": "Windowsの許可がありません。Windowsの設定 › プライバシーとセキュリティ › 通知でオンにして、もう一度お試しください。",
+    "gardenNeedsTimer": "タイマーをオンにする必要があります",
+    "ics": {
+      "address": "非公開の.icsアドレス",
+      "add": "追加",
+      "name": "カレンダー{{number}} · {{host}}",
+      "remove": "{{name}}を外す",
+      "refresh": "再読み込み",
+      "reading": "読み込み中…",
+      "read_one": "{{count}}件の予定を読み込みました",
+      "read_other": "{{count}}件の予定を読み込みました",
+      "unread": "保存しましたが、読み込めませんでした：{{error}}",
+      "failed": "保存できませんでした：{{error}}",
+      "private": "このアドレスを知っている人はカレンダーを閲覧できるため、ここにはサイト名だけを表示します。このPCにのみ保存し、バックアップやプロファイルには含めません。"
+    },
+    "ignored": {
+      "needs": "プライバシーインジケーターか通話中の表示がオンのときに使います",
+      "program": "アプリ名（例：obs64.exe）",
+      "add": "追加",
+      "remove": "{{name}}を対象に戻す"
+    },
+    "outputs": {
+      "none": "サウンド出力が見つかりません",
+      "default": "使用中",
+      "restore": "すべて表示"
+    },
+    "pack": {
+      "choose": "フォルダーを選択…",
+      "dialog": "アイコンが入ったフォルダー",
+      "looking": "検索中…",
+      "found_one": "{{count}}枚の画像がアプリと一致しました",
+      "found_other": "{{count}}枚の画像がアプリと一致しました",
+      "unmatched_one": "{{count}}枚の画像は判別できませんでした",
+      "unmatched_other": "{{count}}枚の画像は判別できませんでした",
+      "empty": "このフォルダーにはBloomで使える画像がありません",
+      "file": "画像",
+      "app": "アプリ",
+      "own": "自分のアイコンを設定済み",
+      "nobody": "判別不可",
+      "overwrite": "自分のアイコンを設定済みのアプリも置き換える",
+      "apply": "このアイコンを使う",
+      "restore": "前回のフォルダーの適用を元に戻す",
+      "applied_one": "{{count}}個のアプリのアイコンを変更しました",
+      "applied_other": "{{count}}個のアプリのアイコンを変更しました",
+      "restored_one": "{{count}}個のアイコンを元に戻しました",
+      "restored_other": "{{count}}個のアイコンを元に戻しました",
+      "nothing": "元に戻す内容はありません",
+      "failed": "実行できませんでした：{{error}}"
+    }
+  },
+  "island5c": {
+    "call": {
+      "withApp": "通話中：{{app}}",
+      "plain": "通話中",
+      "pcMic": "PCのマイク",
+      "pcMicOff": "PCのマイクはミュート中",
+      "mute": "PCのマイクをミュート",
+      "unmute": "PCのマイクのミュートを解除",
+      "failed": "PCのマイクを切り替えられませんでした"
+    },
+    "appNotice": {
+      "title": "{{app}}からの通知",
+      "open": "{{app}}を開く",
+      "close": "通知を消去"
+    },
+    "hud": {
+      "volume": "音量{{percent}}%",
+      "brightness": "明るさ{{percent}}%",
+      "muted": "ミュート中",
+      "mixer": "音量ミキサーを開く"
+    },
+    "shelf": {
+      "look": "{{name}}をクイックルック"
+    },
+    "look": {
+      "title": "クイックルック",
+      "close": "クイックルックを閉じる",
+      "loading": "開いています…",
+      "failed": "このファイルを開けませんでした",
+      "unsupported": "この種類のファイルはクイックルックに対応していません",
+      "open": "ファイルを開く",
+      "pin": "画面に固定",
+      "previous": "前のページ",
+      "next": "次のページ",
+      "page": "{{page}}/{{total}}ページ",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomReset": "ウィンドウに合わせる",
+      "zoom": "{{percent}}%",
+      "entries_one": "{{count}}個の項目",
+      "entries_other": "{{count}}個の項目",
+      "emptyZip": "このファイルは空です"
+    },
+    "annotate": {
+      "title": "スクリーンショットに注釈を追加",
+      "close": "保存せずに閉じる",
+      "tools": "ツール",
+      "arrow": "矢印",
+      "rectangle": "四角形",
+      "text": "テキスト",
+      "blur": "ぼかし",
+      "colors": "色",
+      "red": "赤",
+      "yellow": "黄",
+      "green": "緑",
+      "blue": "青",
+      "white": "白",
+      "black": "黒",
+      "undo": "元に戻す",
+      "save": "保存",
+      "saving": "保存中…",
+      "failed": "スクリーンショットを保存できませんでした",
+      "loadFailed": "スクリーンショットを開けませんでした",
+      "typeHere": "入力してEnterキー",
+      "canvas": "書き込み先のスクリーンショット"
+    },
+    "capture": {
+      "pin": "画面に固定",
+      "pinned": "固定しました",
+      "pinFailed": "固定できませんでした",
+      "annotate": "注釈"
+    },
+    "clipboard": {
+      "filter": "表示",
+      "all": "すべて",
+      "texts": "テキスト",
+      "images": "画像",
+      "pin": "固定",
+      "unpin": "固定解除",
+      "image": "画像（{{width}} × {{height}}）",
+      "copyImage": "画像をコピー",
+      "copyFailed": "画像をコピーできませんでした",
+      "noTexts": "コピーしたテキストはありません",
+      "noImages": "コピーした画像はありません",
+      "empty": "コピーした内容がここに表示されます"
+    }
+  },
+  "dock5d": {
+    "separator": {
+      "add": "区切り線を追加",
+      "remove": "区切り線を外す"
+    },
+    "minimized": "最小化",
+    "progress": "{{percent}}%完了",
+    "working": "処理中",
+    "clock": {
+      "label": "時刻、バッテリー、天気",
+      "battery": "バッテリー{{percent}}%",
+      "charging": "バッテリー{{percent}}%、充電中"
+    },
+    "desktops": {
+      "label": "仮想デスクトップ",
+      "number": "デスクトップ{{number}}"
+    },
+    "workspaces": {
+      "title": "ワークスペース",
+      "empty": "ウィンドウを配置してここに保存すると、同じ状態で開き直せます。",
+      "name": "ワークスペース名",
+      "placeholder": "仕事、勉強…",
+      "save": "開いているものを保存",
+      "windows_one": "{{count}}個のウィンドウ",
+      "windows_other": "{{count}}個のウィンドウ",
+      "open": "{{name}}を開く",
+      "delete": "{{name}}を削除",
+      "confirmDelete": "削除しますか？",
+      "missing": "開けませんでした：{{names}}"
+    },
+    "altTab": {
+      "label": "開いているウィンドウ",
+      "minimized": "最小化"
+    }
+  }
+}

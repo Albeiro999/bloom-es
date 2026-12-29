@@ -8,7 +8,11 @@ export const LOCALES = [
 	{ code: "fr", nativeName: "Français" },
 	{ code: "es", nativeName: "Español" },
 	{ code: "pt-BR", nativeName: "Português (Brasil)" },
-	{ code: "pt-PT", nativeName: "Português (Portugal)" }
+	{ code: "pt-PT", nativeName: "Português (Portugal)" },
+	{ code: "de", nativeName: "Deutsch" },
+	{ code: "pl", nativeName: "Polski" },
+	{ code: "ja", nativeName: "日本語" },
+	{ code: "zh-CN", nativeName: "简体中文" }
 ] as const;
 export type LocaleCode = (typeof LOCALES)[number]["code"];
 export type LanguageSetting = "system" | LocaleCode;
@@ -22,7 +26,11 @@ const CATALOGS: Record<Exclude<LocaleCode, "en">, () => Promise<{ default: unkno
 	fr: () => import("./locales/fr.json"),
 	es: () => import("./locales/es.json"),
 	"pt-BR": () => import("./locales/pt-BR.json"),
-	"pt-PT": () => import("./locales/pt-PT.json")
+	"pt-PT": () => import("./locales/pt-PT.json"),
+	de: () => import("./locales/de.json"),
+	pl: () => import("./locales/pl.json"),
+	ja: () => import("./locales/ja.json"),
+	"zh-CN": () => import("./locales/zh-CN.json")
 };
 
 let wanted: LocaleCode = "en";
@@ -45,6 +53,8 @@ export async function switchLocale(locale: LocaleCode): Promise<boolean> {
 
 function matchLocale(language: string): LocaleCode | undefined {
 	const normalized = language.trim().replace(/_/g, "-").toLowerCase();
+	// Simplified only: "zh-TW" and "zh-Hant" are read in another script.
+	if (/^zh(-hans(-\w+)?|-sg)?$/.test(normalized)) return "zh-CN";
 	return (
 		LOCALES.find((locale) => locale.code.toLowerCase() === normalized)?.code ??
 		LOCALES.find((locale) => locale.code.toLowerCase() === normalized.split("-")[0])?.code
