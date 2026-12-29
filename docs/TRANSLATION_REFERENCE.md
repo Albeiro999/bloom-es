@@ -936,6 +936,13 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.privacy.currency.title` | Currency exchange rates |
 | `settings.privacy.currency.text` | To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table |
 
+## Settings → Privacy → Calendar Ics
+
+| Reference key | English text |
+| --- | --- |
+| `settings.privacy.calendarIcs.title` | Private calendars (.ics) |
+| `settings.privacy.calendarIcs.text` | To the https:// or webcal:// calendar links you add: downloads your upcoming events directly on this PC. Links are stored encrypted locally and nothing is fetched until you add one |
+
 ## Settings → Words → Whatsnew
 
 | Reference key | English text |
@@ -2358,6 +2365,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `errors.notFound` | It is no longer on this PC. |
 | `errors.accessDenied` | Windows did not allow it. Try again as administrator. |
 | `errors.busy` | Bloom is still finishing something else. Try again in a moment. |
+| `errors.calendarUrl` | That calendar address is not valid. Use an https:// or webcal:// link. |
+| `errors.calendarLimit` | This calendar is too large or has too many links. |
+| `errors.calendarFormat` | Could not read that calendar feed. Check that it is an .ics address. |
 
 ## Notices
 
@@ -2662,3 +2672,376 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `lookEngine.error.format` | This is not a Bloom look, or part of it is missing |
 | `lookEngine.error.version` | This look was made with a newer version of Bloom |
 | `lookEngine.error.value` | This look has something that is not allowed: {{field}} |
+
+## Styles16 → Places
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.places.title` | Around the world |
+| `styles16.places.fujiMood` | Snow at first light |
+| `styles16.places.serengetiMood` | Gold before the rain |
+| `styles16.places.santoriniMood` | Lime and deep blue |
+| `styles16.places.uluruMood` | Red rock at dusk |
+| `styles16.places.moraineMood` | Glacier water |
+| `styles16.places.antarcticaMood` | Ice and silence |
+
+## Styles16 → Landscape
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.landscape.title` | Weather landscape |
+| `styles16.landscape.desc` | What is behind the forecast, in the Island |
+| `styles16.landscape.andes` | Andes |
+| `styles16.landscape.coast` | Coast |
+| `styles16.landscape.city` | City |
+| `styles16.landscape.desert` | Desert |
+| `styles16.landscape.forest` | Forest |
+| `styles16.landscape.plains` | Plains |
+
+## Styles16 → Studio
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.studio.title` | Styles |
+| `styles16.studio.desc` | One click dresses all of Bloom: its material, its shape, its colors, its font, its flowers and how it moves. |
+| `styles16.studio.mix` | Mix your own |
+| `styles16.studio.materialDesc` | What the Island and the Dock are made of |
+| `styles16.studio.geometryDesc` | The outline of the Island, the Dock and their windows |
+| `styles16.studio.fontDesc` | The one of the clock, the menus and the panels |
+| `styles16.studio.fontName` | Name of the font |
+| `styles16.studio.fontNameDesc` | As Windows shows it. If it is not installed, Bloom uses its own |
+| `styles16.studio.motionDesc` | How fast and how much everything bounces |
+| `styles16.studio.wallpaper` | From your wallpaper |
+| `styles16.studio.flowers` | Flowers and icons |
+| `styles16.studio.shape` | Shape of the flowers |
+| `styles16.studio.depth` | Depth of the petals |
+| `styles16.studio.depthDesc` | How far each petal is cut |
+| `styles16.studio.living` | Living petals |
+| `styles16.studio.livingDesc` | Under the pointer, the flower leans towards it |
+| `styles16.studio.useFlowers` | Use the flowers in the Dock |
+| `styles16.studio.useFlowersDesc` | Right now the Dock shows the icons of Windows |
+| `styles16.studio.mask` | Outline of the Windows icons |
+| `styles16.studio.maskDesc` | All with the same shape, each one over its own color |
+| `styles16.studio.own` | Your styles |
+| `styles16.studio.name` | Name of this style |
+| `styles16.studio.keep` | Save |
+| `styles16.studio.badName` | Use letters, numbers and spaces, starting with a letter or a number |
+| `styles16.studio.copy` | Copy code |
+| `styles16.studio.copied` | Code copied. Paste it wherever you want to share it |
+| `styles16.studio.notCopied` | The code could not be copied |
+| `styles16.studio.paste` | Paste here the code of a style, or a base16 palette |
+| `styles16.studio.open` | Open file… |
+| `styles16.studio.wear` | Use it |
+| `styles16.studio.forget` | Delete {{name}} |
+| `styles16.studio.modeWallpaper` | From the wallpaper |
+
+## Styles16 → Finish
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.finish.liquid-glass` | Glass |
+| `styles16.finish.neon` | Neon |
+| `styles16.finish.duotone` | Two inks |
+| `styles16.finish.ceramic` | Ceramic |
+| `styles16.finish.adaptive` | Accent |
+| `styles16.finish.mono-dot` | Dots |
+
+## Styles16 → Shape
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.shape.natural` | Each its own |
+| `styles16.shape.flower` | Flower |
+| `styles16.shape.squircle` | Soft square |
+| `styles16.shape.hex` | Hexagon |
+| `styles16.shape.circle` | Circle |
+
+## Styles16 → Depth
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.depth.low` | Subtle |
+| `styles16.depth.normal` | Normal |
+| `styles16.depth.high` | Deep |
+
+## Styles16 → Mask
+
+| Reference key | English text |
+| --- | --- |
+| `styles16.mask.off` | As they come |
+| `styles16.mask.circle` | Circle |
+| `styles16.mask.squircle` | Soft square |
+| `styles16.mask.flower` | Flower |
+| `styles16.mask.natural` | A flower each |
+
+## Surfaces4c → Hud → Layout
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.hud.layout.title` | Shape of the bars |
+| `surfaces4c.hud.layout.side-reflective` | At the side |
+| `surfaces4c.hud.layout.horizontal-pill` | Horizontal capsule |
+| `surfaces4c.hud.layout.radial-dial` | Dial |
+| `surfaces4c.hud.layout.hairline` | Thin line |
+| `surfaces4c.hud.layout.island-unified` | In the Island |
+
+## Surfaces4c → Hud → Layout Desc
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.hud.layoutDesc.side-reflective` | Upright bars that come out of the edge of the screen |
+| `surfaces4c.hud.layoutDesc.horizontal-pill` | A low capsule in the middle, like the one of Windows |
+| `surfaces4c.hud.layoutDesc.radial-dial` | A thin ring with the number in the center |
+| `surfaces4c.hud.layoutDesc.hairline` | Only a line at the edge; it grows with the mouse over it |
+| `surfaces4c.hud.layoutDesc.island-unified` | The Island shows the level, and nothing comes out of the sides |
+
+## Surfaces4c → Hud → Meter
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.hud.meter.title` | Style of the level |
+| `surfaces4c.hud.meter.fluid` | Smooth |
+| `surfaces4c.hud.meter.steps-16` | 16 steps |
+| `surfaces4c.hud.meter.dot-matrix` | Dots |
+| `surfaces4c.hud.meter.thermal` | From cool to hot |
+
+## Surfaces4c → Hud → Edge
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.hud.edge.title` | Place of the capsule |
+| `surfaces4c.hud.edge.top` | Top |
+| `surfaces4c.hud.edge.bottom` | Bottom |
+
+## Surfaces4c → System
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.system.warm` | High |
+| `surfaces4c.system.hot` | Very high |
+| `surfaces4c.system.lastMinute` | {{label}}, last minute |
+| `surfaces4c.system.diskUsed` | {{value}} used |
+
+## Surfaces4c → Visualizer
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.visualizer.title` | Visualizer |
+| `surfaces4c.visualizer.equalizer-pro` | Equalizer |
+| `surfaces4c.visualizer.liquid-wave` | Liquid wave |
+| `surfaces4c.visualizer.halo-spectrum` | Halo |
+| `surfaces4c.visualizer.spinning-vinyl` | Vinyl |
+| `surfaces4c.visualizer.ambient-pulse` | Soft pulse |
+| `surfaces4c.visualizer.dot-matrix-vu` | Dot meter |
+
+## Surfaces4c → Clock
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.clock.title` | Clock face |
+
+## Surfaces4c → Clock → Face
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.clock.face.classic` | Classic |
+| `surfaces4c.clock.face.bold` | Bold |
+| `surfaces4c.clock.face.thin` | Thin |
+| `surfaces4c.clock.face.flip` | Flip |
+| `surfaces4c.clock.face.analog` | With hands |
+| `surfaces4c.clock.face.pixel` | Pixels |
+| `surfaces4c.clock.face.words` | In words |
+
+## Surfaces4c → Clock → Hour
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.clock.hour.1` | one |
+| `surfaces4c.clock.hour.2` | two |
+| `surfaces4c.clock.hour.3` | three |
+| `surfaces4c.clock.hour.4` | four |
+| `surfaces4c.clock.hour.5` | five |
+| `surfaces4c.clock.hour.6` | six |
+| `surfaces4c.clock.hour.7` | seven |
+| `surfaces4c.clock.hour.8` | eight |
+| `surfaces4c.clock.hour.9` | nine |
+| `surfaces4c.clock.hour.10` | ten |
+| `surfaces4c.clock.hour.11` | eleven |
+| `surfaces4c.clock.hour.12` | twelve |
+
+## Surfaces4c → Clock → Phrase
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.clock.phrase.0` | {{hour}} o'clock |
+| `surfaces4c.clock.phrase.5` | five past {{hour}} |
+| `surfaces4c.clock.phrase.10` | ten past {{hour}} |
+| `surfaces4c.clock.phrase.15` | quarter past {{hour}} |
+| `surfaces4c.clock.phrase.20` | twenty past {{hour}} |
+| `surfaces4c.clock.phrase.25` | twenty-five past {{hour}} |
+| `surfaces4c.clock.phrase.30` | half past {{hour}} |
+| `surfaces4c.clock.phrase.35` | twenty-five to {{next}} |
+| `surfaces4c.clock.phrase.40` | twenty to {{next}} |
+| `surfaces4c.clock.phrase.45` | quarter to {{next}} |
+| `surfaces4c.clock.phrase.50` | ten to {{next}} |
+| `surfaces4c.clock.phrase.55` | five to {{next}} |
+
+## Surfaces4c → Voice
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.voice.title` | Voice note |
+| `surfaces4c.voice.record` | Record |
+| `surfaces4c.voice.stop` | Stop and save |
+| `surfaces4c.voice.discard` | Discard |
+| `surfaces4c.voice.again` | Record another |
+| `surfaces4c.voice.retry` | Try again |
+| `surfaces4c.voice.starting` | Turning on the microphone… |
+| `surfaces4c.voice.recording` | Recording |
+| `surfaces4c.voice.saving` | Saving… |
+| `surfaces4c.voice.saved` | It is on the Shelf, ready to drag |
+| `surfaces4c.voice.denied` | Windows isn't letting Bloom use the microphone |
+| `surfaces4c.voice.missing` | There is no microphone |
+| `surfaces4c.voice.busy` | The microphone could not be turned on. Another app may be using it |
+| `surfaces4c.voice.unavailable` | Recording isn't available on this PC |
+| `surfaces4c.voice.failed` | The note could not be saved |
+| `surfaces4c.voice.elapsed` | Recorded: {{time}} |
+| `surfaces4c.voice.hint` | It stays on this PC |
+
+## Surfaces4c → Media → Sleep
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.media.sleep.title` | Pause the music in… |
+| `surfaces4c.media.sleep.track` | End of the song |
+| `surfaces4c.media.sleep.cancel` | Cancel the timer |
+| `surfaces4c.media.sleep.left` | The music pauses in {{time}} |
+| `surfaces4c.media.sleep.atEnd` | The music pauses when this one ends |
+
+## Surfaces4c → Media
+
+| Reference key | English text |
+| --- | --- |
+| `surfaces4c.media.back` | Back 10 seconds |
+| `surfaces4c.media.forward` | Forward 30 seconds |
+| `surfaces4c.media.remaining` | {{time}} left |
+
+## Wire3c → Calendar and timer
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.calendar.clocks` | World clocks |
+| `wire3c.calendar.back` | Back to the calendar |
+
+## Wire3c → Island → Tabs
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.island.tabs.mirror` | Mirror |
+| `wire3c.island.tabs.ambient` | Ambient |
+| `wire3c.island.tabs.prompter` | Teleprompter |
+
+## Wire3c → Island
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.island.profile` | Profile: {{name}} |
+| `wire3c.island.join` | Join |
+| `wire3c.island.now` | Now |
+| `wire3c.island.garden` | Focus garden |
+
+## Wire3c → Island → Shelf
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.island.shelf.label` | File actions |
+| `wire3c.island.shelf.pick` | Ctrl + click picks files; with none picked, all are used |
+| `wire3c.island.shelf.zipHint` | Compress into a ZIP |
+| `wire3c.island.shelf.convert` | Convert |
+| `wire3c.island.shelf.convertHint` | Convert PNG, JPG or WebP images |
+| `wire3c.island.shelf.clean` | No metadata |
+| `wire3c.island.shelf.cleanHint` | A copy without the camera's data, such as the place |
+| `wire3c.island.shelf.back` | Back to the actions |
+| `wire3c.island.shelf.hash` | Copy SHA-256 |
+| `wire3c.island.shelf.base64` | Copy as Base64 (one file of up to 2 MB) |
+| `wire3c.island.shelf.share` | Share |
+| `wire3c.island.shelf.shareHint` | Share with Windows |
+| `wire3c.island.shelf.failed` | Couldn't finish |
+| `wire3c.island.shelf.tooLarge` | The file is larger than 2 MB |
+
+## Wire3c → Search
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.search.loading` | Reading the processes… |
+| `wire3c.search.noProcesses` | No processes with that name |
+| `wire3c.search.critical` | Windows needs it |
+| `wire3c.search.noWindows` | No open windows |
+| `wire3c.search.chooseSpot` | {{app}} · Choose where to put it |
+| `wire3c.search.showQr` | Show QR |
+| `wire3c.search.qrFor` | QR of “{{text}}” |
+| `wire3c.search.copyAddress` | Copy address |
+
+## Wire3c → Search → Snap
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.search.snap.left` | Left half |
+| `wire3c.search.snap.right` | Right half |
+| `wire3c.search.snap.top` | Top half |
+| `wire3c.search.snap.bottom` | Bottom half |
+| `wire3c.search.snap.top-left` | Top left corner |
+| `wire3c.search.snap.top-right` | Top right corner |
+| `wire3c.search.snap.bottom-left` | Bottom left corner |
+| `wire3c.search.snap.bottom-right` | Bottom right corner |
+| `wire3c.search.snap.left-third` | Left third |
+| `wire3c.search.snap.center-third` | Center third |
+| `wire3c.search.snap.right-third` | Right third |
+| `wire3c.search.snap.left-two-thirds` | Left two thirds |
+| `wire3c.search.snap.right-two-thirds` | Right two thirds |
+| `wire3c.search.snap.center-75` | Center at 75% |
+| `wire3c.search.snap.maximize` | Maximize |
+| `wire3c.search.snap.next-monitor` | Move to the other monitor |
+
+## Wire3c → Controls
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.controls.monitors` | Monitors |
+| `wire3c.controls.brightnessOf` | Brightness of {{name}} |
+| `wire3c.controls.contrastOf` | Contrast of {{name}} |
+| `wire3c.controls.inputOf` | Input of {{name}} |
+| `wire3c.controls.micVolume` | Microphone volume |
+| `wire3c.controls.programs` | Apps |
+| `wire3c.controls.muteApp` | Mute {{name}} |
+| `wire3c.controls.unmuteApp` | Unmute {{name}} |
+| `wire3c.controls.outputOf` | Audio output of {{name}} |
+| `wire3c.controls.defaultOutput` | Default output |
+| `wire3c.controls.picker` | Eyedropper |
+| `wire3c.controls.pickerShort` | Color |
+| `wire3c.controls.pickerHint` | Press here and drag anywhere on the screen |
+| `wire3c.controls.copy` | Copy {{value}} |
+| `wire3c.controls.onWhite` | Contrast with white |
+| `wire3c.controls.onBlack` | Contrast with black |
+| `wire3c.controls.noLevel` | Below AA |
+| `wire3c.controls.history` | Recent colors |
+
+## Wire3c → Dock
+
+| Reference key | English text |
+| --- | --- |
+| `wire3c.dock.alwaysOnTop` | Always on top |
+| `wire3c.dock.percent` | {{percent}}% |
+| `wire3c.dock.dropToUnpin` | Drop to unpin |
+| `wire3c.dock.unpinned` | {{name}} unpinned |
+| `wire3c.dock.pinned` | Pinned |
+| `wire3c.dock.newest` | {{max}} most recent |
+| `wire3c.dock.ownImage` | Your own image… |
+| `wire3c.dock.muteApp` | Mute {{name}} |
+| `wire3c.dock.unmuteApp` | Unmute {{name}} |
+| `wire3c.dock.playing` | playing sound |
+| `wire3c.dock.muted` | muted |
+| `wire3c.dock.snapLeft` | Left half |
+| `wire3c.dock.snapRight` | Right half |
+| `wire3c.dock.maximize` | Maximize |
+| `wire3c.dock.nextMonitor` | Move to the other display |

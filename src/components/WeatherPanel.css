@@ -65,7 +65,7 @@
 
 .wx-temperature {
 	margin-left: -2px;
-	font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+	font-family: var(--bloom-font, "Segoe UI Variable Display", "Segoe UI", sans-serif);
 	font-size: 48px;
 	font-weight: 300;
 	line-height: 48px;

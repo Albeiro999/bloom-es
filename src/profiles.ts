@@ -42,6 +42,7 @@ const EXCLUDED = new Set([
 	"bloom-shelf-persist",
 	"bloom-notch-clipboard-enabled",
 	"bloom-clipboard-persist",
+	"bloom-clipboard-images",
 	"bloom-device-looks",
 	"bloom-weather-city",
 	"bloom-weather-lat",

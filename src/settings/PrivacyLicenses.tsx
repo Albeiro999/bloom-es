@@ -1,5 +1,14 @@
 import { useEffect, useRef } from "react";
-import { ArrowLeft, CloudSun, Coins, LocateFixed, MicVocal, RefreshCw, Search } from "lucide-react";
+import {
+	ArrowLeft,
+	Calendar,
+	CloudSun,
+	Coins,
+	LocateFixed,
+	MicVocal,
+	RefreshCw,
+	Search
+} from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t, useTranslation } from "../i18n";
 import licenses from "./licenses.json";
@@ -14,7 +23,8 @@ const LEAVES = [
 	{ id: "lyrics", icon: MicVocal, to: ["notch", "synced-lyrics"] },
 	{ id: "updates", icon: RefreshCw, to: ["general", "update-indicator"] },
 	{ id: "search", icon: Search, to: ["tools", "search-engine"] },
-	{ id: "currency", icon: Coins, to: ["tools", "search-enabled"] }
+	{ id: "currency", icon: Coins, to: ["tools", "search-enabled"] },
+	{ id: "calendarIcs", icon: Calendar, to: ["notch", "calendar"] }
 ] as const;
 
 const CREDITS = [

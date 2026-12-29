@@ -24,9 +24,14 @@
 
 body {
 	margin: 0;
-	font-family:
-		"Segoe UI Variable Text", "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), system-ui,
-		sans-serif;
+	font-family: var(
+		--bloom-font,
+		"Segoe UI Variable Text",
+		"Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"),
+		system-ui,
+		sans-serif
+	);
 	color: var(--text-color);
 	user-select: none;
 	overflow: hidden;

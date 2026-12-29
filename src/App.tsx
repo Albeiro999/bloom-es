@@ -3752,9 +3752,11 @@ function App() {
 	useEffect(() => {
 		if (windowLabel !== "main") return;
 		const unlisten = listen("search-open", () => toggleSearchRef.current());
+		const unlistenWinKey = listen("open-search", () => toggleSearchRef.current());
 		unlisten.then(() => invoke("apply_search_hotkey")).catch(() => {});
 		return () => {
 			unlisten.then((f) => f());
+			unlistenWinKey.then((f) => f());
 		};
 	}, [windowLabel, searchEnabled, searchHotkey]);
 	// Asking the search for a timer or a reminder turns that feature on.

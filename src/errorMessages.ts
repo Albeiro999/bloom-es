@@ -4,7 +4,10 @@ const KEYS = {
 	ERR_IN_USE: "errors.inUse",
 	ERR_NOT_FOUND: "errors.notFound",
 	ERR_ACCESS_DENIED: "errors.accessDenied",
-	ERR_BUSY: "errors.busy"
+	ERR_BUSY: "errors.busy",
+	ERR_CALENDAR_URL: "errors.calendarUrl",
+	ERR_CALENDAR_LIMIT: "errors.calendarLimit",
+	ERR_CALENDAR_FORMAT: "errors.calendarFormat"
 } as const;
 
 export type ErrorCode = keyof typeof KEYS;

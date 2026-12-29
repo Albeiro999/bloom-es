@@ -709,6 +709,10 @@
       "currency": {
         "title": "Tasas de cambio de monedas",
         "text": "A Frankfurter (api.frankfurter.dev): pide las tasas del día solo si activas la actualización en línea desde el Buscador. Apagado de fábrica, usando la tabla sin internet"
+      },
+      "calendarIcs": {
+        "title": "Calendarios privados (.ics)",
+        "text": "A los enlaces https:// o webcal:// que agregues: descarga tus próximos eventos directamente en esta PC. Los enlaces se guardan cifrados aquí y no se descarga nada hasta que agregues uno"
       }
     },
     "words": {
@@ -1858,7 +1862,10 @@
     "inUse": "Está en uso. Cierra sus archivos y prueba de nuevo.",
     "notFound": "Ya no está en esta PC.",
     "accessDenied": "Windows no lo permitió. Prueba como administrador.",
-    "busy": "Bloom todavía está terminando otra cosa. Prueba de nuevo en un momento."
+    "busy": "Bloom todavía está terminando otra cosa. Prueba de nuevo en un momento.",
+    "calendarUrl": "Esa dirección de calendario no es válida. Usa un enlace https:// o webcal://.",
+    "calendarLimit": "Este calendario es demasiado grande o hay demasiados enlaces.",
+    "calendarFormat": "No se pudo leer el calendario. Revisa que sea una dirección .ics."
   },
   "notices": {
     "charger": "Enchufar o desenchufar el cargador",

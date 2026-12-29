@@ -709,6 +709,10 @@
       "currency": {
         "title": "Currency exchange rates",
         "text": "To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table"
+      },
+      "calendarIcs": {
+        "title": "Private calendars (.ics)",
+        "text": "To the https:// or webcal:// calendar links you add: downloads your upcoming events directly on this PC. Links are stored encrypted locally and nothing is fetched until you add one"
       }
     },
     "words": {
@@ -1858,7 +1862,10 @@
     "inUse": "It is in use. Close its files and try again.",
     "notFound": "It is no longer on this PC.",
     "accessDenied": "Windows did not allow it. Try again as administrator.",
-    "busy": "Bloom is still finishing something else. Try again in a moment."
+    "busy": "Bloom is still finishing something else. Try again in a moment.",
+    "calendarUrl": "That calendar address is not valid. Use an https:// or webcal:// link.",
+    "calendarLimit": "This calendar is too large or has too many links.",
+    "calendarFormat": "Could not read that calendar feed. Check that it is an .ics address."
   },
   "notices": {
     "charger": "Plugging or unplugging the charger",

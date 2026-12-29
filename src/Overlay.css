@@ -136,7 +136,7 @@ body,
 
 .update-splash-text {
 	color: var(--bloom-text, rgba(255, 255, 255, 0.9));
-	font-family: "Inter Variable", "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
+	font-family: var(--bloom-font, "Inter Variable", "Segoe UI", var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif);
 	font-size: 14px;
 	font-weight: 500;
 	margin-bottom: 16px;
