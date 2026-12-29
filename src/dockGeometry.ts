@@ -159,3 +159,33 @@ export function menuInputRect(menu: RegionRect, submenu: RegionRect | null): Reg
 		height: Math.round(bottom - top)
 	};
 }
+
+/**
+ * The flight of a window to its icon in the Dock, in physical pixels from the corner of
+ * the display; null if the window was on another one. `icon` is in the Dock's window,
+ * which is `room` CSS pixels large and against its edge of the screen.
+ */
+export function flightToIcon(
+	from: RegionRect,
+	icon: RegionRect,
+	side: DockSide,
+	room: Size,
+	monitor: RegionRect,
+	ratio: number
+): { from: RegionRect; to: RegionRect } | null {
+	const [x, y] = [from.x - monitor.x, from.y - monitor.y];
+	const [middleX, middleY] = [x + from.width / 2, y + from.height / 2];
+	if (middleX < 0 || middleY < 0 || middleX > monitor.width || middleY > monitor.height)
+		return null;
+	const left = side === "right" ? monitor.width - room.width * ratio : 0;
+	const top = side === "bottom" ? monitor.height - room.height * ratio : 0;
+	return {
+		from: { x, y, width: from.width, height: from.height },
+		to: {
+			x: left + icon.x * ratio,
+			y: top + icon.y * ratio,
+			width: icon.width * ratio,
+			height: icon.height * ratio
+		}
+	};
+}

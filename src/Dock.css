@@ -1416,7 +1416,8 @@ html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-i
 
 /* Unread messages, with the accent or without a number. */
 .badges-accent .dock-badge {
-	background: color-mix(in oklab, var(--accent, #007aff), black 14%);
+	background: var(--accent, #0067d6);
+	color: var(--accent-ink, white);
 }
 
 .badges-calm-dot .dock-badge {
@@ -1424,7 +1425,7 @@ html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-i
 	min-width: 9px;
 	height: 9px;
 	padding: 0;
-	background: var(--accent, #007aff);
+	background: var(--bloom-accent, #007aff);
 	font-size: 0;
 	line-height: 0;
 }
@@ -1474,7 +1475,7 @@ html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-i
 	display: block;
 	height: 100%;
 	border-radius: inherit;
-	background: var(--accent, #007aff);
+	background: var(--bloom-accent, #007aff);
 	transform-origin: 0 50%;
 	transition: transform 300ms ease;
 }
@@ -1498,7 +1499,7 @@ html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-i
 }
 
 .dock-progress-ring > circle + circle {
-	stroke: var(--accent, #007aff);
+	stroke: var(--bloom-accent, #007aff);
 	stroke-dasharray: 100;
 	stroke-linecap: round;
 	transition: stroke-dashoffset 300ms ease;

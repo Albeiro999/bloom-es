@@ -112,6 +112,7 @@ import {
 	FLOATING_MARGIN,
 	barBox,
 	dockOverlapSpan,
+	flightToIcon,
 	growBar,
 	labelsFit,
 	layoutRect,
@@ -380,6 +381,9 @@ type Over = {
 		| { kind: "workspaces" }
 	);
 
+/** The overlay of this display. */
+const overlayLabel = () => getCurrentWebviewWindow().label.replace(/^dock/, "overlay");
+
 /** The one before, if the new one says the same: nothing is drawn again. */
 function keepSame(before: Record<string, number>, next: Record<string, number>) {
 	const keys = Object.keys(next);
@@ -552,6 +556,7 @@ const Dock = memo(function Dock() {
 		() => localStorage.getItem("bloom-dock-middle-click") || "new"
 	);
 	const jumpList = useFlag("bloom-dock-jumplist-enabled", true);
+	const minimizeFlies = useFlag("bloom-dock-minimize-fly");
 	const launchAnim = parseLaunchAnim(useText("bloom-dock-launch-anim", "spring-hop")[0]);
 	const auras = useFlag("bloom-dock-aura");
 	const [badgeStyle] = useText("bloom-dock-badge-style", "classic");
@@ -898,7 +903,8 @@ const Dock = memo(function Dock() {
 			const bar = dockRef.current;
 			if (!bar) return;
 			const room = { width: window.innerWidth, height: window.innerHeight };
-			const box = bar.getBoundingClientRect();
+			// As a plain object: a DOMRect is empty when it is spread.
+			const box = unionRect(bar.getBoundingClientRect());
 			const content = bar.querySelector<HTMLElement>(".dock-reorder-container");
 			const style = getComputedStyle(bar);
 			const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -1590,7 +1596,10 @@ const Dock = memo(function Dock() {
 				// Several windows: bring the most recent forward, then cycle.
 				await invoke("focus_app_windows", { hwnds: app.all_hwnds.map(([hwnd]) => hwnd) });
 			} else if (app.hwnd) {
-				await invoke("focus_window", { hwnd: app.hwnd });
+				// A click on the one in front minimizes it.
+				if (minimizeFlies && app.hwnd === frontRef.current && !reducedMotion() && !batterySaver)
+					await minimizeToIcon(app.hwnd);
+				else await invoke("focus_window", { hwnd: app.hwnd });
 			} else {
 				startLaunch(itemKey(app));
 				await invoke("open_app", { appName: app.path });
@@ -1600,6 +1609,29 @@ const Dock = memo(function Dock() {
 			console.error(`Failed to interact with ${app.name}:`, e);
 			showOpenError(app, e);
 		}
+	};
+
+	/** Minimizes a window, and the overlay of this display makes its picture fly to its icon. */
+	const minimizeToIcon = async (hwnd: number) => {
+		const { image_url: image, ...from } = await invoke<RegionRect & { image_url: string }>(
+			"minimize_window_with_capture",
+			{ hwnd }
+		);
+		// The next click brings it back, even if no other window came to the front.
+		setFrontWindow((now) => (now === hwnd ? 0 : now));
+		const id = [...shownItems].find(([, app]) => windowsOf(app).includes(hwnd))?.[0];
+		const icon =
+			id && dockRef.current?.querySelector(`[data-dock-key="${CSS.escape(id)}"] > .dock-icon`);
+		if (!image || !icon || !monitorContext) return;
+		const flight = flightToIcon(
+			from,
+			icon.getBoundingClientRect(),
+			side,
+			viewport,
+			monitorContext.monitor,
+			window.devicePixelRatio
+		);
+		if (flight) await emitTo(overlayLabel(), "bloom-minimize-fly", { image, ...flight });
 	};
 
 	const handleNewInstance = async (app: AppInfo) => {
@@ -3344,8 +3376,7 @@ const Dock = memo(function Dock() {
 		const next = livePeek && !batterySaver ? hwnd : null;
 		if (next === peekedRef.current) return;
 		peekedRef.current = next;
-		const overlay = getCurrentWebviewWindow().label.replace(/^dock/, "overlay");
-		emitTo(overlay, "bloom-live-peek", { hwnd: next }).catch(() => {});
+		emitTo(overlayLabel(), "bloom-live-peek", { hwnd: next }).catch(() => {});
 	};
 	useEffect(() => {
 		if (!previewData || barGone) now.current.peekWindow(null);

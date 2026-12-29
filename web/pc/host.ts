@@ -161,7 +161,7 @@ const windowsChanged = (opened?: PretendWindow) => {
 	emit("active-window-changed", frontWindow());
 };
 
-const asApp = (item: Program): AppInfo & { all_hwnds: [number, string][] } => {
+const asApp = (item: Program): AppInfo & { minimized_hwnds: number[] } => {
 	const own = open.filter(({ program: { path } }) => path === item.path);
 	return {
 		...item,
@@ -169,7 +169,8 @@ const asApp = (item: Program): AppInfo & { all_hwnds: [number, string][] } => {
 		is_running: own.length > 0,
 		executable: item.path.split("\\").pop(),
 		hwnd: own[0]?.hwnd,
-		all_hwnds: own.map(({ hwnd, title }) => [hwnd, title])
+		all_hwnds: own.map(({ hwnd, title }) => [hwnd, title]),
+		minimized_hwnds: own.filter(({ minimized }) => minimized).map(({ hwnd }) => hwnd)
 	};
 };
 
@@ -406,6 +407,30 @@ const onTop = new Set<number>();
 
 /** A made-up path for what Bloom would have saved. */
 const saved = (name: string) => `C:\\Users\\${text.user}\\${text.documents}\\${name}`;
+
+/** Bloom's workspaces and Windows' desktops, while the page is open. */
+const asWorkspace = (id: string, name: string, programs: Program[]) => ({
+	id,
+	name,
+	created_at_ms: Date.now(),
+	windows: programs.map((item, i) => ({
+		exe: item.path,
+		title: item.name,
+		monitor_index: 0,
+		x: 80 + i * 60,
+		y: 60 + i * 40,
+		width: 1200,
+		height: 760,
+		maximized: false
+	}))
+});
+let workspaces = [asWorkspace("workspace-1", text.documents, PINNED.slice(0, 3))];
+let activeDesktop = 0;
+const desktops = () => ({
+	// Windows does not name them until the user does.
+	desktops: [0, 1, 2].map((index) => ({ id: `desktop-${index}`, index, name: "" })),
+	active_index: activeDesktop
+});
 
 /** Every command brings its own arguments, checked by the program itself. */
 type Args = any;
@@ -750,6 +775,38 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	preview_icon_pack: () => [],
 	apply_icon_pack: () => 0,
 	restore_icon_pack_backup: () => 0,
+	copy_clipboard_image: () => null,
+	// Pictures are already data: here.
+	asset_data_url: ({ url }) => url,
+	hold_profile: () => null,
+	set_audio_input: () => null,
+
+	// The Dock's workspaces, desktops and the window that flies to its icon.
+	list_workspaces: () => workspaces,
+	capture_workspace: ({ name }) => {
+		const programs = [...new Set(open.map((window) => window.program))];
+		const saved = asWorkspace(`workspace-${Date.now()}`, name, programs);
+		workspaces = [saved, ...workspaces];
+		return saved;
+	},
+	launch_workspace: ({ id }) => {
+		const windows = workspaces.find((workspace) => workspace.id === id)?.windows ?? [];
+		for (const { exe, title } of windows) launch(exe, title);
+		return { launched: windows.length, positioned: windows.length, missing: [] };
+	},
+	delete_workspace: ({ id }) => {
+		workspaces = workspaces.filter((workspace) => workspace.id !== id);
+	},
+	get_virtual_desktops: desktops,
+	switch_virtual_desktop: ({ index }) => {
+		activeDesktop = index;
+		emit("virtual-desktops-changed", desktops());
+	},
+	// The page draws its windows, so there is no picture of them to fly.
+	minimize_window_with_capture: ({ hwnd }) => {
+		minimizeWindow(hwnd);
+		return { image_url: "", x: 0, y: 0, width: 0, height: 0 };
+	},
 
 	"plugin:opener|open_url": ({ url }) => page.open(url),
 	"plugin:clipboard-manager|write_text": ({ text }) => {
