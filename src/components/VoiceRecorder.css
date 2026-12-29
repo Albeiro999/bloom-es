@@ -1,0 +1,68 @@
+/* The voice note panel; the frame and header come from QuickPanel.css. */
+.voice-stage {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+}
+
+.voice-wave {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	color: var(--ink-muted, var(--bloom-text-muted));
+	/* Only read by the drawing code, for the newest bar. */
+	caret-color: var(--accent, #007aff);
+}
+
+.voice-wave[hidden] {
+	display: none;
+}
+
+.voice-time {
+	flex: none;
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.voice-message {
+	margin: 0;
+	color: var(--ink-muted, var(--bloom-text-muted));
+	text-align: center;
+	text-wrap: balance;
+}
+
+.voice-actions {
+	flex: none;
+	display: flex;
+	justify-content: center;
+}
+
+.voice-main {
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	display: grid;
+	place-items: center;
+	border: 0;
+	border-radius: 50%;
+	background: var(--state-danger, #c62f2a);
+	color: white;
+	transition: transform 90ms ease;
+}
+
+.voice-main:active:not(:disabled) {
+	transform: scale(0.92);
+}
+
+.voice-main:disabled {
+	opacity: 0.5;
+}
+
+.voice-main svg {
+	width: 15px;
+	height: 15px;
+}

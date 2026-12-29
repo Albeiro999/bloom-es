@@ -23,7 +23,8 @@ const NAMES = [
 	"MutationObserver",
 	"setTimeout",
 	"clearTimeout",
-	"performance"
+	"performance",
+	"matchMedia"
 ];
 const before = Object.fromEntries(NAMES.map((name) => [name, globals[name]]));
 const observer = (kind: "size" | "change") =>
@@ -66,9 +67,9 @@ Object.assign(globals, {
 });
 afterAll(() => void Object.assign(globals, before));
 
-const { attachRim, rimContour } = await import("../src/components/EdgeSurface");
+const { attachRim, nearRim, rimContour } = await import("../src/components/EdgeSurface");
 
-function surfaceOf(edge: "top" | "bottom" = "top", closed = false) {
+function surfaceOf(edge: "top" | "bottom" = "top", closed = false, boxed = false) {
 	const calls: [name: string, ...args: unknown[]][] = [];
 	const context = new Proxy({} as Record<string, unknown>, {
 		get:
@@ -111,7 +112,13 @@ function surfaceOf(edge: "top" | "bottom" = "top", closed = false) {
 		addEventListener: (name: string, run: (event: unknown) => void) => void (listeners[name] = run),
 		removeEventListener() {}
 	};
-	const surface = { parentElement: parent, style: {} };
+	const surface = {
+		parentElement: parent,
+		style: {},
+		...(boxed && {
+			getBoundingClientRect: () => ({ left: 0, top: 0, width: 226, height: 40 })
+		})
+	};
 	const light = { current: {} as object };
 	const rim = attachRim(
 		surface as never,
@@ -352,10 +359,75 @@ describe("light and progress", () => {
 		light.current = { rimPoint: null, progress: 0.25 };
 		rim.relight();
 		pass(100);
-		expect(strokes()).toBe(3);
+		// The rim itself, and the progress with its glow.
+		expect(strokes()).toBe(4);
 		expect(calls.find(([name]) => name === "setLineDash")).toEqual(["setLineDash", [125, 500]]);
 		expect(calls.some(([name]) => name === "createRadialGradient")).toBe(false);
 		rim.stop();
+	});
+});
+
+describe("the light of the pointer", () => {
+	const root = page as { dataset?: object; getAttribute?: () => null };
+	const still = { matches: false };
+	globals.matchMedia = () => still;
+	beforeEach(() => {
+		Object.assign(root, { dataset: {}, getAttribute: () => null });
+		still.matches = false;
+	});
+	const lights = (calls: unknown[][]) =>
+		calls.filter(([name]) => name === "createRadialGradient").length;
+
+	test("reaches the rim from near, inside or out, and is told in the pixels of the surface", () => {
+		const box = { left: 100, top: 0, width: 400, height: 100 };
+		expect(nearRim({ x: 300, y: 50 }, box, 200, 50)).toEqual({ x: 100, y: 25 });
+		expect(nearRim({ x: 100, y: 500 }, box, 400, 100)).toBeNull();
+		expect(nearRim({ x: 100, y: 250 }, box, 400, 100)).not.toBeNull();
+		expect(nearRim({ x: 0, y: 0 }, { ...box, width: 0 }, 400, 100)).toBeNull();
+		// In the middle of something big, no side is near.
+		expect(
+			nearRim({ x: 500, y: 500 }, { left: 0, top: 0, width: 1000, height: 1000 }, 1000, 1000)
+		).toBeNull();
+	});
+
+	test("comes in, stays without drawing, and goes out by itself", () => {
+		const { resizeTo, light, rim, calls, strokes } = surfaceOf("top", false, true);
+		resizeTo(226, 40);
+		pass(100);
+		calls.length = 0;
+		light.current = { pointer: { x: 20, y: 38 } };
+		rim.relight();
+		pass(1000);
+		expect(lights(calls)).toBeGreaterThan(1);
+		const settled = strokes();
+		// The pointer rests there: nothing to do.
+		expect(pass(1000)).toBe(0);
+		expect(strokes()).toBe(settled);
+		light.current = { pointer: null };
+		rim.relight();
+		pass(1000);
+		calls.length = 0;
+		expect(pass(1000)).toBe(0);
+		rim.relight();
+		pass(100);
+		expect(lights(calls)).toBe(0);
+		rim.stop();
+	});
+
+	test("is off to save battery and with the animations off", () => {
+		for (const off of ["battery", "motion"]) {
+			const { resizeTo, light, rim, calls } = surfaceOf("top", false, true);
+			resizeTo(226, 40);
+			pass(100);
+			if (off === "battery") root.dataset = { batterySaver: "true" };
+			else still.matches = true;
+			light.current = { pointer: { x: 20, y: 38 } };
+			rim.relight();
+			pass(500);
+			expect(lights(calls)).toBe(0);
+			rim.stop();
+			root.dataset = {};
+		}
 	});
 });
 

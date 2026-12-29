@@ -71,10 +71,12 @@
 }
 
 /* Optional animated background (setting bloom-theme-animated, which theme.ts
-   mirrors into html[data-bloom-anim]): a light band inside a box with the
-   pill's own radii, under the content (the surface sits at z-index -1) and
-   inside the surface mask, so it follows the theme opacity. Only transform and
-   opacity move, so nothing is repainted. Dock and notch only (top/bottom). */
+   mirrors into html[data-bloom-anim]): spots of the accent and its neighbours
+   inside a box with the pill's own radii, under the content (the surface sits
+   at z-index -1) and inside the surface mask, so it follows the theme opacity.
+   They are a canvas of 32x32 stretched over the pill (see `paintWash`), with a
+   still grain on top. Only transform and opacity move, so nothing is repainted.
+   Not on the cards at the sides of the screen. */
 .edge-surface-anim {
 	display: none;
 }
@@ -89,17 +91,19 @@ html[data-bloom-anim] .edge-surface--bottom .edge-surface-anim {
 	pointer-events: none;
 }
 
-.edge-surface-anim > span {
+/* Larger than the pill, so its sides never come into view while it drifts. */
+.edge-surface-wash {
+	position: absolute;
+	left: -30%;
+	top: -60%;
+	width: 160%;
+	height: 220%;
+}
+
+.edge-surface-grain {
 	position: absolute;
 	inset: 0;
-	background-image: linear-gradient(
-		115deg,
-		transparent 0%,
-		color-mix(in srgb, var(--bloom-accent, #007aff) 55%, transparent) 25%,
-		transparent 50%,
-		color-mix(in srgb, var(--bloom-accent, #007aff) 55%, transparent) 75%,
-		transparent 100%
-	);
+	background-size: 128px 128px;
 }
 
 /* Keep the reflective rim above the moving gradient. */
@@ -107,34 +111,44 @@ html[data-bloom-anim] .edge-surface-rim {
 	z-index: 1;
 }
 
-html[data-bloom-anim="aurora"] .edge-surface-anim > span {
-	right: auto;
-	width: 300%;
-	opacity: 0.5;
-	animation: bloom-anim-aurora 12s ease-in-out infinite alternate;
+html[data-bloom-anim="aurora"] .edge-surface-wash {
+	opacity: 0.75;
+	animation: bloom-anim-aurora 16s ease-in-out infinite alternate;
 }
 
-html[data-bloom-anim="pulse"] .edge-surface-anim > span {
-	opacity: 0.15;
-	animation: bloom-anim-pulse 4s ease-in-out infinite alternate;
+html[data-bloom-anim="pulse"] .edge-surface-wash {
+	opacity: 0.3;
+	animation: bloom-anim-pulse 4.5s ease-in-out infinite alternate;
 }
 
 @keyframes bloom-anim-aurora {
+	from {
+		transform: translate(-14%, 8%) scale(1);
+	}
+	50% {
+		transform: translate(6%, -12%) scale(1.18);
+	}
 	to {
-		transform: translateX(-66.6667%);
+		transform: translate(15%, 10%) scale(1.05);
 	}
 }
 
 @keyframes bloom-anim-pulse {
 	to {
-		opacity: 0.35;
+		opacity: 0.65;
+		transform: scale(1.12);
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	html[data-bloom-anim] .edge-surface-anim > span {
-		animation: none;
+	.edge-surface-wash {
+		animation: none !important;
 	}
+}
+
+/* Windows is saving battery: the colors stay, still. */
+html[data-battery-saver="true"] .edge-surface-wash {
+	animation: none !important;
 }
 
 /* A high-resolution canvas paints only the reflective contour. The fill and

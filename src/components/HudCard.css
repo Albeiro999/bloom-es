@@ -1,6 +1,8 @@
 /* The volume and brightness cards at the sides of the screen. A card is 42x196
    before `bloom-scale`: the mouse hook tests the pointer against that size
-   (`hud::CARD_WIDTH` and `hud::CARD_HEIGHT` in services.rs). */
+   (`hud::CARD_WIDTH` and `hud::CARD_HEIGHT` in services.rs). The other shapes
+   (`data-look`) and meters (`data-meter`) are after the mixer; their sizes are
+   in hudLayout.ts. */
 .hud-card {
 	position: fixed;
 	top: calc(50% - 98px);
@@ -19,6 +21,8 @@
 	transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
 	/* Painted by its EdgeSurface (see EdgeSurface.css). */
 	--surface-bg: var(--bloom-bg, rgba(0, 0, 0, 0.8));
+	--surface-edge: var(--bloom-text, white);
+	--surface-light: white;
 	/* The colour of what sits over a bar's fill: the opposite of the text. */
 	--hud-inverse: #17181c;
 }
@@ -351,6 +355,396 @@
 	font-weight: 500;
 	line-height: 1.35;
 	text-align: center;
+}
+
+/* ─── Meters ────────────────────────────────────────────────────────────── */
+
+/* The icon, when it is not inside of the bar. */
+.hud-sign {
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+}
+
+.hud-level:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-bar {
+	overflow: visible;
+	background: none;
+}
+
+.hud-level:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-face:not(.is-filled *) {
+	background: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
+}
+
+.hud-level:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-face.is-filled,
+.hud-level:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-arc.is-filled {
+	background: var(--bloom-text, white);
+}
+
+.is-bar:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-track {
+	inset: 0 0 30px;
+}
+
+.is-bar .hud-sign {
+	position: absolute;
+	inset: auto 0 0;
+	height: 26px;
+}
+
+/* 16 steps with 2px in between, and rows of round dots. The level is always a
+   whole number of them (`meterLevel`), so none is cut. */
+.is-bar[data-meter="steps-16"] .hud-track,
+.is-line[data-meter="steps-16"] .hud-track {
+	border-radius: 3px;
+	mask-image: linear-gradient(to top, #000 calc(100% - 2px), transparent 0);
+	mask-size: 100% calc(100% / 16);
+}
+
+.is-row[data-meter="steps-16"] .hud-track {
+	border-radius: 3px;
+	mask-image: linear-gradient(to right, #000 calc(100% - 2px), transparent 0);
+	mask-size: calc(100% / 16) 100%;
+}
+
+.hud-level:not(.is-dial)[data-meter="dot-matrix"] .hud-track {
+	border-radius: 0;
+	mask-image: radial-gradient(circle closest-side, #000 76%, transparent 84%);
+}
+
+.is-bar[data-meter="dot-matrix"] .hud-track {
+	mask-size: 25% 5%;
+}
+
+.is-row[data-meter="dot-matrix"] .hud-track {
+	height: 12px;
+	mask-size: calc(100% / 24) 50%;
+}
+
+.is-line[data-meter="dot-matrix"] .hud-track {
+	mask-size: 100% calc(100% / 28);
+}
+
+/* From cool to hot: the colours stay in their place, and the level uncovers them. */
+.hud-level[data-meter="thermal"] .hud-face.is-filled {
+	background: none;
+}
+
+.hud-level[data-meter="thermal"] .hud-face.is-filled > .hud-face {
+	background: linear-gradient(
+		var(--heat-to, to top) in oklab,
+		var(--state-info, #0a84ff),
+		var(--state-ok, #30d158) 35%,
+		var(--state-warn, #ff9f0a) 70%,
+		var(--state-danger, #ff453a)
+	);
+}
+
+.is-row {
+	--heat-to: to right;
+}
+
+.hud-level[data-meter="thermal"] .hud-arc.is-filled {
+	stroke: var(--hud-heat);
+}
+
+/* ─── A capsule, near the top or the bottom ─────────────────────────────── */
+
+.hud-card:is([data-look="horizontal-pill"], [data-look="radial-dial"]) {
+	border-radius: 24px;
+	box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.34));
+	transition:
+		opacity 200ms ease,
+		transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud-card:is([data-look="horizontal-pill"], [data-look="radial-dial"])[data-leaving] {
+	opacity: 0;
+	transition-duration: 150ms, 170ms;
+}
+
+@starting-style {
+	.hud-card:is([data-look="horizontal-pill"], [data-look="radial-dial"]) {
+		opacity: 0;
+	}
+}
+
+.hud-card[data-look="horizontal-pill"] {
+	--away: translateY(10px) scale(0.97);
+	inset: auto;
+	left: calc(50% - 120px);
+}
+
+.hud-card[data-look="horizontal-pill"][data-edge="top"] {
+	--away: translateY(-10px) scale(0.97);
+}
+
+.hud-card[data-look="horizontal-pill"] .hud-shell {
+	transition: height 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hud-shell > .hud-level.is-row {
+	inset: auto 0 0;
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	width: auto;
+	height: 48px;
+	padding: 0 10px 0 8px;
+}
+
+[data-edge="top"] > .hud-shell > .hud-level.is-row {
+	inset: 0 0 auto;
+}
+
+/* All of its height can be pressed, though what is seen is thin. */
+.is-row .hud-bar {
+	flex: 1;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow: visible;
+	background: none;
+}
+
+.is-row .hud-track {
+	position: relative;
+	inset: auto;
+	order: 1;
+	flex: 1;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
+	transition: height 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-row:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-track {
+	background: none;
+}
+
+.is-row:is([data-meter="fluid"], [data-meter="thermal"]):hover .hud-track {
+	height: 12px;
+	border-radius: 6px;
+}
+
+.is-row .hud-track:focus-visible {
+	outline-offset: 3px;
+}
+
+.is-row .hud-sign {
+	flex: none;
+	width: 28px;
+	height: 28px;
+}
+
+.hud-card .is-row .hud-toggle {
+	inset: 10px auto 10px 0;
+	width: 28px;
+	height: auto;
+}
+
+.is-row > .hud-number,
+.is-row > .hud-mixer-button {
+	min-width: 36px;
+	margin: 0;
+	font-size: 12px;
+}
+
+.hud-card[data-look="horizontal-pill"] .hud-mixer {
+	inset: 0 0 48px;
+	margin-inline: auto;
+	padding: 6px 0 0;
+}
+
+.hud-card[data-look="horizontal-pill"][data-edge="top"] .hud-mixer {
+	inset: 48px 0 0;
+	padding: 0 0 6px;
+}
+
+/* ─── A dial ────────────────────────────────────────────────────────────── */
+
+.hud-card[data-look="radial-dial"] {
+	--away: translateX(-14px) scale(0.94);
+	top: calc(50% - 62px);
+	left: 16px;
+	border-radius: 62px;
+}
+
+.hud-card--right[data-look="radial-dial"] {
+	--away: translateX(14px) scale(0.94);
+	left: auto;
+	right: 16px;
+}
+
+.hud-shell > .hud-level.is-dial {
+	width: 124px;
+	padding: 8px;
+}
+
+.is-dial .hud-bar {
+	overflow: visible;
+	border-radius: 50%;
+	background: none;
+}
+
+.is-dial .hud-track {
+	border-radius: 50%;
+}
+
+.hud-dial {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.hud-arc {
+	fill: none;
+	stroke: color-mix(in srgb, var(--bloom-text, white) 16%, transparent);
+	stroke-width: 5;
+	stroke-linecap: round;
+}
+
+.hud-arc.is-filled {
+	stroke: var(--bloom-text, white);
+	transition:
+		stroke-dasharray 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		stroke 160ms ease;
+}
+
+.is-dial:is([data-meter="steps-16"], [data-meter="dot-matrix"]) .hud-arc {
+	stroke-width: 7;
+	stroke-linecap: butt;
+}
+
+.hud-bar[data-held] .hud-arc.is-filled {
+	transition: none;
+}
+
+/* The icon goes in the opening of the ring. */
+.is-dial .hud-sign,
+.hud-card .is-dial .hud-toggle {
+	position: absolute;
+	inset: auto calc(50% - 15px) 0;
+	width: 30px;
+	height: 28px;
+}
+
+.hud-level.is-dial > .hud-number,
+.hud-level.is-dial > .hud-mixer-button {
+	position: absolute;
+	inset: calc(50% - 20px) calc(50% - 30px) auto;
+	width: 60px;
+	height: 36px;
+	margin: 0;
+	border-radius: 12px;
+	font-size: 21px;
+	letter-spacing: -0.03em;
+}
+
+.is-dial > .hud-mixer-button > svg {
+	width: 21px;
+	height: 21px;
+}
+
+/* A round end would cut the last program. */
+.hud-card--left[data-look="radial-dial"]:has(.hud-mixer) {
+	border-radius: 62px 28px 28px 62px;
+}
+
+.hud-card--right[data-look="radial-dial"]:has(.hud-mixer) {
+	border-radius: 28px 62px 62px 28px;
+}
+
+.hud-card[data-look="radial-dial"] .hud-mixer {
+	left: 124px;
+}
+
+.hud-card--right[data-look="radial-dial"] .hud-mixer {
+	left: auto;
+	right: 124px;
+}
+
+/* ─── A line ────────────────────────────────────────────────────────────── */
+
+.hud-card[data-look="hairline"] {
+	--away: translateX(-8px);
+}
+
+.hud-card--right[data-look="hairline"] {
+	--away: translateX(8px);
+}
+
+.hud-shell > .hud-level.is-line {
+	padding: 0;
+	gap: 6px;
+}
+
+.is-line .hud-bar {
+	overflow: visible;
+	border-radius: 0;
+	background: none;
+}
+
+/* It has no card behind: a thread of the card's colour goes around it, so it reads
+   over any wallpaper. */
+.is-line .hud-track {
+	inset: 0 auto 0 3px;
+	width: 4px;
+	overflow: hidden;
+	border-radius: 2px;
+	transform-origin: 0 50%;
+	transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.is-line:is([data-meter="fluid"], [data-meter="thermal"]) .hud-track {
+	background: color-mix(in srgb, var(--bloom-text, white) 30%, transparent);
+	box-shadow: 0 0 0 1px var(--surface-bg);
+}
+
+.hud-card--right .is-line .hud-track {
+	inset: 0 3px 0 auto;
+	transform-origin: 100% 50%;
+}
+
+.hud-card:is(:hover, :focus-within) .is-line .hud-track,
+.is-line .hud-bar[data-held] .hud-track {
+	transform: scaleX(2);
+}
+
+.is-line :is(.hud-sign, .hud-toggle, .hud-number, .hud-mixer-button) {
+	opacity: 0;
+	transition: opacity 140ms ease;
+}
+
+.hud-card:is(:hover, :focus-within) .is-line :is(.hud-sign, .hud-mixer-button, .hud-toggle),
+.hud-card:is(:hover, :focus-within) .is-line > .hud-number {
+	opacity: 1;
+}
+
+.is-line .hud-sign,
+.hud-card .is-line .hud-toggle {
+	position: absolute;
+	inset: auto auto 0 14px;
+	width: 26px;
+	height: 26px;
+	border-radius: 9px;
+}
+
+.hud-card--right .is-line .hud-sign,
+.hud-card--right .is-line .hud-toggle {
+	inset: auto 14px 0 auto;
+}
+
+.is-line .hud-sign,
+.is-line > .hud-number,
+.is-line > .hud-mixer-button {
+	background: var(--bloom-bg-expanded, rgb(0 0 0 / 0.92));
+}
+
+.is-line > .hud-number,
+.is-line > .hud-mixer-button {
+	margin: 0 1px 0 2px;
+	border-radius: 9px;
 }
 
 @media (prefers-reduced-motion: reduce) {

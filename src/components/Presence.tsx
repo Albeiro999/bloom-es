@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type TransitionEvent } from "react";
+import { motionReduced } from "../motion";
 
 /** What the leaving element needs: CSS moves it by `data-leaving`, and says when it ended. */
 export interface Leave {
@@ -28,8 +29,7 @@ export function Presence({ show, ms, onGone, children }: PresenceProps) {
 	};
 	useEffect(() => {
 		if (!leaving) return;
-		const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const timer = setTimeout(finish, still ? 0 : ms + 80);
+		const timer = setTimeout(finish, motionReduced() ? 0 : ms + 80);
 		return () => clearTimeout(timer);
 	}, [leaving]);
 	if (!show && !drawn) return null;

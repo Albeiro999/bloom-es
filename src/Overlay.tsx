@@ -12,7 +12,7 @@ import {
 	type CSSProperties
 } from "react";
 import { createRoot } from "react-dom/client";
-import { emit } from "@tauri-apps/api/event";
+import { emit, emitTo } from "@tauri-apps/api/event";
 import { listen } from "./tauriEvent";
 import { useBatterySaver } from "./hooks/useBatterySaver";
 import { invoke } from "@tauri-apps/api/core";
@@ -33,6 +33,25 @@ import { BrightnessHud, MIXER_MAX_WIDTH, VolumeHud } from "./components/HudCard"
 import { initTheme } from "./theme";
 import { Presence, type Leave } from "./components/Presence";
 import { ErrorBoundary, StartOver } from "./components/ErrorBoundary";
+import {
+	createIslandHandover,
+	HUD_EDGE_KEY,
+	HUD_LAYOUT_KEY,
+	HUD_METER_KEY,
+	hudLook,
+	isFloating,
+	ISLAND_HUD_EVENT,
+	ISLAND_HUD_MIXER_EVENT,
+	ISLAND_HUD_SHOWN_EVENT,
+	islandOf,
+	parseHudEdge,
+	parseHudLayout,
+	parseHudMeter,
+	type HudEdge,
+	type HudLayoutId,
+	type HudMeter,
+	type IslandHud
+} from "./hudLayout";
 import {
 	createRegionSender,
 	measureElements,
@@ -121,7 +140,16 @@ interface VolumeMixerHudProps {
 	onHold: (held: boolean) => void;
 	side: HudSide;
 	offset: number;
+	/** The shape of the card, and how it is drawn. */
+	drawing: HudDrawing;
 	leave: Leave;
+}
+
+interface HudDrawing {
+	layout: HudLayoutId;
+	meter: HudMeter;
+	capsuleEdge: HudEdge;
+	scale: number;
 }
 
 /** The volume card, and the volume of each program while its mixer is open. */
@@ -135,6 +163,7 @@ function VolumeMixerHud({
 	onHold,
 	side,
 	offset,
+	drawing,
 	leave
 }: VolumeMixerHudProps) {
 	useTranslation();
@@ -200,11 +229,13 @@ function VolumeMixerHud({
 	}, [mixerExpanded]);
 
 	// Report the shell bounds (card + open mixer) so the mouse hook keeps the
-	// whole card clickable and closes it as soon as the cursor leaves.
-	const expandedRef = useRef(mixerExpanded);
+	// whole card clickable and closes it as soon as the cursor leaves. The cards
+	// that float are reported by OverlayApp, open or not.
+	const reports = mixerExpanded && !isFloating(hudLook(drawing.layout, true));
+	const expandedRef = useRef(reports);
 	useEffect(() => {
-		expandedRef.current = mixerExpanded;
-	}, [mixerExpanded]);
+		expandedRef.current = reports;
+	}, [reports]);
 
 	const reportPanelBounds = useCallback(() => {
 		if (!expandedRef.current) return;
@@ -221,7 +252,8 @@ function VolumeMixerHud({
 	}, []);
 
 	useLayoutEffect(() => {
-		if (!mixerExpanded) return;
+		if (!reports) return;
+		expandedRef.current = true;
 		reportPanelBounds();
 		const el = shellRef.current;
 		const observer = el ? new ResizeObserver(reportPanelBounds) : null;
@@ -230,7 +262,7 @@ function VolumeMixerHud({
 			observer?.disconnect();
 			invoke("clear_volume_mixer_rect").catch(() => {});
 		};
-	}, [mixerExpanded, reportPanelBounds]);
+	}, [reports, reportPanelBounds]);
 
 	// Moving the HUD to the other edge or slot doesn't resize the card, so
 	// report the open card's new bounds here (a no-op while the mixer is closed).
@@ -288,6 +320,7 @@ function VolumeMixerHud({
 
 	return (
 		<VolumeHud
+			{...drawing}
 			side={side}
 			offset={offset}
 			leave={leave}
@@ -421,6 +454,17 @@ function OverlayApp() {
 	// Edge hover settings are applied by the mouse hook, which only starts a
 	// hover for a HUD that can claim its edge (see the edge hover listeners).
 
+	// The shape of the cards (see hudLayout.ts).
+	const [hudShape, setHudShape] = useState(() =>
+		parseHudLayout(localStorage.getItem(HUD_LAYOUT_KEY))
+	);
+	const [hudMeter, setHudMeter] = useState(() =>
+		parseHudMeter(localStorage.getItem(HUD_METER_KEY))
+	);
+	const [capsuleEdge, setCapsuleEdge] = useState(() =>
+		parseHudEdge(localStorage.getItem(HUD_EDGE_KEY))
+	);
+
 	// The screen edge each HUD hangs from.
 	const [volumeSide, setVolumeSide] = useState<HudSide>(() =>
 		asHudSide(localStorage.getItem(VOLUME_POSITION_KEY), DEFAULT_VOLUME_SIDE)
@@ -460,6 +504,11 @@ function OverlayApp() {
 	const [tryingHuds, setTryingHuds] = useState(false);
 	const tryingHudsRef = useRef(false);
 	tryingHudsRef.current = tryingHuds;
+	// The welcome tells about the ones at the sides, both at once.
+	const cardLayout = tryingHuds ? "side-reflective" : hudShape;
+	const floating = isFloating(hudLook(cardLayout, mixerExpanded));
+	const floatingRef = useRef(floating);
+	floatingRef.current = floating;
 
 	// ── HUD Visibility ──
 	const clearHideTimer = useCallback((hud: Hud) => {
@@ -733,6 +782,52 @@ function OverlayApp() {
 		};
 	}, [beginOnboarding, hideAllHuds, isPrimaryOverlay]);
 
+	// ── In the Island (`island-unified`) ──
+	// What changes with the keys is told to the Island of this display, which
+	// draws it and answers. If it does not, the card comes out as always, and
+	// so it does with the pointer on its edge: there it can be dragged.
+	const popHud = useCallback(
+		(hud: Hud) => {
+			showHudNow(hud);
+			if (hud === "volume") resetVolumeHide();
+			else resetBrightnessHide();
+		},
+		[showHudNow, resetVolumeHide, resetBrightnessHide]
+	);
+	const [island] = useState(() => {
+		const from = getCurrentWebviewWindow().label;
+		return createIslandHandover(
+			(what: IslandHud) => void emitTo(islandOf(from), ISLAND_HUD_EVENT, what).catch(() => {}),
+			(hud) => {
+				if (!splashActiveRef.current) popHud(hud);
+			}
+		);
+	});
+	const inIslandRef = useRef(false);
+	inIslandRef.current = hudShape === "island-unified";
+	const hudMeterRef = useRef(hudMeter);
+	hudMeterRef.current = hudMeter;
+	const announceHud = useCallback(
+		(hud: Hud, percent: number, muted: boolean) => {
+			const from = getCurrentWebviewWindow().label;
+			// With its card out already, it goes on there.
+			if (inIslandRef.current && !hudsRef.current[hud] && !tryingHudsRef.current) {
+				if (island.offer({ hud, percent, muted, meter: hudMeterRef.current, from })) return;
+			}
+			popHud(hud);
+		},
+		[island, popHud]
+	);
+	useEffect(() => {
+		const shown = listen<{ hud: Hud }>(ISLAND_HUD_SHOWN_EVENT, ({ payload }) =>
+			island.shown(payload.hud)
+		);
+		return () => {
+			island.stop();
+			void shown.then((stop) => stop());
+		};
+	}, [island]);
+
 	// ── Event Listeners ──
 	useEffect(() => {
 		const preventContext = (e: MouseEvent) => e.preventDefault();
@@ -761,8 +856,7 @@ function OverlayApp() {
 			noteLevel(GENERAL, volumeRef.current * 100, newVolume * 100);
 			setVolume(newVolume);
 			setIsMuted(is_muted);
-			showHudNow("volume");
-			resetVolumeHide();
+			announceHud("volume", newVolume * 100, is_muted);
 		});
 
 		const brightPromise = listen("overlay-brightness", (event: any) => {
@@ -771,8 +865,7 @@ function OverlayApp() {
 			if (isEcho("brightness")) return;
 			const { brightness: newBrightness } = event.payload;
 			setBrightness(newBrightness);
-			showHudNow("brightness");
-			resetBrightnessHide();
+			announceHud("brightness", newBrightness, false);
 		});
 
 		const autoUpdatePromise = listen<{ status: string; progress?: number }>(
@@ -804,15 +897,7 @@ function OverlayApp() {
 			autoUpdatePromise.then((fn) => fn());
 			document.removeEventListener("contextmenu", preventContext);
 		};
-	}, [
-		volumeOverlayEnabled,
-		brightnessOverlayEnabled,
-		isPrimaryOverlay,
-		showHudNow,
-		hideAllHuds,
-		resetVolumeHide,
-		resetBrightnessHide
-	]);
+	}, [volumeOverlayEnabled, brightnessOverlayEnabled, isPrimaryOverlay, announceHud, hideAllHuds]);
 
 	// ── Edge Hover ──
 	// Registered once and never again: registering is asynchronous, so
@@ -826,7 +911,15 @@ function OverlayApp() {
 	// other HUD's timer. The callbacks used here are stable (they read refs
 	// only), so this registers once.
 	useEffect(() => {
-		const onEdgeHover = (hud: Hud, hovered: boolean) => {
+		// The mouse hook takes what a floating card reports as the mixer's, so for
+		// it the pointer over the brightness is over the volume.
+		let volumeIs: Hud = "volume";
+		const onEdgeHover = (reported: Hud, hovered: boolean) => {
+			if (reported === "volume" && hovered) {
+				const { volume, brightness } = hudsRef.current;
+				volumeIs = floatingRef.current && brightness && !volume ? "brightness" : "volume";
+			}
+			const hud = reported === "volume" ? volumeIs : reported;
 			hoveredRef.current = { ...hoveredRef.current, [hud]: hovered };
 			if (splashActiveRef.current) return;
 			if (hovered) {
@@ -862,6 +955,18 @@ function OverlayApp() {
 		[BRIGHTNESS_POSITION_KEY]: {
 			set: (value) => setBrightnessSide(asHudSide(value, DEFAULT_BRIGHTNESS_SIDE)),
 			defaultValue: DEFAULT_BRIGHTNESS_SIDE
+		},
+		[HUD_LAYOUT_KEY]: {
+			set: (value) => setHudShape(parseHudLayout(value)),
+			defaultValue: null
+		},
+		[HUD_METER_KEY]: {
+			set: (value) => setHudMeter(parseHudMeter(value)),
+			defaultValue: null
+		},
+		[HUD_EDGE_KEY]: {
+			set: (value) => setCapsuleEdge(parseHudEdge(value)),
+			defaultValue: null
 		},
 		"bloom-scale": {
 			set: (value) => setScale(parseBloomScale(value)),
@@ -1185,6 +1290,18 @@ function OverlayApp() {
 		[clearHideTimer, resetVolumeHide]
 	);
 
+	// The mixer from the Island: the card comes out with it open. It waits for the
+	// pointer, which is still on the Island, as long as for one that stopped.
+	useEffect(() => {
+		const opened = listen(ISLAND_HUD_MIXER_EVENT, () => {
+			if (splashActiveRef.current) return;
+			showHudNow("volume");
+			handleMixerExpandedChange(true);
+			scheduleHide("volume", PARKED_MS);
+		});
+		return () => void opened.then((stop) => stop());
+	}, [showHudNow, handleMixerExpandedChange, scheduleHide]);
+
 	// Collapse the mixer only after the notch's exit animation finishes (see
 	// onGone on the volume HUD's Presence) so an open panel
 	// retracts as one surface. Splash/update unmount the HUDs without an exit,
@@ -1252,9 +1369,33 @@ function OverlayApp() {
 		const volumeWidth = mixerExpanded ? HUD_CARD_WIDTH + MIXER_MAX_WIDTH : HUD_CARD_WIDTH;
 		sendOverlayRegion([
 			...(screen === "onboarding" ? onboardingRegion : []),
-			...hudHomeZones(width, height, scale, volumeSide, brightnessSide, slotOffsets, volumeWidth),
+			// A card that floats leaves the slots at the sides to what is behind.
+			...(floating
+				? []
+				: hudHomeZones(width, height, scale, volumeSide, brightnessSide, slotOffsets, volumeWidth)),
 			...measureElements([[".hud-card", 24]])
 		]);
+		reportFloating();
+	};
+	// The mouse hook only knows the slots at the sides, and the one rectangle that
+	// the mixer reports: a card that floats says there where it takes the mouse.
+	const floatingRect = useRef("");
+	const reportFloating = () => {
+		const cards = floating ? measureElements([[".hud-card:not([data-leaving])", 0]]) : [];
+		if (!cards.length) {
+			if (floatingRect.current) invoke("clear_volume_mixer_rect").catch(() => {});
+			floatingRect.current = "";
+			return;
+		}
+		const x = Math.min(...cards.map((card) => card.x));
+		const y = Math.min(...cards.map((card) => card.y));
+		const width = Math.max(...cards.map((card) => card.x + card.width)) - x;
+		const height = Math.max(...cards.map((card) => card.y + card.height)) - y;
+		const rect = { x, y, width, height, scale: window.devicePixelRatio };
+		const key = Object.values(rect).join();
+		if (key === floatingRect.current) return;
+		floatingRect.current = key;
+		invoke("set_volume_mixer_rect", rect).catch(() => {});
 	};
 	const sendRegionRef = useRef(sendCurrentRegion);
 	sendRegionRef.current = sendCurrentRegion;
@@ -1281,9 +1422,12 @@ function OverlayApp() {
 		slotOffsets,
 		drawsVolume,
 		drawsBrightness,
+		cardLayout,
+		capsuleEdge,
 		peeking
 	]);
 	useEffect(() => sendOverlayRegion.dispose, [sendOverlayRegion]);
+	const drawing: HudDrawing = { layout: cardLayout, meter: hudMeter, capsuleEdge, scale };
 
 	return (
 		<div className="overlay-container">
@@ -1323,6 +1467,11 @@ function OverlayApp() {
 			{/* Volume / Brightness Overlay */}
 			{(screen === "hud" || screen === "onboarding") && (
 				<div
+					// A card that floats is measured again where it ends.
+					onTransitionEnd={(e) => {
+						if (floating && (e.target as Element).classList.contains("hud-card"))
+							sendRegionRef.current();
+					}}
 					style={{
 						zoom: scale,
 						height: "100%",
@@ -1351,6 +1500,7 @@ function OverlayApp() {
 								onHold={holdVolume}
 								side={volumeSide}
 								offset={slotOffsets.volume}
+								drawing={drawing}
 								leave={leave}
 							/>
 						)}
@@ -1358,6 +1508,7 @@ function OverlayApp() {
 					<Presence show={display.draw.brightness} ms={170}>
 						{(leave) => (
 							<BrightnessHud
+								{...drawing}
 								percent={brightness}
 								onPercent={handleBrightnessChange}
 								onHold={holdBrightness}

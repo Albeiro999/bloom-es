@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { useFlag } from "../hooks/useFlag";
 import { useLyrics } from "../hooks/useLyrics";
 import { lyricIndex } from "../lyrics";
+import { motionReduced } from "../motion";
 import "./LyricLine.css";
 
 export interface LyricLineProps {
@@ -26,7 +27,7 @@ function Verse({ text, sungMs, lastsMs, isPlaying }: VerseProps) {
 	useLayoutEffect(() => {
 		const words = ref.current!;
 		const hidden = words.scrollWidth - words.parentElement!.clientWidth;
-		if (hidden <= 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		if (hidden <= 0 || motionReduced()) return;
 		const animation = words.animate(
 			[{ transform: "none" }, { transform: `translateX(${-hidden - 8}px)` }],
 			{ delay: lastsMs * 0.18, duration: lastsMs * 0.62, easing: "ease-in-out", fill: "both" }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { motionReduced } from "../motion";
 import "./BloomFace.css";
 
 const PETALS =
@@ -10,7 +11,7 @@ export function BloomFace() {
 	const eyes = useRef<SVGGElement>(null);
 	// By hand: an endless CSS animation would work on every frame between blinks.
 	useEffect(() => {
-		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		if (motionReduced()) return;
 		const blink = () => eyes.current!.animate({ transform: ["none", "scaleY(0.08)", "none"] }, 210);
 		const timer = setInterval(blink, 6000);
 		return () => clearInterval(timer);

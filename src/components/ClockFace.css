@@ -1,0 +1,161 @@
+/* The clock faces of the Island's pill: never taller than 24px. */
+.cf {
+	position: relative;
+	display: inline-flex;
+	justify-content: center;
+	max-width: 64px;
+	max-height: 24px;
+	color: var(--ink-primary, var(--bloom-text, white));
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.cf-draw {
+	display: inline-flex;
+	align-items: baseline;
+}
+
+.cf small {
+	margin-left: 3px;
+	color: var(--ink-muted, var(--bloom-text-muted));
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.cf--classic {
+	font-size: 13.5px;
+	font-weight: 600;
+}
+
+.cf--classic small {
+	color: var(--bloom-text-muted);
+}
+
+.cf--bold {
+	font-size: 17px;
+	font-weight: 800;
+	letter-spacing: -0.04em;
+}
+
+.cf--thin {
+	font-size: 16px;
+	font-weight: 250;
+}
+
+.cf--bold small,
+.cf--thin small {
+	margin-left: 2px;
+	font-size: 9px;
+}
+
+.cf--flip .cf-draw,
+.cf--analog .cf-draw,
+.cf--pixel .cf-draw {
+	align-items: center;
+}
+
+.cf--flip .cf-draw {
+	gap: 1px;
+}
+
+.cf--flip small,
+.cf--pixel small {
+	margin-left: 2px;
+	font-size: 8px;
+}
+
+.cf-flap {
+	position: relative;
+	width: 9.5px;
+	height: 18px;
+	perspective: 60px;
+}
+
+.cf-card {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	border-radius: 2.5px;
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+	font-size: 12.5px;
+	font-weight: 700;
+}
+
+.cf-card.is-new {
+	animation: cf-flip 360ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+
+/* The fold across the middle */
+.cf-flap::after {
+	content: "";
+	position: absolute;
+	inset: 50% 0 auto;
+	height: 1px;
+	background: rgba(0, 0, 0, 0.35);
+}
+
+.cf-gap {
+	width: 2px;
+}
+
+@keyframes cf-flip {
+	from {
+		transform: rotateX(-90deg);
+	}
+}
+
+.cf-rim {
+	fill: none;
+	stroke: var(--ink-muted, var(--bloom-text-muted));
+	stroke-width: 0.8;
+}
+
+.cf-mark {
+	stroke: var(--ink-muted, var(--bloom-text-muted));
+	stroke-width: 0.7;
+	stroke-linecap: round;
+}
+
+.cf-hand {
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+}
+
+.cf-hand--hour {
+	stroke-width: 1.8;
+}
+
+.cf-pin {
+	fill: var(--accent, #007aff);
+}
+
+.cf--words {
+	max-width: 92px;
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.05;
+	text-align: center;
+	white-space: normal;
+}
+
+.cf--words .cf-draw {
+	align-items: center;
+}
+
+.cf-phrase {
+	display: inline-block;
+	text-wrap: balance;
+}
+
+.cf-phrase::first-letter {
+	text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cf-card.is-new {
+		animation: none;
+	}
+}
