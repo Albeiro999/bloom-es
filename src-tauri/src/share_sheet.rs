@@ -118,8 +118,11 @@ mod tests {
     #[test]
     fn files_and_folders_can_be_shared() {
         let folder = std::env::temp_dir().join(format!("bloom-share-{}", std::process::id()));
-        let file = folder.join("nota ñ.txt");
         std::fs::create_dir_all(&folder).unwrap();
+        // The temporary folder may come with a short name (`RUNNER~1`).
+        let folder = std::fs::canonicalize(&folder).unwrap();
+        let folder = std::path::PathBuf::from(folder.to_string_lossy().replace(r"\\?\", ""));
+        let file = folder.join("nota ñ.txt");
         std::fs::write(&file, "x").unwrap();
         let paths = [&file, &folder].map(|path| path.to_string_lossy().into_owned());
         let found = std::thread::spawn({

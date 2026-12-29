@@ -434,8 +434,20 @@ mod tests {
         let server = Server::new(&name).unwrap();
         // Nobody can pass for Bloom while it runs.
         assert!(Server::new(&name).is_err());
-        let rules = unsafe {
-            let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        let written = |descriptor| unsafe {
+            let mut text = PWSTR::null();
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor,
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut text,
+                None,
+            )
+            .unwrap();
+            text.to_string().unwrap()
+        };
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        unsafe {
             GetSecurityInfo(
                 server.0,
                 SE_KERNEL_OBJECT,
@@ -448,18 +460,21 @@ mod tests {
             )
             .ok()
             .unwrap();
-            let mut text = PWSTR::null();
-            ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                descriptor,
+        }
+        let rules = written(descriptor);
+        // Windows shortens some accounts (the built-in administrator is `LA`), so
+        // what is expected goes through the same writing.
+        let expected = only_this_user().unwrap().replace(";GA;", ";FA;");
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                &HSTRING::from(expected),
                 SDDL_REVISION_1,
-                DACL_SECURITY_INFORMATION,
-                &mut text,
+                &mut descriptor,
                 None,
             )
             .unwrap();
-            text.to_string().unwrap()
-        };
-        assert_eq!(rules, only_this_user().unwrap().replace(";GA;", ";FA;"));
+        }
+        assert_eq!(rules, written(descriptor));
     }
 
     #[test]
