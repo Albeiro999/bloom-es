@@ -12,6 +12,7 @@ import {
 	Ellipsis,
 	FolderOpen,
 	Globe,
+	Languages,
 	PanelTop,
 	PencilLine,
 	QrCode,
@@ -20,6 +21,7 @@ import {
 	Shield,
 	Smile,
 	SquarePlus,
+	SquareTerminal,
 	TextQuote,
 	Trash2,
 	X,
@@ -31,6 +33,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	type CSSProperties,
 	type KeyboardEvent,
 	type MouseEvent
 } from "react";
@@ -67,17 +70,26 @@ import { remember, type Range, type SearchHistory } from "../search/rank";
 import {
 	actionRows,
 	buildRows,
+	everythingFile,
+	outputRow,
 	PROCESS_QUERY,
 	recentPrograms,
 	SNAP_QUERY,
 	suggestions,
 	type Action,
 	type Bookmark,
+	type EverythingHit,
 	type FileHit,
 	type Row,
 	type SearchData,
 	type TopProcess
 } from "../search/results";
+import {
+	outcomeOf,
+	SCRIPTS_KEY,
+	type ScriptCommand,
+	type ScriptRunResult
+} from "../search/scripts";
 import {
 	dropSnippet,
 	fillSnippet,
@@ -99,6 +111,7 @@ import {
 	type ActionId,
 	type PanelId
 } from "../search/sources";
+import { readTranslator, translate } from "../search/translate";
 import { parseShortcuts, SHORTCUTS_KEY } from "../search/webShortcuts";
 import { ShelfTypeIcon } from "./ShelfTypeIcon";
 import "./Launcher.css";
@@ -229,6 +242,23 @@ async function openProgram(app: AppInfo) {
 	return invoke("open_app", { appName: app.path });
 }
 
+/** With Everything (B-81) when it is wanted, there and finds something; if not, with
+ * Bloom's own index. */
+async function findFiles(query: string, everything: boolean): Promise<FileHit[]> {
+	const args = { query, limit: FILE_LIMIT };
+	const found = everything ? await list<EverythingHit>("search_everything", args) : [];
+	return found.length ? found.map(everythingFile) : list<FileHit>("search_files", args);
+}
+
+const BADGE: CSSProperties = {
+	marginRight: 6,
+	padding: "0 5px",
+	borderRadius: 5,
+	background: "color-mix(in srgb, var(--bloom-text, white) 14%, transparent)",
+	color: "var(--bloom-text, white)",
+	fontWeight: 600
+};
+
 /** The title with the letters that match lit up. */
 function Title({ text, ranges }: { text: string; ranges: Range[] }) {
 	const parts = ranges.map(([start, end], i) => (
@@ -263,6 +293,8 @@ const KIND_ICONS: Partial<Record<Action["kind"], LucideIcon>> = {
 	none: AppWindow,
 	qr: QrCode,
 	rates: RefreshCw,
+	script: SquareTerminal,
+	translate: Languages,
 	window: AppWindow
 };
 const PANEL_ICONS: Partial<Record<PanelId, LucideIcon>> = { calendar: CalendarDays };
@@ -310,6 +342,10 @@ export function Launcher(props: LauncherProps) {
 	const [digest, setDigest] = useState<{ text: string; hex: string }>();
 	const [rates, setRates] = useState(savedRates);
 	const [snippets, setSnippets] = useState<Snippet[]>([]);
+	const [translator, setTranslator] = useState<SearchData["translator"]>(null);
+	const [translation, setTranslation] = useState<SearchData["translation"]>();
+	/** What the last script wrote, instead of the list until something else is typed. */
+	const [output, setOutput] = useState<{ script: ScriptCommand; text: string }>();
 	const [saved, setSaved] = useState<{ clips: ClipEntry[]; recentEmoji: string[] }>({
 		clips: [],
 		recentEmoji: []
@@ -347,6 +383,9 @@ export function Launcher(props: LauncherProps) {
 	/** Something was opened or saved: a second Enter must not do it again. */
 	const done = useRef(false);
 	const closing = useRef(0);
+	/** Goes up each time it opens and with what is typed: an answer that was asked for before
+	 * that has nowhere to be shown. */
+	const turn = useRef(0);
 
 	const close = useRef((restore: boolean) => {
 		if (closed.current) return;
@@ -362,10 +401,13 @@ export function Launcher(props: LauncherProps) {
 		if (!present) return;
 		closed.current = false;
 		done.current = false;
+		turn.current++;
 		setText("");
 		setChosen(null);
 		setOpened(null);
 		setNotice(null);
+		setOutput(undefined);
+		setTranslator(readTranslator((key) => localStorage.getItem(key)));
 		setSnippets(parseSnippets(localStorage.getItem(SNIPPETS_KEY)));
 		setSaved({ clips: savedClips(), recentEmoji: readRecent() });
 		const load = () => {
@@ -408,6 +450,18 @@ export function Launcher(props: LauncherProps) {
 		};
 	}, [present, bookmarksOn]);
 
+	const scriptsOn = useFlag(SCRIPTS_KEY);
+	const [scripts, setScripts] = useState<ScriptCommand[]>([]);
+	useEffect(() => {
+		if (!present || !scriptsOn) return;
+		let current = true;
+		void list<ScriptCommand>("list_script_commands").then((all) => current && setScripts(all));
+		return () => {
+			current = false;
+		};
+	}, [present, scriptsOn]);
+
+	const everything = useFlag("bloom-search-everything");
 	const query = text.trim();
 	const killing = PROCESS_QUERY.test(query);
 	const [processes, setProcesses] = useState<TopProcess[]>();
@@ -455,14 +509,14 @@ export function Launcher(props: LauncherProps) {
 		if (!wantsFiles || !present) return;
 		let current = true;
 		const timer = window.setTimeout(async () => {
-			const files = await list<FileHit>("search_files", { query, limit: FILE_LIMIT });
+			const files = await findFiles(query, everything);
 			if (current) setFound({ query, files });
 		}, FILE_DELAY_MS);
 		return () => {
 			current = false;
 			window.clearTimeout(timer);
 		};
-	}, [query, wantsFiles, present, reads]);
+	}, [query, wantsFiles, present, reads, everything]);
 
 	useEffect(() => {
 		if (!wantsEmoji || emoji) return;
@@ -543,7 +597,10 @@ export function Launcher(props: LauncherProps) {
 			rates,
 			digest,
 			processes,
-			bookmarks: bookmarksOn ? bookmarks : []
+			bookmarks: bookmarksOn ? bookmarks : [],
+			scripts: scriptsOn ? scripts : [],
+			translator,
+			translation
 		};
 		return query ? buildRows(data) : [...recentPrograms(data), ...suggestions()];
 	}, [
@@ -562,10 +619,17 @@ export function Launcher(props: LauncherProps) {
 		digest,
 		processes,
 		bookmarks,
-		bookmarksOn
+		bookmarksOn,
+		scripts,
+		scriptsOn,
+		translator,
+		translation
 	]);
 	const owner = results.find((row) => row.id === opened && row.actions?.length);
-	const rows = useMemo(() => (owner ? actionRows(owner) : results), [owner, results]);
+	const rows = useMemo(
+		() => (owner ? actionRows(owner) : output ? [outputRow(output.script, output.text)] : results),
+		[owner, output, results]
+	);
 	/** Rows one below the other, and not the programs shown before typing. */
 	const listed = query !== "" || !!owner;
 
@@ -603,11 +667,13 @@ export function Launcher(props: LauncherProps) {
 
 	const enterWaits = useRef(false);
 	const write = (value: string) => {
+		turn.current++;
 		enterWaits.current = false;
 		setText(value);
 		setChosen(null);
 		setOpened(null);
 		setNotice(null);
+		setOutput(undefined);
 		box.current?.scrollTo(0, 0);
 	};
 
@@ -693,7 +759,7 @@ export function Launcher(props: LauncherProps) {
 			if (performance.now() - askedAt.current < 500) return;
 		}
 		const { id } = owner ?? row;
-		if (/^(?:app|action|page|panel|file):/.test(id) && !row.danger) {
+		if (/^(?:app|action|page|panel|file|script):/.test(id) && !row.danger) {
 			localStorage.setItem(HISTORY_KEY, JSON.stringify(remember(readHistory(), id)));
 		}
 		const say = (word: string) => {
@@ -748,6 +814,47 @@ export function Launcher(props: LauncherProps) {
 					invoke("snap_window", { hwnd, preset }).then(() =>
 						invoke("focus_window", { hwnd, toggle: false })
 					)
+				);
+				break;
+			}
+			case "script": {
+				if (notice?.id === row.id && notice.text === t("platform6b.search.scriptRunning")) break;
+				const { script, arg = null } = action;
+				const mine = turn.current;
+				const here = () => mine === turn.current;
+				setNotice({ id: row.id, text: t("platform6b.search.scriptRunning") });
+				invoke<ScriptRunResult>("run_script_command", { id: script.id, arg }).then(
+					(result) => {
+						const after = outcomeOf(script.mode, result);
+						if (after.kind === "copy") {
+							// Also with the search closed: it is what the script is for.
+							writeText(after.text).then(
+								() => here() && say(t("notch.search.copied")),
+								(e) => here() && failed(e)
+							);
+						} else if (!here()) return;
+						else if (after.kind === "close") close(true);
+						else if (after.kind === "show") setOutput({ script, text: after.text });
+						else {
+							const ended = t("platform6b.search.scriptFailed", { code: after.code });
+							setNotice({ id: row.id, text: [ended, after.text].filter(Boolean).join(" · ") });
+						}
+					},
+					(e) => here() && failed(e)
+				);
+				break;
+			}
+			case "translate": {
+				if (!translator || notice?.text === t("platform6b.search.translating")) break;
+				const { to, text } = action;
+				const mine = turn.current;
+				setNotice({ id: row.id, text: t("platform6b.search.translating") });
+				translate(action, translator).then(
+					(result) => {
+						setTranslation({ to, text, result });
+						if (mine === turn.current) setNotice(null);
+					},
+					(e) => mine === turn.current && failed(e)
 				);
 				break;
 			}
@@ -879,7 +986,8 @@ export function Launcher(props: LauncherProps) {
 	useEffect(() => {
 		if (waiting || !enterWaits.current) return;
 		enterWaits.current = false;
-		run(current);
+		// It was not in sight when Enter was pressed: a script is only run by who sees it.
+		if (current.action.kind !== "script") run(current);
 	}, [waiting]);
 
 	// The rest of the name that is being typed. The right arrow writes it.
@@ -1072,6 +1180,7 @@ export function Launcher(props: LauncherProps) {
 										<Title text={row.title} ranges={row.ranges} />
 									</span>
 									<span className={`launcher-sub${said ? " is-error" : ""}`}>
+										{row.badge && !said && <span style={BADGE}>{row.badge}</span>}
 										{said ?? row.subtitle}
 									</span>
 								</span>

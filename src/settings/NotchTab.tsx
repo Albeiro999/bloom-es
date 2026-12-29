@@ -1,18 +1,22 @@
-import { memo, useEffect, useId, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
 	Activity,
 	AudioLines,
 	Bell,
+	Bot,
 	Calendar,
 	Clock,
 	Clock10,
 	CloudRain,
 	CloudSun,
+	Download,
 	Eye,
 	FileCog,
+	Gamepad2,
 	Grid3x3,
 	Headphones,
 	Image as Picture,
+	LayoutPanelTop,
 	LocateFixed,
 	MapPin,
 	MessageSquare,
@@ -32,11 +36,13 @@ import {
 	Sunrise,
 	SunSnow,
 	Vibrate,
+	Video,
 	Webcam,
 	WifiOff,
 	Wind,
 	X
 } from "lucide-react";
+import { isCardId } from "../bloomCardSchema";
 import { CLOCK_FACE_KEY, CLOCK_FACES, ClockFace, parseClockFace } from "../components/ClockFace";
 import { VISUALIZER_KEY, VISUALIZERS } from "../components/MusicVisualizer";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
@@ -44,8 +50,19 @@ import { setSettingValue, setSettingValues } from "../hooks/useSettingStore";
 import { findMyCity, useIpCity } from "../hooks/useWeather";
 import { NOTICES, type NoticeId } from "../focusMode";
 import { WIND_LABELS } from "../regional";
-import { t, useTranslation } from "../i18n";
+import { t, tCount, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
+import {
+	MAX_WIDGETS,
+	PANEL_WIDGETS,
+	parseWidgets,
+	pinWidget,
+	saveWidgets,
+	unpinWidget,
+	WIDGETS_KEY,
+	type DesktopWidgetPlacement,
+	type WidgetKind
+} from "../Widgets.layout";
 import { CALENDARS } from "../worldClocks";
 import { CalendarSources } from "./CalendarSources";
 import { ControlButtons } from "./ControlButtons";
@@ -60,6 +77,7 @@ import {
 	StoredSelect,
 	StoredSwitch,
 	Tiles,
+	useJob,
 	useStored,
 	useStoredOn
 } from "./storeControls";
@@ -67,6 +85,103 @@ import { MAX_CONTROL_BUTTONS } from "./types";
 import type { ExtraKey, NotchPanelChoice, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
+
+/** What rests on the desktop: the panels of the Island, and the cards of other programs. */
+function DesktopWidgetsRow() {
+	const widgets = parseWidgets(useStored(WIDGETS_KEY));
+	const { busy, run, note } = useJob();
+	const [cardId, setCardId] = useState("");
+	const full = widgets.length >= MAX_WIDGETS;
+	const save = (next: DesktopWidgetPlacement[]) =>
+		run("platform6b.widgets.failed", () => saveWidgets(next));
+	const pin = (kind: WidgetKind, card?: string) =>
+		save(pinWidget(widgets, kind, { width: screen.availWidth, height: screen.availHeight }, card));
+	const addCard = (e: FormEvent) => {
+		e.preventDefault();
+		void pin("card", cardId.trim()).then(() => setCardId(""));
+	};
+	return (
+		<SettingRow
+			previewId="desktop-widgets"
+			icon={LayoutPanelTop}
+			label={t("platform6b.rows.desktop-widgets.title")}
+			desc={
+				widgets.length
+					? tCount("platform6b.widgets.count", widgets.length)
+					: t("platform6b.rows.desktop-widgets.desc")
+			}
+			more={
+				<>
+					{PANEL_WIDGETS.map((kind) => {
+						const on = widgets.some((one) => one.id === kind);
+						return (
+							<SettingRow key={kind} label={t(`platform6b.widgets.kind.${kind}`)}>
+								<Switch
+									checked={on}
+									disabled={busy || (full && !on)}
+									onChange={() => void (on ? save(unpinWidget(widgets, kind)) : pin(kind))}
+								/>
+							</SettingRow>
+						);
+					})}
+					{widgets.map(({ id, card_id }) => {
+						if (!card_id) return null;
+						const name = t("platform6b.widgets.card", { id: card_id });
+						return (
+							<div key={id} className="setting-block">
+								<div className="extra-folder-row">
+									<span className="extra-folder-name">{name}</span>
+									<button
+										type="button"
+										className="extra-folder-remove"
+										disabled={busy}
+										aria-label={t("platform6b.widgets.remove", { name })}
+										title={t("platform6b.widgets.remove", { name })}
+										onClick={() => void save(unpinWidget(widgets, id))}
+									>
+										<X size={14} strokeWidth={2} aria-hidden="true" />
+									</button>
+								</div>
+							</div>
+						);
+					})}
+					<form className="setting-block" onSubmit={addCard}>
+						<input
+							type="text"
+							className="settings-input"
+							autoComplete="off"
+							spellCheck={false}
+							placeholder={t("platform6b.widgets.addCard")}
+							aria-label={t("platform6b.widgets.addCard")}
+							value={cardId}
+							onChange={(e) => setCardId(e.target.value)}
+						/>
+						<button
+							type="submit"
+							className="settings-button"
+							disabled={busy || full || !isCardId(cardId.trim())}
+						>
+							{t("platform6b.widgets.add")}
+						</button>
+					</form>
+					<p className="setting-note">{t("platform6b.widgets.cardHint")}</p>
+					{note}
+				</>
+			}
+		>
+			{widgets.length > 0 && (
+				<button
+					type="button"
+					className="settings-button"
+					disabled={busy}
+					onClick={() => void save([])}
+				>
+					{t("platform6b.widgets.clear")}
+				</button>
+			)}
+		</SettingRow>
+	);
+}
 
 const GLOW_LABEL_KEYS = {
 	album: "settings.notch.glowAlbum",
@@ -508,6 +623,47 @@ export const NotchTab = memo(function NotchTab({ settings }: { settings: Setting
 				</OwnRow>
 				<PrivacyIgnored />
 				<ClipboardImagesRow />
+			</div>
+
+			<h2 className="setting-group-label">{t("platform6b.groups.live")}</h2>
+			<div className="setting-group">
+				<SettingRow
+					previewId="live-obs"
+					icon={Video}
+					label={t("platform6b.rows.live-obs.title")}
+					desc={t("platform6b.rows.live-obs.desc")}
+				>
+					<StoredSwitch name="bloom-live-obs" />
+				</SettingRow>
+				<SettingRow
+					previewId="live-steam"
+					icon={Gamepad2}
+					label={t("platform6b.rows.live-steam.title")}
+					desc={t("platform6b.rows.live-steam.desc")}
+				>
+					<StoredSwitch name="bloom-live-steam" />
+				</SettingRow>
+				<SettingRow
+					previewId="live-qbit"
+					icon={Download}
+					label={t("platform6b.rows.live-qbit.title")}
+					desc={t("platform6b.rows.live-qbit.desc")}
+				>
+					<StoredSwitch name="bloom-live-qbit" />
+				</SettingRow>
+				<SettingRow
+					previewId="agent-interactive"
+					icon={Bot}
+					label={t("platform6b.rows.agent-interactive.title")}
+					desc={t("platform6b.rows.agent-interactive.desc")}
+				>
+					<StoredSwitch name="bloom-agent-interactive" />
+				</SettingRow>
+			</div>
+
+			<h2 className="setting-group-label">{t("platform6b.groups.desktop")}</h2>
+			<div className="setting-group">
+				<DesktopWidgetsRow />
 			</div>
 
 			<h2 className="setting-group-label">{t("ui.notchTab.panels")}</h2>

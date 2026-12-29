@@ -12,9 +12,17 @@ import { calculate, convertUnits, plain } from "./math";
 import { proAnswer, type ProAnswer, type ProContext } from "./proCalc";
 import { windowTitle } from "./programs";
 import { habit, keywordScore, match, type Range, type SearchHistory } from "./rank";
+import { findScript, type ScriptCommand } from "./scripts";
 import { draftSnippet, editSnippet, findSnippets, snippetQuery, type Snippet } from "./snippets";
 import { siteAddress, webSearch, type ActionId, type PanelId } from "./sources";
 import { askedWithoutTime, parseTimer } from "./time";
+import {
+	languageName,
+	translateQuery,
+	TRANSLATOR_NAMES,
+	type ToTranslate,
+	type TranslatorConfig
+} from "./translate";
 import { findShortcut, type WebShortcut } from "./webShortcuts";
 
 export interface FileHit {
@@ -25,6 +33,21 @@ export interface FileHit {
 	/** Unix ms; 0 when unknown. */
 	modified: number;
 }
+
+/** What `search_everything` answers with. */
+export interface EverythingHit {
+	name: string;
+	path: string;
+	is_dir: boolean;
+}
+
+export const everythingFile = ({ name, path, is_dir }: EverythingHit): FileHit => ({
+	name,
+	path,
+	folder: path.replace(/\\[^\\]*$/, ""),
+	is_dir,
+	modified: 0
+});
 
 /** A page of Windows Settings or a quick action, with its translated name. */
 export interface Named {
@@ -109,6 +132,10 @@ export type Action =
 	/** Enter shows the row's own actions. */
 	| { kind: "choose"; app: AppInfo }
 	| { kind: "qr"; text: string }
+	/** Runs a file of the user's: only with Enter or a click on its own row. */
+	| { kind: "script"; script: ScriptCommand; arg?: string }
+	/** Sends the text to the translator that was chosen. */
+	| ({ kind: "translate" } & ToTranslate)
 	/** A row that only says something. */
 	| { kind: "none" };
 
@@ -139,6 +166,8 @@ export interface Row {
 	danger?: boolean;
 	/** An emoji or a symbol drawn as the icon. */
 	glyph?: string;
+	/** What it is, before what it says: a program of Windows is not a script. */
+	badge?: string;
 	/** Of the direct answer: what it is about, and the color it shows. */
 	about?: ProAnswer["kind"] | "currency";
 	swatch?: string;
@@ -173,6 +202,11 @@ export interface SearchData {
 	/** Undefined until the first list arrives. */
 	processes?: TopProcess[];
 	bookmarks?: Bookmark[];
+	scripts?: ScriptCommand[];
+	/** Null when it is off. */
+	translator?: TranslatorConfig | null;
+	/** The last one that came back. */
+	translation?: ToTranslate & { result: string };
 }
 
 const STRONG = 0.6;
@@ -185,6 +219,7 @@ const LIMITS = {
 	page: 5,
 	snippet: 3,
 	bookmark: 4,
+	script: 4,
 	clip: 3,
 	asked: 12
 };
@@ -690,6 +725,68 @@ function bookmarkRows(d: SearchData, query: string): Row[] {
 		.map(({ row }) => row);
 }
 
+/** "tr en hola": first what would be sent, and once it was, what came back. */
+function translateRow(d: SearchData, query: string): Row | null {
+	const asked = d.translator ? translateQuery(query) : null;
+	if (!d.translator || !asked) return null;
+	const { to, text } = asked;
+	const language = languageName(to, d.locale);
+	const provider = TRANSLATOR_NAMES[d.translator.provider];
+	const base = { id: "translate", ranges: [], strong: true };
+	const subtitle = t("platform6b.search.translateTo", { language, provider });
+	if (!d.translator.ready) {
+		return {
+			...base,
+			title: t("platform6b.search.translateSetup"),
+			subtitle: provider,
+			action: { kind: "command", id: "bloomSettings" }
+		};
+	}
+	const { translation: last } = d;
+	if (last?.to !== to || last.text !== text) {
+		const verb = t("platform6b.search.translate");
+		return { ...base, verb, title: text, subtitle, action: { kind: "translate", to, text } };
+	}
+	const copy: Action = { kind: "copy", text: last.result };
+	return {
+		...base,
+		verb: t("notch.search.copy"),
+		title: last.result,
+		subtitle,
+		action: copy,
+		actions: [
+			act("copy", t("notch.search.copy"), copy),
+			act("paste", t("searchPro.do.paste"), { kind: "paste", text: last.result })
+		]
+	};
+}
+
+function scriptRow(script: ScriptCommand, ranges: Range[], arg?: string): Row {
+	const { id, title, filename, arg1 } = script;
+	// Without what it asks for, Enter leaves its name written to go on.
+	const asks = arg1 && !arg;
+	return {
+		id: `script:${id}`,
+		title: arg ? `${title}: ${arg}` : title,
+		ranges,
+		badge: t("platform6b.search.script"),
+		subtitle: asks ? t("platform6b.search.scriptAsks", { what: arg1 }) : filename,
+		action: asks ? { kind: "fill", text: `${title} ` } : { kind: "script", script, arg },
+		strong: true
+	};
+}
+
+/** What a script wrote, to read it. */
+export const outputRow = (script: ScriptCommand, output: string): Row => ({
+	id: "script-output",
+	verb: t("notch.search.copy"),
+	title: oneLine(output),
+	ranges: [],
+	subtitle: script.title,
+	action: { kind: "copy", text: output },
+	strong: true
+});
+
 export function buildRows(d: SearchData): Row[] {
 	const query = d.query.trim();
 	const processes = PROCESS_QUERY.exec(query);
@@ -785,6 +882,16 @@ export function buildRows(d: SearchData): Row[] {
 		)
 	);
 
+	add(
+		LIMITS.script,
+		(d.scripts ?? []).flatMap((one) => {
+			const hit = findScript(query, one);
+			if (!hit) return [];
+			const row = scriptRow(one, hit.ranges, hit.arg);
+			return { row, score: hit.score * 0.95 + used(row.id) };
+		})
+	);
+
 	const rows = found.sort(best).map(({ row }) => row);
 	const strong = rows.filter((row) => row.strong);
 	const files = d.files
@@ -834,6 +941,8 @@ export function buildRows(d: SearchData): Row[] {
 	const webRow = web("web", (typed) => t("notch.search.web", { query: typed }), engine, url);
 	const emoji = emojiQuery(query);
 	if (emoji !== null) return [...emojiRows(d, emoji), webRow];
+	const translated = translateRow(d, query);
+	if (translated) return [translated, webRow];
 
 	const words = /^cb\s+(\S.*)$/i.exec(query)?.[1];
 	const clips = searchEntries(query.length > 1 ? (d.clips ?? []) : [], words ?? query)

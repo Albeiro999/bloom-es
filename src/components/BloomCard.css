@@ -1,0 +1,167 @@
+/* A Bloom Card, drawn with the tokens of the theme. */
+.bloom-card,
+.bloom-card-broken {
+	--card-good: #8ee0c4;
+	--card-warn: #e9b873;
+	--card-bad: #ef9292;
+	margin: 0;
+	color: var(--bloom-text, white);
+	font-family: var(--bloom-font, inherit);
+	font-size: 12px;
+}
+.bloom-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.bloom-card-broken {
+	color: var(--bloom-text-muted, #999);
+}
+.bloom-card-title {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+}
+.bloom-card-text {
+	margin: 0;
+}
+.bloom-card-text.size-small {
+	font-size: 10.5px;
+}
+.bloom-card-text.size-large {
+	font-size: 16px;
+	font-weight: 600;
+}
+.bloom-card-text.is-muted,
+.bloom-card-label {
+	color: var(--bloom-text-muted, #999);
+}
+.bloom-card-label {
+	font-size: 10.5px;
+}
+.bloom-card-metric,
+.bloom-card-bar,
+.bloom-card-spark {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+.bloom-card-value {
+	font-size: 22px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+.bloom-card-value small {
+	margin-left: 3px;
+	font-size: 11px;
+	font-weight: 500;
+}
+.bloom-card-metric.tone-good .bloom-card-value {
+	color: var(--card-good);
+}
+.bloom-card-metric.tone-warn .bloom-card-value {
+	color: var(--card-warn);
+}
+.bloom-card-metric.tone-bad .bloom-card-value {
+	color: var(--card-bad);
+}
+.bloom-card-track {
+	height: 5px;
+	border-radius: 999px;
+	background: var(--bloom-group-bg, rgba(128, 128, 128, 0.18));
+	overflow: hidden;
+}
+.bloom-card-track > div {
+	height: 100%;
+	background: var(--card-accent, var(--bloom-accent, #8ab4f8));
+	transform-origin: left;
+	transition: transform 0.3s ease;
+}
+.bloom-card-bar.tone-good .bloom-card-track > div {
+	background: var(--card-good);
+}
+.bloom-card-bar.tone-warn .bloom-card-track > div {
+	background: var(--card-warn);
+}
+.bloom-card-bar.tone-bad .bloom-card-track > div {
+	background: var(--card-bad);
+}
+.bloom-card-spark svg {
+	display: block;
+	width: 100%;
+	height: 32px;
+}
+.bloom-card-spark polyline {
+	fill: none;
+	stroke: var(--card-accent, var(--bloom-accent, #8ab4f8));
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+.bloom-card-badge {
+	align-self: flex-start;
+	padding: 2px 8px;
+	border: 1px solid var(--bloom-border, rgba(128, 128, 128, 0.3));
+	border-radius: 999px;
+	background: var(--bloom-group-bg, rgba(128, 128, 128, 0.12));
+	font-size: 10.5px;
+	font-weight: 600;
+}
+.bloom-card-badge.tone-good {
+	color: var(--card-good);
+}
+.bloom-card-badge.tone-warn {
+	color: var(--card-warn);
+}
+.bloom-card-badge.tone-bad {
+	color: var(--card-bad);
+}
+.bloom-card-list {
+	display: flex;
+	gap: 6px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.bloom-card-list.is-column {
+	flex-direction: column;
+}
+.bloom-card-list.is-row {
+	flex-flow: row wrap;
+	align-items: flex-end;
+}
+.bloom-card-list > li {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.bloom-card-list.is-row > li {
+	flex: 0 1 auto;
+}
+.bloom-card-list.is-row > li:has(.bloom-card-bar, .bloom-card-spark) {
+	flex: 1 1 90px;
+}
+.light-mode .bloom-card {
+	--card-good: #147a63;
+	--card-warn: #8a5a12;
+	--card-bad: #a33a3a;
+}
+@media (prefers-reduced-motion: reduce) {
+	.bloom-card-track > div {
+		transition: none;
+	}
+}
+@media (forced-colors: active) {
+	.bloom-card-track {
+		border: 1px solid CanvasText;
+	}
+	.bloom-card-track > div {
+		background: Highlight !important;
+	}
+	.bloom-card-spark polyline {
+		stroke: CanvasText;
+	}
+}
