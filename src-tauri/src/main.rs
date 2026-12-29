@@ -24,6 +24,7 @@ mod dock_extras;
 mod dwm_thumb;
 mod errors;
 mod geometry;
+mod hud_service;
 mod i18n;
 mod icon_packs;
 mod jack;
@@ -65,6 +66,7 @@ mod weather;
 mod wifi;
 mod window_region;
 mod window_snap;
+mod window_tracker;
 mod workspaces;
 
 use std::sync::atomic::Ordering;
