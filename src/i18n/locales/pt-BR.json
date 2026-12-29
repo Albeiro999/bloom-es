@@ -1,1 +1,2725 @@
-{}
+{
+  "common": {
+    "cancel": "Cancelar",
+    "dismiss": "Dispensar",
+    "learnMore": "Saiba mais",
+    "remove": "Remover",
+    "swapSide": "Trocar de lado",
+    "left": "Esquerda",
+    "right": "Direita",
+    "dropHere": "Solte aqui",
+    "behavior": {
+      "fixed": "Fixo",
+      "smart": "Inteligente",
+      "peek": "Na borda"
+    },
+    "mediaLayout": {
+      "classic": "Clássico",
+      "compact": "Compacto"
+    },
+    "moveEarlier": "Mover para antes",
+    "moveLater": "Mover para depois"
+  },
+  "settings": {
+    "title": "Configurações",
+    "closeTitle": "Fechar Configurações",
+    "tabs": {
+      "general": "Geral",
+      "appearance": "Aparência",
+      "notch": "Ilha",
+      "dock": "Dock",
+      "overlays": "Volume e brilho",
+      "about": "Sobre",
+      "whatsnew": "Novidades",
+      "tools": "Ferramentas"
+    },
+    "groups": {
+      "theme": "Tema",
+      "display": "Tela",
+      "notch": "Ilha",
+      "weather": "Clima",
+      "updates": "Atualizações de software",
+      "data": "Dados"
+    },
+    "general": {
+      "language": "Idioma",
+      "languageDesc": "O idioma em que o Bloom aparece",
+      "languageSystem": "O mesmo do Windows",
+      "languagePartial": "Traduzidos em parte",
+      "languageMissing": "{{percent}}% traduzido até agora; o resto aparece em inglês.",
+      "languageHelp": "Ajude a traduzir o Bloom",
+      "launchAtLogin": "Abrir ao entrar",
+      "launchAtLoginDesc": "O Bloom inicia junto com o Windows",
+      "updateIndicator": "Aviso de nova versão",
+      "updateIndicatorDesc": "Um ponto verde ao lado do relógio quando há atualização",
+      "time24h": "Formato de 24 horas",
+      "time24hDesc": "18:30 em vez de 6:30 PM",
+      "lowBattery": "Alerta de bateria fraca",
+      "reset": "Restaurar padrões",
+      "resetDesc": "Volta todos os ajustes ao original e reinicia o Bloom",
+      "restart": "Reiniciar o Bloom",
+      "restartDesc": "Fecha o Bloom e abre de novo",
+      "quit": "Encerrar o Bloom",
+      "quitDesc": "Fecha o Bloom e traz de volta a barra de tarefas do Windows",
+      "profiles": "Perfis automáticos",
+      "profilesEmpty": "Nenhum perfil ainda. Deixe o Bloom do seu jeito e salve abaixo.",
+      "profilesName": "Nome do perfil",
+      "profilesSaveFailed": "Não foi possível salvar o perfil: {{error}}",
+      "profilesActive": "Ativo",
+      "profilesNormal": "Normal",
+      "profilesDelete": "Excluir perfil",
+      "profilesRuleApp": "App",
+      "profilesRuleFrom": "Das",
+      "profilesRuleTo": "Às",
+      "profilesRuleRemove": "Remover regra",
+      "hideFromCapture": "Ocultar o Bloom ao compartilhar a tela",
+      "hideFromCaptureDesc": "Os outros não o veem, e suas próprias capturas também não. Não é uma proteção total",
+      "hideFromCaptureFailed": "O Windows não conseguiu ocultar o Bloom.",
+      "batterySaver": "Pegar leve na economia de energia",
+      "batterySaverDesc": "O Bloom faz menos enquanto o Windows economiza bateria",
+      "setupFailed": "Não foi possível abrir as boas-vindas. Tente de novo.",
+      "tryAgain": "Tente de novo daqui a pouco."
+    },
+    "appearance": {
+      "animatedAurora": "Aurora",
+      "animatedPulse": "Pulso"
+    },
+    "displays": {
+      "showOn": "Telas",
+      "primaryDisplay": "Só a principal",
+      "allDisplays": "Todas",
+      "selectedDisplays": "As que você escolher",
+      "displayName": "Tela {{number}}",
+      "primaryBadge": "principal",
+      "selectedHint": "Escolha pelo menos uma. Até lá, aparece na tela principal.",
+      "notchDescription": "Onde a Ilha aparece",
+      "dockDescription": "Onde o Dock aparece"
+    },
+    "dock": {
+      "enabled": "Dock do Bloom",
+      "enabledDesc": "Ocupa o lugar da barra de tarefas do Windows, que volta quando você desativa",
+      "behavior": "Quando mostrar",
+      "previews": "Prévias de janelas",
+      "previewsDesc": "Miniaturas das janelas de um app ao passar o ponteiro",
+      "showHiddenIcons": "Ícones ocultos da bandeja",
+      "showHiddenIconsDesc": "Adiciona um botão ao Dock; os apps em segundo plano não fixados vão para lá",
+      "iconOnly": "Só o ícone",
+      "iconOnlyDesc": "Remove o fundo e o espaçamento dos ícones",
+      "iconStyle": "Estilo dos ícones",
+      "iconStyleDesc": "Originais, em preto e branco ou cada app com sua flor Bloom",
+      "iconStyleSystem": "Sistema",
+      "iconStyleMono": "Preto e branco",
+      "iconStyleBloom": "Bloom",
+      "badges": "Contadores de não lidas",
+      "badgesDesc": "Um número vermelho nos apps com mensagens não lidas, como WhatsApp ou Discord",
+      "winNumber": "Atalhos Win + número",
+      "winNumberDesc": "Win + 1 até Win + 9 abrem os apps fixados",
+      "folderStack": "Pastas em leque",
+      "folderStackDesc": "Clique em uma pasta para ver os arquivos mais recentes, ou Ctrl + clique para abri-la no Explorador de Arquivos",
+      "adaptive": "Modo adaptável",
+      "adaptiveDesc": "Um Dock fixo ocupa a largura toda quando há uma janela maximizada",
+      "startIcon": "Ícone do Iniciar",
+      "startIconCustom": "Ícone personalizado",
+      "groups": "Grupos de apps",
+      "groupsDesc": "Vários apps em um só ícone. Você também pode soltar um ícone sobre outro no Dock",
+      "groupName": "Nome do grupo",
+      "groupCreate": "Criar grupo",
+      "groupApps_one": "{{count}} app",
+      "groupApps_other": "{{count}} apps",
+      "groupDelete": "Excluir",
+      "groupSearch": "Buscar apps",
+      "groupEdit": "Editar",
+      "groupSave": "Salvar alterações",
+      "groupCancel": "Cancelar",
+      "groupRemoveApp": "Remover {{name}}",
+      "groupNoResults": "Nenhum app encontrado",
+      "groupLoading": "Carregando apps…",
+      "iconBloom": "Bloom",
+      "iconColorful": "Colorido",
+      "iconGolden": "Dourado",
+      "iconOrange": "Laranja",
+      "iconWindows": "Windows",
+      "driveNotConnected": "{{letter}}: (não conectada)",
+      "iconTone": "Acabamento dos ícones Bloom",
+      "iconTones": {
+        "color": "Colorido",
+        "porcelain": "Porcelana",
+        "night": "Noite",
+        "silver": "Prata"
+      },
+      "perMonitorApps": "Apps por tela",
+      "perMonitorAppsDesc": "Cada Dock mostra os apps abertos na sua tela; os fixados aparecem em todos",
+      "activeStyle": "App em uso",
+      "activeStyleDesc": "Como o Dock destaca o app que você está usando",
+      "activeStyles": {
+        "line": "Linha",
+        "dot": "Ponto",
+        "pill": "Pílula",
+        "glow": "Luz",
+        "none": "Nenhum"
+      },
+      "flashAlerts": "Avisar quando um app chamar",
+      "flashAlertsDesc": "O ícone se destaca quando o Windows o faria piscar na barra de tarefas",
+      "jumplist": "Recentes no clique direito",
+      "jumplistDesc": "Arquivos recentes e ações de cada app, como na barra de tarefas do Windows",
+      "wheelVolume": "Volume com a roda",
+      "wheelVolumeDesc": "Gire a roda do mouse sobre o Dock para mudar o volume",
+      "middleClick": "Clique do meio em um app",
+      "middleClickNew": "Nova janela",
+      "middleClickClose": "Fechar",
+      "livePreview": "Prévias ao vivo",
+      "livePreviewDesc": "A janela se mexe dentro da prévia. Se estiver minimizada, mostra uma imagem parada",
+      "livePeek": "Ver em tamanho real",
+      "livePeekDesc": "Pare o ponteiro sobre uma prévia para ver a janela em tamanho real"
+    },
+    "notch": {
+      "behavior": "Quando mostrar",
+      "peekDelay": "Espera na borda",
+      "peekDelayed": "Mantenha o ponteiro na borda de cima por {{ms}} ms para mostrá-la",
+      "calendar": "Calendário",
+      "calendarDesc": "O mês de relance",
+      "timer": "Timer e Pomodoro",
+      "timerDesc": "Abaixo do calendário, com ciclos de trabalho e pausa",
+      "timerSound": "Som de alerta",
+      "timerSoundDesc": "Quando o timer termina e a cada lembrete",
+      "music": "Modo música",
+      "musicDesc": "A música que está tocando, com os controles",
+      "compact": "Com a Ilha fechada",
+      "compactDesc": "Mostra a capa e o visualizador",
+      "mediaLayout": "Layout do player",
+      "glow": "Luz da Ilha",
+      "glowDesc": "Uma luz colorida quando você a abre",
+      "glowAlbum": "Capa",
+      "glowAccent": "Cor do Windows",
+      "glowWallpaper": "Papel de parede",
+      "glowRed": "Vermelho",
+      "glowOrange": "Laranja",
+      "glowPink": "Rosa",
+      "glowPurple": "Roxo",
+      "glowBlue": "Azul",
+      "glowGreen": "Verde",
+      "glowWhite": "Branco",
+      "glowReactive": "Pulsar com a música",
+      "glowReactiveDesc": "A luz acompanha o volume da música",
+      "glowAlways": "Sempre acesa",
+      "glowAlwaysDesc": "Mesmo sem música tocando",
+      "compactGlow": "Luz da capa",
+      "compactGlowDesc": "Ao redor da miniatura, com a Ilha fechada",
+      "cityClear": "Limpar cidade",
+      "notes": "Notas rápidas",
+      "notesDesc": "Anote algo sem abrir outro app",
+      "clipboard": "Histórico da área de transferência",
+      "clipboardDesc": "Guarda os últimos 20 textos copiados, prontos para colar com um clique",
+      "clipboardPersist": "Manter após reiniciar",
+      "clipboardPersistDesc": "Desativado, o histórico é apagado quando o Bloom fecha",
+      "transfers": "Downloads e cópias",
+      "transfersDesc": "O progresso deles, com a Ilha fechada",
+      "visualizer": "Visualizador de áudio",
+      "visualizerDesc": "Barras que se mexem com a música",
+      "mediaAllDisplays": "Música em todas as Ilhas",
+      "mediaAllDisplaysDesc": "Desativado, aparece só na tela principal",
+      "wheel": "Roda do mouse na Ilha",
+      "wheelDesc": "O que acontece ao girar a roda",
+      "wheelPanels": "Painéis",
+      "wheelVolume": "Volume",
+      "offlineBadge": "Indicador sem internet",
+      "offlineBadgeDesc": "A Ilha mostra quando o PC está sem internet",
+      "notices": "Avisos",
+      "noticesDesc": "O que a Ilha mostra por conta própria",
+      "noticesNote": "Lembretes e o timer sempre tocam, porque foi você quem criou."
+    },
+    "widgets": {
+      "weather": "Clima",
+      "battery": "Bateria",
+      "cpu": "CPU",
+      "ram": "RAM",
+      "disk": "Disco",
+      "net": "Rede",
+      "date": "Data",
+      "keyboard": "Idioma do teclado"
+    },
+    "overlays": {
+      "volume": "Barra de volume",
+      "volumeDesc": "Aparece quando o volume muda",
+      "volumeEdge": "Mostrar pela borda",
+      "brightness": "Barra de brilho",
+      "brightnessDesc": "Aparece quando o brilho muda",
+      "brightnessEdge": "Mostrar pela borda",
+      "position": "Lado da tela",
+      "volumePositionDesc": "A borda de onde ela sai",
+      "brightnessPositionDesc": "A borda de onde ela sai",
+      "edgeDescLeft": "Quando o ponteiro chega à borda esquerda",
+      "edgeDescRight": "Quando o ponteiro chega à borda direita",
+      "edgeSharedDesc": "Divide a borda com a barra de volume, que tem prioridade se as duas não couberem",
+      "edgeDelay": "Espera na borda",
+      "edgeDelayDesc": "Quanto tempo o ponteiro fica na borda antes de a barra abrir (0 abre na hora)",
+      "ultrawide": "Numa tela larga assim, é mais fácil ver volume e brilho juntos na mesma borda.",
+      "ultrawideAction": "Juntar as duas"
+    },
+    "about": {
+      "version": "Versão {{version}}",
+      "authorTitle": "sehaz no GitHub",
+      "export": "Exportar configurações",
+      "exporting": "Exportando…",
+      "exported": "Exportado!",
+      "exportDesc": "Salva uma cópia das suas configurações em um arquivo",
+      "import": "Importar configurações",
+      "importing": "Importando…",
+      "imported": "Importado!",
+      "importDesc": "Substitui suas configurações pelas de um arquivo",
+      "exportDialogTitle": "Exportar configurações do Bloom",
+      "importDialogTitle": "Importar configurações do Bloom",
+      "esCredit": "Otimizado e aprimorado por",
+      "esAuthorTitle": "Bloom Plus de Albeiro999 no GitHub",
+      "backup": {
+        "title": "Cópia completa",
+        "desc": "Configurações, apps fixados, grupos e seus ícones, para levar a outro PC",
+        "export": "Exportar",
+        "import": "Importar",
+        "withPersonal": "Incluir notas e lembretes ao exportar",
+        "review": "Revise esta cópia antes de aplicar",
+        "settings_one": "{{count}} ajuste",
+        "settings_other": "{{count}} ajustes",
+        "icons_one": "{{count}} ícone personalizado",
+        "icons_other": "{{count}} ícones personalizados",
+        "present": "Apps que existem neste PC",
+        "missing": "Apps que faltam neste PC",
+        "skipMissing": "Ignorar os apps que faltam",
+        "includePersonal": "Incluir notas e lembretes",
+        "confirm": "Aplicar",
+        "failed": "Não foi possível fazer a cópia completa. Tente de novo."
+      }
+    },
+    "dialogs": {
+      "resetTitle": "Restaurar o Bloom ao padrão?",
+      "resetBody": "Todos os ajustes voltam ao original e o Bloom reinicia. Seus apps fixados, grupos, ícones, flores, notas e lembretes continuam.",
+      "resetConfirm": "Restaurar e reiniciar",
+      "exportTitle": "Exportar configurações do Bloom",
+      "importTitle": "Importar configurações do Bloom"
+    },
+    "plus": {
+      "whatsNewCopy": "Tudo o que há nesta versão, pronto para testar aqui mesmo",
+      "search": {
+        "title": "Busca",
+        "desc": "Encontra apps, arquivos e a web, e faz contas rápidas",
+        "hotkey": "Atalho",
+        "hotkeyDesc": "Abre a Busca a partir de qualquer app",
+        "inUse": "Outro app já usa esse atalho. Escolha outro.",
+        "invalid": "Esse atalho não funcionou. Escolha outro.",
+        "engine": "Buscar na web com",
+        "files": "Incluir arquivos",
+        "filesDesc": "Encontra seus documentos pelo nome",
+        "keys": {
+          "altSpace": "Alt + Espaço",
+          "ctrlSpace": "Ctrl + Espaço",
+          "ctrlAltSpace": "Ctrl + Alt + Espaço",
+          "winAltSpace": "Win + Alt + Espaço",
+          "ctrlShiftSpace": "Ctrl + Shift + Espaço",
+          "shift": "Shift",
+          "space": "Espaço"
+        },
+        "replaced": "Outro app já usava o atalho anterior, então a Busca agora abre com este.",
+        "record": "Outro…",
+        "recording": "Pressione as teclas…",
+        "clash": {
+          "altGr": "Em alguns teclados, essas teclas são o AltGr e digitam caracteres como @ ou €.",
+          "ime": "O Windows também usa essas teclas para mudar o idioma do teclado."
+        },
+        "url": "Seu próprio buscador",
+        "urlDesc": "O endereço dele, com %s onde vai o que você digitar. Deixe vazio para usar o de cima",
+        "urlInvalid": "Esse endereço não serve: precisa começar com https:// e incluir %s."
+      },
+      "reminders": {
+        "title": "Lembretes",
+        "desc": "Escreva “ligar para casa amanhã às 18h” e a Ilha avisa você"
+      },
+      "lyrics": {
+        "title": "Letra sincronizada",
+        "desc": "Mostra o verso que está tocando. Para achar a letra, o Bloom envia título, artista e duração para lrclib.net."
+      },
+      "weather": {
+        "desc": "As próximas horas e dias, sobre os Andes",
+        "panel": "Painel do clima",
+        "city": "Cidade",
+        "unit": "Unidade de temperatura",
+        "cityFor": "O lugar do clima que você vê",
+        "type": "Digite sua cidade",
+        "find": "Encontrar pela minha conexão",
+        "findDesc": "Pergunta ao GeoJS onde fica sua conexão, uma vez por dia. Limpar a cidade desativa",
+        "findFailed": "Não foi possível encontrar. Digite sua cidade acima",
+        "wind": "Velocidade do vento",
+        "windAuto": "Como no Windows",
+        "searching": "Buscando…",
+        "pick": "Escolha uma da lista para salvar.",
+        "none": "Nenhuma cidade com esse nome.",
+        "offline": "Sem conexão. A busca será feita quando a conexão voltar.",
+        "byConnection": "{{city}} (pela conexão)"
+      },
+      "privacy": {
+        "title": "Indicador de privacidade",
+        "desc": "Um microfone ou uma câmera junto ao relógio enquanto um app usa"
+      },
+      "captures": {
+        "title": "Capturas de tela",
+        "desc": "Capture com Win + Shift + S e a Ilha deixa copiar o texto ou arrastar a imagem"
+      },
+      "controls": {
+        "title": "Botões da Central de Controle",
+        "desc": "Escolha até {{max}} e arraste para reordenar",
+        "shownLabel": "Botões na Central de Controle",
+        "hiddenLabel": "Botões disponíveis",
+        "names": {
+          "focus": "Foco",
+          "battery": "Economia de energia",
+          "tray": "Bandeja do sistema",
+          "bell": "Notificações",
+          "settings": "Configurações",
+          "restart": "Reiniciar o Bloom",
+          "mic": "Microfone",
+          "awake": "Manter ativo",
+          "dark": "Modo escuro",
+          "capture": "Captura de tela",
+          "lock": "Bloquear tela",
+          "night": "Luz noturna",
+          "power": "Ligar/Desligar"
+        },
+        "add": "Adicionar",
+        "remove": "Remover",
+        "full": "Não cabe mais. Remova um primeiro.",
+        "placed": "{{name}}: posição {{place}} de {{total}}",
+        "removed": "{{name}}: removido"
+      },
+      "dockLens": {
+        "title": "Lupa",
+        "desc": "Os ícones crescem quando o ponteiro passa por eles"
+      },
+      "options": "Opções de {{name}}",
+      "previewPlayer": "Player",
+      "instant": "Na hora",
+      "peekDelayDesc": "Quanto tempo o ponteiro precisa ficar ali",
+      "modes": {
+        "island": {
+          "fixed": "Sempre visível; as janelas abrem espaço para ela",
+          "smart": "Some quando uma janela precisa do espaço",
+          "peek": "Aparece quando você leva o ponteiro à borda de cima"
+        },
+        "dock": {
+          "fixed": "Sempre visível; as janelas abrem espaço para ele",
+          "smart": "Some quando uma janela precisa do espaço",
+          "peek": "Aparece quando você leva o ponteiro à borda de baixo"
+        }
+      },
+      "lowBatteryDesc": "A Ilha avisa quando chega a este nível",
+      "profiles": {
+        "desc": "Troca ajustes e apps fixados conforme o horário ou o app em uso",
+        "note": "Com um perfil ativo, escolha acima se suas mudanças são salvas nele ou no Normal. Um ajuste que você nunca mexeu fica com o valor do Normal.",
+        "normalDesc": "Seus ajustes de sempre, quando nenhuma regra se aplica",
+        "atTime": "Em um horário",
+        "withApp": "Com um app",
+        "choose": "Escolher um app",
+        "names": "Trabalho, Casa, Jogos…",
+        "save": "Salvar o Bloom como está agora",
+        "when": "Escolha quando ativar",
+        "same": "Igual ao Normal",
+        "changes_one": "{{count}} alteração",
+        "changes_other": "{{count}} alterações",
+        "try": "Testar agora",
+        "tryDesc": "Aplica por alguns segundos e depois tudo volta",
+        "update": "Atualizar com os ajustes atuais",
+        "updateDesc": "Salva neste perfil o Bloom como está agora",
+        "trying": "Testando “{{name}}”. Em alguns segundos tudo volta.",
+        "stopTrial": "Voltar já",
+        "inEffect": "“{{name}}” está ativo. Suas mudanças são salvas em:"
+      },
+      "setup": {
+        "title": "Configuração inicial",
+        "desc": "Veja de novo as boas-vindas e o guia rápido"
+      },
+      "opening": {
+        "title": "Ao abrir",
+        "desc": "O painel que aparece quando você clica na Ilha",
+        "last": "O último usado"
+      },
+      "widgets": {
+        "title": "Ao lado do relógio",
+        "none": "Nada aqui ainda",
+        "always": "Mostrar sempre",
+        "alwaysDesc": "Não só quando o ponteiro está sobre a Ilha. Sua música continua em primeiro lugar"
+      },
+      "mediaLayout": {
+        "classic": "Capa grande ao lado dos controles",
+        "compact": "Mais estreito, com os controles embaixo"
+      },
+      "glow": {
+        "color": "Cor",
+        "needsColor": "Escolha uma cor: a capa só ilumina quando há música tocando"
+      },
+      "filesGroup": "Arquivos e capturas",
+      "lookGroup": "Visual",
+      "appsGroup": "Apps",
+      "extrasGroup": "Extras",
+      "find": {
+        "label": "Buscar nas configurações",
+        "placeholder": "Buscar",
+        "shortcut": "Ctrl F",
+        "none": "Nenhum ajuste corresponde a “{{query}}”",
+        "noneHint": "Tente outra palavra, como “relógio” ou “ícones”.",
+        "all": "Ver todos os {{total}} resultados",
+        "toggle": "Ativar ou desativar por aqui (Ctrl+Enter)",
+        "on": "Ativado",
+        "off": "Desativado"
+      },
+      "look": {
+        "mode": "Modo",
+        "modeDesc": "Escuro, claro ou da cor que você quiser",
+        "modes": {
+          "dark": "Escuro",
+          "light": "Claro",
+          "custom": "Minha cor",
+          "adaptive": "Cor do Windows",
+          "system": "Igual ao Windows"
+        },
+        "color": "Cor",
+        "colorDesc": "Tinge o fundo e os botões",
+        "pick": "Escolher uma cor",
+        "saturation": "Intensidade",
+        "saturationDesc": "Quanta cor o fundo tem",
+        "brightness": "Claridade",
+        "brightnessDesc": "Em um fundo claro, o texto escurece sozinho",
+        "opacity": "Opacidade",
+        "opacityDesc": "O quanto esconde o que está atrás",
+        "blur": "Desfoque do vidro",
+        "blurDesc": "Nos menus e nas prévias do Dock",
+        "animated": "Fundo animado",
+        "animatedDesc": "Uma luz em movimento lento atrás da Ilha e do Dock",
+        "still": "Parado",
+        "shine": "Brilho das bordas",
+        "shineDesc": "Um reflexo suave ao redor da Ilha e do Dock",
+        "corners": "Cantos arredondados",
+        "cornersDesc": "No topo da tela, como em um celular",
+        "size": "Tamanho",
+        "sizeDesc": "Da Ilha, do Dock e desta janela",
+        "smaller": "Menor",
+        "bigger": "Maior",
+        "colorGroup": "Cor e vidro"
+      },
+      "about": {
+        "version": "Versão {{version}}",
+        "basedOn": "Baseado no Bloom, feito com carinho por",
+        "license": "Software livre sob a licença GPL-3.0",
+        "source": "Código-fonte",
+        "check": "Buscar atualizações",
+        "checkDesc": "A Ilha também avisa quando sai uma nova versão",
+        "checkAction": "Buscar",
+        "checking": "Buscando…",
+        "latest": "Você tem a versão mais recente",
+        "found": "O Bloom Plus {{version}} está disponível",
+        "foundDesc": "Instala por cima desta e mantém suas configurações",
+        "download": "Baixar",
+        "offline": "Não foi possível acessar o GitHub",
+        "offlineDesc": "Verifique sua conexão e tente de novo",
+        "retry": "Tentar de novo",
+        "releases": "Todas as versões",
+        "releasesDesc": "O que mudou em cada uma, com o download",
+        "support": "Ajuda",
+        "report": "Copiar relatório de suporte",
+        "reportDesc": "Versão, Windows, telas e ajustes. Nunca suas notas, cidade, pastas ou apps.",
+        "reportCopied": "Relatório copiado",
+        "reportCopiedDesc": "Cole onde você pedir ajuda",
+        "reportFailed": "Não foi possível copiar. Tente de novo.",
+        "original": "Bloom original",
+        "install": "Instalar",
+        "installing": "Instalando…",
+        "downloading": "Baixando… {{progress}}%",
+        "installFailed": "Não foi possível instalar. Baixe pelo GitHub."
+      },
+      "day": {
+        "title": "Saudação do dia",
+        "desc": "Uma vez por dia, quando você começa a usar o PC: a data, o clima e seus lembretes"
+      },
+      "tools": {
+        "copy": "Busca, notas, lembretes, capturas e seus agentes de programação",
+        "keep": "Anotar e lembrar"
+      },
+      "view": {
+        "essential": "Essencial",
+        "advanced": "Avançado",
+        "modeDesc": "Essencial mostra os ajustes mais usados. A busca sempre procura em todos.",
+        "more": "Mostrar todas as opções",
+        "resetTab": "Restaurar esta aba",
+        "resetRow": "Restaurar: {{name}}",
+        "undo": "Desfazer a última mudança (Ctrl+Z)",
+        "backdrop": "Fundo da prévia",
+        "backdrops": {
+          "wallpaper": "Seu papel de parede",
+          "oled": "Preto puro",
+          "light": "Dia claro",
+          "vivid": "Cores vivas"
+        }
+      }
+    },
+    "themes": {
+      "title": "Temas",
+      "desc": "Mude a cor da Ilha, do Dock e das janelas deles com um clique",
+      "bloomMood": "O original",
+      "uyuniMood": "Sal e céu",
+      "illimaniMood": "Neve sobre La Paz",
+      "titicacaMood": "Água em movimento",
+      "yungasMood": "Verde entre a névoa",
+      "coloradaMood": "Um vermelho vivo",
+      "tiwanakuMood": "Pedra ao amanhecer",
+      "own": "O seu",
+      "ownMood": "O que você criou"
+    },
+    "news": {
+      "hero": "Ative o que quiser. Tudo o que é novo vem desativado.",
+      "icons": {
+        "title": "Ícones Bloom",
+        "line": "Cada app floresce com suas cores e seu símbolo. Estes são os seus."
+      },
+      "flower": {
+        "title": "Escolher outra flor",
+        "line": "Clique com o botão direito em um app no Dock e escolha o símbolo e a cor."
+      },
+      "themes": {
+        "title": "Seis lugares da Bolívia",
+        "line": "Do Salar a Tiwanaku: um clique e tudo muda de cor."
+      },
+      "search": {
+        "title": "Busca",
+        "line": "Pressione {{keys}} e digite: apps, arquivos, contas ou a web."
+      },
+      "reminders": {
+        "title": "Lembretes",
+        "line": "Escreva do jeito que você fala. A Ilha avisa na hora certa."
+      },
+      "captures": {
+        "title": "Capturas que você pode ler",
+        "line": "Pressione Win + Shift + S e a Ilha copia o texto da imagem."
+      },
+      "weather": {
+        "title": "Clima nos Andes",
+        "line": "As próximas horas e dias, com o Illimani ao fundo. Passe o ponteiro por cima."
+      },
+      "lyrics": {
+        "title": "Letra sincronizada",
+        "line": "Cada verso na Ilha, bem na hora em que é cantado."
+      },
+      "lens": {
+        "title": "Lupa do Dock",
+        "line": "Os ícones crescem conforme você chega perto. Teste aqui."
+      },
+      "control": {
+        "title": "Central de Controle",
+        "line": "Volume e brilho em tamanho grande, e os botões que você escolher."
+      },
+      "privacy": {
+        "title": "Ponto de privacidade",
+        "line": "Laranja: um app está usando o microfone. Verde: a câmera."
+      },
+      "also": {
+        "title": "E também",
+        "menus": "Novos menus no Dock, com ícones e suporte a teclado",
+        "folders": "Pastas que se abrem em leque",
+        "notes": "Notas com caixas de seleção",
+        "clipboard": "Uma área de transferência com busca",
+        "find": "Busca nas Configurações, com Ctrl + F",
+        "light": "Mais leve: o que você não vê não roda",
+        "all": "Todas as mudanças"
+      },
+      "demo": {
+        "program": "App",
+        "calculator": "Calculadora",
+        "calendar": "Calendário",
+        "searchSum": "15% de 200",
+        "searchTimer": "temporizador 10 min",
+        "timer": "Timer de 10 minutos",
+        "reminder": "ligar para casa amanhã às 18h",
+        "reminderText": "Ligar para casa",
+        "tomorrow": "Amanhã, {{time}}",
+        "done": "Concluir",
+        "sheetTitle": "Reunião da equipe",
+        "sheetText": "Quinta às 18:30, sala 2",
+        "copyText": "Copiar texto",
+        "copied": "Copiado",
+        "city": "La Paz",
+        "lyric1": "A tarde cai devagar",
+        "lyric2": "a cidade acende suas luzes",
+        "lyric3": "guardo o frio na mão",
+        "lyric4": "o vento diz o seu nome",
+        "microphone": "Microfone em uso",
+        "camera": "Câmera em uso",
+        "start": "Começar"
+      },
+      "greeting": {
+        "title": "Saudação do dia",
+        "line": "Uma vez por dia, ao começar: a data, o clima e seus lembretes."
+      }
+    },
+    "behavior": {
+      "useDefault": "Como acima ({{mode}})",
+      "behaviorFor": "Comportamento em {{display}}"
+    },
+    "privacy": {
+      "title": "Privacidade e licenças",
+      "desc": "O que sai do seu PC, como desativar e do que o Bloom é feito",
+      "leaves": "O que sai do seu PC",
+      "promise": "O Bloom não tem conta, anúncios nem telemetria. Suas notas, lembretes, área de transferência, capturas e arquivos ficam no seu PC. Só isto sai e, como em qualquer site, quem recebe vê seu endereço IP.",
+      "change": "Alterar",
+      "weather": {
+        "title": "Clima",
+        "text": "Para o Open-Meteo: as coordenadas da sua cidade, a cada hora, e o que você digita ao procurar uma. Para desativar, remova “Clima” de junto do relógio e desative o painel"
+      },
+      "place": {
+        "title": "Sua cidade pela conexão",
+        "text": "Para o GeoJS: só o seu endereço IP, e só se você pedir. Escolher ou limpar a cidade desativa"
+      },
+      "lyrics": {
+        "title": "Letras de música",
+        "text": "Para o LRCLIB: título, artista e duração do que está tocando, só com a letra sincronizada ativada"
+      },
+      "updates": {
+        "title": "Novas versões",
+        "text": "Para o GitHub: pergunta qual é a versão mais recente, sem enviar nada sobre você"
+      },
+      "search": {
+        "title": "Buscar na web",
+        "text": "Para o buscador que você escolher: suas palavras, só quando você escolhe “Buscar na web”. Abre no seu navegador"
+      },
+      "credits": "Créditos",
+      "creditOf": {
+        "openMeteo": "Dados do clima, CC BY 4.0",
+        "geoNames": "Nomes de cidades e lugares, CC BY 4.0",
+        "geoJs": "A cidade de uma conexão",
+        "lrclib": "Letras sincronizadas",
+        "inter": "A fonte, SIL Open Font License 1.1",
+        "metNorway": "Dados de clima reserva, CC BY 4.0",
+        "frankfurter": "Cotações de moedas opcionais (BCE)"
+      },
+      "brands": "Os nomes, logotipos e ícones de apps e serviços pertencem a seus donos. O Bloom os mostra só para identificá-los e não é afiliado a nenhum deles.",
+      "licenses": "Licenças",
+      "licensesText": "O Bloom Plus é um software livre sob a licença GPL-3.0, feito com o trabalho de todos estes projetos. Cada nome abre a página do projeto.",
+      "npm": "Interface",
+      "crates": "Motor",
+      "seeSource": "ver a página",
+      "weatherBackup": {
+        "title": "Clima reserva",
+        "text": "Para o MET Norway (api.met.no): as coordenadas da sua cidade, só enquanto o Open-Meteo não responde. Desativar o clima desativa isso"
+      },
+      "currency": {
+        "title": "Cotações de moedas",
+        "text": "Para o Frankfurter (api.frankfurter.dev): pede as cotações do dia só se você ativar a atualização online pela Busca. Vem desativado, usando uma tabela offline incluída"
+      },
+      "calendarIcs": {
+        "title": "Calendários privados (.ics)",
+        "text": "Para os links de calendário https:// ou webcal:// que você adicionar: baixa os próximos eventos direto neste PC. Os links ficam criptografados aqui e nada é buscado até você adicionar um"
+      }
+    }
+  },
+  "dock": {
+    "tray": {
+      "title": "Mostrar ícones ocultos",
+      "empty": "Nenhum ícone oculto na bandeja",
+      "iconLabel": "{{name}}, ícone da bandeja {{index}}"
+    },
+    "menu": {
+      "openNewInstance": "Abrir nova janela",
+      "pin": "Fixar no Dock",
+      "unpin": "Desafixar do Dock",
+      "changeIcon": "Alterar ícone…",
+      "resetIcon": "Restaurar ícone",
+      "hideInBackground": "Ocultar do Dock em segundo plano",
+      "showInBackground": "Mostrar no Dock em segundo plano",
+      "addApp": "Adicionar app ao Dock…",
+      "bloomOptions": "Opções do Bloom",
+      "quitApp": "Encerrar {{name}}",
+      "closeWindows_one": "Fechar janela",
+      "closeWindows_other": "Fechar {{count}} janelas",
+      "middleClick": "Clique do meio",
+      "ctrlClick": "Ctrl + clique",
+      "changeFlower": "Trocar flor…",
+      "notResponding": "Não está respondendo",
+      "endProgram": "Finalizar tarefa",
+      "endProgramConfirm": "Tem certeza? O que não foi salvo será perdido",
+      "runAsAdmin": "Executar como administrador",
+      "ctrlShiftClick": "Ctrl + Shift + clique",
+      "openLocation": "Abrir local do arquivo",
+      "endTask": "Finalizar tarefa",
+      "power": "Desligar ou sair",
+      "powerConfirm": "Tem certeza? Clique de novo",
+      "showDesktop": "Mostrar área de trabalho"
+    },
+    "options": {
+      "openSettings": "Abrir Configurações",
+      "restart": "Reiniciar o Bloom",
+      "clearIconCache": "Recarregar ícones",
+      "showHiddenBackground": "Mostrar apps ocultos em segundo plano",
+      "quit": "Encerrar o Bloom"
+    },
+    "addApp": {
+      "searchPlaceholder": "Buscar apps…",
+      "noResults": "Nenhum resultado",
+      "emptyHint": "Os apps abertos aparecem aqui. Use a busca para fixar qualquer outro",
+      "running": "Abertos agora",
+      "allApps": "Todos os apps"
+    },
+    "tooltip": {
+      "start": "Iniciar",
+      "closeWindow": "Fechar janela"
+    },
+    "toast": {
+      "setIconFailed": "Não foi possível alterar o ícone",
+      "actionFailed": "Não foi possível concluir esta ação.",
+      "respondingAgain": "Voltou a responder."
+    },
+    "actionFailed": "Não foi possível concluir esta ação.",
+    "badge": {
+      "unread_one": "{{count}} não lida",
+      "unread_other": "{{count}} não lidas"
+    },
+    "jumpList": {
+      "recent": "Recentes",
+      "actions": "Ações"
+    },
+    "a11y": {
+      "attention": "precisa de atenção"
+    },
+    "wheel": {
+      "level": "{{name}} · {{percent}}%"
+    }
+  },
+  "notch": {
+    "status": {
+      "weatherTooltip": "{{condition}} — {{city}}",
+      "cpuUsage": "Uso da CPU",
+      "ramUsage": "Uso da RAM",
+      "freeDiskSpace": "Espaço livre em disco",
+      "networkSpeed": "Velocidade da rede",
+      "updateAvailable": "Atualização disponível",
+      "lowBattery": "Bateria fraca",
+      "charging": "Carregando",
+      "onBattery": "Na bateria",
+      "updateTo": "Saiu o Bloom Plus {{version}}.\nClique para baixar.",
+      "focusOff": "Modo foco ativado: sem avisos e com o Dock oculto.\nClique para desativar.",
+      "capsLock": "Caps Lock ativado",
+      "keyboardNext": "{{name}}\nClique para o próximo.",
+      "offline": "Sem conexão com a internet.\nClique para abrir as configurações de rede do Windows.",
+      "island": "Ilha, {{time}}"
+    },
+    "music": {
+      "artAlt": "Capa do álbum",
+      "position": "Posição",
+      "player": "Player {{number}}",
+      "openSourceApp": "Abrir o app que está tocando",
+      "volume": "Volume",
+      "audioOutput": "Saída de áudio"
+    },
+    "transfers": {
+      "download": "{{mb}} MB · {{speed}} MB/s",
+      "downloadNoSpeed": "{{mb}} MB",
+      "percent": "{{percent}}%",
+      "copying": "Copiando arquivos",
+      "finished": "Download concluído"
+    },
+    "pomodoro": {
+      "start": "Pomodoro",
+      "work": "Foco",
+      "shortBreak": "Pausa curta",
+      "longBreak": "Pausa longa",
+      "round": "Rodada {{n}}/{{total}}",
+      "next": "Próxima fase",
+      "hint": "Pomodoro: 25 minutos de trabalho e 5 de pausa, quatro rodadas"
+    },
+    "calendar": {
+      "start": "Iniciar",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "restart": "Reiniciar",
+      "reset": "Zerar",
+      "setDuration": "Definir duração",
+      "timesUp": "Tempo esgotado",
+      "clickToEdit": "Clique para editar",
+      "endsAt": "termina {{time}}",
+      "pausedEndsAt": "Pausado · termina {{time}}",
+      "clickToSetDuration": "Clique para definir a duração",
+      "timerDurationAria": "Definir duração do timer",
+      "presetMinutes": "{{count}} min",
+      "reminders": "Lembretes",
+      "timer": "Timer"
+    },
+    "notes": {
+      "title": "Notas",
+      "placeholder": "Escreva o que precisar.\nComece uma linha com “- ” para criar uma tarefa.",
+      "saved": "Salvo",
+      "task": "Tarefa",
+      "addTask": "+ Tarefa",
+      "copy": "Copiar",
+      "copied": "Copiado"
+    },
+    "clipboard": {
+      "title": "Área de transferência",
+      "empty": "Os textos que você copiar aparecem aqui",
+      "clear": "Limpar histórico",
+      "search": "Buscar no que você copiou",
+      "nothingFound": "Nada parecido com “{{query}}”",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "remove": "Excluir",
+      "removed_one": "{{count}} excluído",
+      "removed_other": "{{count}} excluídos",
+      "undo": "Desfazer",
+      "closeSearch": "Fechar busca"
+    },
+    "commandCenter": {
+      "toggleHint": "Clique para ativar ou desativar; botão direito para Configurações",
+      "wifi": "Wi-Fi",
+      "on": "Ativado",
+      "off": "Desativado",
+      "connected": "Conectado",
+      "notConnected": "Não conectado",
+      "bluetooth": "Bluetooth",
+      "focusDnd": "Modo foco: {{state}}",
+      "focusHint": "{{state}} — Sem avisos e com o Dock oculto. Botão direito para as notificações do Windows",
+      "energySaver": "Economia de energia: {{state}} — Clique para abrir Configurações",
+      "systemTray": "Bandeja do sistema",
+      "notificationCenter": "Central de notificações",
+      "bloomSettings": "Configurações do Bloom",
+      "restartBloom": "Reiniciar o Bloom",
+      "volume": "Volume",
+      "brightness": "Brilho",
+      "label": "Central de Controle",
+      "hidden": "Oculto",
+      "dockLabel": "Dock",
+      "islandLabel": "Ilha",
+      "mic": "Microfone",
+      "keepAwake": "Manter ativo",
+      "darkMode": "Modo escuro",
+      "screenshot": "Captura de tela",
+      "lock": "Bloquear tela",
+      "outputs": "Saída de áudio",
+      "noOutputs": "Nenhuma saída de áudio encontrada",
+      "micMuted": "Microfone desligado",
+      "nightLight": "Luz noturna",
+      "power": "Ligar/Desligar",
+      "cable": "Cabo",
+      "mobile": "Dados móveis",
+      "noInternet": "Sem internet",
+      "networkSettings": "Abrir configurações de rede do Windows",
+      "short": {
+        "focus": "Foco",
+        "battery": "Economia",
+        "tray": "Bandeja",
+        "bell": "Avisos",
+        "settings": "Ajustes",
+        "restart": "Reiniciar",
+        "mic": "Microfone",
+        "awake": "Ativo",
+        "dark": "Escuro",
+        "capture": "Captura",
+        "lock": "Bloquear",
+        "night": "Noturna",
+        "power": "Desligar"
+      },
+      "hideOutputHint": "Clique para usar · Botão direito para ocultar esta saída"
+    },
+    "system": {
+      "title": "Sistema",
+      "processor": "Processador",
+      "memory": "Memória",
+      "storage": "Disco",
+      "network": "Rede",
+      "graphics": "Gráficos",
+      "coreCount_one": "{{count}} núcleo",
+      "coreCount_other": "{{count}} núcleos",
+      "ofTotal": "de {{total}}",
+      "freeOfTotal": "livres de {{total}}",
+      "download": "↓ {{value}}",
+      "upload": "↑ {{value}}",
+      "quiet": "Ocioso",
+      "active": "Ativo",
+      "busy": "Ocupado"
+    },
+    "search": {
+      "open": "Buscar",
+      "placeholder": "Busque apps, arquivos ou configurações",
+      "clear": "Limpar",
+      "results": "Resultados",
+      "program": "App",
+      "isOpen": "Aberto",
+      "openWindows_one": "Aberto · {{count}} janela",
+      "openWindows_other": "Aberto · {{count}} janelas",
+      "windowOf": "Janela de {{app}}",
+      "windowsSettings": "Configurações do Windows",
+      "web": "Buscar “{{query}}” na web",
+      "goTo": "Ir para {{site}}",
+      "site": "Site",
+      "newWindow": "Nova janela",
+      "reveal": "Mostrar na pasta",
+      "timerEnds": "Timer · termina às {{time}}",
+      "reminder": "Lembrete",
+      "forExample": "Por exemplo",
+      "when": "Quando? “em 20 min”, “amanhã às 18h”…",
+      "exampleTime": "amanhã às 9h",
+      "exampleReminder": "ligar para casa amanhã às 18h",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "start": "Iniciar",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "use": "Usar",
+      "failed": "Não foi possível abrir",
+      "suggestions": {
+        "sum": "15% de 200",
+        "timer": "temporizador 10 min",
+        "remind": "lembrar de…",
+        "remindText": "lembrar de"
+      },
+      "actions": {
+        "screenshot": {
+          "label": "Capturar a tela",
+          "detail": "Selecione a parte da tela que quiser"
+        },
+        "lock": {
+          "label": "Bloquear o PC",
+          "detail": "Você vai precisar do PIN ou da senha para voltar"
+        },
+        "darkMode": {
+          "label": "Ativar modo escuro",
+          "off": "Ativar modo claro",
+          "detail": "No Windows e nos seus apps"
+        },
+        "microphone": {
+          "label": "Silenciar o microfone",
+          "off": "Reativar o microfone",
+          "detail": "Em todos os apps de uma vez"
+        },
+        "keepAwake": {
+          "label": "Manter o PC ativo",
+          "off": "Deixar o PC suspender de novo",
+          "detail": "A tela fica ligada até você desativar"
+        },
+        "emptyBin": {
+          "label": "Esvaziar a Lixeira",
+          "detail": "O Windows pergunta antes de apagar qualquer coisa"
+        },
+        "focusMode": {
+          "label": "Ativar modo foco",
+          "off": "Desativar modo foco",
+          "detail": "Sem alertas, e o Dock sai do caminho"
+        },
+        "bloomSettings": {
+          "label": "Configurações do Bloom",
+          "detail": "O Dock, a Ilha, temas e mais"
+        },
+        "sleep": {
+          "label": "Suspender o PC",
+          "detail": "Tudo continua aberto para quando você voltar"
+        },
+        "signOut": {
+          "label": "Sair da conta",
+          "detail": "Fecha seus apps e volta à tela de entrada"
+        },
+        "restart": {
+          "label": "Reiniciar o PC",
+          "detail": "Fecha tudo e liga de novo"
+        },
+        "shutDown": {
+          "label": "Desligar o PC",
+          "detail": "Fecha tudo e desliga o PC"
+        }
+      },
+      "pages": {
+        "display": "Tela",
+        "nightLight": "Luz noturna",
+        "graphics": "Gráficos",
+        "sound": "Som",
+        "mixer": "Mixer de volume",
+        "notifications": "Notificações",
+        "power": "Energia e bateria",
+        "storage": "Armazenamento",
+        "clipboard": "Área de transferência",
+        "about": "Sobre este PC",
+        "bluetooth": "Bluetooth e dispositivos",
+        "printers": "Impressoras e scanners",
+        "mouse": "Mouse",
+        "touchpad": "Touchpad",
+        "typing": "Teclado e digitação",
+        "network": "Rede e Internet",
+        "wifi": "Wi-Fi",
+        "ethernet": "Ethernet",
+        "vpn": "VPN",
+        "hotspot": "Hotspot móvel",
+        "airplane": "Modo avião",
+        "background": "Plano de fundo",
+        "colors": "Cores do Windows",
+        "lockScreen": "Tela de bloqueio",
+        "start": "Menu Iniciar",
+        "taskbar": "Barra de tarefas",
+        "fonts": "Fontes",
+        "apps": "Apps instalados",
+        "defaultApps": "Apps padrão",
+        "startup": "Apps de inicialização",
+        "account": "Sua conta",
+        "signIn": "PIN, senha e digital",
+        "dateTime": "Data e hora",
+        "language": "Idioma e região",
+        "gameMode": "Modo de Jogo",
+        "accessibility": "Acessibilidade",
+        "microphone": "Acesso ao microfone",
+        "camera": "Acesso à câmera",
+        "location": "Acesso à localização",
+        "update": "Windows Update",
+        "security": "Segurança do Windows",
+        "recovery": "Recuperação"
+      },
+      "confirm": "Tem certeza? Pressione de novo para confirmar"
+    },
+    "privacy": {
+      "camera": "Câmera: {{apps}}",
+      "mic": "Microfone: {{apps}}"
+    },
+    "capture": {
+      "title": "Captura pronta",
+      "hint": "Arraste para onde quiser",
+      "open": "Abrir a captura",
+      "copyText": "Copiar texto",
+      "reading": "Lendo…",
+      "copied": "Copiado",
+      "noText": "Nenhum texto encontrado",
+      "failed": "Não foi possível ler o texto",
+      "keep": "Guardar na prateleira",
+      "close": "Fechar"
+    },
+    "day": {
+      "morning": "Bom dia",
+      "afternoon": "Boa tarde",
+      "night": "Boa noite",
+      "nothing": "Nada mais para hoje",
+      "close": "Clique para fechar",
+      "lateNight": "Virando a noite?"
+    },
+    "reminders": {
+      "title": "Lembretes",
+      "placeholder": "Me lembre de…",
+      "full": "Conclua um para adicionar outro",
+      "when": "Quando?",
+      "inAnHour": "Em 1 hora",
+      "thisAfternoon": "Hoje à tarde",
+      "tonight": "Hoje à noite",
+      "tomorrow": "Amanhã",
+      "morning": "De manhã",
+      "afternoon": "À tarde",
+      "evening": "À noite",
+      "empty": "Nada pendente",
+      "emptyDay": "Nada para este dia",
+      "example": "ligar para a Ana amanhã às 18h",
+      "allDays": "Voltar a todos os lembretes",
+      "now": "Agora",
+      "done": "Concluir",
+      "later": "Em 10 min",
+      "onDay_one": "{{day}}, {{count}} lembrete",
+      "onDay_other": "{{day}}, {{count}} lembretes",
+      "inDays_one": "Em {{count}} dia",
+      "inDays_other": "Em {{count}} dias",
+      "every": "A cada {{what}}",
+      "everyDay": "Todos os dias",
+      "everyRange": "De {{from}} a {{to}}",
+      "everyMonth": "Dia {{day}} de cada mês",
+      "remove": "Excluir lembrete",
+      "everyYear": "Todo ano em {{day}}"
+    },
+    "tabs": {
+      "label": "Painéis",
+      "calendar": "Calendário",
+      "command-center": "Controles",
+      "weather": "Clima",
+      "system": "Sistema",
+      "devices": "Dispositivos",
+      "notes": "Notas",
+      "clipboard": "Copiados"
+    },
+    "menu": {
+      "label": "Opções da Ilha",
+      "mode": "Como ela aparece",
+      "hideHour": "Ocultar por uma hora",
+      "show": "Mostrar de novo",
+      "focusOn": "Ativar modo foco",
+      "focusOff": "Desativar modo foco",
+      "settings": "Configurações do Bloom"
+    }
+  },
+  "weather": {
+    "conditions": {
+      "clear": "Céu limpo",
+      "mostlyClear": "Quase sem nuvens",
+      "partlyCloudy": "Parcialmente nublado",
+      "overcast": "Encoberto",
+      "fog": "Neblina",
+      "drizzle": "Garoa",
+      "freezingDrizzle": "Garoa congelante",
+      "rain": "Chuva",
+      "freezingRain": "Chuva congelante",
+      "snow": "Neve",
+      "showers": "Pancadas de chuva",
+      "snowShowers": "Pancadas de neve",
+      "thunderstorm": "Tempestade",
+      "unknown": "Desconhecido"
+    },
+    "panel": {
+      "label": "Clima",
+      "today": "Hoje",
+      "high": "Máx. {{value}}",
+      "low": "Mín. {{value}}",
+      "feelsLike": "Sensação {{value}}",
+      "humidity": "Umidade {{value}}%",
+      "hours": "Próximas horas",
+      "days": "Próximos dias",
+      "dayRange": "{{day}}: {{condition}}, de {{min}} a {{max}}",
+      "loading": "Carregando o clima…",
+      "noPlace": "De qual cidade você quer ver o clima?",
+      "choosePlace": "Escolher cidade",
+      "failed": "Não foi possível carregar o clima.",
+      "retry": "Tentar de novo",
+      "readAt": "Atualizado às {{time}}",
+      "source": "Dados do clima: Open-Meteo",
+      "windSpeed": "Vento {{speed}} {{unit}}",
+      "sourceMet": "Clima: MET Norway",
+      "changePlace": "Mudar de cidade",
+      "reload": "Atualizar a previsão",
+      "offline": "Sem conexão. A previsão chega quando a conexão voltar."
+    }
+  },
+  "overlay": {
+    "volume": {
+      "mute": "Silenciar",
+      "unmute": "Ativar som",
+      "mixer": "Mixer de volume",
+      "loading": "Carregando…",
+      "sessionsError": "Não foi possível ver quais apps estão tocando som",
+      "noApps": "Nenhum app está tocando som"
+    },
+    "update": {
+      "checking": "Buscando atualizações…",
+      "downloading": "Baixando atualização… {{percent}}%",
+      "installing": "Instalando atualização…"
+    }
+  },
+  "ui": {
+    "app": {
+      "f": "F",
+      "c": "C",
+      "previousPanel": "Painel anterior",
+      "nextPanel": "Próximo painel",
+      "openMusic": "Abrir música",
+      "leftClickToToggleRightClickForNetworks": "Clique para ativar ou desativar; botão direito para as redes",
+      "wiFiNetworks": "Redes Wi-Fi",
+      "leftClickToToggleRightClickForDevices": "Clique para ativar ou desativar; botão direito para os dispositivos",
+      "connectedCount_one": "{{count}} conectado",
+      "connectedCount_other": "{{count}} conectados",
+      "bluetoothDevices": "Dispositivos Bluetooth",
+      "doNotDisturbOpenWindowsNotificationSettings": "Não incomodar — Abrir configurações de notificações do Windows",
+      "muteVolume": "Silenciar",
+      "restoreVolume": "Ativar som",
+      "minimizeBrightness": "Brilho mínimo",
+      "restoreBrightness": "Brilho anterior",
+      "typeToSetDuration": "Digite para definir a duração",
+      "setTimerDurationAsMinutesAndSecondsForExample1230": "Defina o timer em minutos e segundos; por exemplo, 1230 para 12 minutos e 30 segundos",
+      "dropFilesOrSelectedTextHere": "Solte aqui arquivos ou texto para deixá-los à mão por um tempo",
+      "textValue1Chars": "Texto · {{value1}} caracteres",
+      "removeFromShelf": "Remover da prateleira",
+      "openShelfCount_one": "Abrir prateleira: {{count}} item",
+      "openShelfCount_other": "Abrir prateleira: {{count}} itens",
+      "openMusicValue1": "Abrir música: {{value1}}",
+      "inserted": "Inserido",
+      "removed": "Removido",
+      "unplugged": "Fora da tomada",
+      "disconnected": "Desconectado",
+      "case": "Estojo",
+      "shelfIsFullShelfMaxItemsRemoveAnItemFirst": "A prateleira está cheia ({{SHELF_MAX_ITEMS}}). Remova um item primeiro",
+      "shelfIsFullAddedRoomOfValue2Items": "A prateleira está cheia. Itens adicionados: {{room}} de {{value2}}",
+      "copiedToClipboard": "Copiado para a área de transferência",
+      "fileNoLongerExistsRemovedFromShelf": "O arquivo não existe mais e saiu da prateleira",
+      "couldnTOpenTheFile": "Não foi possível abrir o arquivo",
+      "budLeft": "E",
+      "budRight": "D"
+    },
+    "bluetoothPanel": {
+      "typePin": "Digite {{pin}} no dispositivo e pressione Enter.",
+      "deviceShowsPin": "O dispositivo mostra {{pin}}?",
+      "yesPair": "Sim, parear",
+      "no": "Não",
+      "pinShownOnTheDevice": "PIN mostrado no dispositivo",
+      "pair": "Parear",
+      "lookingForDevicesMakeSureYoursIsInPairingMode": "Procurando dispositivos. Confira se o seu está no modo de pareamento.",
+      "pairing": "Pareando…",
+      "clickToPair": "Clique para parear",
+      "looksLike": "Aparência",
+      "noPairedDevices": "Nenhum dispositivo pareado",
+      "addDevice": "Adicionar dispositivo",
+      "connectsOnItsOwnWhenItSTurnedOnAnd": "Conecta sozinho quando está ligado e ao alcance.",
+      "disconnect": "Desconectar",
+      "connect": "Conectar",
+      "backToDevices": "Voltar aos dispositivos",
+      "backToControls": "Voltar aos controles",
+      "addADevice": "Adicionar um dispositivo",
+      "removeConfirm": "Sim, remover",
+      "removeWarning": "Será preciso parear de novo para usar.",
+      "bluetoothIsOff": "O Bluetooth está desativado",
+      "moreBluetoothSettings": "Mais configurações de Bluetooth",
+      "refreshAndTryAgain": "Atualize e tente de novo",
+      "bloomCanConnectHeadphonesAndSpeakersOnly": "O Bloom só conecta fones de ouvido e alto-falantes",
+      "theDeviceDidnTAnswerInTime": "O dispositivo não respondeu a tempo",
+      "pairingWasCancelled": "O pareamento foi cancelado",
+      "couldnTPairWithThisDevice": "Não foi possível parear com este dispositivo",
+      "putTheDeviceInPairingModeFirst": "Primeiro coloque o dispositivo no modo de pareamento",
+      "disconnecting": "Desconectando…",
+      "connecting": "Conectando…",
+      "turnOn": "Ativar"
+    },
+    "calendar": {
+      "calendarPageUpAndPageDownChangeMonthHoldShift": "Calendário. Page Up e Page Down mudam o mês; segure Shift para mudar o ano. Home volta para hoje.",
+      "month": "Mês",
+      "year": "Ano",
+      "doneChoosingMonth": "Confirmar o mês",
+      "changeMonthOrYearScrollToBrowseShiftScrollChanges": "Mude o mês ou o ano. Role para navegar; Shift + rolagem muda o ano.",
+      "browseMonths": "Navegar pelos meses",
+      "previousMonth": "Mês anterior",
+      "nextMonth": "Próximo mês",
+      "today": "Hoje"
+    },
+    "connectedDevicesPanel": {
+      "noBatteryInfo": "Sem dados da bateria",
+      "connectedDevices": "Dispositivos conectados",
+      "noDevicesConnected": "Nenhum dispositivo conectado",
+      "minutesMin": "{{minutes}} min",
+      "hoursHRestMin": "{{hours}} h {{rest}} min",
+      "hoursH": "{{hours}} h",
+      "chargingValue1ToFull": "Carregando · {{value1}} até completar",
+      "value1Left": "Resta {{value1}}",
+      "onBattery": "Na bateria",
+      "headphoneJack": "Entrada de fone de ouvido",
+      "usb": "USB",
+      "eachBudAndTheCase": "Cada fone e o estojo",
+      "connectOne": "Conectar um"
+    },
+    "wifiPanel": {
+      "thisNetworkNeedsASignInWindowsHandles": "Esta rede pede que você entre pelo Windows.",
+      "password": "Senha",
+      "forget": "Esquecer",
+      "forgetConfirm": "Sim, esquecer",
+      "forgetWarning": "Este PC vai perder a senha dela.",
+      "wiFiIsOff": "O Wi-Fi está desativado",
+      "windowsOnlyListsWiFiNetworksForAppsWithLocation": "O Windows só lista redes Wi-Fi para apps com acesso à localização.",
+      "locationSettings": "Configurações de localização",
+      "lookingForNetworks": "Procurando redes…",
+      "noNetworksFound": "Nenhuma rede encontrada",
+      "scanForNetworks": "Procurar redes",
+      "moreWiFiSettings": "Mais configurações de Wi-Fi",
+      "wrongPassword": "Senha incorreta",
+      "enterThePassword": "Digite a senha",
+      "wiFiPasswordsAre8To63Characters": "Senhas de Wi-Fi têm de 8 a 63 caracteres",
+      "connectToThisNetworkInWindowsSettings": "Conecte-se a esta rede nas Configurações do Windows",
+      "thisNetworkIsOutOfRange": "Esta rede está fora de alcance",
+      "couldnTConnectInTime": "Não foi possível conectar a tempo",
+      "noWiFiAdapterFound": "Nenhum adaptador Wi-Fi encontrado",
+      "locationAccessIsOff": "O acesso à localização está desativado",
+      "saved": "Salva",
+      "secured": "Protegida",
+      "couldnTConnect": "Não foi possível conectar. Tente de novo.",
+      "couldnTDisconnect": "Não foi possível desconectar.",
+      "openNetwork": "Aberta"
+    },
+    "connectedDevices": {
+      "needsCharging": "Bateria fraca",
+      "thisPc": "Este PC",
+      "audio": "Áudio",
+      "phoneWatch": "Celular e relógio",
+      "accessories": "Acessórios",
+      "drivesCameras": "Unidades e câmeras",
+      "other": "Outros"
+    },
+    "deviceLooks": {
+      "headphones": "Headphone",
+      "earbuds": "Fones intra-auriculares",
+      "stemBuds": "Fones com haste",
+      "neckband": "Fone de pescoço",
+      "speaker": "Alto-falante",
+      "earbudsUsbC": "Fones (USB-C)",
+      "earbuds35Mm": "Fones (3,5 mm)",
+      "microphone": "Microfone"
+    },
+    "dock": {
+      "runningInBackground": "Em segundo plano",
+      "countOpenWindows_one": "{{count}} janela aberta",
+      "countOpenWindows_other": "{{count}} janelas abertas",
+      "taskView": "Visão de Tarefas",
+      "open": "Abrir",
+      "eject": "Ejetar",
+      "emptyRecycleBin": "Esvaziar Lixeira",
+      "removeGroup": "Remover grupo",
+      "groupAppMissing": "Não foi possível abrir: {{name}}",
+      "openInExplorer": "Abrir no Explorador de Arquivos",
+      "folderEmpty": "Esta pasta está vazia",
+      "folderLoading": "Carregando…",
+      "folderError": "Não foi possível abrir esta pasta",
+      "removeFromDock": "Remover do Dock",
+      "openTaskView": "Abrir Visão de Tarefas",
+      "hideTaskView": "Ocultar Visão de Tarefas",
+      "trayMenuValue1": "Menu da bandeja {{value1}}",
+      "appTrayMenu": "Menu do app na bandeja",
+      "installedApps": "Apps instalados",
+      "powerOptions": "Opções de Energia",
+      "deviceManager": "Gerenciador de Dispositivos",
+      "networkConnections": "Conexões de Rede",
+      "diskManagement": "Gerenciamento de Disco",
+      "computerManagement": "Gerenciamento do Computador",
+      "taskManager": "Gerenciador de Tarefas",
+      "taskbarSettings": "Configurações da barra de tarefas",
+      "windowsSettings": "Configurações do Windows",
+      "openAll": "Abrir todos",
+      "groupAsFolder": "Desdobrar ao clicar",
+      "groupAtOnce": "Abrir todos ao clicar",
+      "newFolder": "Nova pasta",
+      "groupFull": "Não cabe mais nada nesse grupo"
+    },
+    "dockExtras": {
+      "desktop": "Área de Trabalho",
+      "downloads": "Downloads",
+      "documents": "Documentos",
+      "pictures": "Imagens",
+      "music": "Músicas",
+      "videos": "Vídeos",
+      "removableDisk": "Disco removível",
+      "localDisk": "Disco local",
+      "networkDrive": "Unidade de rede",
+      "dvdDrive": "Unidade de DVD",
+      "ramDisk": "Disco RAM",
+      "drive": "Unidade"
+    },
+    "aboutTab": {
+      "sehaz": "sehaz",
+      "exportFailedTryAgain": "Não foi possível exportar suas configurações. Tente de novo.",
+      "importFailedCheckTheFileAndTryAgain": "Não foi possível importar suas configurações. Verifique o arquivo e tente de novo."
+    },
+    "dockTab": {
+      "showBackgroundApps": "Apps em segundo plano",
+      "keepAppsInTheDockWhenTheyCloseToThe": "Continuam no Dock quando são fechados para a bandeja do sistema",
+      "appSeparator": "Separador",
+      "showADividerBeforeUnpinnedApps": "Uma linha antes dos apps não fixados",
+      "showTheTaskViewButtonBesideStart": "Um botão ao lado do Iniciar",
+      "dockExtras": "Extras do Dock",
+      "showDrivesFoldersAndTheRecycleBinBesideTheApps": "Unidades, pastas e a Lixeira ao lado dos seus apps",
+      "drives": "Unidades",
+      "fixedRemovableAndConnectedNetworkDrives": "Discos rígidos, pen drives e unidades de rede",
+      "recycleBin": "Lixeira",
+      "specialFolders": "Pastas",
+      "customFolders": "Outras pastas",
+      "addAnyFolderToTheExtrasSection": "Qualquer pasta do seu PC",
+      "removeFolder": "Remover pasta",
+      "addFolder": "Adicionar"
+    },
+    "featurePreview": {
+      "clock": "Relógio",
+      "batteryAlert": "Alerta de bateria",
+      "resting": "Em repouso",
+      "deviceAlert": "Alerta de dispositivo",
+      "1mb": "1 MB",
+      "musicModeIsOff": "O modo música está desativado",
+      "flashDrive": "Pen drive",
+      "pluggedIn": "Conectado",
+      "updateIndicator": "Aviso de nova versão",
+      "featurePreview": "Prévia do recurso",
+      "preview": "Prévia",
+      "replayPreview": "Repetir prévia"
+    },
+    "generalTab": {
+      "saveBeforeSetup": "Sua última mudança não foi salva. Tente de novo antes de abrir a configuração inicial."
+    },
+    "notchTab": {
+      "atLeastOnePanel": "A Ilha precisa de pelo menos um painel",
+      "panels": "Painéis",
+      "mondayFirstCalendar": "Começar a semana na segunda",
+      "commandCenter": "Central de Controle",
+      "quickTogglesWiFiAndBluetooth": "Botões rápidos, Wi-Fi e Bluetooth",
+      "system": "Sistema",
+      "systemPanelDesc": "CPU, memória, disco, rede e gráficos, ao vivo",
+      "connectedDevices": "Dispositivos conectados",
+      "batteriesAndAudioOfYourConnectedDevices": "A bateria e o áudio de cada um",
+      "keepItems": "Manter a prateleira",
+      "keepShelfItemsAfterBloomCloses": "A prateleira guarda arquivos por um tempo. O que você deixar lá continua quando o Bloom reabrir"
+    },
+    "previewDock": {
+      "dockIsOff": "O Dock está desativado",
+      "previewName": "Prévia de {{name}}",
+      "folders": "Pastas",
+      "customFolder": "Pasta personalizada"
+    },
+    "previewMediaPlayer": {
+      "sampleTrack": "Faixa de exemplo",
+      "bloomPreview": "Prévia do Bloom",
+      "nextTrack": "Próxima faixa",
+      "anotherTrack": "Outra faixa",
+      "previousSampleTrack": "Faixa de exemplo anterior",
+      "pauseSampleTrack": "Pausar faixa de exemplo",
+      "playSampleTrack": "Tocar faixa de exemplo",
+      "nextSampleTrack": "Próxima faixa de exemplo",
+      "sampleVolume": "Volume de exemplo",
+      "showClassicMediaLayout": "Mostrar o layout clássico do player",
+      "showClassicLayout": "Mostrar layout clássico",
+      "playing": "Tocando",
+      "paused": "Pausado",
+      "sampleTrackPosition": "Posição da faixa de exemplo",
+      "showSampleVolume": "Mostrar volume de exemplo",
+      "sampleAudioOutput": "Saída de áudio de exemplo",
+      "speakersSampleOutput": "Alto-falantes · Saída de exemplo",
+      "showCompactMediaLayout": "Mostrar o layout compacto do player",
+      "showCompactLayout": "Mostrar layout compacto"
+    },
+    "useSettings": {
+      "addAFolderToTheDock": "Adicionar uma pasta ao Dock"
+    },
+    "settings": {
+      "theEssentialsForHowBloomStartsAndRuns": "Como o Bloom inicia e se comporta",
+      "makeEverySurfaceFeelAtHomeOnYourDesktop": "Cores, transparência e tamanho",
+      "chooseWhatAppearsAtTheTopOfYourScreen": "O que vive no topo da sua tela",
+      "shapeTheTaskbarReplacementAroundYourWorkflow": "Sua barra de tarefas, do seu jeito",
+      "keepQuickControlsVisibleOnlyWhenYouNeedThem": "As barras que aparecem quando você muda o volume ou o brilho",
+      "versionUpdatesAndYourSettingsData": "Versão, atualizações e uma cópia das suas configurações",
+      "changesCouldNotBeSavedYourSavedSettingsHaveBeen": "Não foi possível salvar as mudanças. Suas configurações salvas foram restauradas.",
+      "dismissSaveError": "Fechar este aviso"
+    },
+    "batteryTooltip": {
+      "restMin": "{{rest}} min",
+      "hoursHr": "{{hours}} h",
+      "hoursHrRestMin": "{{hours}} h {{rest}} min",
+      "fullyChargedPercent": "Carga completa ({{percent}}%)",
+      "value1PercentRemaining": "Resta {{value1}} ({{percent}}%)",
+      "percentRemaining": "{{percent}}% restante",
+      "aboutValue1UntilFull": "Cerca de {{value1}} até completar",
+      "powerModeValue1": "Modo de energia: {{value1}}",
+      "energySaverIsOn": "A economia de energia está ativada",
+      "batteryHealthValue1OfOriginalCapacity": "Saúde da bateria: {{value1}}% da capacidade original",
+      "powerModeEfficiency": "Melhor eficiência de energia",
+      "powerModeBalanced": "Equilibrado",
+      "powerModeBetterPerformance": "Desempenho superior",
+      "powerModeBestPerformance": "Melhor desempenho"
+    },
+    "usbDevice": {
+      "camera": "Câmera USB",
+      "microphone": "Microfone USB",
+      "audio": "Áudio USB",
+      "drive": "Unidade USB"
+    },
+    "errorBoundary": {
+      "title": "Algo deu errado",
+      "restart": "Reiniciar",
+      "panel": "Este painel não está disponível"
+    }
+  },
+  "preview": {
+    "volumeOff": "A barra de volume está desativada",
+    "brightnessOff": "A barra de brilho está desativada",
+    "panels": {
+      "calendar": "Calendário",
+      "command-center": "Central de Controle",
+      "system": "Sistema",
+      "devices": "Dispositivos",
+      "notes": "Notas",
+      "clipboard": "Área de transferência",
+      "weather": "Clima"
+    },
+    "themes": {
+      "dark": "escuro",
+      "light": "claro",
+      "custom": "personalizado",
+      "adaptive": "adaptável"
+    }
+  },
+  "battery": {
+    "pluggedCharging": "{{percent}}% disponível (na tomada, carregando)",
+    "pluggedNotCharging": "{{percent}}% disponível (na tomada, sem carregar)",
+    "chargingPercent": "{{level}}%, carregando"
+  },
+  "agentIntegrations": {
+    "group": "Agentes de IA (Dev)",
+    "description": "Uma atividade ao vivo enquanto seu agente trabalha, com alertas quando ele precisa de você",
+    "previewLabel": "Prévia do alerta do agente",
+    "previewAgent": "Agente para a prévia",
+    "previewEvent": "Momento para a prévia",
+    "test": "Testar na Ilha",
+    "connectGroup": "Conecte seus agentes",
+    "updateOpenCode": "Atualizar para funcionar com o OpenCode 2",
+    "updateActivity": "Atualizar para ver a atividade ao vivo",
+    "connected": "Conectado",
+    "awaiting": "Instalado, aguardando o primeiro alerta",
+    "plugin": "Adiciona um plugin às configurações dele",
+    "codexApproval": "Pede uma aprovação no Codex",
+    "hooks": "Adiciona hooks às configurações dele",
+    "help": "Próximos passos",
+    "update": "Atualizar",
+    "disconnect": "Desconectar",
+    "setup": "Configurar",
+    "connect": "Conectar",
+    "loading": "Carregando integrações…",
+    "verifyDescription": "Quando o Bloom receber o primeiro alerta, aqui vai aparecer “Conectado”.",
+    "allowHooks": "Permita os hooks do Bloom",
+    "reviewHooks": "Revise os hooks do Bloom nas configurações do Codex ou use /hooks no terminal.",
+    "restartOpenCode": "Reinicie o OpenCode. Se você usa o serviço compartilhado do OpenCode 2, pare-o com opencode service stop e abra o OpenCode de novo.",
+    "restartDescription": "Reinicie o agente para carregar a integração.",
+    "openCodex": "Abrir configurações do Codex",
+    "sendPrompt": "Envie um novo prompt",
+    "previewSent": "Enviado para a Ilha. Aparece quando ela estiver livre e o Windows permitir notificações.",
+    "disconnected": "{{agent}} foi desconectado. Reinicie o agente para aplicar a mudança.",
+    "setupLabel": "Configuração do {{agent}}",
+    "restart": "Reiniciar o {{agent}}",
+    "configurationNote": "Conectar adiciona os hooks ou o plugin do Bloom às configurações do seu agente e mantém os que já existiam. Reinicie o agente depois de conectar ou desconectar. Só funciona com sessões locais do Windows.",
+    "activityNote": "Suas mensagens, as respostas e o que as ferramentas recebem nunca são repassados.",
+    "previewProject": "seu-projeto",
+    "oldConnection": "Usa a conexão antiga, mais lenta",
+    "updateConnection": "Atualizar conexão",
+    "failed": "Não funcionou. Tente de novo."
+  },
+  "agentActivity": {
+    "thinking": "Pensando",
+    "reading": "Lendo",
+    "editing": "Editando",
+    "running": "Executando",
+    "working": "Trabalhando",
+    "ready": "Resposta pronta",
+    "attention": "Precisa de atenção",
+    "error": "Erro na sessão",
+    "resolved": "Retomado",
+    "stopped": "Parado",
+    "description": "{{agent}} · {{project}}: {{status}}",
+    "sessions": "Sessões de agentes",
+    "showSessions_one": "Mostrar {{count}} sessão de agente",
+    "showSessions_other": "Mostrar {{count}} sessões de agentes",
+    "hideSessions": "Ocultar sessões de agentes",
+    "unreadBadge_one": "{{count}} sessão de agente aguarda revisão. Ir para a primeira.",
+    "unreadBadge_other": "{{count}} sessões de agentes aguardam revisão. Ir para a primeira.",
+    "attentionBadge_one": "{{count}} sessão de agente precisa de você. Mostrar alerta.",
+    "attentionBadge_other": "{{count}} sessões de agentes precisam de você. Mostrar alerta."
+  },
+  "flowers": {
+    "title": "Flor de {{name}}",
+    "own": "Para este app",
+    "auto": "Automática",
+    "real": "Ícone original",
+    "color": "Cor das pétalas",
+    "search": "Buscar em {{count}} símbolos",
+    "none": "Nenhum símbolo tem esse nome",
+    "colors": {
+      "auto": "Cores originais",
+      "red": "Vermelho",
+      "orange": "Laranja",
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "teal": "Turquesa",
+      "sky": "Azul-celeste",
+      "blue": "Azul",
+      "violet": "Violeta",
+      "pink": "Rosa",
+      "graphite": "Grafite",
+      "white": "Branco"
+    },
+    "groups": {
+      "web": "Internet",
+      "chat": "Chat e e-mail",
+      "ai": "Inteligência artificial",
+      "media": "Música e vídeo",
+      "games": "Jogos",
+      "office": "Escritório e notas",
+      "design": "Design",
+      "code": "Programação",
+      "system": "Windows",
+      "tools": "Utilitários"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Boas-vindas ao Bloom Plus",
+      "text": "Um Dock e uma Ilha para a sua área de trabalho do Windows. Deixe do seu jeito em um minuto.",
+      "start": "Começar"
+    },
+    "island": {
+      "title": "Conheça a Ilha",
+      "text": "Ela fica no topo da tela, com a hora, sua música e controles rápidos sempre à mão.",
+      "open": "Clique para abrir",
+      "switch": "Role sobre ela para trocar de painel",
+      "control": "Wi-Fi, som e Configurações ficam na Central de Controle dela"
+    },
+    "dock": {
+      "title": "Conheça o Dock",
+      "text": "Seus apps agora ficam aqui embaixo, no lugar da barra de tarefas do Windows.",
+      "windows": "Aponte para um app para ver as janelas dele",
+      "order": "Arraste os apps para colocar na ordem que quiser",
+      "menu": "Clique com o botão direito em um app para fixar, agrupar e mais"
+    },
+    "controls": {
+      "title": "Volume e brilho",
+      "text": "As barras surgem pelas laterais quando você muda o volume ou o brilho pelo teclado. Experimente.",
+      "drag": "Arraste a barra ou role sobre ela",
+      "mute": "Clique no alto-falante para silenciar, e de novo para reativar",
+      "mixer": "O número embaixo abre o volume de cada app"
+    },
+    "style": {
+      "title": "Escolha seu estilo",
+      "text": "Um clique veste o Bloom inteiro. Você pode mudar tudo depois nas Configurações.",
+      "mac": "Mac Pure",
+      "macText": "Lupa, pontos e cantos arredondados",
+      "win11": "Win11 Pro",
+      "win11Text": "Iniciar do Windows e um Dock sempre presente",
+      "focus": "Focus",
+      "focusText": "Sem cores e sem distrações",
+      "dev": "Dev",
+      "devText": "Processador, memória e rede à vista",
+      "aesthetic": "Aesthetic",
+      "aestheticText": "Cada app é uma flor, com aurora",
+      "gamer": "Gamer",
+      "gamerText": "Tudo se esconde; luz vermelha e métricas",
+      "undo": "Deixar como estava",
+      "tools": "Ferramentas",
+      "essential": "Essenciais",
+      "complete": "Completas",
+      "mine": "As suas",
+      "essentialText": "Só o básico; adicione mais nas Configurações",
+      "completeText": "Busca, notas, área de transferência, lembretes e clima",
+      "mineText": "As que você já tinha ativadas"
+    },
+    "preferences": {
+      "title": "Toques finais",
+      "text": "É assim que o Bloom vai ficar daqui em diante.",
+      "modes": {
+        "fixed": "Sempre visível",
+        "smart": "Some quando atrapalha",
+        "peek": "Aparece quando o ponteiro chega à borda"
+      },
+      "city": "Cidade para o clima",
+      "cityText": "O Bloom não procura sozinho",
+      "cityFailed": "Não foi possível encontrar. Digite depois nas Configurações",
+      "keyboard": "Idioma do teclado",
+      "keyboardText": "Ao lado do relógio; um clique troca"
+    },
+    "finish": {
+      "title": "Tudo pronto",
+      "text": "O Bloom já está funcionando. Três coisas que vale saber:",
+      "search": "{{keys}} abre a Busca a partir de qualquer app",
+      "searchTaken": "Outro app usa {{keys}}. Escolha outro atalho para a Busca nas Configurações",
+      "settings": "As Configurações ficam na Central de Controle da Ilha",
+      "menu": "Clique com o botão direito no Dock para mais opções",
+      "quit": "Se você encerrar o Bloom, a barra de tarefas do Windows volta",
+      "done": "Bora florescer!",
+      "autostart": "Abrir o Bloom quando ligar o PC?",
+      "autostartYes": "Sim",
+      "autostartNo": "Agora não"
+    },
+    "next": "Continuar",
+    "skip": "Pular",
+    "back": "Voltar",
+    "progress": "Etapa {{step}} de {{total}}",
+    "loadError": "Não foi possível ler suas configurações: {{reason}}",
+    "saveError": "Não foi possível salvar. Tente de novo: {{reason}}"
+  },
+  "errors": {
+    "inUse": "Está em uso. Feche os arquivos dele e tente de novo.",
+    "notFound": "Não está mais neste PC.",
+    "accessDenied": "O Windows não permitiu. Tente de novo como administrador.",
+    "busy": "O Bloom ainda está terminando outra coisa. Tente de novo daqui a pouco.",
+    "calendarUrl": "Esse endereço de calendário não é válido. Use um link https:// ou webcal://.",
+    "calendarLimit": "Este calendário é grande demais ou tem links demais.",
+    "calendarFormat": "Não foi possível ler esse calendário. Confira se é um endereço .ics.",
+    "uipiElevated": "Essa janela é de um app aberto como administrador, por isso o Windows bloqueia esta ação."
+  },
+  "notices": {
+    "charger": "Conectar ou desconectar o carregador",
+    "lowBattery": "Bateria fraca",
+    "devices": "Conectar ou remover um dispositivo",
+    "music": "Uma música nova, com a Ilha oculta",
+    "capsLock": "Caps Lock, com o idioma do teclado ao lado do relógio",
+    "update": "Uma nova versão do Bloom",
+    "agents": "O que seus agentes de programação fazem",
+    "transfers": "Downloads e cópias",
+    "captures": "Uma nova captura de tela",
+    "greeting": "A saudação do dia",
+    "hide": "Não mostrar de novo"
+  },
+  "searchPro": {
+    "actions": "Ações",
+    "actionsOf": "Ações de {{name}}",
+    "failed": "Não funcionou",
+    "updating": "Atualizando…",
+    "clip": "Copiado antes",
+    "panelOf": "Painel da Ilha",
+    "answer": {
+      "uuid": "UUID aleatório (v4)",
+      "password": "Senha aleatória, criada neste PC",
+      "rates": "cotação oficial, {{date}}",
+      "savedRates": "cotação oficial, {{date}}, salva no Bloom"
+    },
+    "do": {
+      "open": "Abrir",
+      "openThis": "Abrir {{name}}",
+      "admin": "Executar como administrador",
+      "copyPath": "Copiar caminho",
+      "copyName": "Copiar nome",
+      "copyThis": "Copiar {{text}}",
+      "close": "Fechar janela",
+      "end": "Finalizar tarefa",
+      "paste": "Colar",
+      "edit": "Editar",
+      "drop": "Excluir",
+      "rates": "Atualizar cotações pela internet todo dia (frankfurter.dev)"
+    },
+    "tone": {
+      "0": "Sem tom de pele",
+      "1": "Pele clara",
+      "2": "Pele morena clara",
+      "3": "Pele morena",
+      "4": "Pele morena escura",
+      "5": "Pele escura"
+    },
+    "snippet": {
+      "save": "Salvar trecho “{{name}}”",
+      "new": "Criar trecho “{{name}}”",
+      "how": "Digite = e depois o texto. Você pode usar {date}, {time}, {clipboard}, {cursor} e {enter}"
+    },
+    "shortcut": {
+      "search": "Buscar “{{query}}” em {{name}}"
+    },
+    "panel": {
+      "calendar": "Calendário",
+      "notes": "Notas rápidas",
+      "reminders": "Lembretes",
+      "music": "Música",
+      "weather": "Clima",
+      "system": "Sistema",
+      "shelf": "Prateleira",
+      "command-center": "Central de Controle",
+      "clipboard": "Área de transferência"
+    }
+  },
+  "islandWidgets": {
+    "mirror": {
+      "title": "Espelho",
+      "camera": "Câmera",
+      "cameraNumber": "Câmera {{number}}",
+      "preview": "Imagem da câmera, espelhada",
+      "starting": "Ligando a câmera…",
+      "denied": "O acesso à câmera está bloqueado. Permita em Configurações do Windows › Privacidade e segurança › Câmera.",
+      "missing": "Nenhuma câmera encontrada. Conecte uma e tente de novo.",
+      "busy": "A câmera não iniciou. Outro app pode estar usando.",
+      "unavailable": "A câmera não está disponível aqui.",
+      "retry": "Tentar de novo"
+    },
+    "ambient": {
+      "title": "Sons de fundo",
+      "play": "Tocar",
+      "pause": "Pausar",
+      "volume": "Volume",
+      "ducked": "Mais baixo enquanto toca música",
+      "withTimer": "Tocar com o timer de foco",
+      "rain": "Chuva",
+      "brown": "Ruído marrom",
+      "pink": "Ruído rosa",
+      "wind": "Vento",
+      "cafe": "Cafeteria",
+      "focus40": "Pulso de 40 Hz"
+    },
+    "qr": {
+      "title": "Código QR",
+      "kind": "O que ele leva",
+      "text": "Texto ou link",
+      "wifi": "Wi-Fi",
+      "close": "Fechar",
+      "alt": "Código QR para escanear com o celular",
+      "tooLong": "É longo demais para um código QR.",
+      "empty": "Preencha os dados para ver o código.",
+      "placeholder": "Escreva ou cole um texto ou link…",
+      "content": "Texto ou link",
+      "network": "Nome da rede",
+      "security": "Segurança",
+      "open": "Sem senha",
+      "password": "Senha",
+      "copyPng": "Copiar imagem",
+      "copySvg": "Copiar SVG",
+      "copied": "Copiado",
+      "failed": "Não foi possível copiar."
+    },
+    "prompter": {
+      "title": "Teleprompter",
+      "script": "Roteiro",
+      "placeholder": "Escreva ou cole seu roteiro…",
+      "read": "Ler",
+      "reading": "Roteiro. Espaço reproduz ou pausa, setas para cima e para baixo mudam a velocidade, R reinicia, mais e menos mudam o tamanho.",
+      "play": "Reproduzir",
+      "pause": "Pausar",
+      "restart": "Reiniciar",
+      "edit": "Editar roteiro",
+      "speed": "Velocidade",
+      "size": "Tamanho da fonte",
+      "opacity": "Opacidade do texto",
+      "speedValue": "{{value}} px/s",
+      "less": "Diminuir: {{name}}",
+      "more": "Aumentar: {{name}}",
+      "hoverPause": "Pausar com o ponteiro sobre o texto",
+      "visible": "Outras pessoas podem ver isto quando você compartilha a tela, a menos que “Ocultar o Bloom ao compartilhar a tela” esteja ativado.",
+      "hide": "Ativar"
+    },
+    "clocks": {
+      "title": "Relógios mundiais",
+      "add": "Adicionar cidade",
+      "search": "Buscar cidade",
+      "results": "Cidades",
+      "noResults": "Nenhum resultado. Tente o país ou uma cidade maior por perto.",
+      "remove": "Remover {{city}}",
+      "sameTime": "Mesmo horário",
+      "tomorrow": "amanhã",
+      "yesterday": "ontem",
+      "secondCalendar": "Segundo calendário",
+      "none": "Nenhum",
+      "calendars": {
+        "chinese": "Chinês",
+        "islamic-civil": "Islâmico",
+        "hebrew": "Hebraico",
+        "persian": "Persa",
+        "indian": "Indiano",
+        "buddhist": "Budista"
+      }
+    },
+    "garden": {
+      "flowers_one": "{{count}} flor",
+      "flowers_other": "{{count}} flores",
+      "thisWeek": "Esta semana: {{flowers}}",
+      "empty": "Suas flores vão aparecer aqui."
+    }
+  },
+  "lookEngine": {
+    "axis": {
+      "style": "Estilo",
+      "material": "Material",
+      "geometry": "Forma",
+      "palette": "Cores",
+      "font": "Fonte",
+      "flowerFinish": "Acabamento das flores",
+      "motion": "Movimento"
+    },
+    "style": {
+      "bloom": "Bloom",
+      "liquid-glass": "Liquid Glass",
+      "vision-spatial": "Vision Spatial",
+      "fluent-2": "Fluent 2",
+      "oled-stealth": "OLED Stealth",
+      "swiss-bento": "Swiss Bento",
+      "tactile-ceramic": "Tactile Ceramic",
+      "warm-paper": "Warm Paper",
+      "nothing-dot-matrix": "Nothing Dot-Matrix",
+      "cyber-hud": "Cyber HUD",
+      "botanical-luxury": "Botanical Luxury",
+      "petalo": "Pétala",
+      "pixel": "Pixel",
+      "calcomanias": "Adesivos",
+      "rocio": "Orvalho",
+      "burbuja": "Bolha",
+      "telar": "Tear"
+    },
+    "material": {
+      "glass": "Vidro",
+      "liquid": "Vidro líquido",
+      "frosted": "Vidro fosco",
+      "mica": "Mica",
+      "solid": "Sólido",
+      "ceramic": "Cerâmica",
+      "paper": "Papel",
+      "sticker": "Adesivo",
+      "woven": "Tecido"
+    },
+    "geometry": {
+      "flare": "Preso à borda",
+      "soft": "Cantos suaves",
+      "capsule": "Cápsula",
+      "sharp": "Cantos retos",
+      "bevel": "Cantos chanfrados",
+      "pixel": "Cantos em degraus",
+      "scallop": "Pétalas"
+    },
+    "font": {
+      "bloom": "Bloom (Inter)",
+      "system": "Windows (Segoe UI)",
+      "condensed": "Condensada",
+      "custom": "Outra fonte instalada"
+    },
+    "flowerFinish": {
+      "color": "Colorido",
+      "porcelain": "Porcelana",
+      "night": "Noite",
+      "silver": "Prata"
+    },
+    "motion": {
+      "normal": "Normal",
+      "crisp-apple": "Nítido",
+      "playful-spring": "Saltitante",
+      "snappy-pro": "Rápido",
+      "silk-slow": "Sedoso",
+      "zero-motion": "Sem movimento",
+      "off": "Sem animações"
+    },
+    "error": {
+      "format": "Isto não é um estilo do Bloom, ou falta uma parte dele",
+      "version": "Este estilo foi criado em uma versão mais nova do Bloom",
+      "value": "Este estilo tem algo que não é permitido: {{field}}"
+    }
+  },
+  "styles16": {
+    "places": {
+      "title": "Ao redor do mundo",
+      "fujiMood": "Neve à primeira luz",
+      "serengetiMood": "Ouro antes da chuva",
+      "santoriniMood": "Cal e azul profundo",
+      "uluruMood": "Rocha vermelha ao entardecer",
+      "moraineMood": "Água de geleira",
+      "antarcticaMood": "Gelo e silêncio"
+    },
+    "landscape": {
+      "title": "Paisagem do clima",
+      "desc": "O que aparece atrás da previsão, na Ilha",
+      "andes": "Andes",
+      "coast": "Litoral",
+      "city": "Cidade",
+      "desert": "Deserto",
+      "forest": "Floresta",
+      "plains": "Planície"
+    },
+    "studio": {
+      "title": "Estilos",
+      "desc": "Um clique veste o Bloom inteiro: material, forma, cores, fonte, flores e movimento.",
+      "mix": "Monte o seu",
+      "materialDesc": "Do que a Ilha e o Dock são feitos",
+      "geometryDesc": "O contorno da Ilha, do Dock e das janelas deles",
+      "fontDesc": "A do relógio, dos menus e dos painéis",
+      "fontName": "Nome da fonte",
+      "fontNameDesc": "Como o Windows mostra. Se não estiver instalada, o Bloom usa a dele",
+      "motionDesc": "A velocidade e o quanto tudo quica",
+      "wallpaper": "Do seu papel de parede",
+      "flowers": "Flores e ícones",
+      "shape": "Formato das flores",
+      "depth": "Profundidade das pétalas",
+      "depthDesc": "O quanto cada pétala é recortada",
+      "living": "Pétalas vivas",
+      "livingDesc": "Sob o ponteiro, a flor se inclina na direção dele",
+      "useFlowers": "Usar as flores no Dock",
+      "useFlowersDesc": "No momento o Dock mostra os ícones do Windows",
+      "mask": "Contorno dos ícones do Windows",
+      "maskDesc": "Todos com o mesmo formato, cada um sobre sua própria cor",
+      "own": "Seus estilos",
+      "name": "Nome deste estilo",
+      "keep": "Salvar",
+      "badName": "Use letras, números e espaços, começando com letra ou número",
+      "copy": "Copiar código",
+      "copied": "Código copiado. Cole onde quiser compartilhar",
+      "notCopied": "Não foi possível copiar o código",
+      "paste": "Cole aqui o código de um estilo ou uma paleta base16",
+      "open": "Abrir arquivo…",
+      "wear": "Usar",
+      "forget": "Excluir {{name}}",
+      "modeWallpaper": "Do papel de parede"
+    },
+    "finish": {
+      "liquid-glass": "Vidro",
+      "neon": "Neon",
+      "duotone": "Duotom",
+      "ceramic": "Cerâmica",
+      "adaptive": "Destaque",
+      "mono-dot": "Pontos"
+    },
+    "shape": {
+      "natural": "Original",
+      "flower": "Flor",
+      "squircle": "Quadrado suave",
+      "hex": "Hexágono",
+      "circle": "Círculo"
+    },
+    "depth": {
+      "low": "Sutil",
+      "normal": "Normal",
+      "high": "Profunda"
+    },
+    "mask": {
+      "off": "Originais",
+      "circle": "Círculo",
+      "squircle": "Quadrado suave",
+      "flower": "Flor",
+      "natural": "Uma flor cada"
+    }
+  },
+  "surfaces4c": {
+    "hud": {
+      "layout": {
+        "title": "Formato das barras",
+        "side-reflective": "Na lateral",
+        "horizontal-pill": "Cápsula horizontal",
+        "radial-dial": "Dial",
+        "hairline": "Linha fina",
+        "island-unified": "Na Ilha"
+      },
+      "layoutDesc": {
+        "side-reflective": "Barras verticais que saem da borda da tela",
+        "horizontal-pill": "Uma cápsula baixa no centro, como a do Windows",
+        "radial-dial": "Um anel fino com o número no centro",
+        "hairline": "Só uma linha na borda; cresce com o mouse em cima",
+        "island-unified": "A Ilha mostra o nível, e nada sai pelas laterais"
+      },
+      "meter": {
+        "title": "Estilo do nível",
+        "fluid": "Contínuo",
+        "steps-16": "16 passos",
+        "dot-matrix": "Pontos",
+        "thermal": "Do frio ao quente"
+      },
+      "edge": {
+        "title": "Posição da cápsula",
+        "top": "Em cima",
+        "bottom": "Embaixo"
+      }
+    },
+    "system": {
+      "warm": "Alto",
+      "hot": "Muito alto",
+      "lastMinute": "{{label}}, último minuto",
+      "diskUsed": "{{value}} em uso"
+    },
+    "visualizer": {
+      "title": "Visualizador",
+      "equalizer-pro": "Equalizador",
+      "liquid-wave": "Onda líquida",
+      "halo-spectrum": "Halo",
+      "spinning-vinyl": "Vinil",
+      "ambient-pulse": "Pulso suave",
+      "dot-matrix-vu": "Medidor de pontos"
+    },
+    "clock": {
+      "title": "Estilo do relógio",
+      "face": {
+        "classic": "Clássico",
+        "bold": "Grosso",
+        "thin": "Fino",
+        "flip": "Flip",
+        "analog": "Ponteiros",
+        "pixel": "Pixels",
+        "words": "Por extenso"
+      },
+      "hour": {
+        "1": "uma",
+        "2": "duas",
+        "3": "três",
+        "4": "quatro",
+        "5": "cinco",
+        "6": "seis",
+        "7": "sete",
+        "8": "oito",
+        "9": "nove",
+        "10": "dez",
+        "11": "onze",
+        "12": "doze"
+      },
+      "phrase": {
+        "0": "{{hour}} em ponto",
+        "5": "{{hour}} e cinco",
+        "10": "{{hour}} e dez",
+        "15": "{{hour}} e quinze",
+        "20": "{{hour}} e vinte",
+        "25": "{{hour}} e vinte e cinco",
+        "30": "{{hour}} e meia",
+        "35": "vinte e cinco para {{next}}",
+        "40": "vinte para {{next}}",
+        "45": "quinze para {{next}}",
+        "50": "dez para {{next}}",
+        "55": "cinco para {{next}}"
+      }
+    },
+    "voice": {
+      "title": "Nota de voz",
+      "record": "Gravar",
+      "stop": "Parar e salvar",
+      "discard": "Descartar",
+      "again": "Gravar outra",
+      "retry": "Tentar de novo",
+      "starting": "Ligando o microfone…",
+      "recording": "Gravando",
+      "saving": "Salvando…",
+      "saved": "Está na Prateleira, pronta para arrastar",
+      "denied": "O Windows não está deixando o Bloom usar o microfone",
+      "missing": "Não há microfone",
+      "busy": "Não foi possível ligar o microfone. Outro app pode estar usando",
+      "unavailable": "A gravação não está disponível neste PC",
+      "failed": "Não foi possível salvar a nota",
+      "elapsed": "Gravado: {{time}}",
+      "hint": "Fica neste PC"
+    },
+    "media": {
+      "sleep": {
+        "title": "Pausar a música em…",
+        "track": "Fim da música",
+        "cancel": "Cancelar o timer",
+        "left": "A música pausa em {{time}}",
+        "atEnd": "A música pausa quando esta terminar"
+      },
+      "back": "Voltar 10 segundos",
+      "forward": "Avançar 30 segundos",
+      "remaining": "Faltam {{time}}"
+    }
+  },
+  "wire3c": {
+    "calendar": {
+      "clocks": "Relógios mundiais",
+      "back": "Voltar ao calendário"
+    },
+    "island": {
+      "tabs": {
+        "mirror": "Espelho",
+        "ambient": "Ambiente",
+        "prompter": "Teleprompter"
+      },
+      "profile": "Perfil: {{name}}",
+      "join": "Entrar",
+      "now": "Agora",
+      "garden": "Jardim do foco",
+      "shelf": {
+        "label": "Ações de arquivo",
+        "pick": "Ctrl + clique seleciona arquivos; sem seleção, todos são usados",
+        "zipHint": "Compactar em um ZIP",
+        "convert": "Converter",
+        "convertHint": "Converter imagens PNG, JPG ou WebP",
+        "clean": "Sem metadados",
+        "cleanHint": "Uma cópia sem os dados da câmera, como o local",
+        "back": "Voltar às ações",
+        "hash": "Copiar SHA-256",
+        "base64": "Copiar como Base64 (um arquivo de até 2 MB)",
+        "share": "Compartilhar",
+        "shareHint": "Compartilhar pelo Windows",
+        "failed": "Não foi possível concluir",
+        "tooLarge": "O arquivo tem mais de 2 MB"
+      }
+    },
+    "search": {
+      "loading": "Lendo os processos…",
+      "noProcesses": "Nenhum processo com esse nome",
+      "critical": "O Windows precisa dele",
+      "noWindows": "Nenhuma janela aberta",
+      "chooseSpot": "{{app}} · Escolha onde colocar",
+      "showQr": "Mostrar QR",
+      "qrFor": "QR de “{{text}}”",
+      "copyAddress": "Copiar endereço",
+      "snap": {
+        "left": "Metade esquerda",
+        "right": "Metade direita",
+        "top": "Metade superior",
+        "bottom": "Metade inferior",
+        "top-left": "Canto superior esquerdo",
+        "top-right": "Canto superior direito",
+        "bottom-left": "Canto inferior esquerdo",
+        "bottom-right": "Canto inferior direito",
+        "left-third": "Terço esquerdo",
+        "center-third": "Terço central",
+        "right-third": "Terço direito",
+        "left-two-thirds": "Dois terços à esquerda",
+        "right-two-thirds": "Dois terços à direita",
+        "center-75": "Centralizar a 75%",
+        "maximize": "Maximizar",
+        "next-monitor": "Mover para o outro monitor"
+      }
+    },
+    "controls": {
+      "monitors": "Monitores",
+      "brightnessOf": "Brilho de {{name}}",
+      "contrastOf": "Contraste de {{name}}",
+      "inputOf": "Entrada de {{name}}",
+      "micVolume": "Volume do microfone",
+      "programs": "Apps",
+      "muteApp": "Silenciar {{name}}",
+      "unmuteApp": "Reativar som de {{name}}",
+      "outputOf": "Saída de áudio de {{name}}",
+      "defaultOutput": "Saída padrão",
+      "picker": "Conta-gotas",
+      "pickerShort": "Cor",
+      "pickerHint": "Pressione aqui e arraste para qualquer ponto da tela",
+      "copy": "Copiar {{value}}",
+      "onWhite": "Contraste com branco",
+      "onBlack": "Contraste com preto",
+      "noLevel": "Abaixo de AA",
+      "history": "Cores recentes"
+    },
+    "dock": {
+      "alwaysOnTop": "Sempre no topo",
+      "percent": "{{percent}}%",
+      "dropToUnpin": "Solte para desafixar",
+      "unpinned": "{{name}} foi desafixado",
+      "pinned": "Fixado",
+      "newest": "{{max}} mais recentes",
+      "ownImage": "Sua própria imagem…",
+      "muteApp": "Silenciar {{name}}",
+      "unmuteApp": "Reativar som de {{name}}",
+      "playing": "tocando som",
+      "muted": "silenciado",
+      "snapLeft": "Metade esquerda",
+      "snapRight": "Metade direita",
+      "maximize": "Maximizar",
+      "nextMonitor": "Mover para a outra tela"
+    }
+  },
+  "settings5b": {
+    "rows": {
+      "backdrop-mode": {
+        "title": "Vidro do Windows 11",
+        "desc": "O vidro de verdade do Windows atrás da Ilha e do Dock"
+      },
+      "circadian": {
+        "title": "Cores que seguem o dia",
+        "desc": "A luz do Bloom fica mais quente conforme o sol se põe"
+      },
+      "weather-tint": {
+        "title": "Tom do clima",
+        "desc": "Um toque da cor do céu da sua cidade"
+      },
+      "island-place": {
+        "title": "Posição da Ilha",
+        "desc": "Em que ponto da borda de cima ela fica"
+      },
+      "island-offset": {
+        "title": "Ajuste fino",
+        "desc": "Move um pouco para o lado, para desviar de uma câmera ou um menu"
+      },
+      "island-shape": {
+        "title": "Contorno da Ilha",
+        "desc": "Presa à borda, ou uma pílula flutuando logo abaixo"
+      },
+      "island-reserve-space": {
+        "title": "Abrir espaço para a Ilha",
+        "desc": "Enquanto ela está fixa, as janelas maximizadas começam abaixo dela"
+      },
+      "clock-face": {
+        "title": "Estilo do relógio",
+        "desc": "Como a hora é escrita na Ilha"
+      },
+      "oled-shift": {
+        "title": "Mover os pixels",
+        "desc": "De tempos em tempos a Ilha se desloca um pixel, para nada ficar marcado numa tela OLED"
+      },
+      "oled-dim": {
+        "title": "Escurecer em repouso",
+        "desc": "A Ilha perde brilho quando você fica um tempo sem usar o PC"
+      },
+      "app-notifications": {
+        "title": "Avisos dos seus apps",
+        "desc": "Aparecem na Ilha por um momento. O texto não é guardado"
+      },
+      "call-indicator": {
+        "title": "Chamada em andamento",
+        "desc": "Há quanto tempo você está nela, com um botão para silenciar seu microfone"
+      },
+      "privacy-ignored": {
+        "title": "Apps que não contam",
+        "desc": "O uso da câmera ou do microfone por eles não é mostrado"
+      },
+      "clipboard-images": {
+        "title": "Imagens na área de transferência",
+        "desc": "O que você copiar como imagem também fica no histórico. Ativa o painel da área de transferência"
+      },
+      "next-meeting": {
+        "title": "Próxima reunião",
+        "desc": "A Ilha avisa quando começa, com um botão para entrar"
+      },
+      "ics-calendars": {
+        "title": "Seus calendários",
+        "desc": "Cole o endereço .ics privado do Google, Outlook ou iCloud"
+      },
+      "world-clocks": {
+        "title": "Relógios mundiais",
+        "desc": "Até três cidades abaixo do calendário, e um segundo calendário"
+      },
+      "second-calendar": {
+        "title": "Segundo calendário",
+        "desc": "A data de outra tradição ao lado de cada dia"
+      },
+      "focus-garden": {
+        "title": "Jardim do foco",
+        "desc": "Cada rodada concluída do timer faz crescer uma flor"
+      },
+      "color-picker": {
+        "title": "Conta-gotas",
+        "desc": "Um botão na Central de Controle para copiar qualquer cor da tela"
+      },
+      "mirror": {
+        "title": "Espelho",
+        "desc": "Para se ver antes de uma chamada. A câmera só fica ligada enquanto você olha"
+      },
+      "ambient-sound": {
+        "title": "Sons de fundo",
+        "desc": "Chuva, vento ou cafeteria, para se concentrar"
+      },
+      "teleprompter": {
+        "title": "Teleprompter",
+        "desc": "Seu roteiro passa logo abaixo da câmera"
+      },
+      "voice-notes": {
+        "title": "Notas de voz",
+        "desc": "Grave pela Ilha e o áudio vai para a Prateleira. Ele fica neste PC"
+      },
+      "shelf-actions": {
+        "title": "Ações para seus arquivos",
+        "desc": "Compacte, converta, compartilhe ou veja um arquivo pela Prateleira"
+      },
+      "shelf-shake": {
+        "title": "Sacudir para chamar a Prateleira",
+        "desc": "Sacuda um arquivo enquanto arrasta e a Prateleira vem até você"
+      },
+      "visualizer-style": {
+        "title": "Estilo do visualizador",
+        "desc": "O que se mexe com o som na Ilha fechada"
+      },
+      "closed-media": {
+        "title": "Música ao lado do relógio",
+        "desc": "O que a Ilha fechada mostra dela. A letra precisa da Letra sincronizada ativada"
+      },
+      "swipe-media": {
+        "title": "Deslizar para trocar de música",
+        "desc": "Com dois dedos para o lado, ou inclinando a roda, sobre a música"
+      },
+      "dock-shape": {
+        "title": "Formato do Dock",
+        "desc": "Preso à borda, flutuante ou de ponta a ponta"
+      },
+      "dock-radius": {
+        "title": "Cantos arredondados",
+        "desc": "O quanto os cantos do Dock são redondos"
+      },
+      "dock-side": {
+        "title": "Lado da tela",
+        "desc": "O Dock também pode ficar em pé à esquerda ou à direita"
+      },
+      "dock-scale": {
+        "title": "Tamanho do Dock",
+        "desc": "Soma-se ao tamanho de todo o Bloom"
+      },
+      "lens-mode": {
+        "title": "O que a lupa faz",
+        "desc": "Como os ícones reagem sob o ponteiro"
+      },
+      "lens-peak": {
+        "title": "Força da lupa",
+        "desc": "O quanto cresce o ícone sob o ponteiro"
+      },
+      "dock-labels": {
+        "title": "Nomes e janelas",
+        "desc": "O nome ao lado de cada app aberto, ou um botão por janela. A lupa descansa enquanto isso"
+      },
+      "dock-launch-anim": {
+        "title": "Ao abrir um app",
+        "desc": "Como o ícone se mexe enquanto ele inicia"
+      },
+      "dock-aura": {
+        "title": "Aura dos apps abertos",
+        "desc": "Uma luz suave com as cores de cada ícone"
+      },
+      "badge-style": {
+        "title": "Estilo dos contadores",
+        "desc": "Como aparece o número de mensagens não lidas"
+      },
+      "icon-pack": {
+        "title": "Pasta de ícones",
+        "desc": "Vista vários apps de uma vez com suas próprias imagens"
+      },
+      "dock-progress": {
+        "title": "Progresso nos ícones",
+        "desc": "Downloads e cópias avançam sobre o ícone do app"
+      },
+      "audio-badge": {
+        "title": "Som nos ícones",
+        "desc": "Mostra qual app está tocando, e silencia com um clique"
+      },
+      "swipe-preview": {
+        "title": "Deslizar entre janelas",
+        "desc": "Dois dedos para o lado sobre um ícone passam de uma janela à outra"
+      },
+      "minimize-fly": {
+        "title": "Voar até o ícone",
+        "desc": "Ao minimizar pelo Dock, a janela desce até o ícone"
+      },
+      "alt-tab": {
+        "title": "Alt+Tab do Bloom",
+        "desc": "Troque de janela com cartões. Em jogos em tela cheia, fica o do Windows"
+      },
+      "dock-clock": {
+        "title": "Relógio no Dock",
+        "desc": "A hora, a bateria e o clima em um cantinho"
+      },
+      "virtual-desktops": {
+        "title": "Áreas de trabalho virtuais",
+        "desc": "Um botão para cada uma; a roda passa de uma à outra"
+      },
+      "workspaces": {
+        "title": "Espaços de trabalho",
+        "desc": "Guarde as janelas abertas e traga-as de volta no mesmo lugar"
+      },
+      "hud-layout": {
+        "title": "Formato das barras",
+        "desc": "Onde e como surgem o volume e o brilho"
+      },
+      "hud-meter": {
+        "title": "Estilo do nível",
+        "desc": "Como o volume e o brilho se preenchem"
+      },
+      "hud-edge": {
+        "title": "Posição da cápsula",
+        "desc": "Em cima ou embaixo da tela"
+      },
+      "search-win-key": {
+        "title": "Com a tecla Windows",
+        "desc": "Pressionada sozinha, abre a Busca no lugar do menu Iniciar. Os atalhos dela continuam iguais"
+      },
+      "search-bookmarks": {
+        "title": "Favoritos do navegador",
+        "desc": "Aparecem entre os resultados. Só são lidos neste PC"
+      },
+      "hidden-outputs": {
+        "title": "Saídas de áudio",
+        "desc": "Deixe de fora as que você não usa, como um monitor sem alto-falantes"
+      }
+    },
+    "choices": {
+      "off": "Desativado",
+      "center": "Centro",
+      "backdrop": {
+        "none": "Nenhum",
+        "acrylic": "Acrílico",
+        "mica": "Mica",
+        "mica-alt": "Mica Alt"
+      },
+      "island": {
+        "notch": "Presa",
+        "pill": "Flutuante"
+      },
+      "dock": {
+        "docked": "Preso",
+        "floating": "Flutuante",
+        "full-width": "Ponta a ponta"
+      },
+      "bottom": "Embaixo",
+      "lens": {
+        "wave": "Onda",
+        "pop-lift": "Elevar",
+        "flat-glow": "Luz"
+      },
+      "labels": {
+        "icons": "Só ícones",
+        "names": "Com nomes",
+        "ungrouped": "Um por janela"
+      },
+      "clock": {
+        "auto": "Sem a Ilha",
+        "always": "Sempre",
+        "off": "Nunca"
+      },
+      "launch": {
+        "spring-hop": "Pulinho",
+        "bloom-unfold": "Florescer",
+        "ripple-ring": "Ondulação",
+        "levitate": "Levitar",
+        "specular-flash": "Lampejo"
+      },
+      "badge": {
+        "classic": "Clássico",
+        "accent": "Sua cor",
+        "calm-dot": "Ponto"
+      },
+      "closed": {
+        "cover": "Capa",
+        "title": "Título",
+        "lyrics": "Letra"
+      },
+      "bars": "Cinco barras"
+    },
+    "groups": {
+      "place": "Posição e formato",
+      "clock": "Relógio e tela",
+      "privacy": "Avisos e privacidade",
+      "shelf": "Prateleira",
+      "size": "Formato e tamanho",
+      "sound": "Som"
+    },
+    "islandOff": "Desativada. A Busca, os lembretes e o timer continuam aparecendo",
+    "petals": "Acabamento e formato das pétalas",
+    "previewOff": "A Ilha está desativada",
+    "backdropNote": "Precisa do Windows 11 com os efeitos de transparência ativados, e descansa na economia de energia. No Windows 10, o Bloom mantém seu próprio vidro.",
+    "notificationsDenied": "O Windows não deu permissão. Ative em Configurações do Windows › Privacidade e segurança › Notificações e tente de novo.",
+    "gardenNeedsTimer": "Precisa do timer ativado",
+    "ics": {
+      "address": "Endereço .ics privado",
+      "add": "Adicionar",
+      "name": "Calendário {{number}} · {{host}}",
+      "remove": "Remover {{name}}",
+      "refresh": "Ler de novo",
+      "reading": "Lendo…",
+      "read_one": "{{count}} evento lido",
+      "read_other": "{{count}} eventos lidos",
+      "unread": "Foi salvo, mas não foi possível ler: {{error}}",
+      "failed": "Não foi possível salvar: {{error}}",
+      "private": "Quem tiver este endereço pode ver seu calendário: por isso só o site aparece aqui. Ele fica neste PC, fora das cópias e dos perfis."
+    },
+    "ignored": {
+      "needs": "Para quando o indicador de privacidade ou a chamada em andamento estiverem ativados",
+      "program": "App, como obs64.exe",
+      "add": "Adicionar",
+      "remove": "Voltar a contar {{name}}"
+    },
+    "outputs": {
+      "none": "Nenhuma saída de áudio encontrada",
+      "default": "Em uso agora",
+      "restore": "Mostrar todas"
+    },
+    "pack": {
+      "choose": "Escolher pasta…",
+      "dialog": "Pasta com os ícones",
+      "looking": "Procurando…",
+      "found_one": "{{count}} imagem corresponde a um app",
+      "found_other": "{{count}} imagens correspondem a um app",
+      "unmatched_one": "{{count}} imagem não foi reconhecida",
+      "unmatched_other": "{{count}} imagens não foram reconhecidas",
+      "empty": "Não há nessa pasta imagens que o Bloom possa usar",
+      "file": "Imagem",
+      "app": "App",
+      "own": "Já tem um ícone seu",
+      "nobody": "Não reconhecida",
+      "overwrite": "Substituir nos que já têm um ícone seu",
+      "apply": "Usar estes ícones",
+      "restore": "Desfazer a última pasta",
+      "applied_one": "{{count}} app com ícone novo",
+      "applied_other": "{{count}} apps com ícone novo",
+      "restored_one": "{{count}} ícone voltou a como era",
+      "restored_other": "{{count}} ícones voltaram a como eram",
+      "nothing": "Não há nada para desfazer",
+      "failed": "Não foi possível: {{error}}"
+    }
+  },
+  "island5c": {
+    "call": {
+      "withApp": "Em chamada: {{app}}",
+      "plain": "Em chamada",
+      "pcMic": "Microfone do PC",
+      "pcMicOff": "Microfone do PC silenciado",
+      "mute": "Silenciar o microfone do PC",
+      "unmute": "Reativar o microfone do PC",
+      "failed": "Não foi possível mudar o microfone do PC"
+    },
+    "appNotice": {
+      "title": "Notificação de {{app}}",
+      "open": "Abrir {{app}}",
+      "close": "Dispensar a notificação"
+    },
+    "hud": {
+      "volume": "Volume em {{percent}}%",
+      "brightness": "Brilho em {{percent}}%",
+      "muted": "Silenciado",
+      "mixer": "Abrir o mixer de volume"
+    },
+    "shelf": {
+      "look": "Visualização rápida de {{name}}"
+    },
+    "look": {
+      "title": "Visualização rápida",
+      "close": "Fechar a visualização rápida",
+      "loading": "Abrindo…",
+      "failed": "Não foi possível abrir este arquivo",
+      "unsupported": "Não há visualização rápida para este tipo de arquivo",
+      "open": "Abrir o arquivo",
+      "pin": "Fixar na tela",
+      "previous": "Página anterior",
+      "next": "Próxima página",
+      "page": "Página {{page}} de {{total}}",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Reduzir",
+      "zoomReset": "Ajustar à janela",
+      "zoom": "{{percent}}%",
+      "entries_one": "{{count}} item",
+      "entries_other": "{{count}} itens",
+      "emptyZip": "Este arquivo está vazio"
+    },
+    "annotate": {
+      "title": "Anotar a captura",
+      "close": "Fechar sem salvar",
+      "tools": "Ferramentas",
+      "arrow": "Seta",
+      "rectangle": "Retângulo",
+      "text": "Texto",
+      "blur": "Desfocar",
+      "colors": "Cor",
+      "red": "Vermelho",
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "blue": "Azul",
+      "white": "Branco",
+      "black": "Preto",
+      "undo": "Desfazer",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "failed": "Não foi possível salvar a captura",
+      "loadFailed": "Não foi possível abrir a captura",
+      "typeHere": "Digite e pressione Enter",
+      "canvas": "Captura para desenhar em cima"
+    },
+    "capture": {
+      "pin": "Fixar na tela",
+      "pinned": "Fixada",
+      "pinFailed": "Não foi possível fixar",
+      "annotate": "Anotar"
+    },
+    "clipboard": {
+      "filter": "Mostrar",
+      "all": "Tudo",
+      "texts": "Texto",
+      "images": "Imagens",
+      "pin": "Fixar",
+      "unpin": "Desafixar",
+      "image": "Imagem, {{width}} × {{height}}",
+      "copyImage": "Copiar a imagem",
+      "copyFailed": "Não foi possível copiar a imagem",
+      "noTexts": "Não há texto copiado",
+      "noImages": "Não há imagens copiadas",
+      "empty": "O que você copiar aparece aqui"
+    }
+  },
+  "dock5d": {
+    "separator": {
+      "add": "Adicionar separador",
+      "remove": "Remover separador"
+    },
+    "minimized": "minimizado",
+    "progress": "{{percent}}% concluído",
+    "working": "em andamento",
+    "clock": {
+      "label": "Hora, bateria e clima",
+      "battery": "Bateria em {{percent}}%",
+      "charging": "Bateria em {{percent}}%, carregando"
+    },
+    "desktops": {
+      "label": "Áreas de trabalho virtuais",
+      "number": "Área de trabalho {{number}}"
+    },
+    "workspaces": {
+      "title": "Espaços de trabalho",
+      "empty": "Organize as janelas e salve aqui para abri-las de novo do mesmo jeito.",
+      "name": "Nome do espaço de trabalho",
+      "placeholder": "Trabalho, Estudos…",
+      "save": "Salvar o que está aberto",
+      "windows_one": "{{count}} janela",
+      "windows_other": "{{count}} janelas",
+      "open": "Abrir {{name}}",
+      "delete": "Excluir {{name}}",
+      "confirmDelete": "Excluir?",
+      "missing": "Não foi possível abrir: {{names}}"
+    },
+    "altTab": {
+      "label": "Janelas abertas",
+      "minimized": "Minimizada"
+    }
+  }
+}
