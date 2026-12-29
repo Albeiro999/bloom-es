@@ -309,6 +309,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.overlays.edgeSharedDesc` | Shares the edge with the volume bar, which goes first if they don't both fit |
 | `settings.overlays.edgeDelay` | Edge wait |
 | `settings.overlays.edgeDelayDesc` | How long the pointer stays on the edge before the bar opens (0 opens right away) |
+| `settings.overlays.ultrawide` | On a screen this wide, volume and brightness are easier to see together on the same edge. |
+| `settings.overlays.ultrawideAction` | Put them together |
 
 ## Settings → About
 
@@ -443,6 +445,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.weather.findFailed` | Couldn't find it. Type your city above |
 | `settings.plus.weather.wind` | Wind speed |
 | `settings.plus.weather.windAuto` | Like Windows |
+| `settings.plus.weather.searching` | Searching… |
+| `settings.plus.weather.pick` | Choose one from the list to save it. |
+| `settings.plus.weather.none` | No city by that name. |
+| `settings.plus.weather.offline` | No connection. It will be searched when it comes back. |
+| `settings.plus.weather.byConnection` | {{city}} (by connection) |
 
 ## Settings → Plus → Privacy
 
@@ -518,7 +525,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `settings.plus.profiles.desc` | Switches settings and pinned apps by the time of day or the app you're using |
-| `settings.plus.profiles.note` | Changes you make while a profile is active are lost when Bloom switches to another one. Settings a profile never changed keep their Normal value. |
+| `settings.plus.profiles.note` | With a profile active, choose above whether your changes are saved in it or in Normal. A setting you never touched keeps Normal's value. |
 | `settings.plus.profiles.normalDesc` | Your usual settings, when no rule applies |
 | `settings.plus.profiles.atTime` | At a time |
 | `settings.plus.profiles.withApp` | With an app |
@@ -526,6 +533,16 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.profiles.names` | Work, Home, Games… |
 | `settings.plus.profiles.save` | Save Bloom as it is now |
 | `settings.plus.profiles.when` | Choose when it turns on |
+| `settings.plus.profiles.same` | Same as Normal |
+| `settings.plus.profiles.changes_one` | {{count}} change |
+| `settings.plus.profiles.changes_other` | {{count}} changes |
+| `settings.plus.profiles.try` | Try now |
+| `settings.plus.profiles.tryDesc` | Puts it in effect for some seconds, then everything goes back |
+| `settings.plus.profiles.update` | Update with the current settings |
+| `settings.plus.profiles.updateDesc` | Saves Bloom as it is now in this profile |
+| `settings.plus.profiles.trying` | Trying “{{name}}”. In some seconds everything goes back. |
+| `settings.plus.profiles.stopTrial` | Go back now |
+| `settings.plus.profiles.inEffect` | “{{name}}” is active. Your changes are saved in: |
 
 ## Settings → Plus → Setup
 
@@ -574,6 +591,10 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.plus.find.shortcut` | Ctrl F |
 | `settings.plus.find.none` | No setting matches “{{query}}” |
 | `settings.plus.find.noneHint` | Try another word, like “clock” or “icons”. |
+| `settings.plus.find.all` | See all {{total}} results |
+| `settings.plus.find.toggle` | Turn on or off from here (Ctrl+Enter) |
+| `settings.plus.find.on` | On |
+| `settings.plus.find.off` | Off |
 
 ## Settings → Plus → Look
 
@@ -661,6 +682,28 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `settings.plus.tools.copy` | Search, notes, reminders, screenshots and your coding agents |
 | `settings.plus.tools.keep` | Write down and remember |
+
+## Settings → Plus → View
+
+| Reference key | English text |
+| --- | --- |
+| `settings.plus.view.essential` | Essential |
+| `settings.plus.view.advanced` | Advanced |
+| `settings.plus.view.modeDesc` | Essential shows the most used settings. The search always looks through all of them. |
+| `settings.plus.view.more` | Show all the options |
+| `settings.plus.view.resetTab` | Restore this tab |
+| `settings.plus.view.resetRow` | Restore: {{name}} |
+| `settings.plus.view.undo` | Undo the last change (Ctrl+Z) |
+| `settings.plus.view.backdrop` | What to see it over |
+
+## Settings → Plus → View → Backdrops
+
+| Reference key | English text |
+| --- | --- |
+| `settings.plus.view.backdrops.wallpaper` | Your wallpaper |
+| `settings.plus.view.backdrops.oled` | Pure black |
+| `settings.plus.view.backdrops.light` | Light day |
+| `settings.plus.view.backdrops.vivid` | Vivid colors |
 
 ## Settings → Themes
 
@@ -893,6 +936,172 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.privacy.currency.title` | Currency exchange rates |
 | `settings.privacy.currency.text` | To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table |
 
+## Settings → Words → Whatsnew
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.whatsnew.tab` | new changes version features news changelog latest |
+
+## Settings → Words → General
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.general.tab` | basic main setup |
+| `settings.words.general.language` | language english spanish french translation idiom |
+| `settings.words.general.launch-at-login` | startup start boot automatically open |
+| `settings.words.general.24-hour-time` | hour time clock am pm format |
+| `settings.words.general.low-battery-alert` | warning percentage charge battery dying |
+| `settings.words.general.update-indicator` | updates notice update green dot |
+| `settings.words.general.hide-from-capture` | hide screen share recording capture privacy invisible |
+| `settings.words.general.battery-saver-auto` | battery saver saving power energy performance |
+| `settings.words.general.automatic-profiles` | rules schedule work home games profiles switch |
+| `settings.words.general.welcome-to-bloom` | welcome guide tutorial help |
+| `settings.words.general.restart-bloom` | restart reboot reload |
+| `settings.words.general.reset-to-defaults` | reset erase factory default original undo |
+| `settings.words.general.quit-bloom` | exit close quit turn off |
+
+## Settings → Words → Appearance
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.appearance.tab` | look appearance colors customize style |
+| `settings.words.appearance.themes` | theme color bolivia salar uyuni illimani titicaca yungas laguna colorada tiwanaku skin |
+| `settings.words.appearance.theme-mode` | theme dark light night day black white |
+| `settings.words.appearance.custom-theme-color` | accent tone own custom pick |
+| `settings.words.appearance.color-saturation` | saturation color vivid dull |
+| `settings.words.appearance.background-brightness` | brightness luminosity background lighter darker |
+| `settings.words.appearance.background-opacity` | opacity transparency transparent background see through |
+| `settings.words.appearance.background-blur` | blur blurry transparency glass frosted |
+| `settings.words.appearance.background-animated` | aurora pulse movement animations animated moving |
+| `settings.words.appearance.edge-shine` | edge border reflection outline light shine |
+| `settings.words.appearance.screen-corners` | rounded corners monitor round |
+| `settings.words.appearance.ui-font-scale` | scale zoom font text big small size bigger larger |
+
+## Settings → Words → Notch
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.notch.tab` | notch island top |
+| `settings.words.notch.notch-behavior` | behavior show hide fixed smart hidden always visible |
+| `settings.words.notch.peek-delay` | delay wait time slow faster |
+| `settings.words.notch.default-panel` | default initial last remember click opens |
+| `settings.words.notch.notch-wheel` | wheel mouse gestures scroll volume panels swipe |
+| `settings.words.notch.status-widgets` | widgets cpu ram memory disk network battery weather temperature |
+| `settings.words.notch.status-always` | always date day battery weather clock closed visible |
+| `settings.words.notch.privacy-dot` | security spy orange green privacy camera |
+| `settings.words.notch.offline-badge` | internet offline no connection network cable disconnected |
+| `settings.words.notch.notices` | notices alerts notifications charger battery devices music caps lock mute popups |
+| `settings.words.notch.calendar-timer` | date day agenda calendar month |
+| `settings.words.notch.notch-timer` | pomodoro stopwatch countdown alarm timer |
+| `settings.words.notch.timer-sound` | alarm alert reminder timer sound beep |
+| `settings.words.notch.day-greeting` | greeting good morning summary weather reminders hello |
+| `settings.words.notch.monday-first-calendar` | monday sunday week start |
+| `settings.words.notch.command-center` | volume brightness wifi internet control center quick settings |
+| `settings.words.notch.control-buttons` | buttons tidy focus do not disturb saver microphone capture lock dark awake |
+| `settings.words.notch.system-panel` | cpu ram performance monitor system slow usage |
+| `settings.words.notch.connected-devices` | headphones earbuds mouse bluetooth usb battery devices |
+| `settings.words.notch.music-mode` | song player spotify youtube music controls |
+| `settings.words.notch.media-layout` | player music cover album classic compact layout design |
+| `settings.words.notch.compact-mode` | compact music song closed small |
+| `settings.words.notch.visualizer` | visualizer bars waves audio music equalizer |
+| `settings.words.notch.synced-lyrics` | lyrics song karaoke sing music words |
+| `settings.words.notch.ambient-glow` | glow light ambient music shine |
+| `settings.words.notch.glow-color` | glow light cover wallpaper screen color |
+| `settings.words.notch.glow-reactive` | glow light music rhythm beat pulse dance |
+| `settings.words.notch.glow-always` | glow light always stay on |
+| `settings.words.notch.compact-glow` | glow light cover album closed |
+| `settings.words.notch.notch-weather-panel` | weather forecast rain temperature sunny |
+| `settings.words.notch.weather-city` | weather city location place town |
+| `settings.words.notch.weather-my-city` | weather location automatic ip internet detect where |
+| `settings.words.notch.weather-unit` | celsius fahrenheit temperature weather unit degrees |
+| `settings.words.notch.weather-wind` | wind speed mph miles kilometers meters weather units |
+
+## Settings → Words → Dock
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.dock.tab` | taskbar tasks bar dock bottom |
+| `settings.words.dock.bloom-dock` | taskbar tasks bar enable turn on off |
+| `settings.words.dock.behavior` | behavior show hide fixed smart hidden taskbar tasks bar autohide |
+| `settings.words.dock.peek-delay` | delay wait time slow faster |
+| `settings.words.dock.adaptive-mode` | adaptive width maximized automatic stretch |
+| `settings.words.dock.icon-style` | icons flower flowers petals symbol color porcelain night silver white black |
+| `settings.words.dock.active-app` | active focus front line dot pill light glow indicator current |
+| `settings.words.dock.start-menu-icon` | button menu windows image start logo |
+| `settings.words.dock.dock-lens` | magnifier magnify enlarge zoom mac bigger hover |
+| `settings.words.dock.icon-only` | only icons background without box plain |
+| `settings.words.dock.badges` | badges unread messages notifications counter number bubbles |
+| `settings.words.dock.app-separator` | separator divider line split |
+| `settings.words.dock.show-app-previews` | previews thumbnails miniatures windows peek hover |
+| `settings.words.dock.dock-live-preview` | live previews thumbnails video movement moving |
+| `settings.words.dock.dock-live-peek` | peek see window full real size look |
+| `settings.words.dock.dock-flash-alerts` | flash blink flashing calls alert attention orange |
+| `settings.words.dock.dock-jumplist` | jump list recent files right click history |
+| `settings.words.dock.dock-middle-click` | middle click button wheel close window new |
+| `settings.words.dock.dock-wheel-volume` | wheel mouse scroll sound audio volume louder |
+| `settings.words.dock.show-background-apps` | background apps programs running keep |
+| `settings.words.dock.show-hidden-icons` | tray system arrow hidden icons |
+| `settings.words.dock.win-number-shortcuts` | shortcuts keyboard numbers windows keys |
+| `settings.words.dock.dock-groups` | open several programs together groups bundle |
+| `settings.words.dock.task-view` | virtual desktops windows task view |
+| `settings.words.dock.dock-extras` | folders drives recycle bin extras |
+| `settings.words.dock.drives` | drives disks usb pendrive flash network |
+| `settings.words.dock.recycle-bin` | recycle bin empty trash garbage deleted |
+| `settings.words.dock.special-folders` | desktop downloads documents pictures music videos folders |
+| `settings.words.dock.custom-folders` | add own custom folders my |
+| `settings.words.dock.folder-stack` | stack fan pile expand |
+
+## Settings → Words → Overlays
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.overlays.tab` | overlays hud on screen popups |
+| `settings.words.overlays.volume-hud` | volume sound audio bar indicator |
+| `settings.words.overlays.volume-position` | volume side left right position move |
+| `settings.words.overlays.volume-edge-hover` | edge pointer mouse border hover |
+| `settings.words.overlays.brightness-hud` | brightness screen monitor bar indicator |
+| `settings.words.overlays.brightness-position` | brightness side left right position move |
+| `settings.words.overlays.brightness-edge-hover` | edge pointer mouse border hover |
+| `settings.words.overlays.overlay-edge-delay` | delay wait time edge volume brightness accidental |
+
+## Settings → Words → Tools
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.tools.tab` | integrations connections tools extras |
+| `settings.words.tools.search-enabled` | search launcher spotlight raycast find open |
+| `settings.words.tools.search-hotkey` | hotkey shortcut key keyboard alt space search |
+| `settings.words.tools.search-files` | files folders search find documents |
+| `settings.words.tools.search-url` | custom own search engine address baidu naver yandex ecosia url |
+| `settings.words.tools.search-engine` | google bing duckduckgo brave internet browser search engine |
+| `settings.words.tools.reminders` | reminders alerts tasks alarm remember repeat every day week month daily pill birthday |
+| `settings.words.tools.notes` | notes write down jot text memo |
+| `settings.words.tools.clipboard` | clipboard copy paste history copied |
+| `settings.words.tools.clipboard-persist` | clipboard save keep remember restart |
+| `settings.words.tools.captures` | screenshot snip crop photo image ocr print screen |
+| `settings.words.tools.transfers` | downloads copies progress transfers downloading |
+| `settings.words.tools.keep-items` | files keep save shelf remember |
+| `settings.words.tools.agent-alerts` | integrations claude code codex opencode ai coding programming agents |
+
+## Settings → Words → About
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.about.tab` | information info credits license about |
+| `settings.words.about.about-check` | update upgrade download check new version |
+| `settings.words.about.about-download` | download changes github releases installer latest |
+| `settings.words.about.about-privacy` | privacy data telemetry credits license open meteo geonames lrclib inter tracking |
+| `settings.words.about.about-support` | support help problem error diagnostics bug report |
+| `settings.words.about.export-settings` | backup export copy save security file |
+| `settings.words.about.import-settings` | backup import restore load copy security |
+| `settings.words.about.full-backup` | full copy all complete everything other pc move transfer migrate icons pinned notes |
+
+## Settings → Words
+
+| Reference key | English text |
+| --- | --- |
+| `settings.words.around` | how to change turn set on off the of in my a |
+
 ## Dock → Tray
 
 | Reference key | English text |
@@ -1079,6 +1288,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.notes.placeholder` | Write whatever you need.<br>Start a line with “- ” to make a task. |
 | `notch.notes.saved` | Saved |
 | `notch.notes.task` | Task |
+| `notch.notes.addTask` | + Task |
+| `notch.notes.copy` | Copy |
+| `notch.notes.copied` | Copied |
 
 ## Notch → Clipboard
 
@@ -1383,6 +1595,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.day.night` | Good evening |
 | `notch.day.nothing` | Nothing left for today |
 | `notch.day.close` | Click to close |
+| `notch.day.lateNight` | Up late? |
 
 ## Notch → Reminders
 
@@ -1483,6 +1696,9 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `weather.panel.source` | Weather data by Open-Meteo |
 | `weather.panel.windSpeed` | Wind {{speed}} {{unit}} |
 | `weather.panel.sourceMet` | Weather: MET Norway |
+| `weather.panel.changePlace` | Change the city |
+| `weather.panel.reload` | Refresh the forecast |
+| `weather.panel.offline` | No connection. The forecast will arrive when it comes back. |
 
 ## Overlays → Volume
 
@@ -1578,6 +1794,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.bluetoothPanel.putTheDeviceInPairingModeFirst` | Put the device in pairing mode first |
 | `ui.bluetoothPanel.disconnecting` | Disconnecting… |
 | `ui.bluetoothPanel.connecting` | Connecting… |
+| `ui.bluetoothPanel.turnOn` | Turn on |
 
 ## Calendar and timer
 
@@ -1609,6 +1826,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.connectedDevicesPanel.headphoneJack` | Headphone jack |
 | `ui.connectedDevicesPanel.usb` | USB |
 | `ui.connectedDevicesPanel.eachBudAndTheCase` | Each bud and the case |
+| `ui.connectedDevicesPanel.connectOne` | Connect one |
 
 ## Wi-Fi panel
 
@@ -1914,7 +2132,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 
 | Reference key | English text |
 | --- | --- |
-| `agentIntegrations.group` | Agent alerts |
+| `agentIntegrations.group` | AI agents (Dev) |
 | `agentIntegrations.description` | A live activity while your agent works, with alerts when it needs you |
 | `agentIntegrations.previewLabel` | Preview of the agent alert |
 | `agentIntegrations.previewAgent` | Agent to preview |
@@ -2063,13 +2281,27 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | Reference key | English text |
 | --- | --- |
 | `onboarding.style.title` | Choose your style |
-| `onboarding.style.text` | It's just a starting point: you can change everything later in Settings. |
-| `onboarding.style.minimal` | Minimal |
-| `onboarding.style.minimalText` | Bloom as it comes: just the essentials. |
-| `onboarding.style.colorful` | Colorful |
-| `onboarding.style.colorfulText` | Every app turns into a flower in its own color. |
-| `onboarding.style.full` | Complete |
-| `onboarding.style.fullText` | Adds Search, notes, clipboard, reminders, weather and the Dock magnifier. |
+| `onboarding.style.text` | One click dresses up the whole of Bloom. You can change everything later in Settings. |
+| `onboarding.style.mac` | Mac Pure |
+| `onboarding.style.macText` | Magnifier, dots and rounded corners |
+| `onboarding.style.win11` | Win11 Pro |
+| `onboarding.style.win11Text` | Windows Start and a Dock always there |
+| `onboarding.style.focus` | Focus |
+| `onboarding.style.focusText` | No color and no distractions |
+| `onboarding.style.dev` | Dev |
+| `onboarding.style.devText` | Processor, memory and network in sight |
+| `onboarding.style.aesthetic` | Aesthetic |
+| `onboarding.style.aestheticText` | Every app is a flower, with aurora |
+| `onboarding.style.gamer` | Gamer |
+| `onboarding.style.gamerText` | Everything hides; red glow and metrics |
+| `onboarding.style.undo` | Leave it as it was |
+| `onboarding.style.tools` | Tools |
+| `onboarding.style.essential` | Essential |
+| `onboarding.style.complete` | Complete |
+| `onboarding.style.mine` | Yours |
+| `onboarding.style.essentialText` | Just the basics; add more in Settings |
+| `onboarding.style.completeText` | Search, notes, clipboard, reminders and weather |
+| `onboarding.style.mineText` | The ones you had on |
 
 ## Welcome and setup → Preferences
 
@@ -2218,3 +2450,215 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `searchPro.panel.shelf` | Shelf |
 | `searchPro.panel.command-center` | Control Center |
 | `searchPro.panel.clipboard` | Clipboard |
+
+## Island Widgets → Mirror
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.mirror.title` | Mirror |
+| `islandWidgets.mirror.camera` | Camera |
+| `islandWidgets.mirror.cameraNumber` | Camera {{number}} |
+| `islandWidgets.mirror.preview` | Camera preview, mirrored |
+| `islandWidgets.mirror.starting` | Starting the camera… |
+| `islandWidgets.mirror.denied` | Camera access is blocked. Allow it in Windows Settings › Privacy &amp; security › Camera. |
+| `islandWidgets.mirror.missing` | No camera found. Connect one and try again. |
+| `islandWidgets.mirror.busy` | The camera could not start. Another app may be using it. |
+| `islandWidgets.mirror.unavailable` | The camera is not available here. |
+| `islandWidgets.mirror.retry` | Try again |
+
+## Island Widgets → Ambient
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.ambient.title` | Background sounds |
+| `islandWidgets.ambient.play` | Play |
+| `islandWidgets.ambient.pause` | Pause |
+| `islandWidgets.ambient.volume` | Volume |
+| `islandWidgets.ambient.ducked` | Lower while music plays |
+| `islandWidgets.ambient.withTimer` | Play with the focus timer |
+| `islandWidgets.ambient.rain` | Rain |
+| `islandWidgets.ambient.brown` | Brown noise |
+| `islandWidgets.ambient.pink` | Pink noise |
+| `islandWidgets.ambient.wind` | Wind |
+| `islandWidgets.ambient.cafe` | Café |
+| `islandWidgets.ambient.focus40` | 40 Hz pulse |
+
+## Island Widgets → Qr
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.qr.title` | QR code |
+| `islandWidgets.qr.kind` | What it carries |
+| `islandWidgets.qr.text` | Text or link |
+| `islandWidgets.qr.wifi` | Wi-Fi |
+| `islandWidgets.qr.close` | Close |
+| `islandWidgets.qr.alt` | QR code to scan with a phone |
+| `islandWidgets.qr.tooLong` | This is too long for a QR code. |
+| `islandWidgets.qr.empty` | Fill in the details to see the code. |
+| `islandWidgets.qr.placeholder` | Write or paste a text or a link… |
+| `islandWidgets.qr.content` | Text or link |
+| `islandWidgets.qr.network` | Network name |
+| `islandWidgets.qr.security` | Security |
+| `islandWidgets.qr.open` | No password |
+| `islandWidgets.qr.password` | Password |
+| `islandWidgets.qr.copyPng` | Copy image |
+| `islandWidgets.qr.copySvg` | Copy SVG |
+| `islandWidgets.qr.copied` | Copied |
+| `islandWidgets.qr.failed` | It could not be copied. |
+
+## Island Widgets → Prompter
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.prompter.title` | Teleprompter |
+| `islandWidgets.prompter.script` | Script |
+| `islandWidgets.prompter.placeholder` | Write or paste your script… |
+| `islandWidgets.prompter.read` | Read |
+| `islandWidgets.prompter.reading` | Script. Space plays or pauses, up and down change the speed, R restarts, plus and minus change the size. |
+| `islandWidgets.prompter.play` | Play |
+| `islandWidgets.prompter.pause` | Pause |
+| `islandWidgets.prompter.restart` | Restart |
+| `islandWidgets.prompter.edit` | Edit script |
+| `islandWidgets.prompter.speed` | Speed |
+| `islandWidgets.prompter.size` | Font size |
+| `islandWidgets.prompter.opacity` | Text opacity |
+| `islandWidgets.prompter.speedValue` | {{value}} px/s |
+| `islandWidgets.prompter.less` | Decrease: {{name}} |
+| `islandWidgets.prompter.more` | Increase: {{name}} |
+| `islandWidgets.prompter.hoverPause` | Pause while the pointer is over the text |
+| `islandWidgets.prompter.visible` | Others can see this when you share the screen unless “Hide Bloom when sharing the screen” is on. |
+| `islandWidgets.prompter.hide` | Turn on |
+
+## Island Widgets → Clocks
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.clocks.title` | World clocks |
+| `islandWidgets.clocks.add` | Add city |
+| `islandWidgets.clocks.search` | Search city |
+| `islandWidgets.clocks.results` | Cities |
+| `islandWidgets.clocks.noResults` | No matches. Try the country or a bigger city nearby. |
+| `islandWidgets.clocks.remove` | Remove {{city}} |
+| `islandWidgets.clocks.sameTime` | Same time |
+| `islandWidgets.clocks.tomorrow` | tomorrow |
+| `islandWidgets.clocks.yesterday` | yesterday |
+| `islandWidgets.clocks.secondCalendar` | Second calendar |
+| `islandWidgets.clocks.none` | None |
+
+## Island Widgets → Clocks → Calendars
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.clocks.calendars.chinese` | Chinese |
+| `islandWidgets.clocks.calendars.islamic-civil` | Islamic |
+| `islandWidgets.clocks.calendars.hebrew` | Hebrew |
+| `islandWidgets.clocks.calendars.persian` | Persian |
+| `islandWidgets.clocks.calendars.indian` | Indian |
+| `islandWidgets.clocks.calendars.buddhist` | Buddhist |
+
+## Island Widgets → Garden
+
+| Reference key | English text |
+| --- | --- |
+| `islandWidgets.garden.flowers_one` | {{count}} flower |
+| `islandWidgets.garden.flowers_other` | {{count}} flowers |
+| `islandWidgets.garden.thisWeek` | This week: {{flowers}} |
+| `islandWidgets.garden.empty` | Your flowers will appear here. |
+
+## Look Engine → Axis
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.axis.style` | Style |
+| `lookEngine.axis.material` | Material |
+| `lookEngine.axis.geometry` | Shape |
+| `lookEngine.axis.palette` | Colors |
+| `lookEngine.axis.font` | Font |
+| `lookEngine.axis.flowerFinish` | Flower finish |
+| `lookEngine.axis.motion` | Motion |
+
+## Look Engine → Style
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.style.bloom` | Bloom |
+| `lookEngine.style.liquid-glass` | Liquid Glass |
+| `lookEngine.style.vision-spatial` | Vision Spatial |
+| `lookEngine.style.fluent-2` | Fluent 2 |
+| `lookEngine.style.oled-stealth` | OLED Stealth |
+| `lookEngine.style.swiss-bento` | Swiss Bento |
+| `lookEngine.style.tactile-ceramic` | Tactile Ceramic |
+| `lookEngine.style.warm-paper` | Warm Paper |
+| `lookEngine.style.nothing-dot-matrix` | Nothing Dot-Matrix |
+| `lookEngine.style.cyber-hud` | Cyber HUD |
+| `lookEngine.style.botanical-luxury` | Botanical Luxury |
+| `lookEngine.style.petalo` | Petal |
+| `lookEngine.style.pixel` | Pixel |
+| `lookEngine.style.calcomanias` | Stickers |
+| `lookEngine.style.rocio` | Dew |
+| `lookEngine.style.burbuja` | Bubble |
+| `lookEngine.style.telar` | Loom |
+
+## Look Engine → Material
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.material.glass` | Glass |
+| `lookEngine.material.liquid` | Liquid glass |
+| `lookEngine.material.frosted` | Frosted glass |
+| `lookEngine.material.mica` | Mica |
+| `lookEngine.material.solid` | Solid |
+| `lookEngine.material.ceramic` | Ceramic |
+| `lookEngine.material.paper` | Paper |
+| `lookEngine.material.sticker` | Sticker |
+| `lookEngine.material.woven` | Woven |
+
+## Look Engine → Geometry
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.geometry.flare` | Hung from the edge |
+| `lookEngine.geometry.soft` | Soft corners |
+| `lookEngine.geometry.capsule` | Capsule |
+| `lookEngine.geometry.sharp` | Sharp corners |
+| `lookEngine.geometry.bevel` | Beveled corners |
+| `lookEngine.geometry.pixel` | Stepped corners |
+| `lookEngine.geometry.scallop` | Petals |
+
+## Look Engine → Font
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.font.bloom` | Bloom (Inter) |
+| `lookEngine.font.system` | Windows (Segoe UI) |
+| `lookEngine.font.condensed` | Condensed |
+| `lookEngine.font.custom` | Another installed font |
+
+## Look Engine → Flower Finish
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.flowerFinish.color` | Color |
+| `lookEngine.flowerFinish.porcelain` | Porcelain |
+| `lookEngine.flowerFinish.night` | Night |
+| `lookEngine.flowerFinish.silver` | Silver |
+
+## Look Engine → Motion
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.motion.normal` | Normal |
+| `lookEngine.motion.crisp-apple` | Crisp |
+| `lookEngine.motion.playful-spring` | Bouncy |
+| `lookEngine.motion.snappy-pro` | Fast |
+| `lookEngine.motion.silk-slow` | Silky |
+| `lookEngine.motion.zero-motion` | No motion |
+| `lookEngine.motion.off` | No animations |
+
+## Look Engine → Error
+
+| Reference key | English text |
+| --- | --- |
+| `lookEngine.error.format` | This is not a Bloom look, or part of it is missing |
+| `lookEngine.error.version` | This look was made with a newer version of Bloom |
+| `lookEngine.error.value` | This look has something that is not allowed: {{field}} |
