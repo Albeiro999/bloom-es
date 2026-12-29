@@ -1050,27 +1050,34 @@ fn hide_from_capture(
     unsafe { SetWindowDisplayAffinity(hwnd, affinity) }
 }
 
-/// Every Island, dock and overlay, on every display.
+/// Every Island, dock and overlay, on every display, and the widgets of the desktop.
 #[tauri::command]
 pub fn set_hide_from_capture(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut result = Ok(());
-    for role in [WindowRole::Notch, WindowRole::Dock, WindowRole::Overlay] {
-        for label in labels_for_role_with_windows(&app, role) {
-            let hwnd = app.get_webview_window(&label).and_then(|w| w.hwnd().ok());
-            if let Some(Err(error)) = hwnd.map(|hwnd| hide_from_capture(hwnd, enabled)) {
-                result = Err(error.to_string());
-            }
+    let labels = [WindowRole::Notch, WindowRole::Dock, WindowRole::Overlay]
+        .into_iter()
+        .flat_map(|role| labels_for_role_with_windows(&app, role))
+        .chain([crate::desktop_widgets::LABEL.into()]);
+    for label in labels {
+        let hwnd = app.get_webview_window(&label).and_then(|w| w.hwnd().ok());
+        if let Some(Err(error)) = hwnd.map(|hwnd| hide_from_capture(hwnd, enabled)) {
+            result = Err(error.to_string());
         }
     }
     result
 }
 
-fn attach_window(app: &AppHandle, window: &WebviewWindow, role: WindowRole) {
+/// For a window that has just been made.
+pub(crate) fn apply_hide_from_capture(app: &AppHandle, window: &WebviewWindow) {
     if crate::utils::get_setting_str(app, HIDE_FROM_CAPTURE_KEY).as_deref() == Some("true") {
         if let Some(Err(error)) = window.hwnd().ok().map(|hwnd| hide_from_capture(hwnd, true)) {
             crate::diagnostics::record("hide_from_capture", &error.to_string());
         }
     }
+}
+
+fn attach_window(app: &AppHandle, window: &WebviewWindow, role: WindowRole) {
+    apply_hide_from_capture(app, window);
     let label = window.label().to_string();
     let win_for_events = window.clone();
     let handle = app.clone();

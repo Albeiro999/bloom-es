@@ -283,7 +283,7 @@ fn end(process: &Process) -> Result<(), String> {
     }
 }
 
-fn end_tree(pid: u32) -> Result<(), String> {
+pub(crate) fn end_tree(pid: u32) -> Result<(), String> {
     let all = processes()?;
     let own = std::process::id();
     let tree = tree(&all, pid, own);

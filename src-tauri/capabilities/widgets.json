@@ -1,0 +1,15 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "widgets",
+	"description": "What rests on the desktop: copies a note and opens the page of the weather",
+	"windows": [
+		"widgets"
+	],
+	"permissions": [
+		"core:event:default",
+		"core:window:allow-set-focus",
+		"opener:allow-open-url",
+		"opener:allow-default-urls",
+		"clipboard-manager:allow-write-text"
+	]
+}

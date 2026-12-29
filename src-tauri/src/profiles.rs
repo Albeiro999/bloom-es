@@ -156,7 +156,15 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-weather-ip-allowed",
         "bloom-search-snippets",
         "bloom-search-extra-roots",
+        "bloom-search-translate",
+        "bloom-search-translate-url",
         "bloom-privacy-ignored",
+        "bloom-desktop-widgets",
+        // Doors for others: a profile, which can come from someone else or change by
+        // itself, never opens them.
+        "bloom-agent-interactive",
+        "bloom-open-api-enabled",
+        "bloom-scripts-enabled",
     ];
     key.starts_with("bloom-")
         && !key.starts_with("bloom-profile")
