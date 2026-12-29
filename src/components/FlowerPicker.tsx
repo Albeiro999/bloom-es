@@ -1,5 +1,5 @@
 import { m, useIsPresent } from "framer-motion";
-import { Search } from "lucide-react";
+import { ImagePlus, Search } from "lucide-react";
 import {
 	memo,
 	useDeferredValue,
@@ -36,6 +36,9 @@ interface FlowerPickerProps {
 	tone: BloomIconTone;
 	choice: FlowerChoice;
 	onChange: (choice: FlowerChoice) => void;
+	/** Shown with an image of the user's instead of a flower. */
+	image: boolean;
+	onImage: () => void;
 	/** Center of the icon it opens from, and distance from the window's bottom, in window pixels. */
 	x: number;
 	bottom: number;
@@ -100,6 +103,8 @@ export function FlowerPicker({
 	tone,
 	choice,
 	onChange,
+	image,
+	onImage,
 	x,
 	bottom,
 	borrowKeyboard,
@@ -199,13 +204,14 @@ export function FlowerPicker({
 
 	const pick = (e: ReactMouseEvent) => {
 		const cell = (e.target as Element).closest<HTMLElement>(".flower-cell");
-		if (cell) onChange({ ...choice, symbol: cell.dataset.symbol });
+		if (cell && "image" in cell.dataset) onImage();
+		else if (cell) onChange({ ...choice, symbol: cell.dataset.symbol });
 	};
 
 	const grid = (apps: readonly BloomApp[]) => (
 		<div className="flower-grid">
 			{apps.map((app) => (
-				<Flower key={app.id} app={app} tone={tone} on={choice.symbol === app.id} />
+				<Flower key={app.id} app={app} tone={tone} on={!image && choice.symbol === app.id} />
 			))}
 		</div>
 	);
@@ -301,9 +307,19 @@ export function FlowerPicker({
 											look={bloomLook(name, path, { [program]: { ...choice, symbol } })}
 											icon={icon}
 											tone={tone}
-											on={choice.symbol === symbol}
+											on={!image && choice.symbol === symbol}
 										/>
 									))}
+									{/* One more cell, for the arrows and Tab. */}
+									<button
+										type="button"
+										className="flower-cell flower-image"
+										data-image=""
+										aria-pressed={image}
+									>
+										<ImagePlus size={15} strokeWidth={1.75} aria-hidden="true" />
+										{t("wire3c.dock.ownImage")}
+									</button>
 								</div>
 							</section>
 							{GROUPS.slice(0, Math.max(groups, GROUPS_AT_FIRST)).map(([group, apps]) => (
