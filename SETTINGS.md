@@ -74,13 +74,13 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 
 ### Profiles
 
-Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the program of the foreground window, any case: its executable or, for a Store or web app, its AppUserModelID, such as `microsoft.windowscalculator_8wekyb3d8bbwe!app`). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had goes back to its default), and only values that differ are written. Turning the feature off while a profile is in effect, or deleting that profile, returns to Normal once. Never part of a profile: `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
+Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the program of the foreground window, any case: its executable or, for a Store or web app, its AppUserModelID, such as `microsoft.windowscalculator_8wekyb3d8bbwe!app`). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had goes back to its default), and only values that differ are written. Turning the feature off while a profile is in effect, or deleting that profile, returns to Normal once. While one of your profiles is in effect, Settings asks where to keep what you change: in that profile (default) or in Normal. "Try now" puts a profile in effect as a temporary copy (id `"trial"`) that goes back to Normal by itself some seconds later; "Update with the current settings" captures Bloom as it is into the profile, and its name and rules stay. Never part of a profile: `bloom-settings-*`, `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
 
 | Key                      | Type                 | Default   | Description |
 | ------------------------ | -------------------- | --------- | ----------- |
 | `bloom-profiles-enabled` | `"true"` / `"false"` | `"false"` | Apply profiles automatically. Off: nothing switches (a profile in effect is swapped for Normal once) and the saved profiles stay as they are. |
 | `bloom-profiles`         | JSON array           | `"[]"`    | Profiles, e.g. `[{"id":"p1","name":"Games","settings":{"bloom-dock-mode":"fixed"},"pinned_apps":null,"rules":[{"kind":"app","exe":"steam.exe"}]}]`. `settings` holds the captured `bloom-*` values; `pinned_apps` is the pinned list to restore (`null`: the default pins). |
-| `bloom-profile-active`   | profile id           | (unset)   | Written by Bloom: the profile in effect. Unset or `"normal"` = none. |
+| `bloom-profile-active`   | profile id           | (unset)   | Written by Bloom: the profile in effect. Unset or `"normal"` = none; `"trial"` = one being tried. |
 
 ### Notch
 
@@ -321,6 +321,14 @@ with open(path) as f: settings = json.load(f)
 settings['bloom-dock-enabled'] = 'false'
 with open(path, 'w') as f: json.dump(settings, f)
 ```
+
+### Settings window
+
+| Key                       | Type                 | Default  | Description |
+| ------------------------- | -------------------- | -------- | ----------- |
+| `bloom-settings-advanced` | `"true"` / `"false"` | `"true"` | `"false"`: Essential, each tab shows only its most used settings and a button for the rest. The search always looks through all of them. The welcome of a new installation sets `"false"`; whoever updates keeps seeing everything. |
+
+Whether the preview is open and what it is seen over are kept only by the Settings window (`settings-preview`, `settings-preview-backdrop` in its `localStorage`), not in `settings.json`. Ctrl+Z in Settings takes back up to the last 20 changes made there; the arrow on a row, and "Restore this tab", go back to the defaults of this file.
 
 ## Notes
 

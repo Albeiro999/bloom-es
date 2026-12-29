@@ -172,6 +172,19 @@ body {
 	font-weight: 600;
 }
 
+.sidebar-mode {
+	flex: none;
+}
+
+.sidebar-mode .segments {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.is-narrow .sidebar-mode {
+	align-self: center;
+}
+
 /* A small screen, or a big scale: the names give their room to the page. */
 .is-narrow .settings-sidebar {
 	width: 56px;
@@ -493,6 +506,38 @@ body {
 .setting-go {
 	flex: none;
 	color: var(--text-muted);
+}
+
+/* Back to its default: only on the row under the pointer or the keyboard. */
+.settings-container .setting-reset {
+	width: 26px;
+	height: 26px;
+	margin-right: -6px;
+	opacity: 0;
+}
+
+.setting-item:hover > .setting-reset,
+.settings-container .setting-reset:focus-visible {
+	opacity: 1;
+}
+
+/* Essential leaves some groups without rows. */
+.setting-group:empty,
+.setting-group-label:has(+ .setting-group:empty) {
+	display: none;
+}
+
+.settings-page-end {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 18px;
+}
+
+.settings-page-end > :disabled,
+.settings-header > :disabled {
+	opacity: 0.4;
 }
 
 /* What can be adjusted about a row, opened with its chevron. */
@@ -1641,6 +1686,53 @@ body {
 	background: linear-gradient(160deg, #c9d8ee, #dfe3ee 55%, #ecd9e2);
 }
 
+/* What to see it over: the user's own wallpaper, black, a light day or a lot of color. */
+.feature-preview .on-wallpaper {
+	background: linear-gradient(
+		160deg,
+		color-mix(in srgb, var(--wallpaper) 82%, #fff),
+		var(--wallpaper) 55%,
+		color-mix(in srgb, var(--wallpaper) 68%, #000)
+	);
+}
+
+.feature-preview .on-oled {
+	background: #000;
+}
+
+.feature-preview .on-light {
+	background: linear-gradient(160deg, #dcebff, #fbfaf6 55%, #ffe9cf);
+}
+
+.feature-preview .on-vivid {
+	background: linear-gradient(135deg, #ff5f8f, #7b5cff 48%, #14c6f5);
+}
+
+.feature-preview-backdrops {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin-left: auto;
+}
+
+.settings-container .feature-preview-backdrops {
+	padding-inline: 7px;
+}
+
+.settings-container .feature-preview-backdrops input {
+	appearance: none;
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	border: 1px solid color-mix(in srgb, var(--text-color) 35%, transparent);
+	border-radius: 50%;
+	cursor: pointer;
+}
+
+.settings-container .feature-preview-backdrops input:checked {
+	box-shadow: 0 0 0 2px var(--text-color);
+}
+
 .feature-preview-bar {
 	position: absolute;
 	inset: auto 8px 8px;
@@ -1702,7 +1794,6 @@ body {
 	place-items: center;
 	width: 28px;
 	height: 28px;
-	margin-left: auto;
 	color: var(--text-muted);
 }
 

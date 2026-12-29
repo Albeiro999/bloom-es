@@ -37,6 +37,8 @@ interface AppearanceTabProps {
 	toggleEdgeShine: () => void;
 	scale: number;
 	handleScaleChange: (val: number) => void;
+	/** Keeps several settings at once; what a theme is made of. */
+	saveLook: (entries: Record<string, string>) => Promise<unknown>;
 }
 
 const SMALLEST = 0.8;
@@ -62,7 +64,8 @@ export function AppearanceTab({
 	edgeShineEnabled,
 	toggleEdgeShine,
 	scale,
-	handleScaleChange
+	handleScaleChange,
+	saveLook
 }: AppearanceTabProps) {
 	useTranslation();
 	const resize = (step: number) => handleScaleChange(Number((scale + step).toFixed(1)));
@@ -71,6 +74,7 @@ export function AppearanceTab({
 		<>
 			<div className="setting-group-label">{t("settings.themes.title")}</div>
 			<ThemeGallery
+				onSave={saveLook}
 				look={{
 					mode: themeMode,
 					color: themeColor,

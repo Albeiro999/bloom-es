@@ -165,6 +165,8 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 								onSave={settings.handleSaveCurrentAsProfile}
 								onRemove={settings.handleRemoveProfiles}
 								onRules={settings.handleProfileRules}
+								onTry={settings.handleTryProfile}
+								onUpdate={settings.handleUpdateProfile}
 							/>
 							<p className="setting-note">{t("settings.plus.profiles.note")}</p>
 						</>

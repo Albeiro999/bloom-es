@@ -64,7 +64,13 @@ function Card({
 
 /** Ready-made looks: one click changes the Island, the Dock and their windows.
  * A look of the user's own keeps its place among them. */
-export function ThemeGallery({ look }: { look: Look }) {
+export function ThemeGallery({
+	look,
+	onSave
+}: {
+	look: Look;
+	onSave: (entries: Record<string, string>) => Promise<unknown>;
+}) {
 	useTranslation();
 	const [kept, setKept] = useState(ownLook);
 	// The one just chosen, until it is all in place: the mix seen meanwhile is nobody's.
@@ -77,7 +83,7 @@ export function ThemeGallery({ look }: { look: Look }) {
 
 	const wear = (chosen: Theme | OwnLook) => {
 		setComing(chosen);
-		applyLook(chosen.look).catch((error) => {
+		applyLook(chosen.look, onSave).catch((error) => {
 			console.error("Failed to apply the look:", error);
 			setComing((now) => (now === chosen ? null : now));
 		});

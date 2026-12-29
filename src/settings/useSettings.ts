@@ -23,6 +23,8 @@ import { claimSearchHotkey, isHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
+import { changedFrom, defaultOf, ROW_SETTINGS, settingsOfTab, switchOf } from "./rowSettings";
+import { UndoStack, type Values } from "./undoStack";
 import {
 	addCustomFolder,
 	removeCustomFolder,
@@ -49,8 +51,17 @@ import {
 } from "../dockGroups";
 import {
 	addProfileRaw,
+	isProfileKey,
+	NORMAL_PROFILE_ID,
+	ownProfile,
+	parseProfiles,
+	patchProfileRaw,
+	profileChanges,
 	removeProfileRaw,
+	serializeProfiles,
 	setRulesRaw,
+	TRIAL_PROFILE_ID,
+	TRIAL_RULES,
 	type Profile,
 	type ProfileRule
 } from "../profiles";
@@ -148,6 +159,22 @@ function asPanelChoice(val: unknown): NotchPanelChoice {
 		: "calendar";
 }
 
+/** The settings that turn on each panel of the Island. */
+const PANEL_KEYS = [
+	"bloom-calendar-enabled",
+	"bloom-notch-command-center-enabled",
+	"bloom-notch-devices-enabled",
+	"bloom-notch-notes-enabled",
+	"bloom-notch-clipboard-enabled",
+	"bloom-notch-system-enabled",
+	"bloom-notch-weather-enabled"
+];
+
+export interface RowSwitch {
+	on: boolean;
+	toggle: () => unknown;
+}
+
 /** How the search of a city goes. */
 export type CitySearch = "idle" | "searching" | "found" | "empty" | "offline";
 
@@ -181,6 +208,10 @@ export function useSettings() {
 	const keepExtra = (key: ExtraKey, value: string) =>
 		setExtras((known) => ({ ...known, [key]: value }));
 	const [autostart, setAutostart] = useState(false);
+	// Without a value everything shows, as before there was a choice.
+	const [advanced, setAdvanced] = useState(
+		() => localStorage.getItem("bloom-settings-advanced") !== "false"
+	);
 	const [agentAlertsEnabled, setAgentAlertsEnabled] = useState(
 		() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false"
 	);
@@ -496,6 +527,7 @@ export function useSettings() {
 
 			for (const key of EXTRA_KEYS) apply(getVal(key), (v: string) => keepExtra(key, v), String);
 			apply(getVal("bloom-weather-enabled"), setWeatherEnabled, readBool);
+			apply(getVal("bloom-settings-advanced"), setAdvanced, (v) => v !== "false");
 			apply(getVal("bloom-agent-alerts-enabled"), setAgentAlertsEnabled, readBool);
 			apply(getVal("bloom-calendar-enabled"), setCalendarEnabled, readBool);
 			apply(getVal("bloom-calendar-monday-first"), setCalendarMondayFirst, readBool);
@@ -658,7 +690,7 @@ export function useSettings() {
 		if (!soon.current.size) return;
 		const entries = Object.fromEntries(soon.current);
 		soon.current.clear();
-		void enqueueSave(entries, () => saveSettings(entries));
+		void enqueueSave(entries, () => saveSettings(entries), "moving");
 	};
 	/** A value on its way back from being saved is older than the one in hand. */
 	const unlessMoving =
@@ -667,12 +699,37 @@ export function useSettings() {
 			if (!soon.current.has(key)) set(value);
 		};
 
+	// What changes with a profile in effect is kept in it, or in Normal when the
+	// user prefers: left out of both, it would be lost at the next change of profile.
+	const [profileTarget, setProfileTarget] = useState<"profile" | "normal">("profile");
+	const keepInProfile = useRef(async (_entries: Record<string, string | null>) => {});
+	keepInProfile.current = async (entries) => {
+		const own = profilesEnabled && ownProfile(profileActive);
+		if (!own || !Object.keys(entries).some(isProfileKey)) return;
+		const id = profileTarget === "normal" ? NORMAL_PROFILE_ID : own;
+		const next = patchProfileRaw(profilesRef.current, id, entries);
+		profilesRef.current = next;
+		setProfiles(next);
+		await invoke("save_setting", { key: "bloom-profiles", value: next });
+		localStorage.setItem("bloom-profiles", next);
+	};
+
+	const undoStack = useRef(new UndoStack());
+	// Every write draws Settings again: which rows can be restored is read from the mirror.
+	const [, setWrites] = useState(0);
+
 	const enqueueSave = (
 		entries: Record<string, string | null>,
-		write: () => Promise<void>
+		write: () => Promise<void>,
+		undoable: boolean | "moving" = true
 	): Promise<boolean> => {
 		const operation = saveQueue.current.then(async () => {
 			if (saveFailed.current) return false;
+			const before: Values = {};
+			for (const [key, value] of Object.entries(entries)) {
+				const now = localStorage.getItem(key);
+				if (now !== value) before[key] = now;
+			}
 			try {
 				await write();
 			} catch (error) {
@@ -697,6 +754,9 @@ export function useSettings() {
 				// The file is saved; a mirror failure must not be reported as a failed write.
 				console.warn("Settings mirror update failed:", error);
 			}
+			if (undoable) undoStack.current.push(before, Date.now(), undoable === "moving");
+			await keepInProfile.current(entries).catch(console.error);
+			setWrites((n) => n + 1);
 			setSaveError(false);
 			return true;
 		});
@@ -773,6 +833,7 @@ export function useSettings() {
 			])
 		),
 		"bloom-agent-alerts-enabled": { set: setAgentAlertsEnabled, defaultValue: true },
+		"bloom-settings-advanced": { set: setAdvanced, defaultValue: true },
 		"bloom-dock-mode": {
 			set: (v) => setDockMode(v === "auto-hide" ? "smart" : v),
 			defaultValue: "smart"
@@ -1144,6 +1205,81 @@ export function useSettings() {
 			await setExtra("bloom-hide-from-capture", String(!enabled));
 			throw error;
 		}
+	};
+
+	/** Several settings at once, whichever they are, with what each needs besides being saved. */
+	const applyValues = async (values: Record<string, string>, undoable = true) => {
+		saveSoonNow.current();
+		const { "bloom-theme-mode": mode, ...rest } = values;
+		// Last: the theme is painted when the mode arrives.
+		const entries = mode === undefined ? rest : { ...rest, "bloom-theme-mode": mode };
+		if (!Object.keys(entries).length) return;
+		if (!(await enqueueSave(entries, () => saveSettings(entries), undoable))) return;
+		await loadAllSettings(null);
+		if ("bloom-search-enabled" in entries || "bloom-search-hotkey" in entries) {
+			await applySearchHotkey();
+		}
+		if ("bloom-hide-from-capture" in entries) {
+			const enabled = entries["bloom-hide-from-capture"] === "true";
+			await invoke("set_hide_from_capture", { enabled }).catch(console.error);
+		}
+	};
+
+	/** Takes back the last change made here. */
+	const undoLast = async () => {
+		await flushPendingSaves();
+		const before = undoStack.current.pop();
+		if (!before) return;
+		await applyValues(
+			Object.fromEntries(
+				Object.entries(before).map(([key, value]) => [key, value ?? defaultOf(key) ?? ""])
+			),
+			false
+		);
+	};
+	// Each profile has its own values: what was changed in another one is not taken back here.
+	useEffect(() => undoStack.current.clear(), [profileActive]);
+
+	const saved = (key: string) => localStorage.getItem(key);
+	const reset = (keys: readonly string[]) => {
+		const values = changedFrom(keys, saved);
+		const onNow = PANEL_KEYS.filter((key) => (saved(key) ?? defaultOf(key)) === "true");
+		// The Island always keeps a panel.
+		if (onNow.length && onNow.every((key) => values[key] === "false")) {
+			for (const key of onNow) delete values[key];
+			if (!Object.keys(values).length) return;
+		}
+		void applyValues(values);
+	};
+	const rowChanged = (id: string) =>
+		Object.keys(changedFrom(ROW_SETTINGS[id] ?? [], saved)).length > 0;
+	const resetRow = (id: string) => reset(ROW_SETTINGS[id] ?? []);
+	const tabChanged = (tab: string) =>
+		Object.keys(changedFrom(settingsOfTab(tab), saved)).length > 0;
+	const resetTab = (tab: string) => reset(settingsOfTab(tab));
+
+	/** The switch of a row that is only on or off, for the results of the search. */
+	const rowSwitch = (id: string): RowSwitch | null => {
+		if (id === "general:launch-at-login") {
+			return { on: autostart, toggle: () => void toggleAutostart() };
+		}
+		const key = switchOf(id);
+		if (!key) return null;
+		const on = (saved(key) ?? defaultOf(key)) === "true";
+		if (on && enabledPanelCount <= 1 && PANEL_KEYS.includes(key)) return null;
+		// Off with the calendar, whatever is saved: its own row says so.
+		if (id === "tools:reminders" && !calendarEnabled) return null;
+		const own: Record<string, () => unknown> = {
+			"tools:search-enabled": toggleSearch,
+			"notch:ambient-glow": toggleAmbience
+		};
+		if (id === "notch:ambient-glow") return { on: glowEnabled, toggle: own[id] };
+		return { on, toggle: own[id] ?? (() => applyValues({ [key]: String(!on) })) };
+	};
+
+	const setAdvancedMode = (on: boolean) => {
+		setAdvanced(on);
+		void saveSetting("bloom-settings-advanced", String(on));
 	};
 
 	backupHooks.flush = flushPendingSaves;
@@ -1703,6 +1839,68 @@ export function useSettings() {
 		saveSetting("bloom-profiles", next);
 	};
 
+	const capture = (name: string) => invoke<Profile>("save_profile_from_current", { name });
+
+	/** The profile as Bloom is now; its name and its rules stay. */
+	const handleUpdateProfile = async (id: string) => {
+		await flushPendingSaves();
+		const { name } = parseProfiles(profilesRef.current).find((profile) => profile.id === id)!;
+		const { settings, pinned_apps } = await capture(name);
+		const next = serializeProfiles(
+			parseProfiles(profilesRef.current).map((profile) =>
+				profile.id === id ? { ...profile, settings, pinned_apps } : profile
+			)
+		);
+		setProfiles(next);
+		await saveSetting("bloom-profiles", next);
+	};
+
+	const startingTrial = useRef(false);
+	/** Puts a profile in effect for some seconds: the backend goes back to Normal by itself. */
+	const handleTryProfile = async (id: string) => {
+		await flushPendingSaves();
+		startingTrial.current = true;
+		try {
+			const list = parseProfiles(profilesRef.current).filter(({ id }) => id !== TRIAL_PROFILE_ID);
+			const chosen = list.find((profile) => profile.id === id)!;
+			if (!profileActive || profileActive === NORMAL_PROFILE_ID) {
+				// What it goes back to: Normal as it is now, as the backend does when leaving it.
+				const now = { ...(await capture("Normal")), id: NORMAL_PROFILE_ID };
+				const at = list.findIndex((profile) => profile.id === NORMAL_PROFILE_ID);
+				list.splice(Math.max(at, 0), at < 0 ? 0 : 1, now);
+			}
+			const trial = { ...chosen, id: TRIAL_PROFILE_ID, rules: TRIAL_RULES };
+			const next = [...list, trial];
+			const saved = await invoke<Record<string, unknown>>("load_settings");
+			const changes = Object.entries(
+				profileChanges(next, trial, (key) => (saved[key] == null ? null : String(saved[key])))
+			);
+			// The way back is saved before anything changes.
+			await saveSettings({ "bloom-profiles": serializeProfiles(next) });
+			await saveSettings({
+				...Object.fromEntries(changes.filter(([, value]) => value !== null)),
+				"bloom-profile-active": TRIAL_PROFILE_ID
+			} as Record<string, string>);
+			if (trial.pinned_apps) await invoke("save_pinned_apps", { apps: trial.pinned_apps });
+			await Promise.all(
+				changes
+					.filter(([, value]) => value === null)
+					.map(([key, value]) => invoke("save_setting", { key, value }))
+			);
+		} finally {
+			startingTrial.current = false;
+		}
+	};
+
+	/** Without the profile in effect, the backend goes back to Normal in the same write. */
+	const handleStopTrial = () => handleRemoveProfiles([TRIAL_PROFILE_ID]);
+
+	// Once the trial is over, nothing of it stays in the list.
+	useEffect(() => {
+		if (!isLoaded || startingTrial.current || profileActive === TRIAL_PROFILE_ID) return;
+		if (parseProfiles(profiles).some(({ id }) => id === TRIAL_PROFILE_ID)) handleStopTrial();
+	}, [isLoaded, profileActive, profiles]);
+
 	const handleRemoveProfiles = (ids: string[]) => {
 		const next = ids.reduce((raw, id) => removeProfileRaw(raw, id), profiles);
 		setProfiles(next);
@@ -2194,6 +2392,22 @@ export function useSettings() {
 		toggleProfilesEnabled,
 		profiles,
 		profileActive,
+		advanced,
+		setAdvancedMode,
+		canUndo: undoStack.current.size > 0,
+		undoLast,
+		rowChanged,
+		resetRow,
+		tabChanged,
+		resetTab,
+		rowSwitch,
+		saveLook: (entries: Record<string, string>) =>
+			enqueueSave(entries, () => saveSettings(entries)),
+		profileTarget,
+		setProfileTarget,
+		handleUpdateProfile,
+		handleTryProfile,
+		handleStopTrial,
 		handleSaveCurrentAsProfile,
 		handleRemoveProfiles,
 		handleProfileRules,

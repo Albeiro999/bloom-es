@@ -60,11 +60,14 @@ let saving = Promise.resolve();
  * Saves a look, the mode at the end: by then its color is in place. When
  * another one is chosen meanwhile, this one is left out.
  */
-export function applyLook({ mode, ...values }: Partial<Look>): Promise<void> {
+export function applyLook(
+	{ mode, ...values }: Partial<Look>,
+	save: (entries: Record<string, string>) => Promise<unknown> = saveSettings
+): Promise<void> {
 	const turn = ++last;
 	const saved = saving.then(async () => {
 		if (turn !== last) return;
-		await saveSettings(
+		await save(
 			Object.fromEntries(
 				Object.entries({ ...values, mode }).map(([key, value]) => [
 					`bloom-theme-${key}`,
