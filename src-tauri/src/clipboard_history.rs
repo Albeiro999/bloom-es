@@ -5,13 +5,17 @@
 //! private (password managers set these formats) is never read or sent, and
 //! neither is what `paste_text` itself puts on the clipboard. The same window
 //! tells `captures` about every change.
+//!
+//! Copied pictures are kept too when `bloom-clipboard-images` is on: the last
+//! few, as files in a folder of their own that goes away with the history.
 
-use serde::Serialize;
+use crate::captures::Capture;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -24,7 +28,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
@@ -43,6 +47,10 @@ const MAX_CHARS: usize = 2000;
 const WM_CLIPBOARDUPDATE: u32 = 0x031D;
 const OPEN_ATTEMPTS: u32 = 6;
 const OPEN_RETRY: Duration = Duration::from_millis(25);
+/// Pictures kept, besides the pinned ones.
+const MAX_IMAGES: usize = 10;
+/// A picture copied this recently may not be in the list the page saves yet.
+const JUST_COPIED: Duration = Duration::from_secs(60);
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -173,17 +181,29 @@ unsafe extern "system" fn listener_proc(
             crate::captures::clipboard_changed(app, hwnd);
         }
         // Feature off (the default): do not even open the clipboard.
-        let on = APP
-            .get()
-            .and_then(|app| crate::utils::get_setting_str(app, "bloom-notch-clipboard-enabled"))
-            .as_deref()
-            == Some("true");
-        if !on {
+        let is_on = |key| {
+            APP.get()
+                .and_then(|app| crate::utils::get_setting_str(app, key))
+                .as_deref()
+                == Some("true")
+        };
+        if !is_on("bloom-notch-clipboard-enabled") {
             return LRESULT(0);
         }
         let self_write = SELF_WRITING.load(Ordering::SeqCst)
             || GetClipboardSequenceNumber() == SELF_SEQUENCE.load(Ordering::SeqCst);
         if let Some((text, excluded)) = read_current(hwnd) {
+            // Spreadsheets copy a picture of the cells along with their text.
+            let maybe_picture = text.is_empty() && !excluded && !self_write;
+            if maybe_picture && is_on("bloom-clipboard-images") {
+                if let (Some(app), Some(picture)) = (
+                    APP.get(),
+                    crate::captures::copied_picture(hwnd, HISTORY_COMPANY),
+                ) {
+                    let app = app.clone();
+                    std::thread::spawn(move || keep_image(&app, &picture));
+                }
+            }
             if should_emit(&text, self_write, excluded) {
                 if let Some(app) = APP.get() {
                     crate::monitors::emit_to_role(
@@ -205,7 +225,14 @@ pub fn start(app: AppHandle) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let _ = APP.set(app);
+    let _ = APP.set(app.clone());
+    // The ones of a history that wasn't kept.
+    std::thread::spawn(move || {
+        let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let (Ok(folder), Ok(kept)) = (images_folder(&app), kept_images(&app)) {
+            drop_images(&folder, &kept, Duration::ZERO);
+        }
+    });
     std::thread::spawn(|| unsafe {
         let h_inst = GetModuleHandleW(None).unwrap_or_default().into();
         let class_name = w!("BloomClipboardListener");
@@ -431,7 +458,8 @@ fn for_this_user(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
 /// One save or load at a time.
 static HISTORY_FILE: Mutex<()> = Mutex::new(());
 
-fn read_history(path: &Path) -> Result<Vec<String>, String> {
+/// The list of an encrypted file, empty when there is no file.
+pub(crate) fn read_private<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>, String> {
     match std::fs::read(path) {
         Ok(bytes) => {
             let bytes = for_this_user(&bytes, false)?;
@@ -442,8 +470,8 @@ fn read_history(path: &Path) -> Result<Vec<String>, String> {
     }
 }
 
-/// An empty history leaves no file.
-fn write_history(path: &Path, items: &[String]) -> Result<(), String> {
+/// Saves a list that only this Windows user can read. An empty one leaves no file.
+pub(crate) fn write_private<T: Serialize>(path: &Path, items: &[T]) -> Result<(), String> {
     if items.is_empty() {
         return match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -463,17 +491,203 @@ fn history_path(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-/// The history kept between sessions, newest first as it was saved.
+/// One copy of the history: a text or a picture.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClipboardStoredItem {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// As it came in `clipboard-image-changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Capture>,
+    /// Milliseconds since 1970, 0 when unknown.
+    #[serde(default)]
+    pub at: i64,
+    /// Kept whatever is copied later. It doesn't count for the limits.
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+/// What a file can have in each place: until 4.0, a text of `packHistory` in
+/// `src/clipboardHistory.ts`, or the bare copy before that.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Saved {
+    Text(String),
+    Item(ClipboardStoredItem),
+}
+
+impl From<Saved> for ClipboardStoredItem {
+    fn from(saved: Saved) -> Self {
+        #[derive(Deserialize)]
+        struct Packed {
+            text: String,
+            #[serde(default)]
+            at: i64,
+        }
+        match saved {
+            Saved::Item(item) => item,
+            Saved::Text(text) => {
+                let packed = serde_json::from_str(&text).unwrap_or(Packed { text, at: 0 });
+                Self {
+                    text: Some(packed.text),
+                    at: packed.at,
+                    ..Self::default()
+                }
+            }
+        }
+    }
+}
+
+fn read_items(path: &Path) -> Result<Vec<ClipboardStoredItem>, String> {
+    let saved: Vec<Saved> = read_private(path)?;
+    Ok(saved.into_iter().map(Into::into).collect())
+}
+
+/// The history kept between sessions, newest first as it was saved. Only its texts,
+/// packed as they were saved here.
 #[tauri::command(async)]
 pub fn load_clipboard_history(app: AppHandle) -> Result<Vec<String>, String> {
     let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
-    read_history(&history_path(&app)?)
+    let items = read_items(&history_path(&app)?)?;
+    Ok(items
+        .into_iter()
+        .filter_map(|item| {
+            let text = item.text?;
+            Some(serde_json::json!({ "text": text, "at": item.at }).to_string())
+        })
+        .collect())
 }
 
 #[tauri::command(async)]
 pub fn save_clipboard_history(app: AppHandle, items: Vec<String>) -> Result<(), String> {
     let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
-    write_history(&history_path(&app)?, &items)
+    write_private(&history_path(&app)?, &items)?;
+    if items.is_empty() {
+        drop_images(&images_folder(&app)?, &[], Duration::ZERO);
+    }
+    Ok(())
+}
+
+/// The history kept between sessions, with its pictures and its pinned copies. It
+/// also reads the ones that only had texts.
+#[tauri::command(async)]
+pub fn load_clipboard_rich_history(app: AppHandle) -> Result<Vec<ClipboardStoredItem>, String> {
+    let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut items = read_items(&history_path(&app)?)?;
+    let folder = images_folder(&app)?;
+    items.retain(|item| is_whole(item, &folder));
+    for image in items.iter().filter_map(|item| item.image.as_ref()) {
+        crate::shelf::note(std::slice::from_ref(&image.path));
+    }
+    Ok(items)
+}
+
+/// Saves the whole history. The pictures it no longer has are deleted, and with an
+/// empty one, all of them.
+#[tauri::command(async)]
+pub fn save_clipboard_rich_history(
+    app: AppHandle,
+    items: Vec<ClipboardStoredItem>,
+) -> Result<(), String> {
+    let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = images_folder(&app)?;
+    let mut items = items;
+    items.retain(|item| is_whole(item, &folder));
+    write_private(&history_path(&app)?, &items)?;
+    let age = if items.is_empty() {
+        Duration::ZERO
+    } else {
+        JUST_COPIED
+    };
+    drop_images(&folder, &image_paths(&items), age);
+    Ok(())
+}
+
+// Pictures
+
+/// What else a copy can have and still be a picture: browsers add its address as HTML.
+const HISTORY_COMPANY: &[u32] = &[CF_UNICODETEXT.0 as u32, CF_HDROP.0 as u32];
+
+fn images_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    crate::utils::local_data_dir(app)
+        .map(|data| data.join("clipboard_images"))
+        .map_err(|e| e.to_string())
+}
+
+/// Whether an item has a text, or a picture that is still in Bloom's folder.
+fn is_whole(item: &ClipboardStoredItem, folder: &Path) -> bool {
+    match &item.image {
+        Some(image) => {
+            let path = Path::new(&image.path);
+            path.parent() == Some(folder) && path.is_file()
+        }
+        None => item.text.is_some(),
+    }
+}
+
+fn image_paths(items: &[ClipboardStoredItem]) -> Vec<PathBuf> {
+    let images = items.iter().filter_map(|item| item.image.as_ref());
+    images.map(|image| PathBuf::from(&image.path)).collect()
+}
+
+/// The pictures of the saved history.
+fn kept_images(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
+    Ok(image_paths(&read_items(&history_path(app)?)?))
+}
+
+/// Deletes the pictures older than `age`, all but the ones in `kept`.
+fn drop_images(folder: &Path, kept: &[PathBuf], age: Duration) {
+    for (path, saved) in saved_images(folder) {
+        if !kept.contains(&path) && saved >= age {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The pictures in the folder and how long ago each was copied, newest first.
+fn saved_images(folder: &Path) -> Vec<(PathBuf, Duration)> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut images: Vec<(PathBuf, Duration)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((entry.path(), modified.elapsed().unwrap_or_default()))
+        })
+        .collect();
+    images.sort_by_key(|(_, age)| *age);
+    images
+}
+
+/// Saves a copied picture and tells the Island.
+fn keep_image(app: &AppHandle, picture: &[u8]) {
+    let _one = HISTORY_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let kept = || -> Result<Option<Capture>, String> {
+        let folder = images_folder(app)?;
+        let saved = crate::captures::save_copied(&folder, picture)?;
+        let pinned: Vec<PathBuf> = {
+            // One that can't be read has nothing to keep.
+            let mut items = read_items(&history_path(app)?).unwrap_or_default();
+            items.retain(|item| item.pinned);
+            image_paths(&items)
+        };
+        let others = saved_images(&folder)
+            .into_iter()
+            .filter(|(path, _)| !pinned.contains(path));
+        for (path, _) in others.skip(MAX_IMAGES) {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(saved)
+    };
+    match kept() {
+        Ok(Some(image)) => {
+            crate::shelf::note(std::slice::from_ref(&image.path));
+            let _ = app.emit_to("main", "clipboard-image-changed", image);
+        }
+        Ok(None) => {}
+        Err(error) => crate::diagnostics::record("clipboard_image_failed", &error),
+    }
 }
 
 #[cfg(test)]
@@ -483,17 +697,86 @@ mod tests {
     #[test]
     fn the_history_is_saved_encrypted() {
         let path = std::env::temp_dir().join(format!("bloom-history-{}.dat", std::process::id()));
-        assert_eq!(read_history(&path), Ok(Vec::new()));
+        assert_eq!(read_private::<String>(&path), Ok(Vec::new()));
         let items = vec!["una clave".to_string(), "ñandú 😀".to_string()];
-        write_history(&path, &items).unwrap();
+        write_private(&path, &items).unwrap();
         let raw = std::fs::read(&path).unwrap();
         assert!(!raw.windows(5).any(|bytes| bytes == b"clave"));
-        assert_eq!(read_history(&path), Ok(items));
+        assert_eq!(read_private(&path), Ok(items));
         std::fs::write(&path, b"not ours").unwrap();
-        assert!(read_history(&path).is_err());
-        write_history(&path, &[]).unwrap();
+        assert!(read_private::<String>(&path).is_err());
+        write_private::<String>(&path, &[]).unwrap();
         assert!(!path.exists());
-        write_history(&path, &[]).unwrap();
+        write_private::<String>(&path, &[]).unwrap();
+    }
+
+    fn text(text: &str, at: i64, pinned: bool) -> ClipboardStoredItem {
+        ClipboardStoredItem {
+            text: Some(text.into()),
+            at,
+            pinned,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_history_of_before_is_still_read() {
+        let path = std::env::temp_dir().join(format!("bloom-rich-{}.dat", std::process::id()));
+        // As 4.0 saves it, and as an older one did.
+        let old = [
+            r#"{"text":"hola","at":1790000000000}"#,
+            "suelto",
+            "{\"a\":1}",
+        ];
+        write_private(&path, &old).unwrap();
+        assert_eq!(
+            read_items(&path).unwrap(),
+            [
+                text("hola", 1_790_000_000_000, false),
+                text("suelto", 0, false),
+                text("{\"a\":1}", 0, false)
+            ]
+        );
+        let items = [text("fijo", 5, true), text("otro", 6, false)];
+        write_private(&path, &items).unwrap();
+        assert_eq!(read_items(&path).unwrap(), items);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn pictures_leave_with_the_history_that_had_them() {
+        let folder = std::env::temp_dir().join(format!("bloom-images-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let picture = |name: &str| {
+            let path = folder.join(name);
+            std::fs::write(&path, "x").unwrap();
+            path
+        };
+        let item = |path: &Path| ClipboardStoredItem {
+            image: Some(Capture {
+                path: path.to_string_lossy().into_owned(),
+                width: 1,
+                height: 1,
+                thumbnail: String::new(),
+            }),
+            ..Default::default()
+        };
+        let (kept, left) = (picture("kept.png"), picture("left.png"));
+        assert!(is_whole(&item(&kept), &folder));
+        // A page can't name a file that isn't one of these pictures.
+        assert!(!is_whole(&item(Path::new("C:\\Windows\\win.ini")), &folder));
+        assert!(!is_whole(&item(&folder.join("gone.png")), &folder));
+        assert!(!is_whole(&ClipboardStoredItem::default(), &folder));
+
+        let list = image_paths(&[item(&kept), text("a", 0, false)]);
+        // Just copied: the page may not have saved it yet.
+        drop_images(&folder, &list, JUST_COPIED);
+        assert!(left.exists());
+        drop_images(&folder, &list, Duration::ZERO);
+        assert!(kept.exists() && !left.exists());
+        drop_images(&folder, &[], Duration::ZERO);
+        assert!(saved_images(&folder).is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

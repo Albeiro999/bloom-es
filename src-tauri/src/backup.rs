@@ -28,7 +28,7 @@ const PERSONAL: [&str; 2] = ["bloom-notes-text", "bloom-reminders"];
 /// What stays on its PC: where it is, what was searched or copied, and what
 /// says which version ran there.
 fn stays_home(key: &str) -> bool {
-    const KEYS: [&str; 9] = [
+    const KEYS: [&str; 10] = [
         "bloom-weather-city",
         "bloom-weather-lat",
         "bloom-weather-lon",
@@ -39,6 +39,7 @@ fn stays_home(key: &str) -> bool {
         // Privacy switches: a file never turns them on.
         "bloom-notch-clipboard-enabled",
         "bloom-clipboard-persist",
+        "bloom-clipboard-images",
     ];
     !key.starts_with("bloom-")
         || key.starts_with("bloom-weather-cached")

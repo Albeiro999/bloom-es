@@ -392,7 +392,7 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
         use windows::Win32::UI::WindowsAndMessaging::{
             EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
             EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
-            WINEVENT_OUTOFCONTEXT,
+            EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, WINEVENT_OUTOFCONTEXT,
         };
 
         // Store apps come and go cloaked, without being shown or hidden.
@@ -445,10 +445,37 @@ pub fn setup_window_change_hook(app_handle: AppHandle) {
             WINEVENT_OUTOFCONTEXT,
         );
 
+        // From one window at a time, and only when the user drags it.
+        SetWinEventHook(
+            EVENT_SYSTEM_MOVESIZESTART,
+            EVENT_SYSTEM_MOVESIZEEND,
+            None,
+            Some(move_size_event_proc),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
+
         // Store hooks to prevent them from being dropped
         Box::leak(Box::new(_cloak_hook));
         Box::leak(Box::new(_loc_hook));
     }
+}
+
+/// A window is being moved or resized: the button is down, but nothing is dragged.
+static MOVING_WINDOW: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "system" fn move_size_event_proc(
+    _hook: windows::Win32::UI::Accessibility::HWINEVENTHOOK,
+    event: u32,
+    _hwnd: HWND,
+    _id_object: i32,
+    _id_child: i32,
+    _event_thread: u32,
+    _ms_event_time: u32,
+) {
+    use windows::Win32::UI::WindowsAndMessaging::EVENT_SYSTEM_MOVESIZESTART;
+    MOVING_WINDOW.store(event == EVENT_SYSTEM_MOVESIZESTART, Ordering::Relaxed);
 }
 
 /// The windows the docks listed last, on every display, each with the display it
@@ -4985,6 +5012,7 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
             // counts as moving where the hook cannot see it.
             let mut pending = false;
             let mut unseen_until = last_frame;
+            let mut shake = Shake::default();
             while !SHUTTING_DOWN.load(Ordering::Relaxed) {
                 if away() {
                     let _ = receiver.recv();
@@ -5007,6 +5035,9 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
                 let moved = last_cursor != Some(cursor);
                 if moved && !woken {
                     unseen_until = Instant::now() + Duration::from_secs(1);
+                }
+                if moved {
+                    follow_shake(&app_handle, &mut shake, cursor);
                 }
                 // Not in every frame: a pointer that slips off the mixer for an
                 // instant keeps it open.
@@ -5035,6 +5066,77 @@ pub fn setup_mouse_hook(app_handle: AppHandle) {
             }
         })
         .expect("Failed to start mouse hook thread");
+}
+
+/// How far the pointer goes to one side before it counts, in pixels: a hand that
+/// draws or selects text goes back and forth less than that.
+const SHAKE_REACH: i32 = 40;
+const SHAKE_TURNS: usize = 3;
+const SHAKE_WITHIN_MS: i64 = 500;
+
+/// Something dragged from side to side.
+#[derive(Default)]
+struct Shake {
+    /// How far it got to the side it is going, and that side. `None` until it moves.
+    way: Option<(i32, i32)>,
+    /// When it last changed sides.
+    turns: std::collections::VecDeque<i64>,
+    /// It was told already. One is enough until the button goes up.
+    told: bool,
+}
+
+impl Shake {
+    /// Takes where the pointer is now, with the button down, and returns whether
+    /// that completes a shake.
+    fn moved(&mut self, x: i32, now: i64) -> bool {
+        let Some((furthest, side)) = &mut self.way else {
+            self.way = Some((x, 0));
+            return false;
+        };
+        let ahead = x - *furthest;
+        if ahead.signum() == *side {
+            *furthest = x;
+            return false;
+        }
+        if ahead.abs() < SHAKE_REACH {
+            return false;
+        }
+        // The first way it takes isn't a turn.
+        let turned = *side != 0;
+        (*furthest, *side) = (x, ahead.signum());
+        if !turned {
+            return false;
+        }
+        self.turns.push_back(now);
+        self.turns.retain(|at| now - at <= SHAKE_WITHIN_MS);
+        !self.told && self.turns.len() >= SHAKE_TURNS
+    }
+}
+
+/// Tells the Island to let the shelf peek out when something dragged is shaken.
+/// Windows doesn't say what is dragged, only that the button is down, so the page
+/// only opens the shelf once it comes near.
+fn follow_shake(app: &AppHandle, shake: &mut Shake, cursor: windows::Win32::Foundation::POINT) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WindowFromPoint};
+    let dragging = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } < 0
+        && !MOVING_WINDOW.load(Ordering::Relaxed)
+        && crate::utils::get_setting_str(app, "bloom-shelf-shake").as_deref() == Some("true");
+    if !dragging {
+        *shake = Shake::default();
+        return;
+    }
+    if !shake.moved(cursor.x, now_ms()) {
+        return;
+    }
+    // A slider or an icon of Bloom's own isn't a file, and a game keeps its mouse.
+    let mut process = 0u32;
+    unsafe { GetWindowThreadProcessId(WindowFromPoint(cursor), Some(&mut process)) };
+    if process == std::process::id() || is_window_fullscreen(unsafe { GetForegroundWindow() }) {
+        return;
+    }
+    shake.told = true;
+    let _ = app.emit_to("main", "shelf-shake-peek", ());
 }
 
 fn pack_cursor(point: windows::Win32::Foundation::POINT) -> i64 {
@@ -7770,8 +7872,45 @@ fn rest_windows(
     }
 }
 
+/// Lets the Island's own page record voice notes. WebView2 would ask with a box that
+/// the Island, without a frame and cut to its shape, has no room for. Windows still
+/// has the last word, in its privacy settings.
+unsafe fn allow_microphone(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+    };
+    let mut token = 0i64;
+    let asked = webview2_com::PermissionRequestedEventHandler::create(Box::new(|_, args| {
+        let Some(args) = args else {
+            return Ok(());
+        };
+        let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+        args.PermissionKind(&mut kind)?;
+        let mut address = windows::core::PWSTR::null();
+        args.Uri(&mut address)?;
+        let page = webview2_com::take_pwstr(address);
+        if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE && is_own_page(&page) {
+            args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+        }
+        Ok(())
+    }));
+    let _ = core.add_PermissionRequested(&asked, &mut token);
+}
+
+/// Whether an address is of Bloom's own pages: the ones inside the program or, while
+/// developing, the ones of its local server.
+fn is_own_page(address: &str) -> bool {
+    tauri::Url::parse(address).is_ok_and(|url| match url.host_str() {
+        Some("tauri.localhost") => true,
+        Some("localhost") => cfg!(debug_assertions) && url.port() == Some(1420),
+        _ => false,
+    })
+}
+
 pub fn watch_webview_process(app: &AppHandle, window: &tauri::WebviewWindow) {
     let handle = app.clone();
+    let is_notch = crate::monitors::role_of_label(window.label()) == Some(WindowRole::Notch);
     let _ = window.with_webview(move |webview| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_PROCESS_FAILED_KIND,
@@ -7783,6 +7922,9 @@ pub fn watch_webview_process(app: &AppHandle, window: &tauri::WebviewWindow) {
         let Ok(core) = webview.controller().CoreWebView2() else {
             return;
         };
+        if is_notch {
+            allow_microphone(&core);
+        }
         let mut token = 0i64;
         let _ = core.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {
@@ -7905,6 +8047,41 @@ mod webview_restart_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_shake_takes_several_quick_turns() {
+        let shaken = |moves: &[(i32, i64)]| {
+            let mut shake = super::Shake::default();
+            moves.iter().any(|&(x, at)| shake.moved(x, at))
+        };
+        assert!(shaken(&[(0, 0), (90, 80), (10, 160), (95, 240), (5, 320)]));
+        // Slow, short or only to one side.
+        assert!(!shaken(&[
+            (0, 0),
+            (90, 400),
+            (10, 800),
+            (95, 1200),
+            (5, 1600)
+        ]));
+        assert!(!shaken(&[(0, 0), (30, 80), (0, 160), (30, 240), (0, 320)]));
+        assert!(!shaken(&[
+            (0, 0),
+            (90, 80),
+            (180, 160),
+            (270, 240),
+            (10, 320)
+        ]));
+    }
+
+    #[test]
+    fn only_blooms_own_pages_get_the_microphone() {
+        assert!(super::is_own_page("http://tauri.localhost/index.html"));
+        assert!(super::is_own_page("http://localhost:1420/"));
+        assert!(!super::is_own_page("http://localhost:3000/"));
+        assert!(!super::is_own_page("https://tauri.localhost.example.com/"));
+        assert!(!super::is_own_page("https://www.youtube.com/embed/x"));
+        assert!(!super::is_own_page(""));
+    }
+
     #[test]
     fn a_pointer_left_at_the_left_end_is_parked_until_it_moves() {
         let mut last = (0, 0, 0);

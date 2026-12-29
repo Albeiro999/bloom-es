@@ -11,7 +11,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use image::codecs::{bmp::BmpDecoder, png::PngDecoder};
 use image::imageops::FilterType;
 use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader, ImageResult};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -51,8 +51,8 @@ const MAX_FILE: u64 = 50 * 1024 * 1024;
 /// from screens that already show larger text.
 const MAX_DOUBLED: u32 = 2560 * 1440;
 
-/// Sent as `capture-added`.
-#[derive(Clone, Serialize)]
+/// Sent as `capture-added`, and as `clipboard-image-changed` by the clipboard history.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Capture {
     pub path: String,
     pub width: u32,
@@ -149,10 +149,10 @@ fn is_capture_name(name: &str) -> bool {
 /// Called by the clipboard listener, on its own thread, after every change.
 pub(crate) unsafe fn clipboard_changed(app: &AppHandle, listener: HWND) {
     let on = crate::utils::get_setting_str(app, "bloom-captures-enabled");
-    if on.as_deref() != Some("true") || !has_only_a_picture() {
+    if on.as_deref() != Some("true") {
         return;
     }
-    let Some(picture) = read_picture(Some(listener)) else {
+    let Some(picture) = copied_picture(listener, &not_a_screenshot()) else {
         return;
     };
     let app = app.clone();
@@ -166,19 +166,30 @@ pub(crate) unsafe fn clipboard_changed(app: &AppHandle, listener: HWND) {
     });
 }
 
-/// Whether the clipboard holds a picture by itself that Bloom didn't put there.
-/// The clipboard doesn't have to be open.
-unsafe fn has_only_a_picture() -> bool {
-    let has = |format: u32| IsClipboardFormatAvailable(format).is_ok();
-    let picture = has(CF_DIB.0 as u32) || has(clipboard_format(w!("PNG")));
-    // Browsers add the web address of a copied image as HTML.
-    let company = [
+/// What never comes with a screenshot. Browsers add the web address of a copied
+/// image as HTML.
+fn not_a_screenshot() -> [u32; 4] {
+    [
         CF_UNICODETEXT.0 as u32,
         CF_HDROP.0 as u32,
         clipboard_format(w!("HTML Format")),
         clipboard_format(w!("Rich Text Format")),
-    ];
-    if !picture || company.into_iter().any(has) {
+    ]
+}
+
+/// The clipboard's picture, when Bloom didn't put it there and none of `company`
+/// comes with it. `None` when the copy is marked private.
+pub(crate) unsafe fn copied_picture(listener: HWND, company: &[u32]) -> Option<Vec<u8>> {
+    has_picture_without(company)
+        .then(|| read_picture(Some(listener)))
+        .flatten()
+}
+
+/// The clipboard doesn't have to be open.
+unsafe fn has_picture_without(company: &[u32]) -> bool {
+    let has = |format: u32| IsClipboardFormatAvailable(format).is_ok();
+    let picture = has(CF_DIB.0 as u32) || has(clipboard_format(w!("PNG")));
+    if !picture || company.iter().copied().any(has) {
         return false;
     }
     let mut owner = 0;
@@ -309,15 +320,31 @@ fn save(app: &AppHandle, picture: &[u8]) -> Result<Option<Capture>, String> {
     // memory and may be named after the same second.
     static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    let name = capture_name(&unsafe { GetLocalTime() });
+    save_in(&folder(app)?, &name, picture, &mut last)
+}
 
+/// Saves a picture for the clipboard history. `None` when it's a repeat. Call it
+/// with one picture at a time.
+pub(crate) fn save_copied(folder: &Path, picture: &[u8]) -> Result<Option<Capture>, String> {
+    static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    let name = capture_name(&unsafe { GetLocalTime() });
+    save_in(folder, &name, picture, &mut last)
+}
+
+fn save_in(
+    folder: &Path,
+    name: &str,
+    picture: &[u8],
+    last: &mut Option<(Instant, u64)>,
+) -> Result<Option<Capture>, String> {
     let (image, repaired) = decode(picture)?;
     let thumbnail = thumbnail(&image)?;
-    if is_repeat(&mut last, Instant::now(), &thumbnail) {
+    if is_repeat(last, Instant::now(), &thumbnail) {
         return Ok(None);
     }
-    let folder = folder(app)?;
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let name = capture_name(&unsafe { GetLocalTime() });
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let mut path = folder.join(format!("{name}.png"));
     let mut copy = 2;
     while path.exists() {
@@ -339,6 +366,27 @@ fn save(app: &AppHandle, picture: &[u8]) -> Result<Option<Capture>, String> {
     }))
 }
 
+/// Saves a capture that was drawn on, and returns its path. `data_url` is a PNG.
+#[tauri::command(async)]
+pub fn save_annotated_capture(app: AppHandle, data_url: String) -> Result<String, String> {
+    let picture = data_url
+        .strip_prefix("data:image/png;base64,")
+        .and_then(|data| STANDARD.decode(data).ok())
+        .filter(|picture| picture.starts_with(b"\x89PNG"))
+        .ok_or("Not a PNG picture")?;
+    // With a name of its own, so `clean_captures` never takes it: it is the user's work.
+    let name = format!("{} (edit)", capture_name(&unsafe { GetLocalTime() }));
+    let saved = save_in(&folder(&app)?, &name, &picture, &mut None)?;
+    let path = saved.ok_or("The picture was not saved")?.path;
+    crate::shelf::note(std::slice::from_ref(&path));
+    Ok(path)
+}
+
+/// Whether Bloom saved this file as a capture.
+pub(crate) fn is_in_folder(app: &AppHandle, path: &Path) -> bool {
+    folder(app).is_ok_and(|folder| path.parent() == Some(folder.as_path()))
+}
+
 // Text in an image
 
 /// The text in an image, read by Windows without internet: one line per line,
@@ -356,7 +404,7 @@ fn read_text(path: &Path) -> Result<String, String> {
     recognize(&engine, image).map_err(|e| e.to_string())
 }
 
-fn open_image(path: &Path) -> Result<DynamicImage, String> {
+pub(crate) fn open_image(path: &Path) -> Result<DynamicImage, String> {
     let extension = path.extension().unwrap_or_default().to_ascii_lowercase();
     let is_image = ["png", "jpg", "jpeg", "bmp", "webp"]
         .iter()
@@ -760,7 +808,7 @@ mod tests {
             SetThreadDesktop(desktop).unwrap();
 
             capture(None);
-            assert!(has_only_a_picture());
+            assert!(has_picture_without(&not_a_screenshot()));
             assert_colors(&read_picture(None).unwrap());
 
             // Some programs only copy the newer kind of bitmap.
@@ -789,26 +837,26 @@ mod tests {
                 EmptyClipboard().unwrap();
                 copy(CF_DIBV5.0 as u32, &[header, &rows].concat());
                 CloseClipboard().unwrap();
-                assert!(has_only_a_picture());
+                assert!(has_picture_without(&not_a_screenshot()));
                 assert_colors(&read_picture(None).unwrap());
             }
 
             // A PNG is preferred to the bitmap.
             let green = png(&image::RgbaImage::from_pixel(3, 1, GREEN).into()).unwrap();
             capture(Some((clipboard_format(w!("PNG")), &green)));
-            assert!(has_only_a_picture());
+            assert!(has_picture_without(&not_a_screenshot()));
             assert_eq!(decode(&read_picture(None).unwrap()).unwrap().0.width(), 3);
 
             // Not screenshots: a copied cell range, an image from a web page.
             capture(Some((CF_UNICODETEXT.0 as u32, &[b'a', 0, 0, 0])));
-            assert!(!has_only_a_picture());
+            assert!(!has_picture_without(&not_a_screenshot()));
             capture(Some((clipboard_format(w!("HTML Format")), b"<img>\0")));
-            assert!(!has_only_a_picture());
+            assert!(!has_picture_without(&not_a_screenshot()));
 
             // Marked private by the program that copied it.
             let private = clipboard_format(w!("CanIncludeInClipboardHistory"));
             capture(Some((private, &[0; 4])));
-            assert!(has_only_a_picture());
+            assert!(has_picture_without(&not_a_screenshot()));
             assert!(read_picture(None).is_none());
         }
     }

@@ -31,12 +31,14 @@ mod network;
 mod night_light;
 mod notifications;
 mod onboarding;
+mod pinned;
 mod privacy_watch;
 mod processes;
 mod profiles;
 mod quick_actions;
 mod services;
 mod settings_window;
+mod share_sheet;
 mod shelf;
 mod shelf_actions;
 mod shelf_preview;
@@ -50,6 +52,7 @@ mod types;
 mod updater;
 mod usb;
 mod utils;
+mod voice_memo;
 mod wallpaper;
 mod weather;
 mod wifi;
@@ -318,6 +321,8 @@ fn main() {
             clipboard_history::paste_text,
             clipboard_history::load_clipboard_history,
             clipboard_history::save_clipboard_history,
+            clipboard_history::load_clipboard_rich_history,
+            clipboard_history::save_clipboard_rich_history,
             profiles::save_profile_from_current,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
@@ -361,6 +366,11 @@ fn main() {
             quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures,
+            captures::save_annotated_capture,
+            pinned::open_pinned_capture,
+            shelf_preview::quick_look_file,
+            share_sheet::share_shelf_files,
+            voice_memo::save_voice_memo,
             calendar_ics::set_ics_calendar_urls,
             calendar_ics::get_ics_calendar_urls,
             calendar_ics::get_calendar_events,
