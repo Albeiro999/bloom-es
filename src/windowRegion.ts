@@ -27,6 +27,22 @@ export function padRect(rect: RegionRect, pad: number): RegionRect {
 	};
 }
 
+/**
+ * Boxes in a row (or in a column, `upright`), in order, with `pad` around for what they
+ * paint outside themselves, but nothing between two of them: a click in the gap goes to
+ * what is under the window.
+ */
+export function padApart(boxes: RegionRect[], pad: number, upright = false): RegionRect[] {
+	return boxes.map((box, i) => {
+		const before = i > 0 ? 0 : pad;
+		const both = before + (i < boxes.length - 1 ? 0 : pad);
+		const { x, y, width, height } = box;
+		return upright
+			? { x: x - pad, y: y - before, width: width + pad * 2, height: height + both }
+			: { x: x - before, y: y - pad, width: width + both, height: height + pad * 2 };
+	});
+}
+
 /** The box that holds them all. */
 export function unionRect(rects: RegionRect[]): RegionRect {
 	const x = Math.min(...rects.map((r) => r.x));
@@ -42,22 +58,30 @@ export function unionRect(rects: RegionRect[]): RegionRect {
 /**
  * A box as rows, with its lower corners rounded. Its upper ones too, or, if it hangs from
  * the edge of the screen, the curve of `flare` px that goes out from each. Windows paints its
- * glass (C-27) in the whole region: a plain box would show it past the corners.
+ * glass (C-27) in the whole region: a plain box would show it past the corners. `flush` is
+ * the side that is against the one of the screen, which stays straight.
  */
 export function roundedRows(
 	rect: RegionRect,
 	radius: number,
-	top: "round" | { flare: number }
+	top: "round" | { flare: number },
+	flush?: "left" | "right"
 ): RegionRect[] {
 	const { x, y, width, height } = rect;
 	const round = top === "round";
 	const r = Math.floor(Math.min(radius, width / 2, round ? height / 2 : height));
+	const sides = flush ? 1 : 2;
 	const above = round ? r : 0;
 	const rows = [{ x, y: y + above, width, height: height - above - r }];
 	// What an arc of `size` leaves out of its square, from its edge inwards.
 	const outside = (size: number, i: number) => size - Math.sqrt(size ** 2 - (size - i - 0.5) ** 2);
 	const row = (at: number, inset: number) =>
-		rows.push({ x: x + inset, y: at, width: width - inset * 2, height: 1 });
+		rows.push({
+			x: flush === "left" ? x : x + inset,
+			y: at,
+			width: width - inset * sides,
+			height: 1
+		});
 	for (let i = 0; i < r; i++) {
 		row(y + height - i - 1, outside(r, i));
 		if (round) row(y + i, outside(r, i));
@@ -75,6 +99,31 @@ export function clipToWindow(rect: RegionRect, width: number, height: number): R
 	if (right <= left || bottom <= top) return null;
 	return { x: left, y: top, width: right - left, height: bottom - top };
 }
+
+/** How the Island is drawn (`bloom-notch-shape`). */
+export const ISLAND_SHAPES = [
+	"notch",
+	"pill",
+	"corner-wing",
+	"top-bar",
+	"micro-line",
+	"split-pill"
+] as const;
+export type IslandShape = (typeof ISLAND_SHAPES)[number];
+export const parseIslandShape = (raw: unknown): IslandShape =>
+	ISLAND_SHAPES.find((shape) => shape === raw) ?? "notch";
+
+/** How tall the bar of `top-bar` is. */
+export const TOP_BAR = 30;
+/** What a resting Island is in `micro-line`. */
+export const MICRO_LINE = { width: 76, height: 3.5 };
+/** Between the pill of `split-pill` and what is beside it. */
+export const SPLIT_GAP = 8;
+
+/** The corner of a `corner-wing`. In the middle it is the left one: at the right there are
+ * the buttons of a maximized window. */
+export const wingCorner = (position: IslandPosition): "left" | "right" =>
+	position === "right" ? "right" : "left";
 
 export type IslandPosition = "left" | "center" | "right";
 export const parseIslandPosition = (raw: unknown): IslandPosition =>
@@ -130,6 +179,55 @@ export function notchPillBox(
 		width: width + pad * 2 * scale,
 		height: (targetHeight + above + pad) * scale
 	};
+}
+
+/** What of the Island can also be on the desktop. */
+export const WIDGET_KINDS = ["weather", "calendar", "notes", "system"] as const;
+export type WidgetKind = (typeof WIDGET_KINDS)[number];
+
+/** One of `bloom-desktop-widgets`, as `sync_desktop_widgets` takes them. */
+export interface DesktopWidget {
+	id: string;
+	kind: WidgetKind | "card";
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	card_id?: string;
+}
+
+export function parseWidgets(raw: string | null): DesktopWidget[] {
+	try {
+		const list: unknown = JSON.parse(raw ?? "[]");
+		return Array.isArray(list) ? list.filter((each) => typeof each?.kind === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+const WIDGET_SIZES: Record<WidgetKind, [width: number, height: number]> = {
+	weather: [380, 274],
+	calendar: [264, 262],
+	notes: [300, 220],
+	system: [380, 236]
+};
+
+/** Takes one off the desktop, or puts it there: under the last one, or in another column
+ * when it does not fit in the `room` px of height. */
+export function toggleWidget(
+	widgets: readonly DesktopWidget[],
+	kind: WidgetKind,
+	room: number
+): DesktopWidget[] {
+	const others = widgets.filter((each) => each.kind !== kind);
+	if (others.length < widgets.length) return others;
+	const [width, height] = WIDGET_SIZES[kind];
+	const last = others[others.length - 1] as DesktopWidget | undefined;
+	const below = last && last.y + last.height + 16;
+	const fits = below === undefined || below + height <= room;
+	const x = !last ? 32 : fits ? last.x : last.x + last.width + 16;
+	const y = !last || !fits ? 64 : below!;
+	return [...others, { id: kind, kind, x, y, width, height }];
 }
 
 /**
@@ -191,7 +289,8 @@ export function measureLayoutElements(selectors: [string, number][]): RegionRect
  * Feeds the rectangles a window needs into `nextRegion` and calls `send` with
  * the region whenever it changes, recomputing on its own when a held region
  * expires or the display scale changes. Rectangles are clipped to the window
- * first. `dispose` lets go of its timer and its listener; a later call takes
+ * first. With `atOnce` the region before is not held: what it covered lets clicks
+ * through now. `dispose` lets go of its timer and its listener; a later call takes
  * them up again.
  */
 export function createRegionSender(send: (rects: RegionRect[]) => void, holdMs = 700) {
@@ -199,12 +298,13 @@ export function createRegionSender(send: (rects: RegionRect[]) => void, holdMs =
 	let latest: RegionRect[] = [];
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let stopListening: (() => void) | null = null;
-	const update = (wanted: RegionRect[]) => {
+	const update = (wanted: RegionRect[], atOnce = false) => {
 		stopListening ??= onPixelRatioChange(() => update(latest));
 		latest = wanted;
 		const current = wanted
 			.map((r) => clipToWindow(r, window.innerWidth, window.innerHeight))
 			.filter((r): r is RegionRect => r !== null);
+		if (atOnce) state = { ...state, current: [], held: [] };
 		const next = nextRegion(state, current, performance.now(), holdMs, window.devicePixelRatio);
 		state = next.state;
 		if (next.changed) send(next.rects);
