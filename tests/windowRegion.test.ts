@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
 	clipToWindow,
 	createRegionSender,
+	islandShift,
 	measureLayoutElements,
 	nextRegion,
 	notchPillBox,
 	padRect,
+	parseIslandOffset,
+	parseIslandPosition,
 	unionRect,
 	type RegionState
 } from "../src/windowRegion";
@@ -58,6 +61,51 @@ describe("window region", () => {
 			width: 376,
 			height: 136
 		});
+	});
+
+	test("the pill goes to a side, moved from there, and never out of the window", () => {
+		const beside = { left: 24, right: 24 };
+		const at = (position: "left" | "center" | "right", offset = 0, width = 140, beside_ = beside) =>
+			islandShift(1440, width, { position, offset }, beside_);
+		// The left edge of the pill, from its shift.
+		const left = (shift: number, width = 140) => 720 + shift - width / 2;
+		expect(at("center")).toBe(0);
+		expect(left(at("left"))).toBe(24);
+		expect(left(at("right"))).toBe(1440 - 24 - 140);
+		expect(left(at("left", 100))).toBe(124);
+		expect(at("center", -60)).toBe(-60);
+		// Open it is wider, and stays against the same side.
+		expect(left(at("left", 0, 520), 520)).toBe(24);
+		expect(left(at("left", -400))).toBe(24);
+		expect(left(at("right", 400))).toBe(1440 - 24 - 140);
+		// With the bubbles of its left side, there is room for them.
+		expect(left(at("left", 0, 140, { left: 128, right: 24 }))).toBe(128);
+		// Wider than what there is: in the middle.
+		expect(at("left", 0, 1420)).toBe(0);
+	});
+
+	test("the drawing and the region of a pill to a side agree at any scale", () => {
+		for (const scale of [0.8, 1, 1.25, 1.5]) {
+			const shift = islandShift(
+				1920 / scale,
+				380,
+				{ position: "right", offset: -30 },
+				{ left: 24, right: 24 }
+			);
+			// Drawn in the middle of the zoomed container, and moved inside of it.
+			const drawn = ((1920 / scale - 380) / 2 + shift) * scale;
+			const box = notchPillBox(1920, scale, 8, 380, 250, 24, shift);
+			expect(box.x + 24 * scale).toBeCloseTo(drawn);
+			expect(box.width - 48 * scale).toBeCloseTo(380 * scale);
+			// It floats: only its rim is over it, and the edge of the screen is left free.
+			expect(box.y).toBeCloseTo(6 * scale);
+			expect(box.y + box.height).toBeCloseTo((8 + 250 + 24) * scale);
+		}
+	});
+
+	test("what is saved wrong is the Island of always", () => {
+		expect([null, "middle", "left"].map(parseIslandPosition)).toEqual(["center", "center", "left"]);
+		expect([null, "x", "12.4", 900, "-900"].map(parseIslandOffset)).toEqual([0, 0, 12, 400, -400]);
 	});
 
 	test("grows at once, and holds the old region while shrinking", () => {

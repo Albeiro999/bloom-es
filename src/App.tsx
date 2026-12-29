@@ -17,10 +17,13 @@ import { getVersion } from "@tauri-apps/api/app";
 import { batteryTooltip, type BatteryDetails } from "./batteryTooltip";
 import {
 	createRegionSender,
+	islandShift,
 	measureElements,
 	measureLayoutElements,
 	notchPillBox,
 	padRect,
+	parseIslandOffset,
+	parseIslandPosition,
 	unionRect,
 	type RegionRect
 } from "./windowRegion";
@@ -929,6 +932,24 @@ function useRegionGatedReveal(
 	return visible && armed;
 }
 
+/** A setting that is not on or off, kept in step with the Settings window. `parse` gives
+ * the default to what is missing or is not valid. */
+function useChoice<T extends string | number | null>(key: string, parse: (raw: unknown) => T): T {
+	const [value, setValue] = useState(() => parse(localStorage.getItem(key)));
+	useSettingsSync({
+		[key]: { set: (raw: unknown) => setValue(parse(raw)), defaultValue: null, raw: true }
+	});
+	return value;
+}
+
+/** What an Island that floats leaves above it (`FLOATING_MARGIN` in geometry.rs). */
+const FLOATING_GAP = 8;
+/** What there has to be beside the pill: its flares and its shadow. */
+const BESIDE = 24;
+/** And with the bubbles of the shelf and of the agents, or with the one of the music. */
+const BUBBLES_LEFT = 128;
+const BUBBLE_RIGHT = 66;
+
 function App() {
 	useTranslation();
 	const monitorContext = useWindowMonitorContext();
@@ -937,9 +958,6 @@ function App() {
 	const [mediaAllDisplays, setMediaAllDisplays] = useState(
 		() => localStorage.getItem(NOTCH_MEDIA_ALL_DISPLAYS_KEY) !== "false"
 	);
-	const mediaAllowedHere = mediaAllDisplays || isPrimaryNotch;
-	const mediaAllowedRef = useRef(mediaAllowedHere);
-	mediaAllowedRef.current = mediaAllowedHere;
 
 	useEffect(() => {
 		return initTheme();
@@ -957,6 +975,25 @@ function App() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+
+	// The theme in the light of the hour and of the weather (off by default).
+	const circadian = useFlag("bloom-circadian-enabled");
+	const weatherTinted = useFlag("bloom-weather-tint-enabled");
+	useEffect(() => {
+		if (!circadian && !weatherTinted) return;
+		let stop: (() => void) | undefined;
+		let wanted = true;
+		import("./circadian").then(
+			({ followTheSun }) => {
+				if (wanted) stop = followTheSun({ sun: circadian, weather: weatherTinted });
+			},
+			(error) => console.error("Could not follow the sun:", error)
+		);
+		return () => {
+			wanted = false;
+			stop?.();
+		};
+	}, [circadian, weatherTinted]);
 
 	const [batteryLevel, setBatteryLevel] = useState(100);
 	const [isCharging, setIsCharging] = useState(false);
@@ -989,8 +1026,22 @@ function App() {
 	const [focusMode, setFocusMode] = useState(
 		() => localStorage.getItem("bloom-focus-mode") === "true"
 	);
-	const focusModeRef = useRef(focusMode);
-	focusModeRef.current = focusMode;
+	// Turned off, it says nothing either. It still comes out for the search, a reminder,
+	// the timer or the keyboard (Win+B), and leaves as one that hides by itself.
+	const [notchMode, setNotchMode] = useState(() => {
+		const raw = localStorage.getItem("bloom-notch-mode") || "fixed";
+		if (raw === "auto-hide") return "smart";
+		return raw;
+	});
+	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
+	);
+	const turnedOff = notchMode === "off" && !monitorModeOverride(notchMonitorModes, monitorId);
+	const turnedOffRef = useRef(turnedOff);
+	turnedOffRef.current = turnedOff;
+	const quiet = focusMode || turnedOff;
+	const focusModeRef = useRef(quiet);
+	focusModeRef.current = quiet;
 	const [showFocusPulse, setShowFocusPulse] = useState(false);
 	const focusWasOn = useRef<boolean | null>(null);
 	const [transfersEnabled, setTransfersEnabled] = useState(
@@ -1003,14 +1054,6 @@ function App() {
 		eventPeekTimeoutRef.current = setTimeout(() => setEventPeek(false), duration);
 	}, []);
 
-	const [notchMode, setNotchMode] = useState(() => {
-		const raw = localStorage.getItem("bloom-notch-mode") || "fixed";
-		if (raw === "auto-hide") return "smart";
-		return raw;
-	});
-	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
-		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
-	);
 	// Its menu can put it away for an hour: until then it is as hidden as it can be.
 	const [hiddenUntil, setHiddenUntil] = useState(
 		() => Number(localStorage.getItem(HIDDEN_UNTIL_KEY)) || 0
@@ -1023,9 +1066,8 @@ function App() {
 		const timer = setTimeout(() => setPutAway(false), Math.min(left, HIDE_MS));
 		return () => clearTimeout(timer);
 	}, [hiddenUntil]);
-	const effectiveNotchMode = putAway
-		? "peek"
-		: resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
+	const effectiveNotchMode =
+		putAway || turnedOff ? "peek" : resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
@@ -1080,7 +1122,7 @@ function App() {
 	useEffect(() => {
 		if (!isReady) return;
 		if (focusWasOn.current !== null && focusWasOn.current !== focusMode)
-			setShowFocusPulse(focusMode);
+			setShowFocusPulse(focusMode && !turnedOffRef.current);
 		focusWasOn.current = focusMode;
 	}, [focusMode, isReady]);
 	useEffect(() => {
@@ -1103,6 +1145,9 @@ function App() {
 	const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
 	const [albumArtKey, setAlbumArtKey] = useState(0);
 	const latestMediaRef = useRef<MediaInfo>(NO_MEDIA_INFO);
+	const mediaAllowedHere = (mediaAllDisplays || isPrimaryNotch) && !turnedOff;
+	const mediaAllowedRef = useRef(mediaAllowedHere);
+	mediaAllowedRef.current = mediaAllowedHere;
 	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
 	// What is on screen, to tell what a new report changes.
 	const mediaRef = useRef(mediaInfo);
@@ -1251,7 +1296,7 @@ function App() {
 		[]
 	);
 	const announcementShownRef = useRef<string | null>(null);
-	const announcementOpen = !!announcement && !announcementDismissed && !focusMode;
+	const announcementOpen = !!announcement && !announcementDismissed && !quiet;
 	const announcementOpenRef = useRef(false);
 	announcementOpenRef.current = announcementOpen;
 
@@ -1276,7 +1321,7 @@ function App() {
 			deviceAlertOnScreen ||
 			cardOnScreen ||
 			bloomMode === "shelf",
-		focusMode,
+		quiet,
 		agentSessionsExpanded
 	);
 	const agentAlert = agentAlerts.active;
@@ -1399,12 +1444,20 @@ function App() {
 	menuRef.current = menu;
 	const menuRect = useRef<RegionRect | null>(null);
 
+	// Where it is and whether it hangs from the edge or floats under it.
+	const islandPosition = useChoice("bloom-notch-position", parseIslandPosition);
+	const islandOffset = useChoice("bloom-notch-offset-x", parseIslandOffset);
+	const floats =
+		useChoice("bloom-notch-shape", (raw) => (raw === "pill" ? "pill" : "notch")) === "pill";
+	const restingY = floats ? FLOATING_GAP : 0;
+	const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
 	const isAnyInteraction =
 		isHovered || isNotchHovered || isEdgeHovered || keyboardIn || menu !== null;
 	const onboardingReveal = useOnboardingReveal("island");
 	const isHidden =
 		!onboardingReveal &&
-		!startupAnimating &&
+		(!startupAnimating || turnedOff) &&
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
@@ -1482,7 +1535,10 @@ function App() {
 		// Another monitor or scale: the backend may have let go of the last one.
 		sentRect.current = "";
 		report(true);
-		const onResize = () => report();
+		const onResize = () => {
+			setWindowWidth(window.innerWidth);
+			report();
+		};
 		window.addEventListener("resize", onResize);
 		return () => window.removeEventListener("resize", onResize);
 	}, [isNotch, scale, monitorId]);
@@ -1658,7 +1714,9 @@ function App() {
 	const remindersEnabled = useFlag("bloom-reminders-enabled");
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
-	const connectedDevices = useConnectedDevices(isNotch && settingsDevicesPanelEnabled);
+	const connectedDevices = useConnectedDevices(
+		isNotch && settingsDevicesPanelEnabled && !turnedOff
+	);
 	const [settingsTimerSoundEnabled, setSettingsTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -2810,12 +2868,12 @@ function App() {
 	useEffect(() => {
 		if (!announcement || announcementDismissed) return;
 		// Focus mode keeps it pending: it shows once the mode is turned off.
-		if (focusMode) return;
+		if (quiet) return;
 		if (announcementShownRef.current === announcement.id) return;
 		announcementShownRef.current = announcement.id;
 		setBloomMode("announcement");
 		if (effectiveNotchMode === "peek") triggerEventPeek(6000);
-	}, [announcement, announcementDismissed, focusMode, effectiveNotchMode, triggerEventPeek]);
+	}, [announcement, announcementDismissed, quiet, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave the announcement view once it is dismissed (or gone).
 	useEffect(() => {
@@ -3339,7 +3397,7 @@ function App() {
 		};
 		clean();
 		const unlisten = listen<Capture>("capture-added", ({ payload }) => {
-			if (!isOpenRef.current) setCapture(payload);
+			if (!isOpenRef.current && !turnedOffRef.current) setCapture(payload);
 			clean();
 		});
 		return () => {
@@ -3360,7 +3418,7 @@ function App() {
 		isReady &&
 		!startupAnimating &&
 		isScreenFree &&
-		!focusMode &&
+		!quiet &&
 		cardFits;
 	useEffect(() => {
 		const today = greetingDay(new Date());
@@ -4295,7 +4353,11 @@ function App() {
 				// Client rects are zoomed by the notch scale; offsets are not.
 				if (!pill) {
 					setStatusTooltip({ id, side: "below", offset: 8 });
-				} else if (!isOpen) {
+				} else if (
+					!isOpen ||
+					// Beside it there is no room for the card.
+					Math.min(pill.left, window.innerWidth - pill.right) < 200 * scale
+				) {
 					const gap = (pill.bottom - own.bottom) / scale;
 					setStatusTooltip({ id, side: "below", offset: Math.max(0, gap) + 8 });
 				} else if (own.left + own.width / 2 >= pill.left + pill.width / 2) {
@@ -4926,7 +4988,7 @@ function App() {
 	// The pill's target geometry: the animation springs toward it, and the
 	// window region below is cut from it, so the region is already at the
 	// final size while the pill animates.
-	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : 0) : -150;
+	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : restingY) : -150;
 	const pillTargetWidth = !isReady
 		? 34
 		: isExpanded && isVisible && !isHidden
@@ -4937,15 +4999,32 @@ function App() {
 	const pillTargetHeight = !isReady
 		? 34
 		: getDynamicHeight() + (showPanelTabs && isVisible && !isHidden ? PANEL_TABS_HEIGHT : 0);
+	const pillShift = islandShift(
+		windowWidth / scale,
+		pillTargetWidth,
+		{ position: islandPosition, offset: islandOffset },
+		{
+			left: showShelfBubble || agentBubbleVisible ? BUBBLES_LEFT : BESIDE,
+			right: showMusicBubble ? BUBBLE_RIGHT : BESIDE
+		}
+	);
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
-		window.innerWidth,
+		windowWidth,
 		scale,
 		pillTargetY,
 		pillTargetWidth,
 		pillTargetHeight,
-		24
+		24,
+		pillShift
 	);
+
+	/** At the height of the pill, from its middle to that side of the window. */
+	const bubblePlace = (from: "left" | "right"): CSSProperties => ({
+		[from]: `calc(50% ${from === "left" ? "+" : "-"} ${pillShift}px)`,
+		marginTop: restingY
+	});
+	const topRadius = floats && isOpen ? OPEN_RADIUS : isImpacted && !floats ? 0 : CLOSED_RADIUS;
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
 	// these rectangles the window takes no clicks, whatever its click-through
@@ -5048,7 +5127,7 @@ function App() {
 				)}
 				<m.div
 					ref={bloomRef}
-					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""}`}
+					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""} ${floats ? "floats" : ""}`}
 					// Open, it holds what it shows; a button can hold nothing.
 					role={isOpen ? "group" : "button"}
 					aria-expanded={isOpen ? undefined : false}
@@ -5066,6 +5145,7 @@ function App() {
 					onMouseLeave={() => setIsNotchHovered(false)}
 					onWheel={handleWheel}
 					initial={{
+						x: pillShift,
 						y: 250,
 						width: 30.6,
 						height: 44.2,
@@ -5078,14 +5158,15 @@ function App() {
 						opacity: 0
 					}}
 					animate={{
+						x: pillShift,
 						y: pillTargetY,
 						width: pillTargetWidth,
 						height: pillTargetHeight,
 						opacity: isVisible ? 1 : 0,
 						scaleX: 1,
 						scaleY: 1,
-						borderTopLeftRadius: isImpacted ? 0 : 18,
-						borderTopRightRadius: isImpacted ? 0 : 18,
+						borderTopLeftRadius: topRadius,
+						borderTopRightRadius: topRadius,
 						borderBottomLeftRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
 						borderBottomRightRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
 						pointerEvents: isVisible ? "auto" : "none"
@@ -5122,7 +5203,8 @@ function App() {
 					<IslandName id="island-name" hour24={timeFormat24h} />
 					<EdgeSurface
 						edge="top"
-						flares={isImpacted}
+						flares={isImpacted && !floats}
+						closedBottom={floats}
 						reflective={edgeShineEnabled}
 						resolutionScale={scale}
 					/>
@@ -5292,7 +5374,11 @@ function App() {
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
 																	<div className="header-visualizer">
-																		<Visualizer isPlaying={isPlaying} bars={5} height={18} />
+																		<Visualizer
+																			isPlaying={isPlaying && !outOfSight}
+																			bars={5}
+																			height={18}
+																		/>
 																	</div>
 																)}
 																<m.button
@@ -5596,7 +5682,7 @@ function App() {
 																				animate={{ scale: 1, opacity: 1 }}
 																				exit={{ scale: 0.8, opacity: 0 }}
 																			>
-																				<Visualizer isPlaying={isPlaying} />
+																				<Visualizer isPlaying={isPlaying && !outOfSight} />
 																			</m.div>
 																		)}
 																	</AnimatePresence>
@@ -6331,25 +6417,25 @@ function App() {
 														<div className={`timer-section-new state-${timerState}`}>
 															<div className="timer-main">
 																<div className="timer-status">
-																	{isEditingTimer
-																		? t("ui.app.typeToSetDuration")
-																		: pomodoro
-																			? `${t(
-																					pomodoro.phase === "work"
-																						? "notch.pomodoro.work"
-																						: pomodoro.phase === "short-break"
-																							? "notch.pomodoro.shortBreak"
-																							: "notch.pomodoro.longBreak"
-																				)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
-																			: isTimerFinished
-																				? t("notch.calendar.timesUp")
-																				: (
-																					<TimerEnd
-																						paused={timerState === "paused"}
-																						hour24={timeFormat24h}
-																						idle={t("notch.calendar.clickToEdit")}
-																					/>
-																				)}
+																	{isEditingTimer ? (
+																		t("ui.app.typeToSetDuration")
+																	) : pomodoro ? (
+																		`${t(
+																			pomodoro.phase === "work"
+																				? "notch.pomodoro.work"
+																				: pomodoro.phase === "short-break"
+																					? "notch.pomodoro.shortBreak"
+																					: "notch.pomodoro.longBreak"
+																		)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
+																	) : isTimerFinished ? (
+																		t("notch.calendar.timesUp")
+																	) : (
+																		<TimerEnd
+																			paused={timerState === "paused"}
+																			hour24={timeFormat24h}
+																			idle={t("notch.calendar.clickToEdit")}
+																		/>
+																	)}
 																</div>
 
 																<div
@@ -6365,7 +6451,9 @@ function App() {
 																		}
 																	>
 																		<TimerDigits
-																			typed={isEditingTimer ? formatTimerDigits(timerEditDigits) : null}
+																			typed={
+																				isEditingTimer ? formatTimerDigits(timerEditDigits) : null
+																			}
 																			idle={isTimerFinished ? 0 : lastDurationSeconds}
 																		/>
 																	</div>
@@ -6676,7 +6764,7 @@ function App() {
 							type="button"
 							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
 							style={{
-								right: "50%",
+								...bubblePlace("right"),
 								marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
 							}}
 							initial={{ opacity: 0 }}
@@ -6705,7 +6793,7 @@ function App() {
 							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
 							aria-label={tCount("ui.app.openShelfCount", shelfShown.length)}
 							// Anchored at the pill's centre, offset past its left edge.
-							style={{ right: "50%" }}
+							style={bubblePlace("right")}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
 							animate={
 								shelfBubbleRevealed
@@ -6740,7 +6828,7 @@ function App() {
 									: t("ui.app.openMusic")
 							}
 							// Anchored at the pill's centre, offset past its right edge.
-							style={{ left: "50%" }}
+							style={bubblePlace("left")}
 							initial={{ opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }}
 							animate={
 								musicBubbleRevealed

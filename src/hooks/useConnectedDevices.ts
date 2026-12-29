@@ -33,7 +33,11 @@ export interface ConnectedDevicesState {
 
 /** Keep the device snapshot alive across panel switches, while the feature is enabled. */
 export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
-	const [snapshot, setSnapshot] = useState<ConnectedDevicesState>({ devices: null, wired: [], pc: null });
+	const [snapshot, setSnapshot] = useState<ConnectedDevicesState>({
+		devices: null,
+		wired: [],
+		pc: null
+	});
 
 	useEffect(() => {
 		if (!enabled) return;
@@ -84,9 +88,12 @@ export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
 				void refresh();
 			}, 300);
 		};
-		const unlisteners = ["bluetooth-changed", "bluetooth-battery", "usb-connection", "wired-audio-connection"].map(
-			(event) => listen(event, later)
-		);
+		const unlisteners = [
+			"bluetooth-changed",
+			"bluetooth-battery",
+			"usb-connection",
+			"wired-audio-connection"
+		].map((event) => listen(event, later));
 		void refresh();
 		// Keep the PC's time remaining fresh even between visits.
 		const tick = window.setInterval(() => void refresh(), 60_000);

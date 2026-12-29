@@ -49,10 +49,42 @@ export function clipToWindow(rect: RegionRect, width: number, height: number): R
 	return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+export type IslandPosition = "left" | "center" | "right";
+export const parseIslandPosition = (raw: unknown): IslandPosition =>
+	raw === "left" || raw === "right" ? raw : "center";
+/** CSS px from its position, to the right when positive. */
+export const parseIslandOffset = (raw: unknown): number => {
+	const offset = Number(raw);
+	return Number.isFinite(offset) ? Math.min(400, Math.max(-400, Math.round(offset))) : 0;
+};
+
+/**
+ * How far from the middle of the window the middle of the pill is, in the Island's own px
+ * (before its zoom). The drawing, the bubbles and the region all come out of this number.
+ * `beside` is what has to fit between each side of the pill and that of the window; where
+ * not everything fits, it is in the middle.
+ */
+export function islandShift(
+	windowWidth: number,
+	pillWidth: number,
+	{ position, offset }: { position: IslandPosition; offset: number },
+	beside: { left: number; right: number }
+): number {
+	const free = (windowWidth - pillWidth) / 2;
+	const [least, most] = [beside.left - free, free - beside.right];
+	if (least > most) return 0;
+	const start = position === "left" ? least : position === "right" ? most : 0;
+	return Math.round(Math.min(most, Math.max(least, start + offset)));
+}
+
+/** What the rim of a pill that floats paints over its box. */
+const RIM = 2;
+
 /**
  * The notch pill's box in window CSS px, from the size and offset it is
- * animating toward. The pill is centered horizontally and hangs from the top
- * edge; `pad` covers its shadow and the edge flares beside it.
+ * animating toward. The pill hangs from the top edge, or floats below it, `shift` px
+ * away from the middle (see [`islandShift`]); `pad` covers its shadow and the edge
+ * flares beside it.
  */
 export function notchPillBox(
 	windowWidth: number,
@@ -60,14 +92,16 @@ export function notchPillBox(
 	targetY: number,
 	targetWidth: number,
 	targetHeight: number,
-	pad: number
+	pad: number,
+	shift = 0
 ): RegionRect {
 	const width = targetWidth * scale;
+	const above = targetY > 0 ? RIM : 0;
 	return {
-		x: (windowWidth - width) / 2 - pad * scale,
-		y: targetY * scale,
+		x: (windowWidth - width) / 2 + shift * scale - pad * scale,
+		y: (targetY - above) * scale,
 		width: width + pad * 2 * scale,
-		height: targetHeight * scale + pad * scale
+		height: (targetHeight + above + pad) * scale
 	};
 }
 

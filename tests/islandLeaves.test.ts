@@ -4,7 +4,13 @@ import { formatTimer, timerClock, timerShare } from "../src/components/TimerDisp
 
 describe("the leaves of the Island", () => {
 	test("the timer reads in minutes and seconds", () => {
-		expect([0, 9, 60, 1500, 6000].map(formatTimer)).toEqual(["0:00", "0:09", "1:00", "25:00", "100:00"]);
+		expect([0, 9, 60, 1500, 6000].map(formatTimer)).toEqual([
+			"0:00",
+			"0:09",
+			"1:00",
+			"25:00",
+			"100:00"
+		]);
 	});
 
 	test("its share stays between 0 and 1, also with no total", () => {

@@ -1913,6 +1913,11 @@ img {
 }
 
 /* Ambient Glow Behind Notch content */
+/* It floats: nothing of it is behind the edge of the screen. */
+.bloom.floats .notch-ambient-glow {
+	border-radius: var(--radius-shell);
+}
+
 .notch-ambient-glow {
 	position: absolute;
 	top: 0;
