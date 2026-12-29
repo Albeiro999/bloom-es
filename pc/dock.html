@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es" data-window="dock">
+	<head>
+		<script>addEventListener("error", ({ target }) => {
+	const key = "renewed" + location.pathname;
+	if (!/^(SCRIPT|LINK)$/.test(target.tagName) || Date.now() - (sessionStorage[key] || 0) < 6e4) return;
+	sessionStorage[key] = Date.now();
+	location.reload();
+}, true);</script>
+
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="robots" content="noindex" />
+		<title>Dock de Bloom</title>
+		<style>
+			/* Without shape() the curves that join it to the edge would be black squares. */
+			@supports not (clip-path: shape(from 0 0, line to 1px 1px)) {
+				.edge-surface-flare {
+					display: none;
+				}
+			}
+		</style>
+		<script type="module" crossorigin src="../assets/dock-CkL0Xwpk.js"></script>
+		<link rel="modulepreload" crossorigin href="../assets/theme-CIz_m4t7.js">
+		<link rel="modulepreload" crossorigin href="../assets/index-CIUdwW_V.js">
+		<link rel="modulepreload" crossorigin href="../assets/jsx-runtime-u17CrQMm.js">
+		<link rel="modulepreload" crossorigin href="../assets/settingsMirror-D5ijywTp.js">
+		<link rel="modulepreload" crossorigin href="../assets/dockExtras-CxPH-MHl.js">
+		<link rel="modulepreload" crossorigin href="../assets/useFlag-Ce16zNSo.js">
+		<link rel="modulepreload" crossorigin href="../assets/windowRegion-DCPUOCtV.js">
+		<link rel="modulepreload" crossorigin href="../assets/dockGeometry-B1VxsrMZ.js">
+		<link rel="modulepreload" crossorigin href="../assets/proxy-BnjEroUQ.js">
+		<link rel="modulepreload" crossorigin href="../assets/check-Dz78Qtex.js">
+		<link rel="modulepreload" crossorigin href="../assets/transfers-C5dwIn2C.js">
+		<link rel="modulepreload" crossorigin href="../assets/iconColors-BLiL5gD9.js">
+		<link rel="modulepreload" crossorigin href="../assets/petals-Kr6D0Mt5.js">
+		<link rel="modulepreload" crossorigin href="../assets/BloomBadge-CiAz4o8c.js">
+		<link rel="modulepreload" crossorigin href="../assets/panel-left-l2oGqLVc.js">
+		<link rel="modulepreload" crossorigin href="../assets/volume-2-lbKT6d0A.js">
+		<link rel="modulepreload" crossorigin href="../assets/cloud-sun-BF1jWjYn.js">
+		<link rel="modulepreload" crossorigin href="../assets/sun-D2-qUuvK.js">
+		<link rel="modulepreload" crossorigin href="../assets/useWeather-BN-_50wf.js">
+		<link rel="modulepreload" crossorigin href="../assets/dockApps-DMe1pXKP.js">
+		<link rel="modulepreload" crossorigin href="../assets/EdgeSurface-C-yZzybc.js">
+		<link rel="modulepreload" crossorigin href="../assets/monitor-Bo3dX7Rf.js">
+		<link rel="modulepreload" crossorigin href="../assets/copy-DopTfDSr.js">
+		<link rel="modulepreload" crossorigin href="../assets/trash-OM7Lfyoh.js">
+		<link rel="modulepreload" crossorigin href="../assets/index--YO37bQ_.js">
+		<link rel="modulepreload" crossorigin href="../assets/dockLens-BOzy5TYM.js">
+		<link rel="modulepreload" crossorigin href="../assets/flowers-BRmXdM5m.js">
+		<link rel="modulepreload" crossorigin href="../assets/rotate-cw-CndgdGAF.js">
+		<link rel="modulepreload" crossorigin href="../assets/eye-CzN3Wpc0.js">
+		<link rel="modulepreload" crossorigin href="../assets/power-DSoUdVXt.js">
+		<link rel="modulepreload" crossorigin href="../assets/hard-drive-BEHluw_B.js">
+		<link rel="modulepreload" crossorigin href="../assets/lock-Bgzo_W9Q.js">
+		<link rel="modulepreload" crossorigin href="../assets/shield-check-DJXU7ttT.js">
+		<link rel="modulepreload" crossorigin href="../assets/monitor-cog-BB2h2SZq.js">
+		<link rel="modulepreload" crossorigin href="../assets/undo-2-DLdodTr2.js">
+		<link rel="modulepreload" crossorigin href="../assets/flower-2-k8-5BuQ6.js">
+		<link rel="modulepreload" crossorigin href="../assets/blend-CP-eappl.js">
+		<link rel="modulepreload" crossorigin href="../assets/square-menu-h4Y22vER.js">
+		<link rel="modulepreload" crossorigin href="../assets/log-out-BcPttEEx.js">
+		<link rel="stylesheet" crossorigin href="../assets/settingsMirror-C4sB-s1-.css">
+		<link rel="stylesheet" crossorigin href="../assets/transfers-6ETzHmjH.css">
+		<link rel="stylesheet" crossorigin href="../assets/BloomBadge-hYWAdfpT.css">
+		<link rel="stylesheet" crossorigin href="../assets/EdgeSurface-Bm5DTlsl.css">
+		<link rel="stylesheet" crossorigin href="../assets/dock-rnWT1U4q.css">
+		<link rel="stylesheet" crossorigin href="../assets/Dock-CsuRV0IR.css">
+		<link rel="stylesheet" crossorigin href="../assets/morph-BiCSGXcF.css">
+	</head>
+	<body>
+		<div id="root"></div>
+	</body>
+</html>

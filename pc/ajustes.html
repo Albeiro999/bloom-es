@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es" data-window="settings">
+	<head>
+		<script>addEventListener("error", ({ target }) => {
+	const key = "renewed" + location.pathname;
+	if (!/^(SCRIPT|LINK)$/.test(target.tagName) || Date.now() - (sessionStorage[key] || 0) < 6e4) return;
+	sessionStorage[key] = Date.now();
+	location.reload();
+}, true);</script>
+
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="robots" content="noindex" />
+		<title>Ajustes de Bloom</title>
+		<script type="module" crossorigin src="../assets/ajustes-CDOSQHsO.js"></script>
+		<link rel="modulepreload" crossorigin href="../assets/theme-CIz_m4t7.js">
+		<link rel="modulepreload" crossorigin href="../assets/index-CIUdwW_V.js">
+		<link rel="modulepreload" crossorigin href="../assets/jsx-runtime-u17CrQMm.js">
+		<link rel="modulepreload" crossorigin href="../assets/settingsMirror-D5ijywTp.js">
+		<link rel="modulepreload" crossorigin href="../assets/updater-wYWx0KyY.js">
+		<link rel="modulepreload" crossorigin href="../assets/ime-CfRrzRSh.js">
+		<link rel="modulepreload" crossorigin href="../assets/dockExtras-CxPH-MHl.js">
+		<link rel="modulepreload" crossorigin href="../assets/rank-6lEe0ME3.js">
+		<link rel="modulepreload" crossorigin href="../assets/trash-OM7Lfyoh.js">
+		<link rel="modulepreload" crossorigin href="../assets/refresh-cw-xdRgCU4K.js">
+		<link rel="modulepreload" crossorigin href="../assets/power-DSoUdVXt.js">
+		<link rel="modulepreload" crossorigin href="../assets/leaf-DZ87aXqb.js">
+		<link rel="modulepreload" crossorigin href="../assets/log-out-BcPttEEx.js">
+		<link rel="modulepreload" crossorigin href="../assets/undo-2-DLdodTr2.js">
+		<link rel="stylesheet" crossorigin href="../assets/settingsMirror-C4sB-s1-.css">
+		<link rel="stylesheet" crossorigin href="../assets/updater-DJxza8Bm.css">
+		<link rel="stylesheet" crossorigin href="../assets/ajustes-D3gO2yz1.css">
+	</head>
+	<body>
+		<div id="settings-loading"></div>
+		<div id="root" aria-busy="true"></div>
+	</body>
+</html>

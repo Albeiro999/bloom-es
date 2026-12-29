@@ -1,0 +1,1 @@
+import{r as e}from"./index-CIUdwW_V.js";import{l as a,i as c}from"./theme-CIz_m4t7.js";function f(){const[r,n]=e.useState([]);return e.useEffect(()=>{let o=!1;const s=()=>{c("get_monitors").then(t=>{o||n(t)}).catch(t=>console.error("Failed to list displays:",t))};s();const i=a("monitors-changed",()=>s());return()=>{o=!0,i.then(t=>t())}},[]),r}export{f as u};

@@ -1,0 +1,1 @@
+import{r as n}from"./index-CIUdwW_V.js";import{f as u}from"./settingsMirror-D5ijywTp.js";function i(t,e=!1){const[r,s]=n.useState(()=>(localStorage.getItem(t)??String(e))==="true");return u({[t]:{set:o=>s(String(o)==="true"),defaultValue:e}}),r}export{i as u};

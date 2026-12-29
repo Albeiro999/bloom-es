@@ -1,0 +1,1 @@
+import{c as o}from"./settingsMirror-D5ijywTp.js";const e={name:"mouse",size:24,node:[["rect",{x:"5",y:"2",width:"14",height:"20",rx:"7",key:"11ol66"}],["path",{d:"M12 6v4",key:"16clxf"}]]};e.node;const c=o(e);export{c as M};

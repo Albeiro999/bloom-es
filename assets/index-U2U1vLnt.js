@@ -1,0 +1,1 @@
+import{i as a}from"./theme-CIz_m4t7.js";async function i(e,t){await a("plugin:clipboard-manager|write_text",{label:t?.label,text:e})}async function n(){return await a("plugin:clipboard-manager|read_text")}export{n as r,i as w};

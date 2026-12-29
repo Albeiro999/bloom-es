@@ -1,0 +1,1 @@
+html[data-motion=zero-motion],html[data-motion=zero-motion] *,html[data-motion=zero-motion] *:before,html[data-motion=zero-motion] *:after{animation-delay:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}

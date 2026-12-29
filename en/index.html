@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<script>addEventListener("error", ({ target }) => {
+	const key = "renewed" + location.pathname;
+	if (!/^(SCRIPT|LINK)$/.test(target.tagName) || Date.now() - (sessionStorage[key] || 0) < 6e4) return;
+	sessionStorage[key] = Date.now();
+	location.reload();
+}, true);</script>
+
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Bloom Plus: a Dock and an Island for Windows</title>
+		<meta
+			name="description"
+			content="Swap the Windows taskbar for a Dock where every app is a flower, with an Island for your music, the weather and your reminders. Free, open source and ad-free. Try it right on this page."
+		/>
+		<link rel="canonical" href="https://albeiro999.github.io/bloom-es/en/" />
+		<link rel="alternate" hreflang="es" href="https://albeiro999.github.io/bloom-es/" />
+		<link rel="alternate" hreflang="en" href="https://albeiro999.github.io/bloom-es/en/" />
+		<link rel="alternate" hreflang="x-default" href="https://albeiro999.github.io/bloom-es/" />
+		<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+		<meta name="theme-color" content="#1a1747" />
+		<meta property="og:type" content="website" />
+		<meta property="og:locale" content="en_US" />
+		<meta property="og:url" content="https://albeiro999.github.io/bloom-es/en/" />
+		<meta property="og:title" content="Bloom Plus: make your Windows bloom" />
+		<meta
+			property="og:description"
+			content="A Dock where every app is a flower and an Island with your music, the weather and your reminders. Free. Try it without installing anything."
+		/>
+		<meta property="og:image" content="https://albeiro999.github.io/bloom-es/portada.jpg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta
+			property="og:image:alt"
+			content="The word Bloom over Mount Illimani at dawn, with the Dock of flowers below"
+		/>
+		<meta name="twitter:card" content="summary_large_image" />
+		<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bloom Plus","description":"Swap the Windows taskbar for a Dock where every app is a flower, with an Island for your music, the weather and your reminders. Free, open source and ad-free. Try it right on this page.","url":"https://albeiro999.github.io/bloom-es/en/","inLanguage":"en","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"5.0.0","license":"https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE","downloadUrl":"https://github.com/Albeiro999/bloom-es/releases/download/v5.0.0/Bloom-Plus_5.0.0_x64-setup.exe","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"}}</script>
+		<script type="module" crossorigin src="../assets/theme-CIz_m4t7.js"></script>
+		<script type="module" crossorigin src="../assets/themes-Bip_BfV1.js"></script>
+		<script type="module" crossorigin src="../assets/petals-Kr6D0Mt5.js"></script>
+		<script type="module" crossorigin src="../assets/glass-CFgw6wnH.js"></script>
+		<script type="module" crossorigin src="../assets/main-DDRjwZ8U.js"></script>
+		<link rel="stylesheet" crossorigin href="../assets/main-D_5yqwlL.css">
+	</head>
+	<body>
+		<a class="skip" href="#descargar">Skip to the download</a>
+
+		<nav class="languages" aria-label="Language">
+			<a href="../" hreflang="es" lang="es" aria-current="false">ES</a>
+			<span aria-hidden="true">·</span>
+			<a href="../en/" hreflang="en" lang="en" aria-current="page">EN</a>
+		</nav>
+
+		<!-- The Illimani at every hour, the word Bloom and its two flowers, all in 3D. -->
+		<canvas class="world" id="world" aria-hidden="true"></canvas>
+
+		<main id="story">
+			<section class="hero" id="inicio" data-time="400">
+				<div class="hero-text">
+					<h1>Make your Windows bloom</h1>
+					<div>
+						<p>Bloom Plus swaps the taskbar for a Dock where every app is a flower, and adds an Island up top with your music, the weather and your reminders.</p>
+						<div class="actions pc-only">
+							<a class="download" data-download href="https://github.com/Albeiro999/bloom-es/releases/download/v5.0.0/Bloom-Plus_5.0.0_x64-setup.exe"
+								>Download free</a
+							>
+							<span class="fine">Windows 10 and 11, 16 MB</span>
+						</div>
+						<div class="send">
+							<p>Bloom is for Windows. Send the link to your PC.</p>
+							<div class="actions">
+								<button type="button" class="glass" data-share hidden>Send the link to my PC</button>
+								<button type="button" class="glass" data-copy-link>Copy the link</button>
+								
+								<a class="glass" href="https://github.com/Albeiro999/bloom-es">Star it on GitHub</a>
+							</div>
+							<a class="fine" data-download href="https://github.com/Albeiro999/bloom-es/releases/download/v5.0.0/Bloom-Plus_5.0.0_x64-setup.exe">Download the installer anyway</a>
+						</div>
+						<ul class="trust" aria-label="Why you can trust it">
+							<li><a href="https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE">Open source, GPL-3.0</a></li>
+							<li><a href="https://github.com/Albeiro999/bloom-es/tree/plus/src-tauri/src">No telemetry</a></li>
+							<li><a href="https://github.com/Albeiro999/bloom-es/attestations">Built by GitHub Actions with SLSA</a></li>
+							
+							<li><a href="#barra">Taskbar 100% reversible</a></li>
+						</ul>
+						<div class="other-ways pc-only">
+							
+							<a class="fine" href="https://github.com/Albeiro999/bloom-es/releases/download/v5.0.0/Bloom-Plus_5.0.0_x64-portable.zip">Portable ZIP, no install</a>
+						</div>
+					</div>
+				</div>
+				<div class="dock-tools">
+					<div class="styles" role="group" aria-label="Dock icon style">
+						<button type="button" data-style="system" aria-pressed="false">System</button>
+						<button type="button" data-style="bloom" aria-pressed="true">Flowers</button>
+						<button type="button" data-style="mono" aria-pressed="false">Glass</button>
+					</div>
+					<p class="try" id="try">The Dock below is the real one. <span>Use it.</span></p>
+				</div>
+			</section>
+
+			<section class="hour" id="manana" data-time="450">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="07:30">7:30</time>The Island says good morning</h2>
+						<p>The first time you use your PC each day, it shows you the weather and what you noted for today. Then it shrinks out of your way.</p>
+						<div class="actions">
+							<button type="button" class="glass" data-do="greet">Show me the greeting</button>
+							<button type="button" class="glass" data-do="weather">See the weather</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="hour" id="flores" data-time="550">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="09:10">9:10</time>Every app is a flower</h2>
+						<p>501 of them are drawn, one by one. If your app is missing, Bloom builds its flower from the colors of its icon.</p>
+						<label class="field">
+							<span>Type an app. Or your name.</span>
+							<input
+								id="flower-name"
+								type="text"
+								maxlength="40"
+								autocomplete="off"
+								autocapitalize="words"
+								spellcheck="false"
+								enterkeyhint="done"
+							/>
+						</label>
+						<fieldset class="tones">
+							<legend>Made of</legend>
+							<label
+								><input type="radio" name="tone" value="color" checked /><span>Glass</span></label
+							>
+							<label
+								><input type="radio" name="tone" value="porcelain" /><span>Porcelain</span></label
+							>
+							<label><input type="radio" name="tone" value="night" /><span>Night</span></label>
+							<label><input type="radio" name="tone" value="silver" /><span>Silver</span></label>
+						</fieldset>
+						<div class="actions">
+							<button type="button" class="glass" data-do="pin">Pin it to the Dock</button>
+							<button type="button" class="glass" data-do="save">Save the picture</button>
+						</div>
+					</div>
+					<p class="flower-name" id="flower-said" aria-live="off"></p>
+				</div>
+			</section>
+
+			<section class="hour" id="buscador" data-time="705">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="11:45">11:45</time>Type what you need</h2>
+						<p>Search finds apps, files and settings. It also does sums, converts units and reminds you of things. On your PC it opens with <kbd>Alt</kbd> + <kbd>Space</kbd>. Try it here:</p>
+						<div class="actions">
+							<button type="button" class="glass" data-search="15% of 240">15% of 240</button>
+							<button type="button" class="glass" data-search="10 miles to km">10 miles to km</button>
+							<button type="button" class="glass" data-search="report">report</button>
+							<button type="button" class="glass" data-search="in 1 minute take out the pizza">in 1 minute take out the pizza</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="hour" id="musica" data-time="980">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="16:20">4:20</time>Put on music, and everything follows</h2>
+						<p>The Island shows the cover, the lyrics and the beat of what is playing, on Spotify, YouTube or wherever you listen. This song is ours and really plays: try the volume in the Island. And if you lower the brightness, this page dims.</p>
+						<div class="actions">
+							<button type="button" class="glass play" data-do="play">Press play</button>
+							<button type="button" class="glass" data-do="control">Volume and brightness</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="hour" id="ajustes" data-time="1130">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="18:50">6:50</time>Make it yours</h2>
+						<p>
+							Bloom starts out minimal: everything you saw today is yours to turn on, one thing at a time.
+							<span class="wide"
+								>These are its real Settings: change something and watch the Dock and the Island.</span
+							>
+							<span class="narrow">Tap a theme and watch the Dock and the Island change.</span>
+						</p>
+						<div
+							class="themes"
+							id="themes"
+							role="group"
+							aria-label="Themes inspired by Bolivia"
+						></div>
+					</div>
+					<div class="sheet settings-window" id="settings-window"></div>
+				</div>
+			</section>
+
+			<section class="hour" id="noche" data-time="1350">
+				<div class="hold">
+					<div class="sheet">
+						<h2><time datetime="22:30">10:30</time>What is yours stays on your PC</h2>
+						<p>Bloom has no accounts, ads or telemetry. It only goes online to fetch the weather, song lyrics and news of a new version.</p>
+						<p>See the Dock? It dressed for the night: with profiles, Bloom changes by itself with the time of day or the app you are using.</p>
+						<div class="actions">
+							<a class="glass" href="https://github.com/Albeiro999/bloom-es/tree/plus"
+								>See the code</a
+							>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="garden" id="descargar" data-time="1840">
+				<div class="sheet">
+					<h2><time datetime="06:40">6:40</time>And your PC wakes up in bloom</h2>
+					<div class="actions pc-only">
+						<a
+							class="download" data-download
+							href="https://github.com/Albeiro999/bloom-es/releases/download/v5.0.0/Bloom-Plus_5.0.0_x64-setup.exe"
+							>Download Bloom Plus 5.0.0</a
+						>
+						<span class="fine">Free, for 64-bit Windows 10 and 11</span>
+					</div>
+					<ol class="steps">
+						<li>Open the file you downloaded.</li>
+						<li>
+							If Windows says “Windows protected your PC”, click <b>More info</b> and then <b>Run anyway</b>. It shows up because the installer has no paid code signature.
+						</li>
+						<li>
+							Pick your style: minimal, colorful (with the flowers) or complete (with Search, the weather and reminders). You can change anything later.
+						</li>
+					</ol>
+				</div>
+				<p class="flower-label" id="flower-label" hidden><b></b> Click it to plant it in the Dock</p>
+			</section>
+		</main>
+
+		<footer>
+			<div class="sheet compare">
+				<h2>Bloom Plus and the Windows 11 taskbar</h2>
+				<table>
+					<caption>What each one wins and loses</caption>
+					<thead>
+						<tr><th scope="col">What</th><th scope="col">Bloom Plus</th><th scope="col">Windows 11 taskbar</th></tr>
+					</thead>
+					<tbody>
+						<tr><th scope="row">Icons</th><td>System, glass or a flower for each app</td><td>Each app's own</td></tr>
+						<tr><th scope="row">Song lyrics on screen</th><td>Yes</td><td>No</td></tr>
+						<tr><th scope="row">Reminders typed into search</th><td>Yes</td><td>No</td></tr>
+						<tr><th scope="row">Open source</th><td>Yes, GPL-3.0</td><td>No</td></tr>
+						<tr><th scope="row">Paid code signature</th><td>Not yet: Windows warns you on install</td><td>Yes, it ships signed</td></tr>
+						<tr><th scope="row">Memory</th><td>Uses extra memory</td><td>Adds nothing: it is already there</td></tr>
+						<tr><th scope="row">Who maintains it</th><td>A one-person project</td><td>Microsoft</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div class="sheet questions">
+				<h2>Questions people ask</h2>
+				<details name="preguntas" id="barra">
+					<summary>What happens to my taskbar?</summary>
+					<p>Bloom hides it while it is running and puts its Dock in that spot. Close it or uninstall it and the taskbar is back as it was. You can also use only the Island and keep your taskbar.</p>
+				</details>
+				<details name="preguntas">
+					<summary>How do I know the file is safe?</summary>
+					<p>GitHub builds the installer from the public code, not someone at home. The release page shows its SHA-256 hash so you can check you downloaded that very file.</p>
+				</details>
+				<details name="preguntas">
+					<summary>Does it update by itself?</summary>
+					<p>The Island tells you when there is a new version, and you decide when to install it. It installs on top and your settings stay.</p>
+				</details>
+				<details name="preguntas">
+					<summary>What if I want to go back?</summary>
+					<p>Uninstall it from Windows Settings, like any app. Before trying big changes you can save your settings to a file from Settings, About.</p>
+				</details>
+			</div>
+			<div class="credits">
+				<p>Bloom Plus is an edition of <a href="https://github.com/little-systems/bloom">Bloom</a>, created by <a href="https://github.com/SehajveerSingh2005">sehaz</a> and little-systems. Made by <a href="https://github.com/Albeiro999">Albeiro999</a>, under the <a href="https://github.com/Albeiro999/bloom-es/blob/plus/LICENSE">GPL-3.0</a> license.</p>
+				<nav aria-label="More of Bloom Plus">
+					<a href="https://github.com/Albeiro999/bloom-es/tree/plus">Code on GitHub</a>
+					<a id="release" href="https://github.com/Albeiro999/bloom-es/releases/tag/v5.0.0"
+						>What is new in 5.0.0</a
+					>
+					<a href="https://github.com/Albeiro999/bloom-es/releases/tag/v3.10.2-es.20"
+						>The classic version</a
+					>
+				</nav>
+				<p class="fine">The flower symbols are original drawings and trademarks belong to their owners. This page uses no cookies and does not track you: what you change in the demo stays in your browser.</p>
+			</div>
+		</footer>
+
+		<!-- It opens beside the page when a download starts: see hero.ts. -->
+		<aside class="drawer pane" id="drawer" role="region" aria-label="Help installing" hidden>
+			<button type="button" class="glass" data-close>Close</button>
+			<h2>Your download has started</h2>
+			<div class="guide">
+				<h3>If Windows shows a blue warning</h3>
+				<figure aria-label="Illustration of the SmartScreen warning in two steps">
+					<ol>
+						<li class="blue"><b>Windows protected your PC</b><u>More info</u></li>
+						<li class="blue"><b>Windows protected your PC</b><i>Run anyway</i></li>
+					</ol>
+					<figcaption>Illustration, not a real window</figcaption>
+				</figure>
+			</div>
+			<div class="hash" hidden>
+				<h3>Installer SHA-256</h3>
+				<code></code>
+				<button type="button" class="glass" data-copy="">Copy the SHA-256</button>
+				<a class="virustotal" target="_blank" rel="noopener">Look it up on VirusTotal</a>
+			</div>
+			<p class="wait fine" aria-live="polite"></p>
+			<a href="https://github.com/Albeiro999/bloom-es/releases/tag/v5.0.0" target="_blank" rel="noopener">Release page</a>
+		</aside>
+		<p class="said" id="said" aria-live="polite"></p>
+
+		<!-- The brightness of the Island is the one of this page. -->
+		<div class="dim" id="dim"></div>
+
+	</body>
+</html>

@@ -1,0 +1,1 @@
+import"./jsx-runtime-u17CrQMm.js";import"./index-CIUdwW_V.js";/* empty css                  */const o=["#5b7cff","#7d6bff","#a45cf0","#c850c0","#e8557f","#ff7a62","#ff9a52","#ff7a62","#e8557f","#c850c0","#a45cf0","#7d6bff"];export{o as P};
