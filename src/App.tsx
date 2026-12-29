@@ -32,9 +32,7 @@ import {
 	parseIslandOffset,
 	parseIslandPosition,
 	parseIslandShape,
-	parseWidgets,
 	SPLIT_GAP,
-	toggleWidget,
 	TOP_BAR,
 	unionRect,
 	WIDGET_KINDS,
@@ -42,6 +40,9 @@ import {
 	type RegionRect,
 	type WidgetKind
 } from "./windowRegion";
+import { parseWidgets, pinWidget, saveWidgets, unpinWidget } from "./Widgets.layout";
+import { LiveActivityPill } from "./components/LiveActivityPill";
+import { useLiveActivities } from "./components/LiveActivityPill.data";
 import { createTouchSwipe, watchTouch } from "./touch";
 import "./App.css";
 import "./styles/morph.css";
@@ -1595,6 +1596,23 @@ function App() {
 		// or losing the active session, collapses it.
 		if (!agentAlert || isOpen) setAgentSessionsExpanded(false);
 	}, [agentAlert, isOpen]);
+
+	const liveActivities = useLiveActivities(windowLabel === "main");
+	const [liveExpanded, setLiveExpanded] = useState(false);
+	const [liveFitWidth, setLiveFitWidth] = useState(260);
+	const liveShown =
+		!isOpen &&
+		!announcementOpen &&
+		!deviceAlertOnScreen &&
+		!cardOnScreen &&
+		!agentAlert &&
+		!agentAlertOnScreen &&
+		!focusMode &&
+		(bloomMode === "status" || bloomMode === "music") &&
+		liveActivities.items.length > 0;
+	useEffect(() => {
+		if (!liveShown) setLiveExpanded(false);
+	}, [liveShown]);
 
 	const [dockMode, setDockMode] = useState(() => {
 		const raw = localStorage.getItem("bloom-dock-mode") || "smart";
@@ -5375,6 +5393,11 @@ function App() {
 				? Math.max(width, AGENT_SESSIONS_MIN_WIDTH)
 				: width;
 		}
+		if (liveShown) {
+			return liveExpanded
+				? Math.max(liveFitWidth + 24, 340)
+				: Math.max(220, Math.min(380, liveFitWidth + 24));
+		}
 		if (showNotice) return 340;
 		if (showTransfer) return 280;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
@@ -5439,6 +5462,9 @@ function App() {
 		if (cardOnScreen) return cardSize.current.height;
 		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
 			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
+		}
+		if (liveShown) {
+			return liveExpanded ? Math.min(204, 44 + liveActivities.items.length * 56) : 36;
 		}
 		// Announcement card: body is line-clamped, so a fixed size fits both cases.
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) {
@@ -5763,9 +5789,11 @@ function App() {
 	const widgets = parseWidgets(useChoice("bloom-desktop-widgets", textOrNull));
 	const pinned = pinnable && widgets.some((each) => each.kind === pinnable);
 	const togglePin = (kind: WidgetKind) => {
-		const next = toggleWidget(widgets, kind, window.screen.availHeight);
-		saveSetting("bloom-desktop-widgets", JSON.stringify(next));
-		invoke("sync_desktop_widgets", { widgets: next }).catch((error) => {
+		const room = { width: window.screen.availWidth, height: window.screen.availHeight };
+		const next = widgets.some((each) => each.kind === kind)
+			? unpinWidget(widgets, kind)
+			: pinWidget(widgets, kind, room);
+		saveWidgets(next).catch((error) => {
 			console.error("Changing the widgets of the desktop failed:", error);
 			saveSetting("bloom-desktop-widgets", JSON.stringify(widgets));
 		});
@@ -6348,7 +6376,7 @@ function App() {
 												dir="ltr"
 												// Compact activities yield the entire normal row as soon as a panel opens.
 												style={
-													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
+													(!isOpen && (agentAlert || agentAlertOnScreen || liveShown)) ||
 													bloomMode === "device" ||
 													deviceAlertOnScreen ||
 													cardOnScreen ||
@@ -7094,6 +7122,19 @@ function App() {
 											onToggle={() => setAgentSessionsExpanded((expanded) => !expanded)}
 											onFocus={agentAlerts.focus}
 											onWidthChange={setAgentActivityFitWidth}
+										/>
+									)}
+								</AnimatePresence>
+
+								<AnimatePresence>
+									{liveShown && (
+										<LiveActivityPill
+											key="live-activities-pill"
+											items={liveActivities.items}
+											expanded={liveExpanded}
+											onToggle={() => setLiveExpanded((expanded) => !expanded)}
+											onRespond={liveActivities.respond}
+											onWidthChange={setLiveFitWidth}
 										/>
 									)}
 								</AnimatePresence>

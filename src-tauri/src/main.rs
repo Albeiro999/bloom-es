@@ -63,6 +63,7 @@ mod system;
 mod taskbar_pins;
 mod touch;
 mod transfers;
+mod translate;
 mod tray;
 mod types;
 mod updater;
@@ -445,7 +446,8 @@ fn main() {
             desktop_widgets::open_desktop_widgets,
             desktop_widgets::close_desktop_widgets,
             desktop_widgets::sync_desktop_widgets,
-            touch::is_tablet_mode
+            touch::is_tablet_mode,
+            translate::translate_text
         ])
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {

@@ -14,9 +14,9 @@
 
 <a href="https://albeiro999.github.io/bloom-es/"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/web.webp" alt="A day with Bloom Plus: the Island says good morning, apps are glass flowers, and a garden with all 501 of them blooms at the end" /></a>
 
-### [Try it on the web, nothing to install](https://albeiro999.github.io/bloom-es/)
+### [Try it on the web, nothing to install](https://albeiro999.github.io/bloom-es/en/)
 
-The real Dock, Island and Settings, running in your browser. The page is in Spanish for now.
+The real Dock, Island and Settings, running right in your browser (available in [English](https://albeiro999.github.io/bloom-es/en/) and [Español](https://albeiro999.github.io/bloom-es/)).
 
 </div>
 
@@ -32,31 +32,28 @@ It is minimal on purpose: **new features come turned off**, and you turn on only
 
 You need 64-bit Windows 10 or 11. When a new version comes out, Bloom lets you know in the Island.
 
-## 🌍 Languages
+## 🌍 Languages & Accessibility
 
-Bloom Plus is complete in **English** and **Spanish**, and partly translated into French, Italian and Russian: whatever is missing shows in English. You choose the language on the welcome screen or in **Settings → General**.
+Bloom Plus ships **100% translated in 11 locales**: English, Spanish, Brazilian Portuguese, European Portuguese, Simplified Chinese, Russian, German, French, Japanese, Polish, and Italian — plus full **RTL layout readiness** (Arabic/Hebrew/Persian), Narrator ARIA landmarks, keyboard navigation (`Win+T` / `Win+B`), and native **Touch / 2-in-1 / Pen** gestures.
 
-Want to help with yours? Start with [TRANSLATING.md](TRANSLATING.md).
+Want to refine a translation or add yours? Start with [TRANSLATING.md](TRANSLATING.md).
 
-## 🌸 Every app, its own flower
+## 🎨 16 Complete Styles, Look Studio & 501 Flowers
 
 <div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/flores.jpg" alt="Bloom icons: every app is a flower with its own colors and symbol" /></div>
 
-Bloom-style icons no longer look all the same: there are **501 hand-drawn flowers, one for each app**, with its colors and its symbol. If yours isn't on the list, Bloom takes the colors from its real icon. There are four finishes (color, porcelain, night and silver) and, by right-clicking in the Dock → **Change flower**, you pick the symbol and the color yourself.
+- **16 one-click styles** powered by the **Bloom Look Engine** (OKLCH perceptual colors + APCA contrast + 6 orthogonal axes): Liquid Glass, Vision Spatial, Fluent 2, OLED Stealth, Swiss Bento, Tactile Ceramic, Warm Paper, Nothing Dot-Matrix, Cyber HUD, Botanical Luxury, Pétalo, Rocío, Telar, Píxel, Calcomanías, and Burbuja — plus real Windows 11 DWM backdrop glass, wallpaper palette extraction, circadian solar cycle, and shareable `.bloomlook` / Base16 codes.
+- **Flowers 2.0:** 501 hand-drawn flowers with **10 SVG finishes**, parametric petal shapes, Living Petals hover, uniform real-icon masks, and one-click folder icon pack import.
 
 ## 🏝️ The Island
 
 <div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/isla.webp" alt="Island panels: Control Center, calendar, clipboard and music" /></div>
 
-- **Control Center:** volume and brightness in large bars, audio output, Wi-Fi, Bluetooth and the buttons you choose (mute the microphone, keep the PC awake, Windows dark mode, screenshot, lock…).
-- **Music:** album art, controls, visualizer and **synced lyrics**.
-- **Calendar** with **reminders that understand the way you talk** ("call Ana tomorrow afternoon", "take the pill every day at 8 am and at 8 pm"), a timer and Pomodoro.
-- **Weather** with the Andes in the background, by hour and by day.
-- **Daily greeting:** the first time you use the PC each day, the Island shows you the weather and what you have written down for today.
-- **Quick notes**, **clipboard history** (it ignores what password managers copy) and a **shelf** to keep files at hand.
-- **Screenshots:** when you take one, the Island lets you copy the text in the image, save it or drag it to another app.
-- **Privacy dot:** orange if something is using the microphone, green if it is using the camera.
-- **Glow** in the color of your wallpaper (Wallpaper Engine too) or of the song, which can pulse with the music.
+- **Island morphologies & HUDs 2.0:** move the Island left/center/right or float it as a pill, corner wing, top bar, micro-line, or split pill — or turn it off completely. Pick from 5 volume/brightness HUD layouts (including unified inside the Island), 6 audio visualizers, 7 clock faces, and 6 weather landscapes.
+- **Control Center Pro:** external monitor DDC/CI brightness, per-app volume mixer, microphone picker, Night Light, screen color picker, and hardware-friendly output hiding.
+- **Media, Productivity & Widgets:** multi-player switcher, Sleep Timer, Podcast `-10s/+30s`, OLED pixel shift, private encrypted `.ics` calendars with Next Meeting Join, World Clocks & 6 secondary calendars, Mirror, Ambient Sound mixer, Voice Memos, Teleprompter, Focus Garden, QR generator, Quick Look, Pin-to-Screen & Capture Annotator, clipboard images, desktop widgets, and opt-in Live Activities (OBS, Steam, qBittorrent, interactive AI agents, and local HTTP Open API + Bloom Cards).
+- **Search Pro:** offline pro calculator, currency converter, snippets, emoji `:`, Tab action panel, browser bookmarks, Voidtools Everything (`WM_COPYDATA`), opt-in quick translator (`tr`), and declarative local Script Commands.
+- **Dock Pro:** floating, full-width, left/right vertical, split capsules, 3D glass shelf, or OLED borderless; independent scale & true macOS Wave Lens; live DWM previews & peek; Jump Lists; manual separators; labels/ungrouped buttons; Workspaces; Virtual Desktops switcher; minimize-to-icon fly animation; custom `Alt+Tab` switcher; and Dock clock/weather corner when the Island is off.
 
 ## 🔎 Search
 

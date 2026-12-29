@@ -1,99 +1,65 @@
-# Bloom Plus 4.0
+# Bloom Plus — Global Edition
 
 **English** · Español, más abajo
 
-The first official version of Bloom Plus: a Dock and an Island for Windows 11.
+A major release uniting **225 verified improvements** across performance, visual design, Windows taskbar parity, productivity, open platform extensibility, and **11 complete languages**.
 
-**[Try it on the web, nothing to install](https://albeiro999.github.io/bloom-es/)**: the real Dock, Island and Settings, running in your browser (the page is in Spanish).
+**[Try it on the web, nothing to install](https://albeiro999.github.io/bloom-es/en/)**: the real Dock, Island and Settings running in your browser, now in **English and Spanish**.
 
-[![A day with Bloom Plus](https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/web.webp)](https://albeiro999.github.io/bloom-es/)
+As always, **new features come turned off by default** so your existing setup stays clean and predictable.
 
-As always, **what's new comes turned off**. After updating, the **What's new** tab opens in Settings, where you can try each thing and turn on only what you like. Your settings are kept.
+### ⚡ Speed, Stability & Low Memory
 
-### 🌸 Every app has its flower
+- **Native binary asset protocol (`bloom-asset://`)** with per-icon disk PNG cache replacing Base64/JSON pipelines.
+- **Event-driven Win32 core:** WinEvents visibility, WebView2 suspend when hidden, lightweight mouse hook, `wmi` removed, `ComGuard` STA isolation, OLE/WIC leak fixes, and zero-stall UI (`App.tsx`, `useSettings.ts`, `Dock.tsx`, and `EdgeSurface v2` decoupled from frame-by-frame storms).
+- **Per-window least-privilege capabilities**, Windows DPAPI encryption for private history/calendars, `bloom.exe --restore-taskbar`, and portable mode (`portable.flag`).
 
-- 501 hand-drawn flowers, one for each app: its colors, its petals and its symbol. Apps that aren't on the list take the colors from their real icon.
-- Four finishes: color, porcelain, night and silver.
-- Right-click in the Dock → **Change flower**: choose the symbol and the color of any app.
+### 🎨 16 Complete Styles, Morphologies & Flowers 2.0
 
-### 🏝️ The Island
+- **16 one-click styles** built on the **Bloom Look Engine** (OKLCH perceptual colors, APCA contrast, 6 orthogonal axes, shareable `.bloomlook` codes, Base16 import, 7 community palettes, 6 Bolivia + 6 world themes, wallpaper palette extraction, circadian solar cycle, and real Windows 11 DWM backdrop glass).
+- **Island & Dock shapes:** move or float the Island (`notch`, `pill`, `corner-wing`, `top-bar`, `micro-line`, `split-pill`, or turn it `off`); shape the Dock (`docked`, `floating`, `full-width`, `left`/`right` vertical, `split` capsules, `shelf-3d`, or `borderless` OLED).
+- **HUDs 2.0, 6 audio visualizers & 7 clock faces**, **Flowers 2.0** (10 SVG finishes, parametric shapes, Living Petals, uniform real-icon masks, folder icon pack importer), and **6 weather landscapes**.
 
-- **Search** (Alt + Space): apps, windows, files, Windows settings, math, conversions, timers, reminders and actions such as lock, sleep or shut down.
-- A new **Control Center**, with volume and brightness in large bars, audio output and the buttons you choose.
-- **Weather** with the Andes in the background, by hour and by day.
-- **Reminders** that understand the way you talk: "call Ana tomorrow afternoon". They repeat too: "take the pill every day at 8 am and at 8 pm". The calendar marks the days that have something.
-- **Daily greeting**: the first time you use the PC each day, the Island shows you the weather and what you have written down for today.
-- **Synced lyrics** for the song that is playing.
-- **Screenshots**: copy the text in the image, save it or drag it to another app.
-- **Privacy dot** when something is using the microphone or the camera.
-- Notes with task checkboxes and a clearer clipboard, with search.
+### 🏝️ Island, Dock & Search Pro
 
-### 🚢 The Dock
+- **Full Windows parity:** multi-monitor per-display modes, live DWM thumbnails & peek, Jump Lists, `HSHELL_FLASH`, `Win+T`/`Win+B` + Narrator ARIA, Dock folders, Workspaces, Virtual Desktops, minimize-to-icon fly animation, custom `Alt+Tab` switcher, and Dock clock/weather corner.
+- **Island superpowers:** private encrypted `.ics` calendars + Next Meeting Join, World Clocks & 6 secondary calendars, Mirror, Ambient Sound mixer, Voice Memos, Teleprompter, Focus Garden, QR generator, Quick Look, Pin-to-Screen & Capture Annotator, clipboard images, WinRT notifications, call timer, DDC/CI monitor brightness, per-app mixer, and pin-to-desktop widgets.
+- **Search & Open Platform:** offline pro calculator, currency converter, snippets, emoji `:`, Tab actions, browser bookmarks, Voidtools Everything (`WM_COPYDATA`), opt-in quick translator (`tr`), opt-in Live Activities (OBS, Steam, qBittorrent, interactive AI agents), local HTTP v1 Open Protocol (`127.0.0.1`), declarative local Script Commands, secure JSON Bloom Cards, and offline Community Hub.
 
-- Magnifier as the pointer passes over, a bounce when an app opens, and new menus with icons and keyboard support.
-- Folders that fan out and redesigned previews.
-- If an app stops responding, you can end it from its menu.
-- Everything in Bloom 3.11: drop a file on an app to open it with that app, the system panel and the apps pinned in Windows.
+### 🌍 11 Complete Languages, RTL & Touch 2-in-1
 
-### ⚙️ Settings and the rest
-
-- A new Settings window, with search (Ctrl + F), a preview and six themes inspired by Bolivia.
-- New volume and brightness bars, with the volume of each app. Mute now really mutes, without losing the level.
-- A new welcome for first-time users, with three styles to start from: Minimal, Colorful and Complete.
-- An installer in Spanish, which closes Bloom before updating.
-- A notice when there is a new version.
-- Lower usage: what you can't see doesn't run.
-- Fixed: when Bloom couldn't tell where you are, the weather showed another city's.
-
-### 📥 Install
-
-Download the file `Bloom-Plus_…_x64-setup.exe` below and open it. If you already had Bloom, leave **Do not uninstall** selected: it installs over it and keeps your settings. If Windows shows "Windows protected your PC", choose **More info → Run anyway**: it appears because the installer has no paid digital signature.
+- **100% translated** in English, Spanish, Brazilian & European Portuguese, Simplified Chinese, Russian, German, French, Japanese, Polish, and Italian (including native tray menus and multi-language NSIS installer).
+- **Full RTL layout readiness** (`dir` + CSS Logical Properties) and native **Touch / 2-in-1 / Pen** gestures.
 
 ---
 
 # Español
 
-La primera versión oficial de Bloom Plus: un Dock y una Isla para Windows 11, en español.
+Una edición mayor que reúne **225 mejoras verificadas** en rendimiento, diseño visual, paridad con la barra de Windows, productividad, plataforma abierta y **11 idiomas completos al 100%**.
 
-**[Probala en la web, sin instalar nada](https://albeiro999.github.io/bloom-es/)**: el Dock, la Isla y los Ajustes de verdad, funcionando en tu navegador.
+**[Probala en la web, sin instalar nada](https://albeiro999.github.io/bloom-es/)**: el Dock, la Isla y los Ajustes de verdad funcionando en tu navegador, ahora en **español e inglés**.
 
-Como siempre, **lo nuevo viene apagado**. Al actualizar se abre la pestaña **Novedades** en Ajustes, donde probás cada cosa y prendés solo la que te guste. Tus ajustes se conservan.
+Como siempre, **las funciones nuevas vienen apagadas de fábrica** para no alterar tu escritorio actual.
 
-### 🌸 Cada programa tiene su flor
+### ⚡ Velocidad, estabilidad y menor consumo
 
-- 501 flores dibujadas, una para cada programa: sus colores, sus pétalos y su símbolo. Los que no están en la lista toman los colores de su ícono real.
-- Cuatro acabados: color, porcelana, noche y plata.
-- Clic derecho en el Dock → **Cambiar flor**: elegís el símbolo y el color de cualquier programa.
+- **Protocolo binario nativo (`bloom-asset://`)** con caché PNG por ícono en disco en lugar de Base64/JSON.
+- **Núcleo Win32 guiado por eventos:** WinEvents, suspensión de WebView2 al ocultarse, hook de mouse liviano, `wmi` eliminado, aislamiento STA con `ComGuard`, correcciones de fugas OLE/WIC y fin de los re-renders masivos (`App.tsx`, `useSettings.ts`, `Dock.tsx` y `EdgeSurface v2`).
+- **Permisos mínimos por ventana**, cifrado Windows DPAPI para historial y calendarios privados, `bloom.exe --restore-taskbar` y modo portable (`portable.flag`).
 
-### 🏝️ La Isla
+### 🎨 16 estilos completos, nuevas formas y Flores 2.0
 
-- **Buscador** (Alt + Espacio): programas, ventanas, archivos, ajustes de Windows, cuentas, conversiones, temporizadores, recordatorios y acciones como bloquear, suspender o apagar.
-- **Centro de control** nuevo, con volumen y brillo en barras grandes, salida de audio y los botones que elijas.
-- **Clima** con los Andes de fondo, por horas y por días.
-- **Recordatorios** que entienden cómo hablás: "mañana a las 6 llamar a Ana". También se repiten: "todos los días a las 8 y a las 20 tomar la pastilla". El calendario marca los días que tienen algo.
-- **Saludo del día**: la primera vez de cada día que usás la PC, la Isla te muestra el clima y lo que tenés anotado para hoy.
-- **Letra sincronizada** de la canción que suena.
-- **Capturas**: copiá el texto de la imagen, guardala o arrastrala a otro programa.
-- **Punto de privacidad** cuando algo usa el micrófono o la cámara.
-- Notas con casillas de tareas y un portapapeles más claro, con buscador.
+- **16 estilos en un clic** sobre **Bloom Look Engine** (colores perceptuales OKLCH, contraste APCA, 6 ejes independientes, códigos `.bloomlook`, importación Base16, 7 paletas comunitarias, 6 temas de Bolivia + 6 del mundo, paleta del fondo de pantalla, ciclo solar Circadiano y vidrio real DWM en Windows 11).
+- **Formas de la Isla y del Dock:** mové o flotando la Isla (`notch`, `pill`, `corner-wing`, `top-bar`, `micro-line`, `split-pill` o apagada `off`); Dock pegado, flotante, ancho completo, vertical izquierda/derecha, cápsulas divididas (`split`), repisa 3D (`shelf-3d`) o sin fondo (`borderless`).
+- **HUDs 2.0, 6 visualizadores de audio y 7 caras de reloj**, **Flores 2.0** (10 acabados SVG, formas paramétricas, pétalos vivos, silueta pareja para íconos reales e importador de carpetas de íconos) y **6 paisajes climáticos**.
 
-### 🚢 El Dock
+### 🏝️ Isla, Dock y Buscador Pro
 
-- Lupa al pasar el mouse, rebote al abrir un programa y menús nuevos con íconos y teclado.
-- Carpetas en abanico y vistas previas rediseñadas.
-- Si un programa se cuelga, lo finalizás desde su menú.
-- Todo lo de Bloom 3.11: soltá un archivo sobre un programa para abrirlo con él, panel del sistema y los programas anclados de Windows.
+- **Paridad total con Windows:** varios monitores con modo por pantalla, miniaturas DWM en vivo y Peek, Jump Lists, `HSHELL_FLASH`, `Win+T`/`Win+B` + Narrador, carpetas en el Dock, Workspaces, Escritorios Virtuales, vuelo al minimizar, cambiador `Alt+Tab` propio y reloj/clima en el Dock.
+- **Superpoderes en la Isla:** calendarios `.ics` privados cifrados con «Unirse», relojes del mundo y 6 calendarios secundarios, espejo, sonidos de ambiente, notas de voz, teleprompter, jardín de concentración, códigos QR, Vista rápida, fijar/anotar capturas, imágenes en el portapapeles, avisos WinRT, cronómetro de llamadas, brillo DDC/CI, mezclador por programa y widgets fijos en el escritorio.
+- **Buscador y Plataforma Abierta:** calculadora Pro sin internet, conversor de monedas, fragmentos, emojis `:`, panel `Tab`, marcadores, Voidtools Everything (`WM_COPYDATA`), traductor rápido opt-in (`tr`), Live Activities opt-in (OBS, Steam, qBittorrent, agentes IA interactivos), API abierta HTTP v1 local (`127.0.0.1`), comandos script locales, tarjetas declarativas Bloom Cards y galería Comunidad sin conexión.
 
-### ⚙️ Ajustes y lo demás
+### 🌍 11 idiomas completos, RTL y soporte táctil 2-en-1
 
-- Ventana de Ajustes nueva, con buscador (Ctrl + F), vista previa y seis temas inspirados en Bolivia.
-- Barras de volumen y brillo nuevas, con el volumen de cada programa. Silenciar ahora silencia de verdad, sin perder el nivel.
-- Bienvenida nueva para quien lo instala por primera vez, con tres estilos para arrancar: Minimalista, Colorido y Completo.
-- Instalador en español, que cierra Bloom antes de actualizar.
-- Aviso cuando hay una versión nueva.
-- Menos consumo: lo que no se ve, no trabaja.
-- Corregido: si no podía saber dónde estás, el clima mostraba el de otra ciudad.
-
-### 📥 Instalar
-
-Descargá el archivo `Bloom-Plus_…_x64-setup.exe` de acá abajo y abrilo. Si ya tenías Bloom, dejá marcada **No desinstalar**: se instala encima y conserva tus ajustes. Si Windows muestra "Windows protegió tu PC", tocá **Más información → Ejecutar de todas formas**: aparece porque el instalador no tiene firma digital paga.
+- **Traducido al 100%** en español, inglés, portugués (Brasil y Portugal), chino simplificado, ruso, alemán, francés, japonés, polaco e italiano (incluyendo bandeja nativa e instalador NSIS multi-idioma).
+- **Preparación completa RTL** (`dir` dinámico y propiedades lógicas CSS) y soporte nativo **táctil, 2-en-1 y lápiz**.

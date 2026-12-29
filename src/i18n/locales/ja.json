@@ -1728,7 +1728,8 @@
     "calendarUrl": "このカレンダーのアドレスは無効です。https://またはwebcal://のリンクを使ってください。",
     "calendarLimit": "このカレンダーは大きすぎるか、リンクが多すぎます。",
     "calendarFormat": "カレンダーを読み込めませんでした。.icsのアドレスか確認してください。",
-    "uipiElevated": "このウィンドウは管理者として実行中のアプリのものなので、Windowsがこの操作をブロックします。"
+    "uipiElevated": "このウィンドウは管理者として実行中のアプリのものなので、Windowsがこの操作をブロックします。",
+    "exists": "同じ名前で別の内容のスクリプトがすでに存在します。"
   },
   "notices": {
     "charger": "充電器の抜き差し",
@@ -2720,6 +2721,223 @@
     "altTab": {
       "label": "開いているウィンドウ",
       "minimized": "最小化"
+    }
+  },
+  "platform6b": {
+    "search": {
+      "script": "ローカルスクリプト",
+      "scriptAsks": "続けて入力: {{what}}",
+      "scriptRunning": "実行中…",
+      "scriptFailed": "エラー {{code}} で終了しました",
+      "translate": "翻訳",
+      "translating": "翻訳中…",
+      "translateTo": "{{language}}へ · {{provider}}",
+      "translateSetup": "設定で翻訳機能の設定を完了してください"
+    },
+    "live": {
+      "list": "ライブアクティビティ",
+      "show_one": "{{count}} 件のライブアクティビティを表示",
+      "show_other": "{{count}} 件のライブアクティビティを表示",
+      "hide": "ライブアクティビティを隠す",
+      "failed": "応答を送信できませんでした",
+      "state": {
+        "live": "配信中",
+        "recording": "録画中",
+        "downloading": "ダウンロード中",
+        "waiting": "応答待ち",
+        "paused": "一時停止",
+        "done": "完了"
+      },
+      "actions": {
+        "allow": "許可",
+        "deny": "拒否",
+        "terminal": "ターミナルで開く"
+      }
+    },
+    "card": {
+      "broken": "このカードは表示できません",
+      "waiting": "「{{id}}」のデータを待機中"
+    },
+    "widgets": {
+      "label": "デスクトップウィジェット",
+      "move": "{{name}} を移動。矢印キーでも動かせます。",
+      "remove": "{{name}} をデスクトップから外す",
+      "card": "カード {{id}}",
+      "kind": {
+        "weather": "天気",
+        "calendar": "カレンダー",
+        "notes": "メモ",
+        "system": "システム"
+      },
+      "addCard": "カード ID",
+      "cardHint": "アプリが送信する ID（例: “render”）",
+      "add": "追加",
+      "clear": "すべて外す",
+      "failed": "デスクトップウィジェットを変更できませんでした。{{error}}",
+      "count_one": "デスクトップに {{count}} 個",
+      "count_other": "デスクトップに {{count}} 個"
+    },
+    "groups": {
+      "live": "ライブアクティビティ",
+      "desktop": "デスクトップ",
+      "open": "オープンプラットフォーム"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "録画や配信中にアイランドへ表示します"
+      },
+      "live-steam": {
+        "title": "Steam ダウンロード",
+        "desc": "ダウンロード中のゲームの進行状況を表示します"
+      },
+      "live-qbit": {
+        "title": "qBittorrent ダウンロード",
+        "desc": "この PC で Web UI が有効になっている必要があります"
+      },
+      "agent-interactive": {
+        "title": "AI エージェントに応答",
+        "desc": "エージェントからの確認をアイランドのボタンで許可または拒否します"
+      },
+      "desktop-widgets": {
+        "title": "デスクトップウィジェット",
+        "desc": "ウィンドウの後ろ、壁紙の上にパネルを固定します"
+      },
+      "search-everything": {
+        "title": "Everything で検索",
+        "desc": "インストール済みなら全ドライブのファイルを高速検索します"
+      },
+      "search-translate": {
+        "title": "翻訳",
+        "desc": "「tr 英語」と文章を入力。Enter を押したときだけ送信されます"
+      },
+      "search-translate-url": {
+        "title": "翻訳サーバーのアドレス",
+        "desc": "空欄ならこの PC のアドレスを使います"
+      },
+      "search-translate-key": {
+        "title": "翻訳キー",
+        "desc": "この PC 内のみに暗号化なしで保存され、バックアップには含まれません"
+      },
+      "scripts": {
+        "title": "自分のスクリプト",
+        "desc": "フォルダ内の .ps1 / .py / .js / .bat を検出し、選んだときだけ実行します"
+      },
+      "open-api": {
+        "title": "他のアプリからアクティビティを受け取る",
+        "desc": "ローカルアプリが進捗やカードを表示できます。コード実行はできません"
+      },
+      "community-hub": {
+        "title": "コミュニティ",
+        "desc": "Bloom 向けのスタイル・プロファイル・スクリプト集。内蔵済みで通信しません"
+      }
+    },
+    "choices": {
+      "translateOff": "オフ"
+    },
+    "tools": {
+      "everythingMissing": "Everything が起動していないか未インストールです。Bloom 独自の検索を使います。",
+      "urlInvalid": "https アドレス、またはこの PC・ローカルネットワークの http を指定してください。",
+      "keyPlaceholder": "DeepL キー",
+      "openScripts": "フォルダを開く",
+      "scriptsFailed": "フォルダを開けませんでした。{{error}}",
+      "apiAt": "{{address}} で待機中。この PC からのみアクセスできます。",
+      "apiToken": "トークンの場所: {{path}}",
+      "apiStarting": "起動中…",
+      "apiFailed": "起動できませんでした。一度オフにしてから再度オンにしてください。",
+      "rotate": "トークンを変更",
+      "rotated": "トークンを更新しました。古いトークンを使うアプリは再読み込みが必要です。",
+      "rotateFailed": "トークンを変更できませんでした。{{error}}",
+      "docs": "使い方"
+    },
+    "privacy": {
+      "translate": {
+        "title": "翻訳",
+        "text": "選択するまでオフです。翻訳を依頼した文章は指定したサーバー（LibreTranslate / Ollama / DeepL）へ送信されます。"
+      }
+    },
+    "hub": {
+      "browse": "一覧を見る",
+      "close": "閉じる",
+      "kinds": {
+        "look": "スタイル",
+        "profile": "プロファイル",
+        "script": "スクリプト"
+      },
+      "by": "作者: {{author}} · {{license}}",
+      "use": "適用",
+      "addProfile": "追加",
+      "seeCode": "コードを見る",
+      "added": "追加済み",
+      "lookOn": "適用され、マイスタイルに保存されました。Ctrl+Z で戻せます。",
+      "profileAdded": "一般 → 自動プロファイルに追加しました。適用条件をそこで設定できます。",
+      "changes_one": "{{count}} 個の設定を変更",
+      "changes_other": "{{count}} 個の設定を変更",
+      "codeOf": "{{name}} のコード",
+      "warning": "スクリプトはこの PC であなたができる操作をすべて行えます。保存前に全文を確認してください。",
+      "save": "確認しました：保存する",
+      "cancel": "保存しない",
+      "saved": "{{file}} として保存しました。未実行です：検索から呼び出せます。",
+      "savedOff": "{{file}} として保存しました。未実行です。検索で見つけるには「自分のスクリプト」をオンにしてください。",
+      "failed": "保存できませんでした。{{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "塩湖の夜明け",
+          "text": "早朝の淡いピンクを帯びた明るいガラス"
+        },
+        "illimani-dusk": {
+          "name": "イリマニの夕暮れ",
+          "text": "深いプラム色に夕方の雪が映すオレンジ"
+        },
+        "night-terminal": {
+          "name": "ナイトターミナル",
+          "text": "黒と緑、動きのない静かな表示"
+        },
+        "deep-focus": {
+          "name": "ディープフォーカス",
+          "text": "ドックを隠し、点滅やカウントをすべて抑えます"
+        },
+        "on-stage": {
+          "name": "プレゼン用",
+          "text": "発表向け：Bloom を控えめにし画面キャプチャから隠します"
+        },
+        "local-ip": {
+          "name": "ローカル IP をコピー",
+          "text": "ネットワーク上のこの PC のアドレスをコピーします"
+        },
+        "free-space": {
+          "name": "空き容量",
+          "text": "各ドライブの残り容量を表示します"
+        },
+        "one-line": {
+          "name": "コピーした文を 1 行に",
+          "text": "PDF の段落などコピーした文の改行を取り除きます"
+        },
+        "file-hash": {
+          "name": "ファイルの SHA-256",
+          "text": "名前のあとにパスを入力してハッシュをコピーします"
+        }
+      }
+    }
+  },
+  "morph6c": {
+    "island": {
+      "title": "アイランドの形",
+      "notch": "上端に固定",
+      "pill": "フローティング",
+      "corner-wing": "画面の隅",
+      "top-bar": "トップバー",
+      "micro-line": "光のライン",
+      "split-pill": "ツインピル"
+    },
+    "dock": {
+      "split": "カプセル分割",
+      "shelf-3d": "3D シェルフ",
+      "borderless": "背景なし"
+    },
+    "pin": {
+      "add": "デスクトップに固定",
+      "remove": "デスクトップから外す"
     }
   }
 }

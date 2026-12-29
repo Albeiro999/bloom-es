@@ -1762,7 +1762,8 @@
     "calendarUrl": "Ten adres kalendarza jest nieprawidłowy. Użyj linku https:// lub webcal://.",
     "calendarLimit": "Ten kalendarz jest za duży lub ma zbyt wiele linków.",
     "calendarFormat": "Nie udało się odczytać kalendarza. Sprawdź, czy to adres .ics.",
-    "uipiElevated": "To okno należy do aplikacji działającej jako administrator, więc Windows blokuje tę czynność."
+    "uipiElevated": "To okno należy do aplikacji działającej jako administrator, więc Windows blokuje tę czynność.",
+    "exists": "Skrypt o tej nazwie i innej treści już istnieje."
   },
   "notices": {
     "charger": "Podłączenie lub odłączenie ładowarki",
@@ -2770,6 +2771,229 @@
     "altTab": {
       "label": "Otwarte okna",
       "minimized": "Zminimalizowane"
+    }
+  },
+  "platform6b": {
+    "search": {
+      "script": "Skrypt lokalny",
+      "scriptAsks": "Potem wpisz: {{what}}",
+      "scriptRunning": "Uruchamianie…",
+      "scriptFailed": "Zakończono z błędem {{code}}",
+      "translate": "Przetłumacz",
+      "translating": "Tłumaczenie…",
+      "translateTo": "Na {{language}} · {{provider}}",
+      "translateSetup": "Dokończ konfigurację tłumacza w Ustawieniach"
+    },
+    "live": {
+      "list": "Aktywności na żywo",
+      "show_one": "Pokaż {{count}} aktywność na żywo",
+      "show_few": "Pokaż {{count}} aktywności na żywo",
+      "show_many": "Pokaż {{count}} aktywności na żywo",
+      "show_other": "Pokaż {{count}} aktywności na żywo",
+      "hide": "Ukryj aktywności na żywo",
+      "failed": "Nie udało się wysłać odpowiedzi",
+      "state": {
+        "live": "Na żywo",
+        "recording": "Nagrywanie",
+        "downloading": "Pobieranie",
+        "waiting": "Czeka na Ciebie",
+        "paused": "Wstrzymane",
+        "done": "Gotowe"
+      },
+      "actions": {
+        "allow": "Zezwól",
+        "deny": "Odrzuć",
+        "terminal": "W terminalu"
+      }
+    },
+    "card": {
+      "broken": "Nie można wyświetlić tej karty",
+      "waiting": "Oczekiwanie na dane dla „{{id}}”"
+    },
+    "widgets": {
+      "label": "Widżety na pulpicie",
+      "move": "Przesuń {{name}}. Klawisze strzałek też działają.",
+      "remove": "Usuń {{name}} z pulpitu",
+      "card": "Karta {{id}}",
+      "kind": {
+        "weather": "Pogoda",
+        "calendar": "Kalendarz",
+        "notes": "Notatki",
+        "system": "System"
+      },
+      "addCard": "ID karty",
+      "cardHint": "Identyfikator wysłany przez program, np. „render”",
+      "add": "Dodaj",
+      "clear": "Usuń wszystkie",
+      "failed": "Nie udało się zmienić widżetów na pulpicie. {{error}}",
+      "count_one": "{{count}} na pulpicie",
+      "count_few": "{{count}} na pulpicie",
+      "count_many": "{{count}} na pulpicie",
+      "count_other": "{{count}} na pulpicie"
+    },
+    "groups": {
+      "live": "Aktywności na żywo",
+      "desktop": "Pulpit",
+      "open": "Otwarta platforma"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "Pokazuje na Wyspie, gdy nagrywasz lub transmitujesz na żywo"
+      },
+      "live-steam": {
+        "title": "Pobieranie Steam",
+        "desc": "Pokazuje postęp pobieranej gry"
+      },
+      "live-qbit": {
+        "title": "Pobieranie qBittorrent",
+        "desc": "Wymaga włączonego interfejsu webowego na tym komputerze"
+      },
+      "agent-interactive": {
+        "title": "Odpowiadaj agentom AI",
+        "desc": "Przyciski na Wyspie do akceptowania lub odrzucania próśb agenta"
+      },
+      "desktop-widgets": {
+        "title": "Widżety na pulpicie",
+        "desc": "Panele leżące na tapecie, za pozostałymi oknami"
+      },
+      "search-everything": {
+        "title": "Szukaj przez Everything",
+        "desc": "Jeśli jest zainstalowany, znajduje pliki na wszystkich dyskach"
+      },
+      "search-translate": {
+        "title": "Tłumacz",
+        "desc": "Wpisz „tr angielski” i tekst. Wysyła dopiero po naciśnięciu Enter"
+      },
+      "search-translate-url": {
+        "title": "Adres tłumacza",
+        "desc": "Puste używa lokalnego adresu tego komputera"
+      },
+      "search-translate-key": {
+        "title": "Klucz tłumacza",
+        "desc": "Przechowywany tylko na tym PC bez szyfrowania, poza kopiami zapasowymi"
+      },
+      "scripts": {
+        "title": "Własne skrypty",
+        "desc": "Wyszukuje pliki .ps1, .py, .js i .bat w folderze. Uruchamiane tylko po wybraniu"
+      },
+      "open-api": {
+        "title": "Pozwól programom wysyłać aktywności",
+        "desc": "Lokalne programy mogą pokazywać postęp i karty, bez uruchamiania czegokolwiek"
+      },
+      "community-hub": {
+        "title": "Społeczność",
+        "desc": "Wybrane style, profile i skrypty dla Bloom. Wbudowane lokalnie: nic nie pobiera"
+      }
+    },
+    "choices": {
+      "translateOff": "Wył."
+    },
+    "tools": {
+      "everythingMissing": "Everything nie działa lub nie jest zainstalowany. Bloom używa własnej wyszukiwarki.",
+      "urlInvalid": "Użyj adresu https albo http na tym komputerze lub w sieci lokalnej.",
+      "keyPlaceholder": "Klucz DeepL",
+      "openScripts": "Otwórz folder",
+      "scriptsFailed": "Nie udało się otworzyć folderu. {{error}}",
+      "apiAt": "Nasłuchuje na {{address}}. Dostępne tylko z tego komputera.",
+      "apiToken": "Token znajduje się w {{path}}",
+      "apiStarting": "Uruchamianie…",
+      "apiFailed": "Nie udało się uruchomić. Wyłącz i włącz ponownie.",
+      "rotate": "Zmień token",
+      "rotated": "Token zmieniony. Programy korzystające ze starego muszą odczytać nowy.",
+      "rotateFailed": "Nie udało się zmienić tokena. {{error}}",
+      "docs": "Jak używać"
+    },
+    "privacy": {
+      "translate": {
+        "title": "Tłumacz",
+        "text": "Wyłączony, dopóki jakiegoś nie wybierzesz. Wpisany tekst trafia do tego serwera: LibreTranslate lub Ollama pod Twoim adresem, albo DeepL."
+      }
+    },
+    "hub": {
+      "browse": "Przeglądaj",
+      "close": "Zamknij",
+      "kinds": {
+        "look": "Style",
+        "profile": "Profile",
+        "script": "Skrypty"
+      },
+      "by": "Autor: {{author}} · {{license}}",
+      "use": "Użyj",
+      "addProfile": "Dodaj",
+      "seeCode": "Zobacz kod",
+      "added": "Dodano",
+      "lookOn": "Włączony i zapisany w Twoich stylach. Ctrl+Z cofa.",
+      "profileAdded": "Jest w Ogólne → Profile automatyczne. Tam ustaw jego reguły.",
+      "changes_one": "Zmienia {{count}} ustawienie",
+      "changes_few": "Zmienia {{count}} ustawienia",
+      "changes_many": "Zmienia {{count}} ustawień",
+      "changes_other": "Zmienia {{count}} ustawień",
+      "codeOf": "Kod: {{name}}",
+      "warning": "Skrypt może zrobić wszystko to, co Ty na tym komputerze. Przeczytaj go w całości przed zapisaniem.",
+      "save": "Przeczytałem: zapisz",
+      "cancel": "Nie zapisuj",
+      "saved": "Zapisano jako {{file}}. Nie uruchomiono: znajdź go w Wyszukiwarce.",
+      "savedOff": "Zapisano jako {{file}}. Nie uruchomiono. Włącz „Własne skrypty”, aby znaleźć go w Wyszukiwarce.",
+      "failed": "Nie udało się zapisać. {{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "Świt nad solniskiem",
+          "text": "Jasne szkło z różem pierwszej godziny"
+        },
+        "illimani-dusk": {
+          "name": "Zmierzch nad Illimani",
+          "text": "Ciemna śliwka z pomarańczem śniegu o szóstej"
+        },
+        "night-terminal": {
+          "name": "Nocny terminal",
+          "text": "Czerń, zieleń i zero ruchu"
+        },
+        "deep-focus": {
+          "name": "Głębokie skupienie",
+          "text": "Dock się chowa, nic nie miga ani nie odlicza"
+        },
+        "on-stage": {
+          "name": "Na scenie",
+          "text": "Do prezentacji: Bloom poza kadrem i ukryty na nagraniach"
+        },
+        "local-ip": {
+          "name": "Moje lokalne IP",
+          "text": "Kopiuje adres tego komputera w sieci lokalnej"
+        },
+        "free-space": {
+          "name": "Wolne miejsce",
+          "text": "Pokazuje ile miejsca zostało na każdym dysku"
+        },
+        "one-line": {
+          "name": "Skopiowany tekst w jednej linii",
+          "text": "Usuwa podziały wierszy ze skopiowanego tekstu, np. z PDF"
+        },
+        "file-hash": {
+          "name": "SHA-256 pliku",
+          "text": "Wpisz ścieżkę po nazwie, aby skopiować sumę kontrolną"
+        }
+      }
+    }
+  },
+  "morph6c": {
+    "island": {
+      "title": "Kształt Wyspy",
+      "notch": "Przy krawędzi",
+      "pill": "Pływająca",
+      "corner-wing": "W rogu",
+      "top-bar": "Górny pasek",
+      "micro-line": "Linia światła",
+      "split-pill": "Dwie pigułki"
+    },
+    "dock": {
+      "split": "W kapsułach",
+      "shelf-3d": "Półka 3D",
+      "borderless": "Bez tła"
+    },
+    "pin": {
+      "add": "Przypnij do pulpitu",
+      "remove": "Usuń z pulpitu"
     }
   }
 }

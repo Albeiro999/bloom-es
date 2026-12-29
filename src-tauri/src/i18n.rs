@@ -14,12 +14,16 @@ pub struct TrayMessages {
 
 fn catalog(locale: &str) -> Value {
     let source = match locale {
+        "de" => include_str!("../../src/i18n/locales/de.json"),
         "it" => include_str!("../../src/i18n/locales/it.json"),
+        "ja" => include_str!("../../src/i18n/locales/ja.json"),
+        "pl" => include_str!("../../src/i18n/locales/pl.json"),
         "ru" => include_str!("../../src/i18n/locales/ru.json"),
         "fr" => include_str!("../../src/i18n/locales/fr.json"),
         "es" => include_str!("../../src/i18n/locales/es.json"),
         "pt-BR" => include_str!("../../src/i18n/locales/pt-BR.json"),
         "pt-PT" => include_str!("../../src/i18n/locales/pt-PT.json"),
+        "zh-CN" => include_str!("../../src/i18n/locales/zh-CN.json"),
         _ => "{}",
     };
     serde_json::from_str(source).unwrap_or(Value::Null)
@@ -103,7 +107,9 @@ mod tests {
     fn native_catalogs_share_the_frontend_messages() {
         let english: Value =
             serde_json::from_str(include_str!("../../src/i18n/locales/en.json")).unwrap();
-        for locale in ["en", "it", "fr", "es", "pt-BR", "pt-PT", "ru", "unknown"] {
+        for locale in [
+            "en", "de", "it", "ja", "pl", "fr", "es", "pt-BR", "pt-PT", "ru", "zh-CN", "unknown",
+        ] {
             let translated = catalog(locale);
             for key in [
                 "/dock/options/openSettings",

@@ -2370,6 +2370,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `errors.calendarLimit` | This calendar is too large or has too many links. |
 | `errors.calendarFormat` | Could not read that calendar feed. Check that it is an .ics address. |
 | `errors.uipiElevated` | That window belongs to an app running as administrator, so Windows blocks this action. |
+| `errors.exists` | A script with that name and different content already exists. |
 
 ## Notices
 
@@ -3822,3 +3823,338 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | --- | --- |
 | `dock5d.altTab.label` | Open windows |
 | `dock5d.altTab.minimized` | Minimized |
+
+## Platform6b → Search
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.search.script` | Local script |
+| `platform6b.search.scriptAsks` | Then type: {{what}} |
+| `platform6b.search.scriptRunning` | Running… |
+| `platform6b.search.scriptFailed` | It ended with error {{code}} |
+| `platform6b.search.translate` | Translate |
+| `platform6b.search.translating` | Translating… |
+| `platform6b.search.translateTo` | To {{language}} · {{provider}} |
+| `platform6b.search.translateSetup` | Finish setting up the translator in Settings |
+
+## Platform6b → Live
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.live.list` | Live activities |
+| `platform6b.live.show_one` | Show {{count}} live activity |
+| `platform6b.live.show_other` | Show {{count}} live activities |
+| `platform6b.live.hide` | Hide the live activities |
+| `platform6b.live.failed` | Your answer could not be sent |
+
+## Platform6b → Live → State
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.live.state.live` | Live |
+| `platform6b.live.state.recording` | Recording |
+| `platform6b.live.state.downloading` | Downloading |
+| `platform6b.live.state.waiting` | Waiting for you |
+| `platform6b.live.state.paused` | On hold |
+| `platform6b.live.state.done` | Done |
+
+## Platform6b → Live → Actions
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.live.actions.allow` | Allow |
+| `platform6b.live.actions.deny` | Deny |
+| `platform6b.live.actions.terminal` | In the terminal |
+
+## Platform6b → Card
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.card.broken` | This card cannot be shown |
+| `platform6b.card.waiting` | Waiting for data for “{{id}}” |
+
+## Platform6b → Widgets
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.widgets.label` | Desktop widgets |
+| `platform6b.widgets.move` | Move {{name}}. The arrow keys move it too. |
+| `platform6b.widgets.remove` | Remove {{name}} from the desktop |
+| `platform6b.widgets.card` | Card {{id}} |
+| `platform6b.widgets.addCard` | Card id |
+| `platform6b.widgets.cardHint` | The id a program sent it with, such as “render” |
+| `platform6b.widgets.add` | Add |
+| `platform6b.widgets.clear` | Remove them all |
+| `platform6b.widgets.failed` | The desktop widgets could not be changed. {{error}} |
+| `platform6b.widgets.count_one` | {{count}} on the desktop |
+| `platform6b.widgets.count_other` | {{count}} on the desktop |
+
+## Platform6b → Widgets → Kind
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.widgets.kind.weather` | Weather |
+| `platform6b.widgets.kind.calendar` | Calendar |
+| `platform6b.widgets.kind.notes` | Notes |
+| `platform6b.widgets.kind.system` | System |
+
+## Platform6b → Groups
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.groups.live` | Live activities |
+| `platform6b.groups.desktop` | Desktop |
+| `platform6b.groups.open` | Open platform |
+
+## Platform6b → Rows → Live-obs
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.live-obs.title` | OBS Studio |
+| `platform6b.rows.live-obs.desc` | Shows on the Island when you are recording or live |
+
+## Platform6b → Rows → Live-steam
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.live-steam.title` | Steam downloads |
+| `platform6b.rows.live-steam.desc` | Shows the progress of the game being downloaded |
+
+## Platform6b → Rows → Live-qbit
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.live-qbit.title` | qBittorrent downloads |
+| `platform6b.rows.live-qbit.desc` | Needs its web interface turned on in this PC |
+
+## Platform6b → Rows → Agent-interactive
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.agent-interactive.title` | Answer AI agents |
+| `platform6b.rows.agent-interactive.desc` | Buttons on the Island to allow or refuse what an agent asks for |
+
+## Platform6b → Rows → Desktop-widgets
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.desktop-widgets.title` | Desktop widgets |
+| `platform6b.rows.desktop-widgets.desc` | Panels that rest on the wallpaper, behind your windows |
+
+## Platform6b → Rows → Search-everything
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.search-everything.title` | Search with Everything |
+| `platform6b.rows.search-everything.desc` | If you have it installed, finds files on all your drives |
+
+## Platform6b → Rows → Search-translate
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.search-translate.title` | Translator |
+| `platform6b.rows.search-translate.desc` | Type “tr english” and a text. It is only sent when you press Enter |
+
+## Platform6b → Rows → Search-translate-url
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.search-translate-url.title` | Address of the translator |
+| `platform6b.rows.search-translate-url.desc` | Empty, the one of this PC is used |
+
+## Platform6b → Rows → Search-translate-key
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.search-translate-key.title` | Translator key |
+| `platform6b.rows.search-translate-key.desc` | Kept only in this PC, without encryption, and left out of backups |
+
+## Platform6b → Rows → Scripts
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.scripts.title` | Your own scripts |
+| `platform6b.rows.scripts.desc` | Finds the .ps1, .py, .js and .bat files of a folder. They only run when you choose them |
+
+## Platform6b → Rows → Open-api
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.open-api.title` | Let other programs send activities |
+| `platform6b.rows.open-api.desc` | Programs of this PC can show progress and cards. They cannot run anything |
+
+## Platform6b → Rows → Community-hub
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.rows.community-hub.title` | Community |
+| `platform6b.rows.community-hub.desc` | Looks, profiles and scripts chosen for Bloom. They come with it: nothing is downloaded |
+
+## Platform6b → Words
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.words.live-obs` | obs stream streaming record twitch live activities rec |
+| `platform6b.words.live-steam` | steam games download live activities |
+| `platform6b.words.live-qbit` | torrent qbittorrent download live activities |
+| `platform6b.words.agent-interactive` | claude codex approve permission agent ai answer |
+| `platform6b.words.desktop-widgets` | widgets rainmeter wallpaper pin panel cards |
+| `platform6b.words.search-everything` | voidtools everything files drives fast |
+| `platform6b.words.search-translate` | translate language libretranslate deepl ollama |
+| `platform6b.words.search-translate-url` | translate server host libretranslate ollama |
+| `platform6b.words.search-translate-key` | translate api key deepl token |
+| `platform6b.words.scripts` | script commands powershell python raycast bat automation |
+| `platform6b.words.open-api` | api http developer token port webhook json localhost |
+| `platform6b.words.community-hub` | gallery share download themes scripts profiles store hub |
+
+## Platform6b → Choices
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.choices.translateOff` | Off |
+
+## Platform6b → Tools
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.tools.everythingMissing` | Everything is not open or not installed. Bloom keeps using its own search. |
+| `platform6b.tools.urlInvalid` | Use an https address, or an http one of this PC or your network. |
+| `platform6b.tools.keyPlaceholder` | DeepL key |
+| `platform6b.tools.openScripts` | Open folder |
+| `platform6b.tools.scriptsFailed` | The folder could not be opened. {{error}} |
+| `platform6b.tools.apiAt` | Listening on {{address}}. Only this PC can reach it. |
+| `platform6b.tools.apiToken` | The token is in {{path}} |
+| `platform6b.tools.apiStarting` | Starting… |
+| `platform6b.tools.apiFailed` | It could not be started. Turn it off and on again. |
+| `platform6b.tools.rotate` | Change the token |
+| `platform6b.tools.rotated` | Token changed. Programs that used the old one have to read the new one. |
+| `platform6b.tools.rotateFailed` | The token could not be changed. {{error}} |
+| `platform6b.tools.docs` | How to use it |
+
+## Platform6b → Privacy → Translate
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.privacy.translate.title` | Translator |
+| `platform6b.privacy.translate.text` | Off unless you choose one. The text you ask to translate goes to that server: LibreTranslate or Ollama at the address you wrote, or DeepL. |
+
+## Platform6b → Hub
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.browse` | Browse |
+| `platform6b.hub.close` | Close |
+| `platform6b.hub.by` | By {{author}} · {{license}} |
+| `platform6b.hub.use` | Use it |
+| `platform6b.hub.addProfile` | Add |
+| `platform6b.hub.seeCode` | See the code |
+| `platform6b.hub.added` | Added |
+| `platform6b.hub.lookOn` | It is on, and saved with your looks. Ctrl+Z undoes it. |
+| `platform6b.hub.profileAdded` | It is in General → Automatic profiles. Choose there when it is used. |
+| `platform6b.hub.changes_one` | Changes {{count}} setting |
+| `platform6b.hub.changes_other` | Changes {{count}} settings |
+| `platform6b.hub.codeOf` | Code of {{name}} |
+| `platform6b.hub.warning` | A script can do anything you can do on this PC. Read it whole before saving it. |
+| `platform6b.hub.save` | I have read it: save it |
+| `platform6b.hub.cancel` | Do not save |
+| `platform6b.hub.saved` | Saved as {{file}}. It has not been run: look for it in Search. |
+| `platform6b.hub.savedOff` | Saved as {{file}}. It has not been run. To find it in Search, turn on “Your own scripts”. |
+| `platform6b.hub.failed` | It could not be saved. {{error}} |
+
+## Platform6b → Hub → Kinds
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.kinds.look` | Looks |
+| `platform6b.hub.kinds.profile` | Profiles |
+| `platform6b.hub.kinds.script` | Scripts |
+
+## Platform6b → Hub → Items → Salt-dawn
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.salt-dawn.name` | Dawn over the salt flat |
+| `platform6b.hub.items.salt-dawn.text` | Light glass with the pink of the first hour |
+
+## Platform6b → Hub → Items → Illimani-dusk
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.illimani-dusk.name` | Dusk over Illimani |
+| `platform6b.hub.items.illimani-dusk.text` | Dark plum with the orange the snow takes at six |
+
+## Platform6b → Hub → Items → Night-terminal
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.night-terminal.name` | Night terminal |
+| `platform6b.hub.items.night-terminal.text` | Black, green and with nothing that moves |
+
+## Platform6b → Hub → Items → Deep-focus
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.deep-focus.name` | Deep focus |
+| `platform6b.hub.items.deep-focus.text` | The Dock hides, and nothing blinks or counts |
+
+## Platform6b → Hub → Items → On-stage
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.on-stage.name` | On stage |
+| `platform6b.hub.items.on-stage.text` | To present: Bloom out of the way and out of the captures |
+
+## Platform6b → Hub → Items → Local-ip
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.local-ip.name` | My local IP |
+| `platform6b.hub.items.local-ip.text` | Copies the address of this PC on your network |
+
+## Platform6b → Hub → Items → Free-space
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.free-space.name` | Free space |
+| `platform6b.hub.items.free-space.text` | Shows how much is left on each drive |
+
+## Platform6b → Hub → Items → One-line
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.one-line.name` | Copied text on one line |
+| `platform6b.hub.items.one-line.text` | Takes the line breaks out of what you copied, such as a paragraph of a PDF |
+
+## Platform6b → Hub → Items → File-hash
+
+| Reference key | English text |
+| --- | --- |
+| `platform6b.hub.items.file-hash.name` | SHA-256 of a file |
+| `platform6b.hub.items.file-hash.text` | Type the path after its name to copy its hash |
+
+## Morph6c → Island
+
+| Reference key | English text |
+| --- | --- |
+| `morph6c.island.title` | Shape of the Island |
+| `morph6c.island.notch` | Attached |
+| `morph6c.island.pill` | Floating |
+| `morph6c.island.corner-wing` | In a corner |
+| `morph6c.island.top-bar` | Top bar |
+| `morph6c.island.micro-line` | Line of light |
+| `morph6c.island.split-pill` | Two pills |
+
+## Morph6c → Dock
+
+| Reference key | English text |
+| --- | --- |
+| `morph6c.dock.split` | In capsules |
+| `morph6c.dock.shelf-3d` | 3D shelf |
+| `morph6c.dock.borderless` | No background |
+
+## Morph6c → Pin
+
+| Reference key | English text |
+| --- | --- |
+| `morph6c.pin.add` | Pin to the desktop |
+| `morph6c.pin.remove` | Remove from the desktop |

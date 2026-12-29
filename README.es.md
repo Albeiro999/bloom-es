@@ -16,7 +16,7 @@
 
 ### [Probalo en la web, sin instalar nada](https://albeiro999.github.io/bloom-es/)
 
-El Dock, la Isla y los Ajustes de verdad, funcionando en tu navegador.
+El Dock, la Isla y los Ajustes de verdad, funcionando en tu navegador (disponible en [Español](https://albeiro999.github.io/bloom-es/) e [English](https://albeiro999.github.io/bloom-es/en/)).
 
 </div>
 
@@ -32,25 +32,28 @@ Es minimalista a propósito: **las funciones nuevas vienen apagadas** y prendés
 
 Necesitás Windows 10 u 11 de 64 bits. Cuando sale una versión nueva, Bloom te avisa en la Isla.
 
-## 🌸 Cada programa, su propia flor
+## 🌍 Idiomas y accesibilidad
+
+Bloom Plus incluye **11 idiomas completos al 100%**: español, inglés, portugués (Brasil y Portugal), chino simplificado, ruso, alemán, francés, japonés, polaco e italiano — además de soporte completo **RTL** (árabe/hebreo/persa), lector de pantalla Narrador, navegación por teclado (`Win+T` / `Win+B`) y gestos nativos **táctiles, 2-en-1 y lápiz**.
+
+¿Querés pulir un idioma o sumar el tuyo? Mirá [TRANSLATING.md](TRANSLATING.md).
+
+## 🎨 16 estilos completos, Estudio de estilos y 501 flores
 
 <div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/flores.jpg" alt="Íconos de Bloom: cada programa es una flor con sus colores y su símbolo" /></div>
 
-Los íconos estilo Bloom dejan de ser todos iguales: hay **501 flores dibujadas, una para cada programa**, con sus colores y su símbolo. Si el tuyo no está en la lista, Bloom toma los colores de su ícono real. Hay cuatro acabados (color, porcelana, noche y plata) y, con clic derecho en el Dock → **Cambiar flor**, elegís vos el símbolo y el color.
+- **16 estilos en un clic** con el motor **Bloom Look Engine** (color perceptual OKLCH, contraste APCA y 6 ejes independientes): Liquid Glass, Vision Spatial, Fluent 2, OLED Stealth, Swiss Bento, Tactile Ceramic, Warm Paper, Nothing Dot-Matrix, Cyber HUD, Botanical Luxury, Pétalo, Rocío, Telar, Píxel, Calcomanías y Burbuja — más vidrio real DWM en Windows 11, paleta del fondo de pantalla, ciclo solar Circadiano y códigos compartibles `.bloomlook` / Base16.
+- **Flores 2.0:** 501 flores dibujadas con **10 acabados SVG**, formas paramétricas, pétalos vivos, silueta pareja para íconos reales e importador de carpetas enteras de íconos.
 
 ## 🏝️ La Isla
 
 <div align="center"><img src="https://raw.githubusercontent.com/Albeiro999/bloom-es/plus/docs/img/isla.webp" alt="Paneles de la Isla: centro de control, calendario, portapapeles y música" /></div>
 
-- **Centro de control:** volumen y brillo en barras grandes, salida de audio, Wi-Fi, Bluetooth y los botones que elijas (silenciar el micrófono, mantener despierta la PC, modo oscuro de Windows, captura, bloquear…).
-- **Música:** carátula, controles, visualizador y la **letra sincronizada**.
-- **Calendario** con **recordatorios que entienden cómo hablás** ("mañana a las 6 llamar a Ana", "todos los días a las 8 y a las 20 tomar la pastilla"), temporizador y Pomodoro.
-- **Clima** con los Andes de fondo, por horas y por días.
-- **Saludo del día:** la primera vez de cada día que usás la PC, la Isla te muestra el clima y lo que tenés anotado para hoy.
-- **Notas rápidas**, **historial del portapapeles** (ignora lo que copian los gestores de contraseñas) y **estante** para dejar archivos a mano.
-- **Capturas:** al hacer una, la Isla te deja copiar el texto de la imagen, guardarla o arrastrarla a otro programa.
-- **Punto de privacidad:** naranja si algo usa el micrófono, verde si usa la cámara.
-- **Brillo** con el color de tu fondo de pantalla (también Wallpaper Engine) o de la canción, que puede latir con la música.
+- **Formas de la Isla y HUDs 2.0:** mové la Isla (izquierda/centro/derecha) o cambiala a píldora flotante, esquina, barra superior, línea de luz o dos cápsulas — o apagala por completo. Elegí entre 5 formatos de barras de volumen/brillo (incluido integrado en la Isla), 6 visualizadores de audio, 7 caras de reloj y 6 paisajes del clima.
+- **Centro de control Pro:** brillo DDC/CI en monitores externos, mezclador de volumen por app, selector de micrófono, luz nocturna, cuentagotas de pantalla y ocultamiento de salidas de audio basura.
+- **Música, productividad y widgets:** selector de reproductor, temporizador de apagado, saltos Podcast `-10s/+30s`, cuidado OLED, calendarios `.ics` privados cifrados con botón «Unirse», relojes del mundo y 6 calendarios secundarios, espejo, sonidos de ambiente, notas de voz, teleprompter, jardín de concentración, códigos QR, Vista rápida, fijar/anotar capturas, imágenes en el portapapeles, widgets en el escritorio y actividades en vivo opt-in (OBS, Steam, qBittorrent, agentes IA interactivos, API abierta HTTP local y Bloom Cards).
+- **Buscador Pro:** calculadora avanzada sin internet, conversor de monedas, fragmentos (snippets), emojis `:`, panel de acciones `Tab`, marcadores del navegador, Voidtools Everything (`WM_COPYDATA`), traductor rápido opt-in (`tr`) y comandos script locales.
+- **Dock Pro:** flotante, de lado a lado, vertical a izquierda o derecha, cápsulas divididas, repisa 3D o sin fondo OLED; tamaño propio y lupa física real tipo Wave Lens; vistas previas DWM en vivo y Peek; Jump Lists; separadores manuales; nombres/sin agrupar; espacios de trabajo (Workspaces); escritorios virtuales; vuelo al minimizar; cambiador `Alt+Tab` propio; y rincón de reloj/clima/batería al apagar la Isla.
 
 ## 🔎 El Buscador
 

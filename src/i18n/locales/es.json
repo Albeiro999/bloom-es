@@ -1867,7 +1867,8 @@
     "calendarUrl": "Esa dirección de calendario no es válida. Usa un enlace https:// o webcal://.",
     "calendarLimit": "Este calendario es demasiado grande o hay demasiados enlaces.",
     "calendarFormat": "No se pudo leer el calendario. Revisa que sea una dirección .ics.",
-    "uipiElevated": "Esa ventana es de un programa abierto como administrador, así que Windows bloquea esta acción."
+    "uipiElevated": "Esa ventana es de un programa abierto como administrador, así que Windows bloquea esta acción.",
+    "exists": "Ya hay un script con ese nombre y otro contenido."
   },
   "notices": {
     "charger": "Enchufar o desenchufar el cargador",

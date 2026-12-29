@@ -1867,7 +1867,8 @@
     "calendarUrl": "That calendar address is not valid. Use an https:// or webcal:// link.",
     "calendarLimit": "This calendar is too large or has too many links.",
     "calendarFormat": "Could not read that calendar feed. Check that it is an .ics address.",
-    "uipiElevated": "That window belongs to an app running as administrator, so Windows blocks this action."
+    "uipiElevated": "That window belongs to an app running as administrator, so Windows blocks this action.",
+    "exists": "A script with that name and different content already exists."
   },
   "notices": {
     "charger": "Plugging or unplugging the charger",

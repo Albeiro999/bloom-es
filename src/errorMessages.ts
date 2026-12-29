@@ -8,7 +8,8 @@ const KEYS = {
 	ERR_CALENDAR_URL: "errors.calendarUrl",
 	ERR_CALENDAR_LIMIT: "errors.calendarLimit",
 	ERR_CALENDAR_FORMAT: "errors.calendarFormat",
-	ERR_UIPI_ELEVATED: "errors.uipiElevated"
+	ERR_UIPI_ELEVATED: "errors.uipiElevated",
+	ERR_EXISTS: "errors.exists"
 } as const;
 
 export type ErrorCode = keyof typeof KEYS;

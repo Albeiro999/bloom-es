@@ -9,7 +9,9 @@ import { parseTimer } from "../src/search/time";
 const LANGUAGES = ["pt-BR", "pt-PT", "zh-CN", "ru", "de", "fr", "ja", "pl", "it"] as const;
 const english = flatten(en);
 // Other names of each setting, for its search: a language may leave them out.
-const required = [...english.keys()].filter((key) => !/^settings(5b)?\.words\./.test(key));
+const required = [...english.keys()].filter(
+	(key) => !/^(?:settings(?:5b)?|platform6b)\.words\./.test(key)
+);
 
 afterAll(() => switchLocale("en"));
 

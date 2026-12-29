@@ -74,7 +74,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bloom-dock-shape` | `"docked"` / `"floating"` / `"full-width"` | `"docked"` | Attached to the edge, floating a little away from it, or from side to side. |
+| `bloom-dock-shape` | `"docked"` / `"floating"` / `"full-width"` / `"split"` / `"shelf-3d"` / `"borderless"` | `"docked"` | Attached to the edge, floating, side to side, split capsules, 3D glass shelf, or borderless for OLED. |
 | `bloom-dock-radius` | px string `"0"`–`"32"` | `"18"` | How round the corners of the Dock are. |
 | `bloom-dock-side` | `"bottom"` / `"left"` / `"right"` | `"bottom"` | Side of the screen. At the left or the right the Dock is upright. |
 | `bloom-dock-scale` | float string `"0.5"`–`"2"` | `"1"` | Size of the Dock, on top of `bloom-scale`. |
@@ -132,7 +132,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | --- | --- | --- | --- |
 | `bloom-notch-position` | `"left"` / `"center"` / `"right"` | `"center"` | Where on the top edge the Island is. |
 | `bloom-notch-offset-x` | px string `"-400"`–`"400"` | `"0"` | Moves it sideways from there. Negative is to the left. |
-| `bloom-notch-shape` | `"notch"` / `"pill"` | `"notch"` | Attached to the edge, or a pill that floats just below it. |
+| `bloom-notch-shape` | `"notch"` / `"pill"` / `"corner-wing"` / `"top-bar"` / `"micro-line"` / `"split-pill"` | `"notch"` | Attached notch, floating pill, corner wing, full top bar, micro glow line, or split pill. |
 | `bloom-notch-reserve-space` | `"true"` / `"false"` | `"true"` | In `fixed` mode, maximized windows start below the Island. Off, it stays over them. |
 | `bloom-clock-face` | `"classic"` / `"bold"` / `"thin"` / `"flip"` / `"analog"` / `"pixel"` / `"words"` | `"classic"` | How the time is written in the Island. |
 | `bloom-oled-shift` | `"true"` / `"false"` | `"false"` | The Island shifts a pixel every so often, so that nothing is left marked on an OLED screen. |
@@ -140,6 +140,17 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | `bloom-notch-notifications-enabled` | `"true"` / `"false"` | `"false"` | Show the notices of other programs in the Island for a moment. Windows has to allow it: when it does not, Settings leaves this off. Their text is not kept. |
 | `bloom-call-indicator` | `"true"` / `"false"` | `"false"` | Show how long the call in progress has lasted, with a button to mute the microphone. |
 | `bloom-privacy-ignored` | JSON `string[]` of `.exe` names | `"[]"` | Programs whose use of the microphone or the camera is not shown, e.g. `["obs64.exe"]`. |
+| `bloom-live-obs` | `"true"` / `"false"` | `"false"` | Show OBS Studio REC/LIVE status from localhost WebSocket. |
+| `bloom-live-steam` | `"true"` / `"false"` | `"false"` | Show active Steam download progress by reading local `appmanifest_*.acf` files. |
+| `bloom-live-qbit` | `"true"` / `"false"` | `"false"` | Show active qBittorrent transfers from local WebUI (`127.0.0.1:8080`). |
+| `bloom-agent-interactive` | `"true"` / `"false"` | `"false"` | Allow approving or denying Claude Code permission prompts directly from the Island live activity. |
+| `bloom-desktop-widgets` | JSON array | `"[]"` | Pinned desktop widgets (weather, calendar, notes, system, or Bloom Cards), up to 12 placements. |
+| `bloom-open-api-enabled` | `"true"` / `"false"` | `"false"` | Open the local HTTP/JSON v1 Live Activities & Cards server on `127.0.0.1` (token in `api.json`). |
+| `bloom-scripts-enabled` | `"true"` / `"false"` | `"false"` | Scan `%APPDATA%\com.sehaz.bloom\scripts\` for declarative Bloom Script Commands in Search. |
+| `bloom-search-everything` | `"true"` / `"false"` | `"false"` | Query Voidtools Everything via `WM_COPYDATA` when installed, falling back to Bloom's index. |
+| `bloom-search-translate` | `"off"` / `"libretranslate"` / `"deepl"` / `"ollama"` | `"off"` | Quick `tr <lang> <text>` translator provider in Search. Off by default. |
+| `bloom-search-translate-url` | URL string | `""` | Custom endpoint URL for LibreTranslate or Ollama. |
+| `bloom-touch-mode` | `"auto"` / `"on"` / `"off"` | `"auto"` | Touch and 2-in-1 gestures (44 px targets, swipe, 450 ms long press). **auto** = activates on touch/pen input or tablet mode. |
 
 ### Search
 

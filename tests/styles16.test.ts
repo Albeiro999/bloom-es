@@ -27,7 +27,9 @@ describe("the 16 styles", () => {
 		expect(STYLED.length).toBe(16);
 		expect([...STYLED].sort()).toEqual(LOOK_STYLES.filter((style) => style !== "bloom").sort());
 		const sheets = readdirSync(DIR).filter((file) => file.endsWith(".css"));
-		expect(sheets.sort()).toEqual([...STYLED, "look", "iconMask"].map((id) => `${id}.css`).sort());
+		expect(sheets.sort()).toEqual(
+			[...STYLED, "look", "iconMask", "morph"].map((id) => `${id}.css`).sort()
+		);
 	});
 
 	test("their recipes are allowed, travel in a code and come back the same", () => {

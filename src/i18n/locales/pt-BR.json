@@ -1728,7 +1728,8 @@
     "calendarUrl": "Esse endereço de calendário não é válido. Use um link https:// ou webcal://.",
     "calendarLimit": "Este calendário é grande demais ou tem links demais.",
     "calendarFormat": "Não foi possível ler esse calendário. Confira se é um endereço .ics.",
-    "uipiElevated": "Essa janela é de um app aberto como administrador, por isso o Windows bloqueia esta ação."
+    "uipiElevated": "Essa janela é de um app aberto como administrador, por isso o Windows bloqueia esta ação.",
+    "exists": "Já existe um script com esse nome e outro conteúdo."
   },
   "notices": {
     "charger": "Conectar ou desconectar o carregador",
@@ -2720,6 +2721,223 @@
     "altTab": {
       "label": "Janelas abertas",
       "minimized": "Minimizada"
+    }
+  },
+  "platform6b": {
+    "search": {
+      "script": "Script local",
+      "scriptAsks": "Depois digite: {{what}}",
+      "scriptRunning": "Executando…",
+      "scriptFailed": "Terminou com o erro {{code}}",
+      "translate": "Traduzir",
+      "translating": "Traduzindo…",
+      "translateTo": "Para {{language}} · {{provider}}",
+      "translateSetup": "Termine de configurar o tradutor em Configurações"
+    },
+    "live": {
+      "list": "Atividades ao vivo",
+      "show_one": "Mostrar {{count}} atividade ao vivo",
+      "show_other": "Mostrar {{count}} atividades ao vivo",
+      "hide": "Ocultar atividades ao vivo",
+      "failed": "Não foi possível enviar sua resposta",
+      "state": {
+        "live": "Ao vivo",
+        "recording": "Gravando",
+        "downloading": "Baixando",
+        "waiting": "Esperando você",
+        "paused": "Em espera",
+        "done": "Pronto"
+      },
+      "actions": {
+        "allow": "Permitir",
+        "deny": "Negar",
+        "terminal": "No terminal"
+      }
+    },
+    "card": {
+      "broken": "Não é possível mostrar este cartão",
+      "waiting": "Aguardando dados de “{{id}}”"
+    },
+    "widgets": {
+      "label": "Widgets na área de trabalho",
+      "move": "Mover {{name}}. As setas do teclado também movem.",
+      "remove": "Remover {{name}} da área de trabalho",
+      "card": "Cartão {{id}}",
+      "kind": {
+        "weather": "Clima",
+        "calendar": "Calendário",
+        "notes": "Notas",
+        "system": "Sistema"
+      },
+      "addCard": "ID do cartão",
+      "cardHint": "O ID que um programa enviou, como “render”",
+      "add": "Adicionar",
+      "clear": "Remover todos",
+      "failed": "Não foi possível alterar os widgets da área de trabalho. {{error}}",
+      "count_one": "{{count}} na área de trabalho",
+      "count_other": "{{count}} na área de trabalho"
+    },
+    "groups": {
+      "live": "Atividades ao vivo",
+      "desktop": "Área de trabalho",
+      "open": "Plataforma aberta"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "Mostra na Ilha quando você está gravando ou transmitindo ao vivo"
+      },
+      "live-steam": {
+        "title": "Downloads do Steam",
+        "desc": "Mostra o progresso do jogo sendo baixado"
+      },
+      "live-qbit": {
+        "title": "Downloads do qBittorrent",
+        "desc": "Precisa da interface web ativada neste PC"
+      },
+      "agent-interactive": {
+        "title": "Responder agentes de IA",
+        "desc": "Botões na Ilha para permitir ou recusar o que um agente pede"
+      },
+      "desktop-widgets": {
+        "title": "Widgets na área de trabalho",
+        "desc": "Painéis que ficam sobre o papel de parede, atrás das janelas"
+      },
+      "search-everything": {
+        "title": "Buscar com Everything",
+        "desc": "Se estiver instalado, encontra arquivos em todas as unidades"
+      },
+      "search-translate": {
+        "title": "Tradutor",
+        "desc": "Digite “tr inglês” e um texto. Só envia quando você pressiona Enter"
+      },
+      "search-translate-url": {
+        "title": "Endereço do tradutor",
+        "desc": "Vazio, usa o endereço deste PC"
+      },
+      "search-translate-key": {
+        "title": "Chave do tradutor",
+        "desc": "Fica só neste PC, sem criptografia, e fora dos backups"
+      },
+      "scripts": {
+        "title": "Seus próprios scripts",
+        "desc": "Encontra arquivos .ps1, .py, .js e .bat em uma pasta. Só executam quando você escolher"
+      },
+      "open-api": {
+        "title": "Permitir que outros programas enviem atividades",
+        "desc": "Programas deste PC podem mostrar progresso e cartões. Não podem executar nada"
+      },
+      "community-hub": {
+        "title": "Comunidade",
+        "desc": "Estilos, perfis e scripts escolhidos para o Bloom. Já vêm incluídos: nada é baixado"
+      }
+    },
+    "choices": {
+      "translateOff": "Desligado"
+    },
+    "tools": {
+      "everythingMissing": "O Everything não está aberto ou instalado. O Bloom continua usando sua busca própria.",
+      "urlInvalid": "Use um endereço https, ou http deste PC ou da sua rede.",
+      "keyPlaceholder": "Chave do DeepL",
+      "openScripts": "Abrir pasta",
+      "scriptsFailed": "Não foi possível abrir a pasta. {{error}}",
+      "apiAt": "Escutando em {{address}}. Só este PC pode acessar.",
+      "apiToken": "O token está em {{path}}",
+      "apiStarting": "Iniciando…",
+      "apiFailed": "Não foi possível iniciar. Desligue e ligue novamente.",
+      "rotate": "Trocar token",
+      "rotated": "Token trocado. Os programas que usavam o antigo precisam ler o novo.",
+      "rotateFailed": "Não foi possível trocar o token. {{error}}",
+      "docs": "Como usar"
+    },
+    "privacy": {
+      "translate": {
+        "title": "Tradutor",
+        "text": "Desligado até você escolher um. O texto pedido vai para esse servidor: LibreTranslate ou Ollama no endereço informado, ou DeepL."
+      }
+    },
+    "hub": {
+      "browse": "Explorar",
+      "close": "Fechar",
+      "kinds": {
+        "look": "Estilos",
+        "profile": "Perfis",
+        "script": "Scripts"
+      },
+      "by": "Por {{author}} · {{license}}",
+      "use": "Usar",
+      "addProfile": "Adicionar",
+      "seeCode": "Ver código",
+      "added": "Adicionado",
+      "lookOn": "Ativado e salvo nos seus estilos. Ctrl+Z desfaz.",
+      "profileAdded": "Está em Geral → Perfis automáticos. Escolha lá quando usar.",
+      "changes_one": "Altera {{count}} ajuste",
+      "changes_other": "Altera {{count}} ajustes",
+      "codeOf": "Código de {{name}}",
+      "warning": "Um script pode fazer tudo o que você pode fazer neste PC. Leia-o inteiro antes de salvar.",
+      "save": "Li tudo: salvar",
+      "cancel": "Não salvar",
+      "saved": "Salvo como {{file}}. Ainda não foi executado: procure-o na Busca.",
+      "savedOff": "Salvo como {{file}}. Não foi executado. Para achá-lo na Busca, ative “Seus próprios scripts”.",
+      "failed": "Não foi possível salvar. {{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "Amanhecer no salar",
+          "text": "Vidro claro com o rosa da primeira hora"
+        },
+        "illimani-dusk": {
+          "name": "Entardecer no Illimani",
+          "text": "Ameixa escuro com o laranja da neve às seis"
+        },
+        "night-terminal": {
+          "name": "Terminal noturno",
+          "text": "Preto, verde e sem nada em movimento"
+        },
+        "deep-focus": {
+          "name": "Foco profundo",
+          "text": "O Dock se esconde e nada pisca ou conta"
+        },
+        "on-stage": {
+          "name": "Em apresentação",
+          "text": "Para apresentar: Bloom fora do caminho e fora das capturas"
+        },
+        "local-ip": {
+          "name": "Meu IP local",
+          "text": "Copia o endereço deste PC na sua rede"
+        },
+        "free-space": {
+          "name": "Espaço livre",
+          "text": "Mostra quanto resta em cada disco"
+        },
+        "one-line": {
+          "name": "Texto copiado em uma linha",
+          "text": "Remove as quebras de linha do que você copiou, como um parágrafo de PDF"
+        },
+        "file-hash": {
+          "name": "SHA-256 de um arquivo",
+          "text": "Digite o caminho depois do nome para copiar o hash"
+        }
+      }
+    }
+  },
+  "morph6c": {
+    "island": {
+      "title": "Forma da Ilha",
+      "notch": "Presa à borda",
+      "pill": "Flutuante",
+      "corner-wing": "No canto",
+      "top-bar": "Barra superior",
+      "micro-line": "Linha de luz",
+      "split-pill": "Duas pílulas"
+    },
+    "dock": {
+      "split": "Em cápsulas",
+      "shelf-3d": "Prateleira 3D",
+      "borderless": "Sem fundo"
+    },
+    "pin": {
+      "add": "Fixar na área de trabalho",
+      "remove": "Remover da área de trabalho"
     }
   }
 }

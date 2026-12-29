@@ -8,6 +8,7 @@ import {
 	Fingerprint,
 	Hash,
 	KeyRound,
+	Languages,
 	Timer,
 	type LucideIcon
 } from "lucide-react";
@@ -57,6 +58,8 @@ function AnswerArt({ row, locale }: { row: Row; locale: string }) {
 			</span>
 		);
 	}
+	if (action.kind === "translate" || row.id === "translate")
+		return <Languages size={19} strokeWidth={2} />;
 	if (action.kind === "fill") {
 		const Icon = parseTimer(action.text) ? Timer : Bell;
 		return <Icon size={19} strokeWidth={2} />;

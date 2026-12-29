@@ -12,7 +12,10 @@ const reference = flatten(en);
 // Other names of each setting, for its search: a language may leave them out.
 const wanted = new Map(
 	[...reference].filter(
-		([key]) => !key.startsWith("settings.words.") && !key.startsWith("settings5b.words.")
+		([key]) =>
+			!key.startsWith("settings.words.") &&
+			!key.startsWith("settings5b.words.") &&
+			!key.startsWith("platform6b.words.")
 	)
 );
 const errors = validateCatalog(en, en, "en").map((issue) => `en: ${issue}`);

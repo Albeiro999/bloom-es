@@ -1728,7 +1728,8 @@
     "calendarUrl": "日历地址无效。请使用 https:// 或 webcal:// 链接。",
     "calendarLimit": "此日历过大，或链接过多。",
     "calendarFormat": "无法读取该日历订阅。请确认它是 .ics 地址。",
-    "uipiElevated": "该窗口属于以管理员身份运行的应用，Windows 会阻止此操作。"
+    "uipiElevated": "该窗口属于以管理员身份运行的应用，Windows 会阻止此操作。",
+    "exists": "已存在同名但内容不同的脚本。"
   },
   "notices": {
     "charger": "插拔充电器",
@@ -2720,6 +2721,223 @@
     "altTab": {
       "label": "打开的窗口",
       "minimized": "已最小化"
+    }
+  },
+  "platform6b": {
+    "search": {
+      "script": "本地脚本",
+      "scriptAsks": "接着输入：{{what}}",
+      "scriptRunning": "正在运行…",
+      "scriptFailed": "已结束，错误代码 {{code}}",
+      "translate": "翻译",
+      "translating": "正在翻译…",
+      "translateTo": "译为 {{language}} · {{provider}}",
+      "translateSetup": "请在设置中完成翻译器配置"
+    },
+    "live": {
+      "list": "实时活动",
+      "show_one": "显示 {{count}} 项实时活动",
+      "show_other": "显示 {{count}} 项实时活动",
+      "hide": "隐藏实时活动",
+      "failed": "无法发送你的回复",
+      "state": {
+        "live": "直播中",
+        "recording": "录制中",
+        "downloading": "下载中",
+        "waiting": "等待确认",
+        "paused": "已暂停",
+        "done": "已完成"
+      },
+      "actions": {
+        "allow": "允许",
+        "deny": "拒绝",
+        "terminal": "在终端中"
+      }
+    },
+    "card": {
+      "broken": "无法显示此卡片",
+      "waiting": "正在等待“{{id}}”的数据"
+    },
+    "widgets": {
+      "label": "桌面小组件",
+      "move": "移动 {{name}}，也可使用方向键移动。",
+      "remove": "从桌面移除 {{name}}",
+      "card": "卡片 {{id}}",
+      "kind": {
+        "weather": "天气",
+        "calendar": "日历",
+        "notes": "便签",
+        "system": "系统"
+      },
+      "addCard": "卡片 ID",
+      "cardHint": "由程序发送的标识，例如“render”",
+      "add": "添加",
+      "clear": "全部移除",
+      "failed": "无法更改桌面小组件。{{error}}",
+      "count_one": "桌面上有 {{count}} 个",
+      "count_other": "桌面上有 {{count}} 个"
+    },
+    "groups": {
+      "live": "实时活动",
+      "desktop": "桌面",
+      "open": "开放平台"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "录制或直播时在灵动岛显示状态"
+      },
+      "live-steam": {
+        "title": "Steam 下载",
+        "desc": "显示正在下载的游戏进度"
+      },
+      "live-qbit": {
+        "title": "qBittorrent 下载",
+        "desc": "需要在本机开启其 Web 界面"
+      },
+      "agent-interactive": {
+        "title": "响应 AI 代理",
+        "desc": "在灵动岛上直接点击按钮允许或拒绝代理请求"
+      },
+      "desktop-widgets": {
+        "title": "桌面小组件",
+        "desc": "停留在壁纸上、位于窗口后方的面板"
+      },
+      "search-everything": {
+        "title": "使用 Everything 搜索",
+        "desc": "若已安装，可在所有磁盘中快速查找文件"
+      },
+      "search-translate": {
+        "title": "翻译器",
+        "desc": "输入“tr 英语”与文本，仅在按下回车时发送"
+      },
+      "search-translate-url": {
+        "title": "翻译器地址",
+        "desc": "留空时使用本机默认地址"
+      },
+      "search-translate-key": {
+        "title": "翻译器密钥",
+        "desc": "仅保存在本机、未加密，也不会包含在备份中"
+      },
+      "scripts": {
+        "title": "自定义脚本",
+        "desc": "扫描文件夹中的 .ps1、.py、.js 和 .bat 文件，仅在你选择时运行"
+      },
+      "open-api": {
+        "title": "允许其他程序发送活动",
+        "desc": "本机程序可发送进度与卡片，但无法执行任何命令"
+      },
+      "community-hub": {
+        "title": "社区精选",
+        "desc": "为 Bloom 挑选的外观、配置和脚本。已内置，无需联网下载"
+      }
+    },
+    "choices": {
+      "translateOff": "关闭"
+    },
+    "tools": {
+      "everythingMissing": "Everything 未运行或未安装，Bloom 将继续使用自带搜索。",
+      "urlInvalid": "请使用 https 地址，或本机及局域网的 http 地址。",
+      "keyPlaceholder": "DeepL 密钥",
+      "openScripts": "打开文件夹",
+      "scriptsFailed": "无法打开文件夹。{{error}}",
+      "apiAt": "正在监听 {{address}}，仅限本机访问。",
+      "apiToken": "令牌位于 {{path}}",
+      "apiStarting": "正在启动…",
+      "apiFailed": "无法启动，请关闭后再重新开启。",
+      "rotate": "更换令牌",
+      "rotated": "令牌已更换，使用旧令牌的程序需重新读取。",
+      "rotateFailed": "无法更换令牌。{{error}}",
+      "docs": "使用说明"
+    },
+    "privacy": {
+      "translate": {
+        "title": "翻译器",
+        "text": "选择前默认关闭。你要求翻译的文本会发往所选服务器：你填写地址的 LibreTranslate 或 Ollama，或 DeepL。"
+      }
+    },
+    "hub": {
+      "browse": "浏览",
+      "close": "关闭",
+      "kinds": {
+        "look": "外观",
+        "profile": "配置",
+        "script": "脚本"
+      },
+      "by": "作者 {{author}} · {{license}}",
+      "use": "使用",
+      "addProfile": "添加",
+      "seeCode": "查看代码",
+      "added": "已添加",
+      "lookOn": "已启用并保存到你的外观中，按 Ctrl+Z 可撤销。",
+      "profileAdded": "已加入 常规 → 自动配置，请在那里设置触发规则。",
+      "changes_one": "更改 {{count}} 项设置",
+      "changes_other": "更改 {{count}} 项设置",
+      "codeOf": "{{name}} 的代码",
+      "warning": "脚本可执行你在这台电脑上的任何操作，保存前请完整阅读代码。",
+      "save": "我已阅读：保存",
+      "cancel": "不保存",
+      "saved": "已保存为 {{file}}，尚未运行，可在搜索中找到它。",
+      "savedOff": "已保存为 {{file}}，尚未运行。开启“自定义脚本”后即可在搜索中找到。",
+      "failed": "无法保存。{{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "盐沼拂晓",
+          "text": "带着晨曦微粉的通透浅玻璃"
+        },
+        "illimani-dusk": {
+          "name": "伊利马尼暮色",
+          "text": "深梅子色映衬黄昏雪峰的暖橙"
+        },
+        "night-terminal": {
+          "name": "暗夜终端",
+          "text": "纯黑配绿字，静止无动画"
+        },
+        "deep-focus": {
+          "name": "深度专注",
+          "text": "隐藏 Dock，关闭一切闪烁与计时"
+        },
+        "on-stage": {
+          "name": "演示模式",
+          "text": "适合演讲：隐藏 Bloom 并避开屏幕录制"
+        },
+        "local-ip": {
+          "name": "我的局域网 IP",
+          "text": "复制本机在局域网中的地址"
+        },
+        "free-space": {
+          "name": "磁盘剩余空间",
+          "text": "显示每个磁盘的可用容量"
+        },
+        "one-line": {
+          "name": "合并复制文本为一行",
+          "text": "去除复制内容中的换行，适合 PDF 段落"
+        },
+        "file-hash": {
+          "name": "文件 SHA-256",
+          "text": "在名称后输入路径以复制校验值"
+        }
+      }
+    }
+  },
+  "morph6c": {
+    "island": {
+      "title": "灵动岛形态",
+      "notch": "贴边",
+      "pill": "悬浮",
+      "corner-wing": "角落",
+      "top-bar": "顶部栏",
+      "micro-line": "微光细线",
+      "split-pill": "双胶囊"
+    },
+    "dock": {
+      "split": "分胶囊",
+      "shelf-3d": "3D 托架",
+      "borderless": "无背景"
+    },
+    "pin": {
+      "add": "固定到桌面",
+      "remove": "从桌面移除"
     }
   }
 }
