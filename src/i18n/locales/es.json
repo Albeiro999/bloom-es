@@ -2023,5 +2023,81 @@
 			"thisWeek": "Esta semana: {{flowers}}",
 			"empty": "Tus flores aparecerán aquí."
 		}
+	},
+	"lookEngine": {
+		"axis": {
+			"style": "Estilo",
+			"material": "Material",
+			"geometry": "Forma",
+			"palette": "Colores",
+			"font": "Letra",
+			"flowerFinish": "Acabado de las flores",
+			"motion": "Movimiento"
+		},
+		"style": {
+			"bloom": "Bloom",
+			"liquid-glass": "Liquid Glass",
+			"vision-spatial": "Vision Spatial",
+			"fluent-2": "Fluent 2",
+			"oled-stealth": "OLED Stealth",
+			"swiss-bento": "Swiss Bento",
+			"tactile-ceramic": "Tactile Ceramic",
+			"warm-paper": "Warm Paper",
+			"nothing-dot-matrix": "Nothing Dot-Matrix",
+			"cyber-hud": "Cyber HUD",
+			"botanical-luxury": "Botanical Luxury",
+			"petalo": "Pétalo",
+			"pixel": "Píxel",
+			"calcomanias": "Calcomanías",
+			"rocio": "Rocío",
+			"burbuja": "Burbuja",
+			"telar": "Telar"
+		},
+		"material": {
+			"glass": "Vidrio",
+			"liquid": "Vidrio líquido",
+			"frosted": "Vidrio esmerilado",
+			"mica": "Mica",
+			"solid": "Sólido",
+			"ceramic": "Cerámica",
+			"paper": "Papel",
+			"sticker": "Calcomanía",
+			"woven": "Tejido"
+		},
+		"geometry": {
+			"flare": "Colgado del borde",
+			"soft": "Esquinas suaves",
+			"capsule": "Cápsula",
+			"sharp": "Esquinas rectas",
+			"bevel": "Esquinas biseladas",
+			"pixel": "Esquinas escalonadas",
+			"scallop": "Pétalos"
+		},
+		"font": {
+			"bloom": "Bloom (Inter)",
+			"system": "Windows (Segoe UI)",
+			"condensed": "Condensada",
+			"custom": "Otra letra instalada"
+		},
+		"flowerFinish": {
+			"color": "Color",
+			"porcelain": "Porcelana",
+			"night": "Noche",
+			"silver": "Plata"
+		},
+		"motion": {
+			"normal": "Normal",
+			"crisp-apple": "Nítido",
+			"playful-spring": "Elástico",
+			"snappy-pro": "Rápido",
+			"silk-slow": "Sedoso",
+			"zero-motion": "Sin movimiento",
+			"off": "Sin animaciones"
+		},
+		"error": {
+			"format": "Esto no es un estilo de Bloom, o le falta una parte",
+			"version": "Este estilo se hizo con una versión más nueva de Bloom",
+			"value": "Este estilo tiene algo que no está permitido: {{field}}"
+		}
 	}
 }

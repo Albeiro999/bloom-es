@@ -145,16 +145,6 @@ html[data-bloom-anim="pulse"] .edge-surface-anim > span {
 	overflow: visible;
 }
 
-/* A layout-isolated notification for radius-only animation frames. It has no
-   painted area and cannot affect the surface's dimensions or silhouette. */
-.edge-surface-invalidation {
-	position: absolute;
-	width: 0;
-	height: 0;
-	contain: strict;
-	visibility: hidden;
-}
-
 .edge-surface--left::before,
 .edge-surface--right::before {
 	top: 13px;

@@ -2022,5 +2022,81 @@
 			"thisWeek": "This week: {{flowers}}",
 			"empty": "Your flowers will appear here."
 		}
+	},
+	"lookEngine": {
+		"axis": {
+			"style": "Style",
+			"material": "Material",
+			"geometry": "Shape",
+			"palette": "Colors",
+			"font": "Font",
+			"flowerFinish": "Flower finish",
+			"motion": "Motion"
+		},
+		"style": {
+			"bloom": "Bloom",
+			"liquid-glass": "Liquid Glass",
+			"vision-spatial": "Vision Spatial",
+			"fluent-2": "Fluent 2",
+			"oled-stealth": "OLED Stealth",
+			"swiss-bento": "Swiss Bento",
+			"tactile-ceramic": "Tactile Ceramic",
+			"warm-paper": "Warm Paper",
+			"nothing-dot-matrix": "Nothing Dot-Matrix",
+			"cyber-hud": "Cyber HUD",
+			"botanical-luxury": "Botanical Luxury",
+			"petalo": "Petal",
+			"pixel": "Pixel",
+			"calcomanias": "Stickers",
+			"rocio": "Dew",
+			"burbuja": "Bubble",
+			"telar": "Loom"
+		},
+		"material": {
+			"glass": "Glass",
+			"liquid": "Liquid glass",
+			"frosted": "Frosted glass",
+			"mica": "Mica",
+			"solid": "Solid",
+			"ceramic": "Ceramic",
+			"paper": "Paper",
+			"sticker": "Sticker",
+			"woven": "Woven"
+		},
+		"geometry": {
+			"flare": "Hung from the edge",
+			"soft": "Soft corners",
+			"capsule": "Capsule",
+			"sharp": "Sharp corners",
+			"bevel": "Beveled corners",
+			"pixel": "Stepped corners",
+			"scallop": "Petals"
+		},
+		"font": {
+			"bloom": "Bloom (Inter)",
+			"system": "Windows (Segoe UI)",
+			"condensed": "Condensed",
+			"custom": "Another installed font"
+		},
+		"flowerFinish": {
+			"color": "Color",
+			"porcelain": "Porcelain",
+			"night": "Night",
+			"silver": "Silver"
+		},
+		"motion": {
+			"normal": "Normal",
+			"crisp-apple": "Crisp",
+			"playful-spring": "Bouncy",
+			"snappy-pro": "Fast",
+			"silk-slow": "Silky",
+			"zero-motion": "No motion",
+			"off": "No animations"
+		},
+		"error": {
+			"format": "This is not a Bloom look, or part of it is missing",
+			"version": "This look was made with a newer version of Bloom",
+			"value": "This look has something that is not allowed: {{field}}"
+		}
 	}
 }

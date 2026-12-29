@@ -3,6 +3,7 @@ import { useIconColors } from "../bloomIcons/iconColors";
 import type { BloomLook } from "../bloomIcons/match";
 import { PETALS } from "../bloomIcons/petals";
 import type { BloomIconTone } from "../dockIconStyle";
+import { motionReduced } from "../motion";
 import "./BloomBadge.css";
 
 interface BloomBadgeProps {
@@ -61,7 +62,7 @@ export const BloomBadge = memo(function BloomBadge({
 	// next place where the flower looks as it does at rest. They use `rotate`,
 	// which adds to the `transform` they turn with on hover.
 	useEffect(() => {
-		if (!spin || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		if (!spin || motionReduced()) return;
 		const petalNodes = [...badge.current!.querySelectorAll(".bloom-badge-petals")];
 		const turns = petalNodes.map((node) =>
 			node.animate(
@@ -99,6 +100,14 @@ export const BloomBadge = memo(function BloomBadge({
 				} as React.CSSProperties
 			}
 		>
+			{/* The shadow is drawn, not computed: a filter is one more pass of the graphics card
+			    for each flower and frame of the lens. Apart from the flower, which web/flower.ts
+			    draws the same way. The petals turn, and it stays below. */}
+			<svg className="bloom-badge-shadow" viewBox="0 0 100 100" aria-hidden="true">
+				<g transform="translate(0 3.5)">
+					<path className="bloom-badge-petals" d={petals.path} />
+				</g>
+			</svg>
 			<svg viewBox="0 0 100 100" aria-hidden="true">
 				<defs>
 					<linearGradient id={`${id}p`} x1="0.15" y1="0" x2="0.85" y2="1">
