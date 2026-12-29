@@ -54,6 +54,11 @@ const FREE_AFTER: Duration = Duration::from_secs(10 * 60);
 /// How long a search waits for the first read before it answers with what there is.
 const FIRST_WAIT: Duration = Duration::from_millis(250);
 
+/// The folders the user added to the search: a JSON list of paths.
+const EXTRA_ROOTS_KEY: &str = "bloom-search-extra-roots";
+/// How long those folders have to answer.
+const EXTRA_WAIT: Duration = Duration::from_secs(2);
+
 /// How often the first read hands over what it has found.
 const SHARE_EVERY: Duration = Duration::from_millis(50);
 
@@ -188,7 +193,7 @@ fn hotkey_thread(app: &AppHandle, jobs: Receiver<HotkeyJob>, ready: Sender<u32>)
         let _ = ready.send(GetCurrentThreadId());
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             if msg.message == WM_HOTKEY {
-                on_pressed(app);
+                open_search(app);
             } else if msg.message == WAKE {
                 for job in jobs.try_iter() {
                     let answer = register(job.shortcut, &mut registered);
@@ -217,8 +222,8 @@ fn register(
     Ok(())
 }
 
-/// Runs on the hotkey thread.
-fn on_pressed(app: &AppHandle) {
+/// Opens the search, or closes it when it is open: what the shortcut does.
+pub(crate) fn open_search(app: &AppHandle) {
     // A game that owns the screen is minimised by any window that takes the
     // keyboard, and a screen capture needs Bloom out of the way until it ends.
     let game = unsafe { SHQueryUserNotificationState() }
@@ -498,8 +503,43 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
-/// Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, if present.
-fn known_roots() -> Vec<PathBuf> {
+/// The folders the user added, from the setting: whole paths only.
+fn parse_extra_roots(setting: &str) -> Vec<PathBuf> {
+    let paths: Vec<String> = serde_json::from_str(setting).unwrap_or_default();
+    paths
+        .iter()
+        .map(|path| PathBuf::from(path.trim()))
+        .filter(|path| path.is_absolute())
+        .collect()
+}
+
+/// Those of `roots` that are there. Windows takes up to a minute to say that a
+/// network drive is off: the ones that don't answer in time are left out until
+/// the next read.
+fn within_reach(roots: Vec<PathBuf>, wait: Duration) -> Vec<PathBuf> {
+    let asked: Vec<_> = roots
+        .into_iter()
+        .map(|root| {
+            let (answer, is_there) = mpsc::channel();
+            let path = root.clone();
+            std::thread::spawn(move || answer.send(path.is_dir()));
+            (root, is_there)
+        })
+        .collect();
+    let until = Instant::now() + wait;
+    asked
+        .into_iter()
+        .filter(|(_, is_there)| {
+            let left = until.saturating_duration_since(Instant::now());
+            is_there.recv_timeout(left).unwrap_or(false)
+        })
+        .map(|(root, _)| root)
+        .collect()
+}
+
+/// Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, if
+/// present, and the folders the user added.
+fn known_roots(extra: &str) -> Vec<PathBuf> {
     let known = [
         FOLDERID_Desktop,
         FOLDERID_Documents,
@@ -512,6 +552,7 @@ fn known_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = known.iter().filter_map(known_folder).collect();
     roots.extend(cloud.iter().filter_map(std::env::var_os).map(PathBuf::from));
     roots.retain(|root| root.is_dir());
+    roots.extend(within_reach(parse_extra_roots(extra), EXTRA_WAIT));
     outermost(roots)
 }
 
@@ -626,6 +667,8 @@ struct Index {
     /// A read is under way or waiting for the thread to start it.
     reading: bool,
     used_at: Option<Instant>,
+    /// The setting with the user's own folders, as it was for the last read.
+    extra: String,
     /// Whether the thread that keeps this index is running.
     kept: bool,
 }
@@ -638,6 +681,7 @@ impl Index {
             read_at: None,
             reading: false,
             used_at: None,
+            extra: String::new(),
             kept: false,
         }
     }
@@ -660,6 +704,7 @@ fn lock_index() -> MutexGuard<'static, Index> {
 
 /// Marks the index as used, and has it read when it is empty or old.
 fn open_index(app: &AppHandle) -> MutexGuard<'static, Index> {
+    let extra = get_setting_str(app, EXTRA_ROOTS_KEY).unwrap_or_default();
     let mut index = lock_index();
     index.used_at = Some(Instant::now());
     if !index.kept {
@@ -669,7 +714,7 @@ fn open_index(app: &AppHandle) -> MutexGuard<'static, Index> {
             .spawn(move || keep_index(&app))
             .is_ok();
         index.reading = index.kept;
-    } else if !index.reading && index.is_old() {
+    } else if !index.reading && (index.is_old() || index.extra != extra) {
         index.reading = true;
         INDEX_CHANGED.notify_all();
     }
@@ -681,7 +726,8 @@ fn open_index(app: &AppHandle) -> MutexGuard<'static, Index> {
 fn keep_index(app: &AppHandle) {
     let mut first = true;
     loop {
-        let roots = known_roots();
+        let extra = get_setting_str(app, EXTRA_ROOTS_KEY).unwrap_or_default();
+        let roots = known_roots(&extra);
         // From before the read: a change made during it is for the next one.
         let changes = Changes::watch(&roots);
         let mut folders = Vec::new();
@@ -701,6 +747,7 @@ fn keep_index(app: &AppHandle) {
             index.folders = folders;
         }
         index.changes = changes;
+        index.extra = extra;
         index.read_at = Some(Instant::now());
         index.reading = false;
         INDEX_CHANGED.notify_all();
@@ -853,6 +900,31 @@ mod tests {
     fn write(path: PathBuf) {
         std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
         std::fs::write(path, b"a").expect("file");
+    }
+
+    #[test]
+    fn the_users_folders_join_the_search_unless_they_are_out_of_reach() {
+        assert!(parse_extra_roots("").is_empty() && parse_extra_roots("no").is_empty());
+        let parsed = parse_extra_roots(r#"["D:\\", " \\\\nas\\fotos ", "docs", "D:", ""]"#);
+        assert_eq!(
+            parsed,
+            [PathBuf::from(r"D:\"), PathBuf::from(r"\\nas\fotos")]
+        );
+        let here = std::env::temp_dir();
+        let gone = here.join("bloom-no-such-folder");
+        let wait = Duration::from_secs(5);
+        assert_eq!(
+            within_reach(vec![gone, here.clone()], wait),
+            std::slice::from_ref(&here)
+        );
+        // One that has no time to answer doesn't hold up the search.
+        let started = Instant::now();
+        let slow = PathBuf::from(r"\\192.0.2.1\off");
+        assert!(within_reach(vec![slow], Duration::from_millis(50)).is_empty());
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let setting = serde_json::to_string(&[&here]).unwrap();
+        let roots = known_roots(&setting);
+        assert!(roots.iter().any(|root| here.starts_with(root)));
     }
 
     #[test]

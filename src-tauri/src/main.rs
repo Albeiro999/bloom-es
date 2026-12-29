@@ -5,8 +5,10 @@ mod audio_pro;
 mod backup;
 mod battery;
 mod bluetooth;
+mod bookmarks;
 mod buds;
 mod captures;
+mod cli;
 mod clipboard_history;
 mod color_picker;
 mod com;
@@ -34,6 +36,7 @@ mod quick_actions;
 mod services;
 mod settings_window;
 mod shelf;
+mod shelf_actions;
 mod shelf_preview;
 mod startup;
 mod state;
@@ -99,6 +102,9 @@ fn main() {
             return;
         }
         _ => {}
+    }
+    if let Some(code) = cli::run(std::env::args_os().skip(1)) {
+        std::process::exit(code);
     }
     if let Some(dir) = utils::portable_dir() {
         // The interface keeps things of its own (localStorage) with WebView2.
@@ -216,6 +222,10 @@ fn main() {
             shelf_drag_icon,
             shelf_prune,
             shelf_open,
+            shelf_actions::shelf_zip_files,
+            shelf_actions::shelf_convert_image,
+            shelf_actions::shelf_file_hash,
+            shelf_actions::shelf_file_base64,
             get_active_windows,
             get_active_window_hwnd,
             launch_app_as_admin,
@@ -328,6 +338,7 @@ fn main() {
             launcher::search_focus,
             launcher::search_files,
             launcher::reveal_path,
+            bookmarks::get_browser_bookmarks,
             privacy_watch::get_privacy_use,
             quick_actions::get_quick_state,
             quick_actions::set_mic_muted,
@@ -466,6 +477,7 @@ fn main() {
             network::start(app.handle().clone());
             battery::start(app.handle().clone());
             keyboard_layout::start(app.handle().clone());
+            cli::start(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

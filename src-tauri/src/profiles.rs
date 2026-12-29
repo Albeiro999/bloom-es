@@ -9,6 +9,7 @@ use crate::types::AppInfo;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
@@ -25,6 +26,9 @@ const MAX_NAME_CHARS: usize = 40;
 
 /// Whether the worker runs. It ends by itself when profiles are turned off.
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// A profile chosen by hand holds until the rules pick another one than they did
+/// when it was chosen. What they picked then, once the worker looks.
+static HELD: Mutex<Option<Option<String>>> = Mutex::new(None);
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -150,6 +154,7 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-weather-lon",
         "bloom-weather-ip-allowed",
         "bloom-search-snippets",
+        "bloom-search-extra-roots",
     ];
     key.starts_with("bloom-")
         && !key.starts_with("bloom-profile")
@@ -473,15 +478,61 @@ fn program_names(window: isize, pid: u32) -> Vec<String> {
     files.chain(id).collect()
 }
 
+/// Whether what the rules pick now has to wait: they already picked it when the
+/// profile in effect was chosen by hand.
+fn is_held(held: &mut Option<Option<String>>, picked: &str) -> bool {
+    let Some(then) = held else {
+        return false;
+    };
+    let holds = then.get_or_insert_with(|| picked.to_string()) == picked;
+    if !holds {
+        *held = None;
+    }
+    holds
+}
+
+/// The profile called `name`, in any case; "Normal" always exists.
+fn id_by_name(profiles: &[Profile], name: &str) -> Option<String> {
+    let name = name.trim().to_lowercase();
+    profiles
+        .iter()
+        .find(|p| p.name.trim().to_lowercase() == name)
+        .map(|p| p.id.clone())
+        .or_else(|| (name == NORMAL_ID).then(|| NORMAL_ID.into()))
+}
+
+/// Switches to the profile called `name`, and leaves it until the rules pick
+/// another one.
+pub(crate) fn apply_by_name(app: &AppHandle, name: &str) -> Result<(), String> {
+    if !is_on() {
+        return Err("Profiles are off in Settings".into());
+    }
+    let profiles = read_profiles();
+    let next = id_by_name(&profiles, name).ok_or("There is no profile with that name")?;
+    // Held while it changes, so the worker doesn't change it back halfway.
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    let active = setting_string(ACTIVE_KEY).unwrap_or_else(|| NORMAL_ID.into());
+    if next != active {
+        switch(app, profiles, &active, &next)?;
+    }
+    *held = Some(None);
+    Ok(())
+}
+
 /// One check: picks the profile that fits and switches if it differs.
 fn evaluate(
     app: &AppHandle,
     foreground: &[String],
     unmatched_since: &mut Option<Instant>,
 ) -> Result<(), String> {
-    let mut profiles = read_profiles();
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    let profiles = read_profiles();
     let active = setting_string(ACTIVE_KEY).unwrap_or_else(|| NORMAL_ID.into());
     let picked = pick_detail(&profiles, now_minutes(), foreground);
+    if is_held(&mut held, picked.map_or(NORMAL_ID, |(id, _)| id)) {
+        *unmatched_since = None;
+        return Ok(());
+    }
     if picked.map_or(NORMAL_ID, |(id, _)| id) == active {
         *unmatched_since = None;
         return Ok(());
@@ -492,6 +543,15 @@ fn evaluate(
         return Ok(());
     }
     *unmatched_since = None;
+    switch(app, profiles, &active, &next)
+}
+
+fn switch(
+    app: &AppHandle,
+    mut profiles: Vec<Profile>,
+    active: &str,
+    next: &str,
+) -> Result<(), String> {
     if active == NORMAL_ID {
         // Leaving the normal state: remember it as it is now, to come back to.
         let normal = capture(app, NORMAL_ID.into(), "Normal".into());
@@ -546,6 +606,7 @@ fn run_worker(app: &AppHandle) {
             if !is_on() {
                 last_check = None;
                 unmatched_since = None;
+                *HELD.lock().unwrap_or_else(PoisonError::into_inner) = None;
                 if let Err(error) = release_to_normal(&app) {
                     crate::diagnostics::record("profiles_apply_failed", &error);
                 }
@@ -608,6 +669,28 @@ mod tests {
 
     fn at(h: u16, m: u16) -> u16 {
         h * 60 + m
+    }
+
+    #[test]
+    fn a_profile_chosen_by_hand_waits_for_the_rules_to_change() {
+        let mut held = None;
+        assert!(!is_held(&mut held, "work"));
+        held = Some(None);
+        assert!(is_held(&mut held, NORMAL_ID));
+        assert!(is_held(&mut held, NORMAL_ID));
+        // Another rule fits now: back to the rules, for good.
+        assert!(!is_held(&mut held, "work"));
+        assert!(!is_held(&mut held, NORMAL_ID));
+    }
+
+    #[test]
+    fn a_profile_is_found_by_its_name() {
+        let profiles: Vec<Profile> =
+            serde_json::from_str(r#"[{"id": "profile-1", "name": "Modo Cine"}]"#).unwrap();
+        let id = |name| id_by_name(&profiles, name);
+        assert_eq!(id(" modo cine ").as_deref(), Some("profile-1"));
+        assert_eq!(id("Normal").as_deref(), Some(NORMAL_ID));
+        assert_eq!(id("cine"), None);
     }
 
     #[test]

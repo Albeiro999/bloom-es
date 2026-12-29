@@ -6214,10 +6214,14 @@ pub fn trigger_app_scan() {
 /// Filters out shell entries that are not real launchable apps (web links,
 /// documents, protocol handlers, helpers) so the add-app list stays clean.
 fn is_launchable_entry(name: &str, path: &str) -> bool {
-    if name.is_empty() || name == "Unknown" || is_helper_name(name) {
+    if name.is_empty() || name == "Unknown" {
         return false;
     }
     let lower = path.to_lowercase();
+    // A Store app has an id here, and any other program the path of its file.
+    if is_helper(name, lower.ends_with(".exe").then_some((path, ""))) || opens_document(path) {
+        return false;
+    }
     if lower.is_empty() {
         return false;
     }
@@ -6233,15 +6237,54 @@ fn is_launchable_entry(name: &str, path: &str) -> bool {
     true
 }
 
-/// Companion/helper entries nobody pins: uninstallers, installers, help and
-/// documentation, troubleshooters. Matched on whole words only — substring
-/// matching would nuke legit names like "Helper" or "Remover".
+/// Whether an entry is a companion of a program and not one: `opens` is the file
+/// it opens and its arguments, which tell it in any language. Without them there
+/// is only the name to go by, and an "installer" is taken for one that came
+/// along; with them, Visual Studio Installer is the program it is.
+fn is_helper(name: &str, opens: Option<(&str, &str)>) -> bool {
+    is_helper_name(name)
+        || match opens {
+            Some((target, args)) => opens_helper(target, args),
+            None => has_word(name, &["installer", "setup"]),
+        }
+}
+
+/// Help, a licence, a manual or a website.
+fn opens_document(path: &str) -> bool {
+    const DOCUMENTS: &[&str] = &["chm", "txt", "html", "htm", "rtf", "pdf", "url"];
+    let extension = path.trim_matches([' ', '"']).rsplit('.').next();
+    extension.is_some_and(|e| DOCUMENTS.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
+/// Documents and uninstallers (`unins000.exe`, `msiexec /x`).
+fn opens_helper(target: &str, args: &str) -> bool {
+    let file = target.rsplit(['\\', '/']).next().unwrap_or_default();
+    let file = file.to_lowercase();
+    match file.as_str() {
+        "msiexec.exe" => args.to_lowercase().split_whitespace().any(|arg| {
+            let option = arg.trim_start_matches(['/', '-']);
+            option.len() < arg.len() && (option.starts_with('x') || option == "uninstall")
+        }),
+        // What Windows opens help and notes with.
+        "hh.exe" | "notepad.exe" => opens_document(args),
+        _ => (file.starts_with("unins") && file.ends_with(".exe")) || opens_document(target),
+    }
+}
+
+/// Matched on whole words only: substring matching would nuke legit names like
+/// "Helper" or "Remover".
+fn has_word(name: &str, words: &[&str]) -> bool {
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|token| words.contains(&token))
+}
+
+/// Companion/helper entries nobody pins: uninstallers, help and documentation,
+/// troubleshooters.
 fn is_helper_name(name: &str) -> bool {
     const HELPER_WORDS: &[&str] = &[
         "uninstall",
         "uninstaller",
-        "installer",
-        "setup",
         "help",
         "readme",
         "manual",
@@ -6250,13 +6293,7 @@ fn is_helper_name(name: &str) -> bool {
         "troubleshooting",
         "repair",
     ];
-    let lower = name.to_lowercase();
-    if lower.contains("release notes") {
-        return true;
-    }
-    lower
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|token| HELPER_WORDS.contains(&token))
+    name.to_lowercase().contains("release notes") || has_word(name, HELPER_WORDS)
 }
 
 fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32) {
@@ -6273,28 +6310,28 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                 .is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
             {
                 let name = path.file_stem().unwrap().to_string_lossy().to_string();
-                if is_helper_name(&name) || name.starts_with("Install") {
-                    continue;
-                }
-
                 // Keep the .lnk itself: its args identify PWAs and arguments must be
                 // passed through when launching. The resolved target is stored as the
                 // executable name so pinned entries still match running windows.
                 let path_str = path.to_string_lossy().to_string();
-                let executable =
-                    crate::utils::resolve_shortcut(&path_str).and_then(|(target, _args)| {
-                        let file = std::path::Path::new(&target)
-                            .file_name()
-                            .and_then(|n| n.to_str())?
-                            .to_string();
-                        // UWP shortcuts launch explorer.exe with a shell:AppsFolder argument;
-                        // storing that would wrongly match File Explorer windows.
-                        if file.eq_ignore_ascii_case("explorer.exe") {
-                            None
-                        } else {
-                            Some(file)
-                        }
-                    });
+                let opens = crate::utils::resolve_shortcut(&path_str);
+                let known = opens.as_ref().map(|(target, args)| (&**target, &**args));
+                if is_helper(&name, known) || name.starts_with("Install") {
+                    continue;
+                }
+                let executable = opens.and_then(|(target, _args)| {
+                    let file = std::path::Path::new(&target)
+                        .file_name()
+                        .and_then(|n| n.to_str())?
+                        .to_string();
+                    // UWP shortcuts launch explorer.exe with a shell:AppsFolder argument;
+                    // storing that would wrongly match File Explorer windows.
+                    if file.eq_ignore_ascii_case("explorer.exe") {
+                        None
+                    } else {
+                        Some(file)
+                    }
+                });
 
                 if !apps.iter().any(|a| a.name == name || a.path == path_str) {
                     apps.push(AppInfo {
@@ -6312,7 +6349,7 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                 // and reads its icon from the IconFile it names.
                 let name = path.file_stem().unwrap().to_string_lossy().to_string();
                 let path_str = path.to_string_lossy().to_string();
-                if !is_helper_name(&name)
+                if !is_helper(&name, None)
                     && !apps.iter().any(|a| a.name == name || a.path == path_str)
                 {
                     apps.push(AppInfo {
@@ -6335,11 +6372,19 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
 /// Meet come preinstalled like this). Website links inside an app's own folder
 /// ("Node.js website", "Git FAQs") are its documentation and stay out, as do
 /// the same sites' entries in the apps list, which only carry the address.
+/// Steam's games are the exception: it writes theirs in a folder of its own.
 fn is_web_app_shortcut(path: &std::path::Path, depth: i32) -> bool {
-    depth == 0
-        && path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+        && (depth == 0 || std::fs::read(path).is_ok_and(|contents| opens_steam_game(&contents)))
+}
+
+/// Whether a `.url` file opens a game: `URL=steam://rungameid/620`.
+fn opens_steam_game(contents: &[u8]) -> bool {
+    let contents = String::from_utf8_lossy(contents).to_lowercase();
+    contents
+        .lines()
+        .any(|line| line.trim().starts_with("url=steam://rungameid/"))
 }
 
 pub fn sync_overlays(app: &AppHandle) {
@@ -8224,6 +8269,77 @@ mod tests {
             1
         ));
         assert!(!is_web_app_shortcut(&programs.join("Discord.lnk"), 0));
+    }
+
+    #[test]
+    fn lists_steam_games_from_their_own_folder() {
+        let steam = std::env::temp_dir().join(format!("bloom-steam-{}", std::process::id()));
+        std::fs::create_dir_all(&steam).unwrap();
+        let shortcut = |name: &str, address: &str| {
+            let path = steam.join(name);
+            let contents = format!("[InternetShortcut]\r\nIconIndex=0\r\nURL={address}\r\n");
+            std::fs::write(&path, contents).unwrap();
+            is_web_app_shortcut(&path, 1)
+        };
+        assert!(shortcut("Portal 2.url", "steam://rungameid/620"));
+        assert!(!shortcut("Support.url", "https://help.steampowered.com/"));
+        assert!(!shortcut("Store.url", "steam://store/620"));
+        assert!(!shortcut("Portal 2.txt", "steam://rungameid/620"));
+        std::fs::remove_dir_all(&steam).unwrap();
+    }
+
+    #[test]
+    fn companions_are_told_by_what_they_open_in_any_language() {
+        use super::is_helper;
+        fn opens(name: &str, target: &str, args: &str) -> bool {
+            is_helper(name, Some((target, args)))
+        }
+        assert!(opens(
+            "Desinstalar GIMP",
+            r"C:\GIMP 2\uninst\unins000.exe",
+            ""
+        ));
+        assert!(opens(
+            "Entfernen",
+            r"C:\Windows\System32\msiexec.exe",
+            "/x {0A1B}"
+        ));
+        assert!(opens(
+            "Quitar",
+            r"C:\Windows\System32\MsiExec.exe",
+            "/X{0A1B}"
+        ));
+        assert!(opens(
+            "Ayuda",
+            r"C:\Windows\hh.exe",
+            r#""C:\App\ayuda.chm""#
+        ));
+        for file in [
+            "Guía.CHM",
+            "Licencia.txt",
+            "Novedades.html",
+            "a.rtf",
+            "b.pdf",
+            "c.url",
+        ] {
+            let path = format!(r"C:\Program Files\App\{file}");
+            assert!(opens("Algo", &path, ""), "{file}");
+        }
+        // By name when there is no other way, or when it says it all.
+        assert!(is_helper("App Setup", None) && is_helper("App Installer", None));
+        assert!(opens("Uninstall App", r"C:\App\remove.exe", ""));
+        // Programs of their own.
+        let installer = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe";
+        assert!(!opens("Visual Studio Installer", installer, ""));
+        assert!(is_launchable_entry("Visual Studio Installer", installer));
+        assert!(!is_launchable_entry("Licencia", r"{6D80}\App\license.txt"));
+        assert!(!opens("Bloc de notas", r"C:\Windows\notepad.exe", ""));
+        assert!(!opens(
+            "Orca",
+            r"C:\Windows\System32\msiexec.exe",
+            "/i {0A1B}"
+        ));
+        assert!(!opens("Unison", r"C:\Unison\unison.exe", ""));
     }
 
     #[test]
