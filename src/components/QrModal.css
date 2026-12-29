@@ -1,0 +1,130 @@
+.qp.qr:focus {
+	outline: none;
+}
+
+.qr-kinds {
+	display: flex;
+	gap: 2px;
+	margin-right: 4px;
+}
+
+.qr-kinds button {
+	padding: 3px 9px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--bloom-text-muted);
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.qr-kinds button:hover,
+.qr-kinds button[aria-pressed="true"] {
+	background: var(--qp-fill-on);
+	color: var(--bloom-text, white);
+}
+
+.qr-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	gap: 12px;
+}
+
+/* Black on white in every theme: many cameras do not read it the other way. */
+.qr-code {
+	flex: none;
+	height: 100%;
+	max-width: 60%;
+	aspect-ratio: 1;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--qp-fill);
+}
+
+.qr-code img {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.qr-code p {
+	margin: 0;
+	padding: 0 14px;
+	color: var(--bloom-text-muted);
+	text-align: center;
+}
+
+.qr-side {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.qr-side textarea,
+.qr-side input,
+.qr-side select {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 6px 9px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--qp-fill);
+	color: inherit;
+	font: inherit;
+}
+
+.qr-side textarea {
+	flex: 1;
+	min-height: 0;
+	resize: none;
+	overflow-wrap: anywhere;
+	scrollbar-width: none;
+}
+
+.qr-side ::placeholder {
+	color: var(--bloom-text-muted);
+}
+
+.qr-side option {
+	background: Canvas;
+	color: CanvasText;
+}
+
+.qr-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: auto;
+}
+
+.qr-actions button {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--qp-fill-on);
+	color: inherit;
+	white-space: nowrap;
+}
+
+.qr-actions button:disabled {
+	opacity: 0.5;
+}
+
+.qr-result {
+	min-height: 14px;
+	margin: 0;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	text-align: center;
+}
