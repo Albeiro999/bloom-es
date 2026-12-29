@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useId, useState, type KeyboardEvent } from "react";
 import {
 	Activity,
 	Bell,
@@ -203,7 +203,7 @@ function Notices({ settings }: { settings: Settings }) {
 	);
 }
 
-export function NotchTab({ settings }: { settings: Settings }) {
+export const NotchTab = memo(function NotchTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { notchMode, statusWidgets, enabledPanelCount } = settings;
 	/** The Island's panels, in the order it goes through them. */
@@ -610,4 +610,4 @@ export function NotchTab({ settings }: { settings: Settings }) {
 			</div>
 		</>
 	);
-}
+});

@@ -1,5 +1,5 @@
 import { t, useTranslation, getFormatLocale } from "../i18n";
-import { useEffect, useState, type CSSProperties } from "react";
+import { memo, useEffect, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { m } from "framer-motion";
 import {
@@ -16,6 +16,7 @@ import {
 import { EdgeSurface } from "../components/EdgeSurface";
 import { BrightnessHud, VolumeHud } from "../components/HudCard";
 import { DeviceArt, DeviceArtDefs } from "../devices/DeviceArt";
+import { useSettingBool } from "../hooks/useSettingStore";
 import { glowColor } from "../notchGlow";
 import type { useSettings } from "./useSettings";
 import type { SettingsTab } from "./types";
@@ -24,7 +25,49 @@ import { PreviewDock } from "./PreviewDock";
 import "../App.css";
 import "../Dock.css";
 
-type Settings = ReturnType<typeof useSettings>;
+/** What the scenes are drawn from: anything else may change without them. */
+const DRAWN = [
+	"brightnessEdgeEnabled",
+	"brightnessOverlayEnabled",
+	"brightnessOverlayPosition",
+	"cornersEnabled",
+	"dockActiveStyle",
+	"dockAdaptive",
+	"dockBadges",
+	"dockEnabled",
+	"dockExtrasCustomFolders",
+	"dockExtrasDrives",
+	"dockExtrasFolders",
+	"dockExtrasHiddenDrives",
+	"dockExtrasPosition",
+	"dockExtrasRecycleBin",
+	"dockIconOnly",
+	"dockIconStyle",
+	"dockIconTone",
+	"dockMode",
+	"dockPreviewEnabled",
+	"dockSeparatorEnabled",
+	"dockTaskView",
+	"glowEnabled",
+	"lowBatteryThreshold",
+	"mediaCompactGlowEnabled",
+	"mediaLayout",
+	"mediaVisualizerEnabled",
+	"musicCompactNotch",
+	"musicModeEnabled",
+	"notchGlow",
+	"notchMode",
+	"scale",
+	"showUpdateIndicator",
+	"startIcon",
+	"statusWidgets",
+	"tempUnitFahrenheit",
+	"timeFormat24h",
+	"volumeEdgeEnabled",
+	"volumeOverlayEnabled",
+	"volumeOverlayPosition"
+] as const;
+export type PreviewSettings = Pick<ReturnType<typeof useSettings>, (typeof DRAWN)[number]>;
 type Feature =
 	| "clock"
 	| "battery"
@@ -82,7 +125,7 @@ const BACKDROP_KEY = "settings-preview-backdrop";
 
 interface FeaturePreviewProps {
 	tab: SettingsTab;
-	settings: Settings;
+	settings: PreviewSettings;
 	/** `tab:previewId` of the row that was just touched. */
 	focus: string;
 }
@@ -94,7 +137,7 @@ function NotchPreview({
 	revealed
 }: {
 	feature: Feature;
-	settings: Settings;
+	settings: PreviewSettings;
 	runId: number;
 	revealed: boolean;
 }) {
@@ -105,7 +148,7 @@ function NotchPreview({
 	const isPlayer = feature === "player";
 	const isMusic = feature === "music" || isPlayer;
 	const showsMusic = feature === "music" && settings.musicCompactNotch;
-	const albumArtEnabled = localStorage.getItem("bloom-media-album-art-enabled") !== "false";
+	const albumArtEnabled = useSettingBool("bloom-media-album-art-enabled", true);
 	const glow = settings.glowEnabled
 		? glowColor(settings.notchGlow, { accent: "var(--bloom-accent)", wallpaper: null })
 		: null;
@@ -314,7 +357,7 @@ function NotchPreview({
 const SAMPLE = 64;
 const SAMPLE_APP = { percent: 52, muted: false };
 
-function OverlayPreview({ feature, settings }: { feature: Feature; settings: Settings }) {
+function OverlayPreview({ feature, settings }: { feature: Feature; settings: PreviewSettings }) {
 	useTranslation();
 	const volume = feature === "volume";
 	const [level, setLevel] = useState(volume ? SAMPLE : 78);
@@ -357,8 +400,17 @@ function OverlayPreview({ feature, settings }: { feature: Feature; settings: Set
 	);
 }
 
+const sameScene = (a: FeaturePreviewProps, b: FeaturePreviewProps) =>
+	a.tab === b.tab &&
+	a.focus === b.focus &&
+	DRAWN.every((name) => Object.is(a.settings[name], b.settings[name]));
+
 /** The Island, the Dock or the bars as they look with the current settings. */
-export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
+export const FeaturePreview = memo(function FeaturePreview({
+	tab,
+	settings,
+	focus
+}: FeaturePreviewProps) {
 	useTranslation();
 	const choices = getFEATURES()[tab] ?? [];
 	const [feature, setFeature] = useState(choices[0]?.id);
@@ -459,4 +511,4 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 			</div>
 		</section>
 	);
-}
+}, sameScene);

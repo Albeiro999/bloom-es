@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { memo, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
 	AppWindow,
@@ -438,7 +438,7 @@ function ExtrasOptions({ settings }: { settings: Settings }) {
 	);
 }
 
-export function DockTab({ settings }: { settings: Settings }) {
+export const DockTab = memo(function DockTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { dockEnabled, dockMode, dockIconStyle, dockExtrasPosition } = settings;
 	const isFixed = dockMode === "fixed";
@@ -731,4 +731,4 @@ export function DockTab({ settings }: { settings: Settings }) {
 			)}
 		</>
 	);
-}
+});

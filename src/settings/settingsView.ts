@@ -6,8 +6,6 @@ export interface SettingsView {
 	tab: SettingsTab;
 	/** Only the essential rows. */
 	short: boolean;
-	/** Whether the row is away from its default. */
-	isChanged: (previewId: string) => boolean;
 	reset: (previewId: string) => void;
 }
 

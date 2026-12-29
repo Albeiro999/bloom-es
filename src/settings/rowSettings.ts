@@ -241,6 +241,17 @@ export const ROW_SETTINGS: Record<string, readonly string[]> = {
 	"tools:agent-alerts": ["bloom-agent-alerts-enabled"]
 };
 
+/** The settings that turn on each panel of the Island, which always keeps one. */
+export const PANEL_KEYS = [
+	"bloom-calendar-enabled",
+	"bloom-notch-command-center-enabled",
+	"bloom-notch-devices-enabled",
+	"bloom-notch-notes-enabled",
+	"bloom-notch-clipboard-enabled",
+	"bloom-notch-system-enabled",
+	"bloom-notch-weather-enabled"
+];
+
 /** What the short Settings show; the options inside a row always come with it. */
 export const ESSENTIAL = new Set([
 	"general:language",

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
 	ArrowLeftToLine,
 	ArrowRightToLine,
@@ -18,7 +19,11 @@ const edgeIcon = (side: HudSide) => (side === "left" ? ArrowLeftToLine : ArrowRi
 const edgeDesc = (side: HudSide) =>
 	t(side === "left" ? "settings.overlays.edgeDescLeft" : "settings.overlays.edgeDescRight");
 
-export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
+export const OverlaysTab = memo(function OverlaysTab({
+	settings
+}: {
+	settings: ReturnType<typeof useSettings>;
+}) {
 	useTranslation();
 	const { volumeOverlayEnabled, brightnessOverlayEnabled } = settings;
 	// With both HUDs on one edge and volume able to open from it, the edge is
@@ -162,4 +167,4 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 			</div>
 		</>
 	);
-}
+});

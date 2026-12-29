@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
 	Blend,
 	Contrast,
@@ -45,7 +46,7 @@ interface AppearanceTabProps {
 const SMALLEST = 0.8;
 const BIGGEST = 1.3;
 
-export function AppearanceTab({
+export const AppearanceTab = memo(function AppearanceTab({
 	themeMode,
 	handleThemeModeChange,
 	themeColor,
@@ -265,4 +266,4 @@ export function AppearanceTab({
 			</div>
 		</>
 	);
-}
+});

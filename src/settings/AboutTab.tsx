@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { memo, lazy, Suspense, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -202,7 +202,7 @@ function ReportRow({ version }: { version: string }) {
 	);
 }
 
-export function AboutTab({
+export const AboutTab = memo(function AboutTab({
 	appVersion,
 	exportStatus,
 	importStatus,
@@ -312,4 +312,4 @@ export function AboutTab({
 			</div>
 		</>
 	);
-}
+});

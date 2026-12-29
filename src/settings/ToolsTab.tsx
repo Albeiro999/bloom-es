@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { memo, useContext } from "react";
 import {
 	Archive,
 	BellPlus,
@@ -34,7 +34,11 @@ const ENGINE_NAMES: Record<(typeof SEARCH_ENGINES)[number], string> = {
 };
 
 /** What Bloom does for you, wherever it shows: the search, notes, files and agents. */
-export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
+export const ToolsTab = memo(function ToolsTab({
+	settings
+}: {
+	settings: ReturnType<typeof useSettings>;
+}) {
 	useTranslation();
 	const clash = hotkeyClash(settings.searchHotkey);
 	const view = useContext(SettingsViewContext);
@@ -231,4 +235,4 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 			)}
 		</>
 	);
-}
+});
