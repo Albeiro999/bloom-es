@@ -2403,5 +2403,92 @@
       "maximize": "Maximizar",
       "nextMonitor": "Pasar al otro monitor"
     }
+  },
+  "island5c": {
+    "call": {
+      "withApp": "En llamada: {{app}}",
+      "plain": "En llamada",
+      "pcMic": "Micrófono de la PC",
+      "pcMicOff": "Micrófono de la PC silenciado",
+      "mute": "Silenciar el micrófono de la PC",
+      "unmute": "Activar el micrófono de la PC",
+      "failed": "No se pudo cambiar el micrófono de la PC"
+    },
+    "appNotice": {
+      "title": "Notificación de {{app}}",
+      "open": "Abrir {{app}}",
+      "close": "Descartar la notificación"
+    },
+    "hud": {
+      "volume": "Volumen al {{percent}} %",
+      "brightness": "Brillo al {{percent}} %",
+      "muted": "Silenciado",
+      "mixer": "Abrir el mezclador de volumen"
+    },
+    "shelf": {
+      "look": "Vista rápida de {{name}}"
+    },
+    "look": {
+      "title": "Vista rápida",
+      "close": "Cerrar la vista rápida",
+      "loading": "Abriendo…",
+      "failed": "No se pudo abrir este archivo",
+      "unsupported": "Este tipo de archivo no tiene vista rápida",
+      "open": "Abrir el archivo",
+      "pin": "Fijar en pantalla",
+      "previous": "Página anterior",
+      "next": "Página siguiente",
+      "page": "Página {{page}} de {{total}}",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "zoomReset": "Ajustar a la ventana",
+      "zoom": "{{percent}} %",
+      "entries_one": "{{count}} elemento",
+      "entries_other": "{{count}} elementos",
+      "emptyZip": "Este archivo está vacío"
+    },
+    "annotate": {
+      "title": "Anotar la captura",
+      "close": "Cerrar sin guardar",
+      "tools": "Herramientas",
+      "arrow": "Flecha",
+      "rectangle": "Rectángulo",
+      "text": "Texto",
+      "blur": "Desenfocar",
+      "colors": "Color",
+      "red": "Rojo",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "blue": "Azul",
+      "white": "Blanco",
+      "black": "Negro",
+      "undo": "Deshacer",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "failed": "No se pudo guardar la captura",
+      "loadFailed": "No se pudo abrir la captura",
+      "typeHere": "Escribe y presiona Enter",
+      "canvas": "Captura para dibujar encima"
+    },
+    "capture": {
+      "pin": "Fijar en pantalla",
+      "pinned": "Fijada",
+      "pinFailed": "No se pudo fijar",
+      "annotate": "Anotar"
+    },
+    "clipboard": {
+      "filter": "Mostrar",
+      "all": "Todo",
+      "texts": "Texto",
+      "images": "Imágenes",
+      "pin": "Fijar",
+      "unpin": "Soltar",
+      "image": "Imagen de {{width}} × {{height}}",
+      "copyImage": "Copiar la imagen",
+      "copyFailed": "No se pudo copiar la imagen",
+      "noTexts": "No hay textos copiados",
+      "noImages": "No hay imágenes copiadas",
+      "empty": "Lo que copies aparece aquí"
+    }
   }
 }

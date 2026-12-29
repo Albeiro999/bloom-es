@@ -1,0 +1,141 @@
+/* The screenshot editor, filling the open Island (700 x 392). */
+.ann {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--radius-shell);
+	outline: none;
+	color: var(--bloom-text, white);
+	font-size: 11.5px;
+	font-weight: 500;
+	user-select: none;
+	--ann-fill: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	--ann-fill-hover: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+.ann button {
+	border: 0;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ann button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.ann :is(button, input):focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 2px;
+}
+
+.ann-bar {
+	flex: none;
+	height: 40px;
+	box-sizing: border-box;
+	padding: 0 10px;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	border-bottom: 1px solid var(--bloom-border);
+}
+
+.ann-group {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ann .ann-btn {
+	display: grid;
+	place-items: center;
+	min-width: 28px;
+	height: 28px;
+	border-radius: 9px;
+	background: none;
+	transition: background-color 140ms ease;
+}
+
+.ann .ann-btn:hover:not(:disabled) {
+	background: var(--ann-fill-hover);
+}
+
+.ann .ann-btn[aria-checked="true"] {
+	background: var(--ann-fill-hover);
+	box-shadow: inset 0 0 0 1px var(--bloom-accent);
+}
+
+.ann .ann-color {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1px var(--bloom-border);
+}
+
+.ann .ann-color[aria-checked="true"] {
+	box-shadow: 0 0 0 2px var(--bloom-accent);
+}
+
+.ann .ann-undo {
+	margin-left: auto;
+}
+
+.ann .ann-save {
+	padding: 0 12px;
+	margin-right: -8px;
+	background: var(--ann-fill);
+}
+
+.ann-stage {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	margin: 8px;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	place-items: center;
+}
+
+.ann-stage > canvas {
+	grid-area: 1 / 1;
+	max-width: 100%;
+	max-height: 100%;
+	cursor: crosshair;
+	touch-action: none;
+}
+
+.ann-stage > canvas.is-text {
+	cursor: text;
+}
+
+.ann-stage > p {
+	grid-area: 1 / 1;
+	margin: 0;
+	color: var(--bloom-text-muted);
+}
+
+.ann-stage > .ann-error {
+	align-self: end;
+	z-index: 1;
+	padding: 4px 10px;
+	border-radius: 9px;
+	background: rgba(0, 0, 0, 0.8);
+	color: white;
+}
+
+.ann-input {
+	position: absolute;
+	width: 180px;
+	box-sizing: border-box;
+	padding: 4px 8px;
+	transform: translateY(-50%);
+	border: 1px solid var(--bloom-accent);
+	border-radius: 6px;
+	background: rgba(0, 0, 0, 0.8);
+	color: white;
+	font: inherit;
+}

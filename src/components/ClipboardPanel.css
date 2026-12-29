@@ -1,0 +1,45 @@
+/* In the header, in place of the title. */
+.cbp-filter {
+	flex: 1;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+.cbp-thumb {
+	flex: none;
+	box-sizing: border-box;
+	height: 44px;
+	max-width: 96px;
+	object-fit: cover;
+	border: 1px solid var(--bloom-border);
+	border-radius: 6px;
+}
+
+/* Where "3 min" would be, and as wide, so the text fades at the same place. */
+.cbp-mark {
+	display: flex;
+	justify-content: flex-end;
+	min-width: 34px;
+}
+
+.cbp-mark svg {
+	width: 11px;
+	height: 11px;
+}
+
+/* A text has one button more than it had: it fades sooner. */
+.qp-clip.cbp-text:is(:hover, :focus-within, .is-copied) .qp-clip-text {
+	mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent calc(100% - 42px));
+}
+
+.cbp-copied {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+}
+
+.cbp-copied svg {
+	width: 14px;
+	height: 14px;
+}
