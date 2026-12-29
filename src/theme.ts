@@ -1,142 +1,82 @@
 import { invoke } from "@tauri-apps/api/core";
+import {
+	hexToHsl,
+	hexToRgb,
+	hslToHex,
+	rgba,
+	rgbToHex,
+	rgbToLinear,
+	semanticPalette,
+	type Rgb
+} from "./colorEngine";
 import { listen } from "./tauriEvent";
-import { getBootSettings, subscribeSetting } from "./hooks/settingsBus";
+import { subscribeSetting } from "./hooks/settingsBus";
+import {
+	LOOK_KEYS,
+	hydrateLook,
+	parseAnimated,
+	parseBlur,
+	readRecipe,
+	savedSetting,
+	type ThemeAnimated
+} from "./lookEngine";
+
+export { hexToHsl, type HSL } from "./colorEngine";
+export { parseAnimated, parseBlur, type ThemeAnimated } from "./lookEngine";
 
 let themeRevision = 0;
 
-// Convert a hex color string to rgba with a specified alpha
-function hexToRgba(hex: string, alpha: number): string {
-	hex = hex.replace("#", "");
-	if (hex.length === 3) {
-		hex = hex
-			.split("")
-			.map((char) => char + char)
-			.join("");
-	}
-	const r = parseInt(hex.substring(0, 2), 16) || 0;
-	const g = parseInt(hex.substring(2, 4), 16) || 0;
-	const b = parseInt(hex.substring(4, 6), 16) || 0;
-	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-export interface HSL {
-	h: number;
-	s: number;
-	l: number;
-}
-
-// Convert Hex to HSL
-export function hexToHsl(hex: string): HSL {
-	hex = hex.replace("#", "");
-	if (hex.length === 3) {
-		hex = hex
-			.split("")
-			.map((char) => char + char)
-			.join("");
-	}
-	const r = (parseInt(hex.substring(0, 2), 16) || 0) / 255;
-	const g = (parseInt(hex.substring(2, 4), 16) || 0) / 255;
-	const b = (parseInt(hex.substring(4, 6), 16) || 0) / 255;
-
-	const max = Math.max(r, g, b);
-	const min = Math.min(r, g, b);
-	let h = 0;
-	let s = 0;
-	const l = (max + min) / 2;
-
-	if (max !== min) {
-		const d = max - min;
-		s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-		switch (max) {
-			case r:
-				h = (g - b) / d + (g < b ? 6 : 0);
-				break;
-			case g:
-				h = (b - r) / d + 2;
-				break;
-			case b:
-				h = (r - g) / d + 4;
-				break;
-		}
-		h /= 6;
-	}
-
-	return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
-}
-
-// Convert HSL back to Hex color string
-function hslToHex(h: number, s: number, l: number): string {
-	s /= 100;
-	l /= 100;
-	const c = (1 - Math.abs(2 * l - 1)) * s;
-	const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-	const m = l - c / 2;
-	let r = 0,
-		g = 0,
-		b = 0;
-
-	if (0 <= h && h < 60) {
-		r = c;
-		g = x;
-		b = 0;
-	} else if (60 <= h && h < 120) {
-		r = x;
-		g = c;
-		b = 0;
-	} else if (120 <= h && h < 180) {
-		r = 0;
-		g = c;
-		b = x;
-	} else if (180 <= h && h < 240) {
-		r = 0;
-		g = x;
-		b = c;
-	} else if (240 <= h && h < 300) {
-		r = x;
-		g = 0;
-		b = c;
-	} else if (300 <= h && h < 360) {
-		r = c;
-		g = 0;
-		b = x;
-	}
-
-	const toHex = (val: number) => {
-		const hexVal = Math.round((val + m) * 255).toString(16);
-		return hexVal.length === 1 ? "0" + hexVal : hexVal;
-	};
-
-	return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
 /** Text that reads on a color: white, unless the color is too light for it. */
 export function textOn(hex: string): "#ffffff" | "#1c1c1e" {
-	const full = hex.replace("#", "").replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3");
-	const [r, g, b] = [0, 2, 4].map((i) => {
-		const c = (parseInt(full.slice(i, i + 2), 16) || 0) / 255;
-		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-	});
+	const [r, g, b] = rgbToLinear(hexToRgb(hex));
 	const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 	return 1.05 / (luminance + 0.05) >= 3 ? "#ffffff" : "#1c1c1e";
 }
 
-function setAccent(root: HTMLElement, hex: string) {
-	root.style.setProperty("--bloom-accent", hex);
-	root.style.setProperty("--bloom-on-accent", textOn(hex));
+/** What sets each theme apart. The rest comes out of its two colors. */
+interface Glass {
+	name: "light" | "dark" | "custom" | "adaptive";
+	/** The color of the Island and the Dock, of what opens from them, and of what is opaque. */
+	resting: Rgb;
+	expanded?: Rgb;
+	solid?: Rgb;
+	accent: string;
+	/** Whether it had dark text until now. Unsaid, the one that reads better. */
+	light?: boolean;
+	/** How much the lines, the scroll bar and the second text stand out. */
+	line: number;
+	thumb: number;
+	faint: number;
 }
 
-// Glass blur in px (0-40). Anything unparsable falls back to 20.
-export function parseBlur(raw: string | null): number {
-	const n = parseFloat(raw ?? "");
-	if (Number.isNaN(n)) return 20;
-	return Math.min(40, Math.max(0, n));
-}
-
-export type ThemeAnimated = "off" | "aurora" | "pulse";
-
-// Animated glass background. Anything unknown falls back to "off".
-export function parseAnimated(raw: string | null): ThemeAnimated {
-	return raw === "aurora" || raw === "pulse" ? raw : "off";
+/** Paints a theme: the 28 semantic tokens of colorEngine.ts, and the `--bloom-*` of always. */
+function paint(root: HTMLElement, glass: Glass, opacity: number) {
+	const { surface, ink, light, secondary, tokens } = semanticPalette(
+		glass.solid ?? glass.resting,
+		hexToRgb(glass.accent),
+		glass.light,
+		glass.faint
+	);
+	const resting = glass.solid ? glass.resting : surface;
+	const line = (alpha: number) => rgba(hexToRgb(light ? "#000000" : "#ffffff"), alpha);
+	const variables = {
+		...tokens,
+		"--bloom-bg": rgba(resting, opacity),
+		"--bloom-bg-expanded": rgba(glass.expanded ?? resting, Math.min(1, opacity + 0.12)),
+		"--bloom-bg-solid": rgbToHex(surface),
+		"--bloom-text": rgbToHex(ink),
+		"--bloom-text-muted": secondary,
+		"--bloom-border": line(glass.line),
+		"--bloom-group-bg": line(0.04),
+		"--bloom-accent": glass.accent,
+		"--bloom-on-accent": textOn(glass.accent),
+		"--bloom-scrollbar-thumb": line(glass.thumb)
+	};
+	for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+	for (const name of ["light", "dark", "custom", "adaptive"])
+		root.classList.toggle(`theme-${name}`, name === glass.name);
+	root.classList.toggle("light-mode", light);
+	root.classList.toggle("dark-mode", !light);
 }
 
 const DEFAULT_OPACITY = 0.8;
@@ -153,7 +93,9 @@ export async function applyTheme(
 	saturation?: number,
 	brightness?: number,
 	blur?: number,
-	animated?: ThemeAnimated
+	animated?: ThemeAnimated,
+	/** The color of the glass in `custom`, instead of the one that comes out of `customColor`. */
+	surface?: string
 ) {
 	const revision = ++themeRevision;
 	const root = document.documentElement;
@@ -189,132 +131,68 @@ export async function applyTheme(
 	// the control keeps what they chose.
 	if (mode === "light" && opacity === DEFAULT_OPACITY) opacity = 0.94;
 
-	const op = opacity;
-	const opExpanded = Math.min(1.0, opacity + 0.12);
+	const [s, l] = [saturation, brightness];
+	/** Glass with the hue of a color, as saturated and bright as the settings say. */
+	const tinted = (name: "custom" | "adaptive", accent: string): Glass => ({
+		name,
+		resting: hexToRgb(hslToHex(hexToHsl(accent).h, s * 100, l * 100)),
+		accent,
+		light: l > 0.55,
+		line: 0.12,
+		thumb: 0.15,
+		faint: l > 0.55 ? 0.72 : 0.65
+	});
 
 	if (mode === "light") {
-		root.style.setProperty("--bloom-bg", `rgba(255, 255, 255, ${op})`);
-		root.style.setProperty("--bloom-bg-expanded", `rgba(245, 245, 247, ${opExpanded})`);
-		root.style.setProperty("--bloom-bg-solid", "#f5f5f7");
-		root.style.setProperty("--bloom-text", "#1c1c1e");
-		root.style.setProperty("--bloom-text-muted", "rgba(28, 28, 30, 0.72)");
-		root.style.setProperty("--bloom-border", "rgba(0, 0, 0, 0.12)");
-		root.style.setProperty("--bloom-group-bg", "rgba(0, 0, 0, 0.04)");
-		setAccent(root, "#007aff");
-		root.style.setProperty("--bloom-scrollbar-thumb", "rgba(0, 0, 0, 0.15)");
-		root.classList.add("light-mode");
-		root.classList.remove("dark-mode");
-		root.classList.add("theme-light");
-		root.classList.remove("theme-dark", "theme-custom", "theme-adaptive");
+		paint(
+			root,
+			{
+				name: "light",
+				resting: hexToRgb("#ffffff"),
+				expanded: hexToRgb("#f5f5f7"),
+				solid: hexToRgb("#f5f5f7"),
+				accent: "#007aff",
+				light: true,
+				line: 0.12,
+				thumb: 0.15,
+				faint: 0.72
+			},
+			opacity
+		);
 	} else if (mode === "custom") {
-		const hsl = hexToHsl(customColor);
-		hsl.s = saturation * 100;
-		hsl.l = brightness * 100;
-		const finalBgColor = hslToHex(hsl.h, hsl.s, hsl.l);
-		const isLight = brightness > 0.55;
-
-		root.style.setProperty("--bloom-bg", hexToRgba(finalBgColor, op));
-		root.style.setProperty("--bloom-bg-expanded", hexToRgba(finalBgColor, opExpanded));
-		root.style.setProperty("--bloom-bg-solid", finalBgColor);
-		root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
-		root.style.setProperty(
-			"--bloom-text-muted",
-			isLight ? "rgba(28, 28, 30, 0.72)" : "rgba(255, 255, 255, 0.65)"
+		const glass = tinted("custom", customColor);
+		paint(
+			root,
+			surface ? { ...glass, resting: hexToRgb(surface), light: undefined } : glass,
+			opacity
 		);
-		root.style.setProperty(
-			"--bloom-border",
-			isLight ? "rgba(0, 0, 0, 0.12)" : "rgba(255, 255, 255, 0.12)"
-		);
-		root.style.setProperty(
-			"--bloom-group-bg",
-			isLight ? "rgba(0, 0, 0, 0.04)" : "rgba(255, 255, 255, 0.04)"
-		);
-		setAccent(root, customColor);
-		root.style.setProperty(
-			"--bloom-scrollbar-thumb",
-			isLight ? "rgba(0, 0, 0, 0.15)" : "rgba(255, 255, 255, 0.15)"
-		);
-		root.classList.add("theme-custom");
-		root.classList.remove("theme-light", "theme-dark", "theme-adaptive");
-		if (isLight) {
-			root.classList.add("light-mode");
-			root.classList.remove("dark-mode");
-		} else {
-			root.classList.add("dark-mode");
-			root.classList.remove("light-mode");
-		}
 	} else if (mode === "adaptive") {
 		try {
 			const accentHex = await invoke<string>("get_system_accent_color");
 			if (revision !== themeRevision) return;
-			const hsl = hexToHsl(accentHex);
-			hsl.s = saturation * 100;
-			hsl.l = brightness * 100;
-			const finalBgColor = hslToHex(hsl.h, hsl.s, hsl.l);
-			const isLight = brightness > 0.55;
-
-			root.style.setProperty("--bloom-bg", hexToRgba(finalBgColor, op));
-			root.style.setProperty("--bloom-bg-expanded", hexToRgba(finalBgColor, opExpanded));
-			root.style.setProperty("--bloom-bg-solid", finalBgColor);
-			root.style.setProperty("--bloom-text", isLight ? "#1c1c1e" : "#ffffff");
-			root.style.setProperty(
-				"--bloom-text-muted",
-				isLight ? "rgba(28, 28, 30, 0.72)" : "rgba(255, 255, 255, 0.65)"
-			);
-			root.style.setProperty(
-				"--bloom-border",
-				isLight ? "rgba(0, 0, 0, 0.12)" : "rgba(255, 255, 255, 0.12)"
-			);
-			root.style.setProperty(
-				"--bloom-group-bg",
-				isLight ? "rgba(0, 0, 0, 0.04)" : "rgba(255, 255, 255, 0.04)"
-			);
-			setAccent(root, accentHex);
-			root.style.setProperty(
-				"--bloom-scrollbar-thumb",
-				isLight ? "rgba(0, 0, 0, 0.15)" : "rgba(255, 255, 255, 0.15)"
-			);
-			root.classList.add("theme-adaptive");
-			root.classList.remove("theme-light", "theme-dark", "theme-custom");
-			if (isLight) {
-				root.classList.add("light-mode");
-				root.classList.remove("dark-mode");
-			} else {
-				root.classList.add("dark-mode");
-				root.classList.remove("light-mode");
-			}
+			paint(root, tinted("adaptive", accentHex), opacity);
 		} catch (e) {
 			if (revision !== themeRevision) return;
 			console.error("Failed to apply adaptive theme:", e);
-			applyTheme("dark", customColor, op, saturation, brightness, blur, animated);
+			applyTheme("dark", customColor, opacity, saturation, brightness, blur, animated);
 		}
 	} else {
 		// default/dark
-		root.style.setProperty("--bloom-bg", `rgba(0, 0, 0, ${op})`);
-		root.style.setProperty("--bloom-bg-expanded", `rgba(0, 0, 0, ${opExpanded})`);
-		root.style.setProperty("--bloom-bg-solid", "#000000");
-		root.style.setProperty("--bloom-text", "#ffffff");
-		root.style.setProperty("--bloom-text-muted", "rgba(255, 255, 255, 0.6)");
-		root.style.setProperty("--bloom-border", "rgba(255, 255, 255, 0.1)");
-		root.style.setProperty("--bloom-group-bg", "rgba(255, 255, 255, 0.04)");
-		setAccent(root, "#007aff");
-		root.style.setProperty("--bloom-scrollbar-thumb", "rgba(255, 255, 255, 0.1)");
-		root.classList.add("dark-mode");
-		root.classList.remove("light-mode");
-		root.classList.add("theme-dark");
-		root.classList.remove("theme-light", "theme-custom", "theme-adaptive");
+		paint(
+			root,
+			{
+				name: "dark",
+				resting: hexToRgb("#000000"),
+				accent: "#007aff",
+				light: false,
+				line: 0.1,
+				thumb: 0.1,
+				faint: 0.6
+			},
+			opacity
+		);
 	}
 }
-
-const THEME_DEFAULTS: Record<string, string> = {
-	"bloom-theme-mode": "dark",
-	"bloom-theme-color": "#007aff",
-	"bloom-theme-opacity": "0.8",
-	"bloom-theme-saturation": "0.5",
-	"bloom-theme-brightness": "0.15",
-	"bloom-theme-blur": "20",
-	"bloom-theme-animated": "off"
-};
 
 /** The same Chinese character is drawn another way in Japan: the font goes by the languages of
  * Windows. */
@@ -327,42 +205,32 @@ const CJK_FONTS: Record<string, string> = {
 export function initTheme() {
 	const asian = navigator.languages.find((language) => language.slice(0, 2) in CJK_FONTS) ?? "zh";
 	document.documentElement.style.setProperty("--bloom-cjk", CJK_FONTS[asian.slice(0, 2)]);
-	// Memory first: painting must not depend on a cache write having succeeded
-	// (e.g. localStorage quota).
-	const saved = getBootSettings();
-	const values = Object.fromEntries(
-		Object.entries(THEME_DEFAULTS).map(([key, fallback]) => [
-			key,
-			String(saved?.[key] ?? localStorage.getItem(key) ?? fallback)
-		])
-	);
+	// What was saved, and not what a control says while it is being saved: the backend tells
+	// only after persisting.
+	const values = new Map(LOOK_KEYS.map((key) => [key, savedSetting(key)]));
 	let disposed = false;
-	const applyCurrentTheme = () =>
-		applyTheme(
-			values["bloom-theme-mode"],
-			values["bloom-theme-color"],
-			parseFloat(values["bloom-theme-opacity"]),
-			parseFloat(values["bloom-theme-saturation"]),
-			parseFloat(values["bloom-theme-brightness"]),
-			parseBlur(values["bloom-theme-blur"]),
-			parseAnimated(values["bloom-theme-animated"])
-		);
+	let mode = "";
+	const applyCurrentTheme = () => {
+		const recipe = readRecipe((key) => values.get(key));
+		const { color, opacity, saturation, brightness, blur, animated, surface } = recipe.palette;
+		mode = recipe.palette.mode;
+		hydrateLook(recipe);
+		return applyTheme(mode, color, opacity, saturation, brightness, blur, animated, surface);
+	};
 
 	applyCurrentTheme();
-	// The backend tells only after persisting. Never paint an optimistic
-	// control value or read the previous mirror while its promise resolves.
-	const stops = Object.entries(THEME_DEFAULTS).map(([key, fallback]) =>
+	const stops = LOOK_KEYS.map((key) =>
 		subscribeSetting(key, (value) => {
-			values[key] = String(value ?? fallback);
+			values.set(key, value == null ? null : String(value));
 			applyCurrentTheme();
 		})
 	);
 	const accentPromise = listen<string>("system-accent-changed", () => {
-		if (!disposed && values["bloom-theme-mode"] === "adaptive") applyCurrentTheme();
+		if (!disposed && mode === "adaptive") applyCurrentTheme();
 	});
 
 	const onWindowsMode = () => {
-		if (values["bloom-theme-mode"] === "system") applyCurrentTheme();
+		if (mode === "system") applyCurrentTheme();
 	};
 	LIGHT_WINDOWS.addEventListener?.("change", onWindowsMode);
 
