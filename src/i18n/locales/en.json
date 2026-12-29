@@ -2098,5 +2098,122 @@
 			"version": "This look was made with a newer version of Bloom",
 			"value": "This look has something that is not allowed: {{field}}"
 		}
+	},
+	"surfaces4c": {
+		"hud": {
+			"layout": {
+				"title": "Shape of the bars",
+				"side-reflective": "At the side",
+				"horizontal-pill": "Horizontal capsule",
+				"radial-dial": "Dial",
+				"hairline": "Thin line",
+				"island-unified": "In the Island"
+			},
+			"layoutDesc": {
+				"side-reflective": "Upright bars that come out of the edge of the screen",
+				"horizontal-pill": "A low capsule in the middle, like the one of Windows",
+				"radial-dial": "A thin ring with the number in the center",
+				"hairline": "Only a line at the edge; it grows with the mouse over it",
+				"island-unified": "The Island shows the level, and nothing comes out of the sides"
+			},
+			"meter": {
+				"title": "Style of the level",
+				"fluid": "Smooth",
+				"steps-16": "16 steps",
+				"dot-matrix": "Dots",
+				"thermal": "From cool to hot"
+			},
+			"edge": {
+				"title": "Place of the capsule",
+				"top": "Top",
+				"bottom": "Bottom"
+			}
+		},
+		"system": {
+			"warm": "High",
+			"hot": "Very high",
+			"lastMinute": "{{label}}, last minute",
+			"diskUsed": "{{value}} used"
+		},
+		"visualizer": {
+			"title": "Visualizer",
+			"equalizer-pro": "Equalizer",
+			"liquid-wave": "Liquid wave",
+			"halo-spectrum": "Halo",
+			"spinning-vinyl": "Vinyl",
+			"ambient-pulse": "Soft pulse",
+			"dot-matrix-vu": "Dot meter"
+		},
+		"clock": {
+			"title": "Clock face",
+			"face": {
+				"classic": "Classic",
+				"bold": "Bold",
+				"thin": "Thin",
+				"flip": "Flip",
+				"analog": "With hands",
+				"pixel": "Pixels",
+				"words": "In words"
+			},
+			"hour": {
+				"1": "one",
+				"2": "two",
+				"3": "three",
+				"4": "four",
+				"5": "five",
+				"6": "six",
+				"7": "seven",
+				"8": "eight",
+				"9": "nine",
+				"10": "ten",
+				"11": "eleven",
+				"12": "twelve"
+			},
+			"phrase": {
+				"0": "{{hour}} o'clock",
+				"5": "five past {{hour}}",
+				"10": "ten past {{hour}}",
+				"15": "quarter past {{hour}}",
+				"20": "twenty past {{hour}}",
+				"25": "twenty-five past {{hour}}",
+				"30": "half past {{hour}}",
+				"35": "twenty-five to {{next}}",
+				"40": "twenty to {{next}}",
+				"45": "quarter to {{next}}",
+				"50": "ten to {{next}}",
+				"55": "five to {{next}}"
+			}
+		},
+		"voice": {
+			"title": "Voice note",
+			"record": "Record",
+			"stop": "Stop and save",
+			"discard": "Discard",
+			"again": "Record another",
+			"retry": "Try again",
+			"starting": "Turning on the microphone…",
+			"recording": "Recording",
+			"saving": "Saving…",
+			"saved": "It is on the Shelf, ready to drag",
+			"denied": "Windows isn't letting Bloom use the microphone",
+			"missing": "There is no microphone",
+			"busy": "The microphone could not be turned on. Another app may be using it",
+			"unavailable": "Recording isn't available on this PC",
+			"failed": "The note could not be saved",
+			"elapsed": "Recorded: {{time}}",
+			"hint": "It stays on this PC"
+		},
+		"media": {
+			"sleep": {
+				"title": "Pause the music in…",
+				"track": "End of the song",
+				"cancel": "Cancel the timer",
+				"left": "The music pauses in {{time}}",
+				"atEnd": "The music pauses when this one ends"
+			},
+			"back": "Back 10 seconds",
+			"forward": "Forward 30 seconds",
+			"remaining": "{{time}} left"
+		}
 	}
 }

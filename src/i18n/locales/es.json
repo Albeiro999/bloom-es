@@ -2099,5 +2099,122 @@
 			"version": "Este estilo se hizo con una versión más nueva de Bloom",
 			"value": "Este estilo tiene algo que no está permitido: {{field}}"
 		}
+	},
+	"surfaces4c": {
+		"hud": {
+			"layout": {
+				"title": "Forma de las barras",
+				"side-reflective": "Al costado",
+				"horizontal-pill": "Cápsula horizontal",
+				"radial-dial": "Dial",
+				"hairline": "Línea fina",
+				"island-unified": "En la Isla"
+			},
+			"layoutDesc": {
+				"side-reflective": "Barras verticales que salen del borde de la pantalla",
+				"horizontal-pill": "Una cápsula baja al centro, como la de Windows",
+				"radial-dial": "Un anillo fino con el número en el centro",
+				"hairline": "Solo una línea en el borde; crece al pasar el mouse",
+				"island-unified": "La Isla muestra el nivel y no sale nada por los costados"
+			},
+			"meter": {
+				"title": "Estilo del nivel",
+				"fluid": "Continuo",
+				"steps-16": "16 pasos",
+				"dot-matrix": "Puntos",
+				"thermal": "De frío a caliente"
+			},
+			"edge": {
+				"title": "Lugar de la cápsula",
+				"top": "Arriba",
+				"bottom": "Abajo"
+			}
+		},
+		"system": {
+			"warm": "Alto",
+			"hot": "Muy alto",
+			"lastMinute": "{{label}}, último minuto",
+			"diskUsed": "{{value}} en uso"
+		},
+		"visualizer": {
+			"title": "Visualizador",
+			"equalizer-pro": "Ecualizador",
+			"liquid-wave": "Onda líquida",
+			"halo-spectrum": "Halo",
+			"spinning-vinyl": "Vinilo",
+			"ambient-pulse": "Pulso suave",
+			"dot-matrix-vu": "Medidor de puntos"
+		},
+		"clock": {
+			"title": "Cara del reloj",
+			"face": {
+				"classic": "Clásica",
+				"bold": "Gruesa",
+				"thin": "Fina",
+				"flip": "De aletas",
+				"analog": "Con agujas",
+				"pixel": "De píxeles",
+				"words": "En palabras"
+			},
+			"hour": {
+				"1": "una",
+				"2": "dos",
+				"3": "tres",
+				"4": "cuatro",
+				"5": "cinco",
+				"6": "seis",
+				"7": "siete",
+				"8": "ocho",
+				"9": "nueve",
+				"10": "diez",
+				"11": "once",
+				"12": "doce"
+			},
+			"phrase": {
+				"0": "{{hour}} en punto",
+				"5": "{{hour}} y cinco",
+				"10": "{{hour}} y diez",
+				"15": "{{hour}} y cuarto",
+				"20": "{{hour}} y veinte",
+				"25": "{{hour}} y veinticinco",
+				"30": "{{hour}} y media",
+				"35": "{{next}} menos veinticinco",
+				"40": "{{next}} menos veinte",
+				"45": "{{next}} menos cuarto",
+				"50": "{{next}} menos diez",
+				"55": "{{next}} menos cinco"
+			}
+		},
+		"voice": {
+			"title": "Nota de voz",
+			"record": "Grabar",
+			"stop": "Detener y guardar",
+			"discard": "Descartar",
+			"again": "Grabar otra",
+			"retry": "Reintentar",
+			"starting": "Encendiendo el micrófono…",
+			"recording": "Grabando",
+			"saving": "Guardando…",
+			"saved": "Está en el Estante, lista para arrastrar",
+			"denied": "Windows no deja que Bloom use el micrófono",
+			"missing": "No hay ningún micrófono",
+			"busy": "No se pudo encender el micrófono. Quizás lo usa otro programa",
+			"unavailable": "No se puede grabar en esta PC",
+			"failed": "No se pudo guardar la nota",
+			"elapsed": "Grabado: {{time}}",
+			"hint": "Se queda en esta PC"
+		},
+		"media": {
+			"sleep": {
+				"title": "Pausar la música en…",
+				"track": "Fin de la canción",
+				"cancel": "Cancelar el temporizador",
+				"left": "La música se pausa en {{time}}",
+				"atEnd": "La música se pausa cuando termine esta"
+			},
+			"back": "Retroceder 10 segundos",
+			"forward": "Adelantar 30 segundos",
+			"remaining": "Termina en {{time}}"
+		}
 	}
 }
