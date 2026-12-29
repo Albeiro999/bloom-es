@@ -1,0 +1,64 @@
+.mirror-stage {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--qp-fill);
+}
+
+.mirror-stage video {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scaleX(-1);
+}
+
+.mirror-stage video[hidden] {
+	display: none;
+}
+
+.mirror-message {
+	padding: 8px 16px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	text-align: center;
+	color: var(--bloom-text-muted);
+}
+
+.mirror-message p {
+	margin: 0;
+}
+
+.mirror-retry {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 12px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--qp-fill-on);
+	color: var(--bloom-text, white);
+}
+
+.mirror-select {
+	max-width: 55%;
+	padding: 3px 6px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--qp-fill);
+	color: var(--bloom-text, white);
+	font: inherit;
+}
+
+/* The list opens on the system's own background */
+.mirror-select option {
+	background: Canvas;
+	color: CanvasText;
+}
