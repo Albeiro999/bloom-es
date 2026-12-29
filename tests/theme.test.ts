@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 
 // theme.ts imports modules that read localStorage at load time; bun has none.
 const store = new Map<string, string>();
@@ -18,7 +18,6 @@ Object.assign(globalThis, {
 const variables: Record<string, string> = {};
 const attributes: Record<string, string> = {};
 const classes = new Set<string>();
-const listeners: { event: string; callback: (event: unknown) => void }[] = [];
 let accent: () => Promise<string> = async () => "#0078d4";
 const globals = globalThis as Record<string, unknown>;
 const before = { document: globals.document, window: globals.window };
@@ -37,18 +36,28 @@ Object.assign(globals, {
 		__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
 		__TAURI_INTERNALS__: {
 			transformCallback: (callback: unknown) => callback,
-			invoke: async (command: string, args: { event: string; handler: () => void }) =>
-				command === "get_system_accent_color"
-					? accent()
-					: listeners.push({ event: args.event, callback: args.handler })
+			invoke: async (command: string) => (command === "get_system_accent_color" ? accent() : 1)
 		}
 	}
 });
+// A window has one bus of settings, and in this process another test may have started it.
+const bus = { ...(await import("../src/hooks/settingsBus")) };
+const handlers = new Set<{ key: string; run: (value: unknown) => void }>();
+mock.module("../src/hooks/settingsBus", () => ({
+	...bus,
+	getBootSettings: () => null,
+	subscribeSetting: (key: string, run: (value: unknown) => void) => {
+		const handler = { key, run };
+		handlers.add(handler);
+		return () => void handlers.delete(handler);
+	}
+}));
 const send = (key: string, value: unknown) =>
-	listeners
-		.filter(({ event }) => event === "settings-changed")
-		.forEach(({ callback }) => callback({ payload: { key, value } }));
-afterAll(() => void Object.assign(globals, before));
+	handlers.forEach((handler) => handler.key === key && handler.run(value));
+afterAll(() => {
+	Object.assign(globals, before);
+	mock.module("../src/hooks/settingsBus", () => bus);
+});
 
 const { applyTheme, initTheme, parseBlur, parseAnimated, textOn } = await import("../src/theme");
 const { apcaContrast, hexToRgb } = await import("../src/colorEngine");
