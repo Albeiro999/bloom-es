@@ -53,6 +53,16 @@ pub struct AudioOutput {
     pub is_default: bool,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct AudioInput {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    /// From 0 to 1.
+    pub volume: f32,
+    pub muted: bool,
+}
+
 /// Runs `f` on a blocking thread with COM ready, and leaves the thread as it was.
 pub(crate) async fn with_com<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -145,6 +155,60 @@ pub async fn set_mic_muted(muted: bool) -> Result<(), String> {
     .await
 }
 
+unsafe fn device_name(device: &IMMDevice) -> windows::core::Result<String> {
+    let properties = device.OpenPropertyStore(STGM_READ)?;
+    Ok(properties.GetValue(&PKEY_Device_FriendlyName)?.to_string())
+}
+
+/// The microphones and other inputs that can record now.
+unsafe fn inputs() -> windows::core::Result<Vec<AudioInput>> {
+    let enumerator = device_enumerator()?;
+    let default = default_id(&enumerator, eCapture, eConsole);
+    let devices = enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+    // As with the outputs, one unplugged halfway through is left out.
+    let input = |index: u32| -> windows::core::Result<AudioInput> {
+        let device = devices.Item(index)?;
+        let id = device_id(&device)?;
+        let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+        Ok(AudioInput {
+            is_default: default.as_ref() == Some(&id),
+            name: device_name(&device)?,
+            id,
+            volume: volume.GetMasterVolumeLevelScalar()?,
+            muted: volume.GetMute()?.as_bool(),
+        })
+    };
+    Ok((0..devices.GetCount()?)
+        .filter_map(|index| input(index).ok())
+        .collect())
+}
+
+#[tauri::command]
+pub async fn list_audio_inputs() -> Result<Vec<AudioInput>, String> {
+    with_com(|| unsafe { inputs() }.map_err(|e| e.to_string())).await
+}
+
+/// `volume` from 0 to 1, for the same microphones `set_mic_muted` mutes. A muted
+/// one stays muted: only the user decides to be heard.
+#[tauri::command]
+pub async fn set_mic_volume(volume: f32) -> Result<(), String> {
+    if !volume.is_finite() {
+        return Err("The volume is not a number".into());
+    }
+    with_com(move || unsafe {
+        let microphones = microphones().map_err(|e| e.to_string())?;
+        if microphones.is_empty() {
+            return Err("There is no microphone".into());
+        }
+        for mic in microphones {
+            mic.SetMasterVolumeLevelScalar(volume.clamp(0.0, 1.0), std::ptr::null())
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// The outputs that can play now, named as in Windows' own list.
 unsafe fn outputs() -> windows::core::Result<Vec<AudioOutput>> {
     let enumerator = device_enumerator()?;
@@ -154,12 +218,9 @@ unsafe fn outputs() -> windows::core::Result<Vec<AudioOutput>> {
     let output = |index: u32| -> windows::core::Result<AudioOutput> {
         let device = devices.Item(index)?;
         let id = device_id(&device)?;
-        let name = device
-            .OpenPropertyStore(STGM_READ)?
-            .GetValue(&PKEY_Device_FriendlyName)?;
         Ok(AudioOutput {
             is_default: default.as_ref() == Some(&id),
-            name: name.to_string(),
+            name: device_name(&device)?,
             id,
         })
     };

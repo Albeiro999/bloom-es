@@ -3789,7 +3789,9 @@ unsafe fn friendly_process_name_uncached(path: &str) -> String {
 
 /// Calls `f` for every live audio session on every active render endpoint.
 /// Initializes COM on the calling thread and balances it before returning.
-unsafe fn for_each_audio_session<F: FnMut(&windows::Win32::Media::Audio::IAudioSessionControl2)>(
+pub(crate) unsafe fn for_each_audio_session<
+    F: FnMut(&windows::Win32::Media::Audio::IAudioSessionControl2),
+>(
     mut f: F,
 ) -> Result<(), String> {
     use windows::Win32::Media::Audio::{

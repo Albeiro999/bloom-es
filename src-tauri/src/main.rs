@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod audio_pro;
 mod backup;
 mod battery;
 mod bluetooth;
@@ -9,6 +10,7 @@ mod captures;
 mod clipboard_history;
 mod com;
 mod commands;
+mod ddc;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
@@ -248,6 +250,9 @@ fn main() {
             get_audio_sessions,
             set_app_volume,
             set_app_mute,
+            audio_pro::get_audio_meters,
+            audio_pro::set_app_muted,
+            audio_pro::set_app_audio_output,
             set_volume_mixer_rect,
             clear_volume_mixer_rect,
             save_setting,
@@ -264,6 +269,10 @@ fn main() {
             open_bluetooth_settings,
             open_airplane_mode_settings,
             set_brightness,
+            ddc::get_brightness_capabilities,
+            ddc::set_monitor_brightness,
+            ddc::set_monitor_contrast,
+            ddc::set_monitor_input,
             get_battery_saver_state,
             open_battery_saver_settings,
             battery::get_battery_details,
@@ -312,6 +321,8 @@ fn main() {
             privacy_watch::get_privacy_use,
             quick_actions::get_quick_state,
             quick_actions::set_mic_muted,
+            quick_actions::list_audio_inputs,
+            quick_actions::set_mic_volume,
             quick_actions::set_keep_awake,
             quick_actions::set_windows_dark_mode,
             night_light::set_night_light,
