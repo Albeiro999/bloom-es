@@ -119,14 +119,14 @@
 }
 
 .menu-item kbd {
-	margin-left: auto;
-	padding-left: 18px;
+	margin-inline-start: auto;
+	padding-inline-start: 18px;
 	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
 	font: inherit;
 	font-size: 10.5px;
 }
 
 .menu-item .menu-more {
-	margin-left: auto;
-	margin-right: -3px;
+	margin-inline-start: auto;
+	margin-inline-end: -3px;
 }

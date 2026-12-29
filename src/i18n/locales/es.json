@@ -3140,5 +3140,25 @@
         }
       }
     }
+  },
+  "morph6c": {
+    "island": {
+      "title": "Forma de la Isla",
+      "notch": "Pegada",
+      "pill": "Flotante",
+      "corner-wing": "En una esquina",
+      "top-bar": "Barra superior",
+      "micro-line": "Línea de luz",
+      "split-pill": "Dos píldoras"
+    },
+    "dock": {
+      "split": "En cápsulas",
+      "shelf-3d": "Repisa 3D",
+      "borderless": "Sin fondo"
+    },
+    "pin": {
+      "add": "Fijar en escritorio",
+      "remove": "Quitar del escritorio"
+    }
   }
 }

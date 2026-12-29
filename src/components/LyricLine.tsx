@@ -2,6 +2,7 @@ import { AnimatePresence, m } from "framer-motion";
 import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { useFlag } from "../hooks/useFlag";
 import { useLyrics } from "../hooks/useLyrics";
+import { flow } from "../i18n";
 import { lyricIndex } from "../lyrics";
 import { motionReduced } from "../motion";
 import "./LyricLine.css";
@@ -29,7 +30,7 @@ function Verse({ text, sungMs, lastsMs, isPlaying }: VerseProps) {
 		const hidden = words.scrollWidth - words.parentElement!.clientWidth;
 		if (hidden <= 0 || motionReduced()) return;
 		const animation = words.animate(
-			[{ transform: "none" }, { transform: `translateX(${-hidden - 8}px)` }],
+			[{ transform: "none" }, { transform: `translateX(${(-hidden - 8) * flow()}px)` }],
 			{ delay: lastsMs * 0.18, duration: lastsMs * 0.62, easing: "ease-in-out", fill: "both" }
 		);
 		animation.currentTime = sungMs;

@@ -1,0 +1,27 @@
+/* Languages read from right to left (`dir` of the page, from src/i18n). What goes with the
+   text uses logical properties; what is a place of the screen stays as it is, under
+   dir="ltr". */
+
+/* 1 or -1, for what moves along x: a transform has no logical form. */
+:root,
+[dir="ltr"] {
+	--flow: 1;
+}
+
+[dir="rtl"] {
+	--flow: -1;
+}
+
+/* A chevron or an arrow that says "go on" or "back". */
+[dir="rtl"] .dir-flip {
+	transform: scaleX(-1);
+}
+
+[dir="rtl"] [dir="ltr"] .dir-flip {
+	transform: none;
+}
+
+/* The top row of the Island keeps its places, but what it says is still text. */
+[dir="rtl"] :is(.status-tooltip, .power-pulse-content) {
+	direction: rtl;
+}

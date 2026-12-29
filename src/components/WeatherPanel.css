@@ -24,7 +24,7 @@
 
 .wx-now {
 	position: absolute;
-	left: 14px;
+	inset-inline-start: 14px;
 	top: 9px;
 }
 
@@ -64,7 +64,7 @@
 }
 
 .wx-temperature {
-	margin-left: -2px;
+	margin-inline-start: -2px;
 	font-family: var(--bloom-font, "Segoe UI Variable Display", "Segoe UI", sans-serif);
 	font-size: 48px;
 	font-weight: 300;
@@ -80,8 +80,7 @@
 
 .wx-details {
 	position: absolute;
-	left: 14px;
-	right: 14px;
+	inset-inline: 14px;
 	top: 98px;
 	display: flex;
 	justify-content: space-between;
@@ -90,13 +89,13 @@
 }
 
 .wx-details svg {
-	margin-right: 2px;
+	margin-inline-end: 2px;
 	vertical-align: -1px;
 }
 
 .wx-corner {
 	position: absolute;
-	right: 8px;
+	inset-inline-end: 8px;
 	top: 7px;
 	display: flex;
 	align-items: center;
@@ -139,7 +138,7 @@
 
 .wx-source {
 	position: absolute;
-	right: 10px;
+	inset-inline-end: 10px;
 	bottom: 3px;
 	padding: 1px 4px;
 	border: 0;
@@ -161,7 +160,7 @@
 .wx-hours {
 	flex: none;
 	position: relative;
-	margin-left: -4px;
+	margin-inline-start: -4px;
 }
 
 .wx-hours ol {
@@ -188,13 +187,13 @@
 }
 
 .wx-hours small {
-	margin-left: 1px;
+	margin-inline-start: 1px;
 	font-size: 8px;
 }
 
 .wx-curve {
 	position: absolute;
-	left: 0;
+	inset-inline-start: 0;
 	top: 17px;
 	overflow: visible;
 	fill: none;
@@ -226,12 +225,12 @@
 }
 
 .wx-min {
-	text-align: right;
+	text-align: end;
 	opacity: 0.75;
 }
 
 .wx-max {
-	text-align: right;
+	text-align: end;
 	font-weight: 600;
 }
 
@@ -255,7 +254,7 @@
 	top: -1px;
 	width: 6px;
 	height: 6px;
-	margin-left: -3px;
+	margin-inline-start: -3px;
 	border-radius: 50%;
 	background: #fff;
 	box-shadow: 0 0 0 1.5px rgba(4, 10, 28, 0.55);

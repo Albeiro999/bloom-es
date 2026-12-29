@@ -63,7 +63,7 @@ function Hours({ hours, clock24h }: { hours: HourPoint[]; clock24h: boolean }) {
 	return (
 		<div className="wx-hours">
 			<svg
-				className="wx-curve"
+				className="wx-curve dir-flip"
 				width={CURVE.step * hours.length}
 				height={CURVE.height}
 				aria-hidden="true"
@@ -119,8 +119,13 @@ function Days({ days, now }: { days: DayPoint[]; now: number }) {
 						<Icon size={13} strokeWidth={1.9} />
 						<span className="wx-min">{degrees(min)}</span>
 						<i className="wx-range">
-							<i style={{ left: place(min), right: `calc(100% - ${place(max)})` }} />
-							{i === 0 && <b style={{ left: place(now) }} />}
+							<i
+								style={{
+									insetInlineStart: place(min),
+									insetInlineEnd: `calc(100% - ${place(max)})`
+								}}
+							/>
+							{i === 0 && <b style={{ insetInlineStart: place(now) }} />}
 						</i>
 						<span className="wx-max">{degrees(max)}</span>
 					</li>

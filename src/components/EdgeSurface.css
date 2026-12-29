@@ -155,7 +155,7 @@ html[data-battery-saver="true"] .edge-surface-wash {
    flares retain their original CSS geometry and shared surface-opacity mask. */
 .edge-surface-rim {
 	position: absolute;
-	inset: 0;
+	inset: 0 auto auto 0;
 	overflow: visible;
 }
 
@@ -177,8 +177,20 @@ html[data-battery-saver="true"] .edge-surface-wash {
 	transition: opacity 0.3s ease;
 }
 
-.edge-surface.show-flares .edge-surface-flare {
+.edge-surface.show-flares .edge-surface-flare,
+.show-flare-start > .edge-surface-flare--start,
+.show-flare-end > .edge-surface-flare--end {
 	opacity: 1;
+}
+
+/* In a corner of the screen: the side without its curve goes on past it, so moving the
+   Island 2px on an OLED screen never opens a gap. */
+.edge-surface--top.show-flare-start::before {
+	right: 0;
+}
+
+.edge-surface--top.show-flare-end::before {
+	left: 0;
 }
 
 /* Drawn as the top edge's left flare. */

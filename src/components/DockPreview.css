@@ -137,7 +137,7 @@
 	place-items: center;
 	width: 22px;
 	height: 22px;
-	margin-right: -3px;
+	margin-inline-end: -3px;
 	padding: 0;
 	border: 0;
 	border-radius: 7px;

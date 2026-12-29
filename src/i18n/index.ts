@@ -9,6 +9,14 @@ export const t = translator.t;
 export const tCount = translator.tCount;
 export const getLocale = translator.getLocale;
 
+/** The languages written from right to left, by their code without the region. */
+export const RTL_LOCALES = new Set(["ar", "he", "fa", "ur"]);
+export const isRtlLocale = (locale: string) =>
+	RTL_LOCALES.has(locale.toLowerCase().split(/[-_]/)[0]);
+/** Which way reading goes on, along x: 1 to the right, -1 to the left. Of the language and
+ * not of the page, which hears of a change after what is drawn with it. */
+export const flow = (): 1 | -1 => (isRtlLocale(getLocale()) ? -1 : 1);
+
 /** For dates and numbers: the PC's own tag ("en-GB", "es-BO") when it is of the language shown. */
 export function getFormatLocale(): string {
 	const locale = getLocale();
@@ -25,7 +33,7 @@ export async function setLocale(locale: LocaleCode) {
 	if (!(await switchLocale(locale))) return;
 	if (typeof document !== "undefined") {
 		document.documentElement.lang = locale;
-		document.documentElement.dir = "ltr";
+		document.documentElement.dir = isRtlLocale(locale) ? "rtl" : "ltr";
 	}
 	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
 		void invoke("set_tray_language", { locale }).catch((error) =>

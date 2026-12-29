@@ -14,12 +14,15 @@ import {
 	Sunset,
 	Waves
 } from "lucide-react";
+import { setSettingValue } from "../hooks/useSettingStore";
 import { t, useTranslation } from "../i18n";
 import { formatPercent } from "../regional";
+import { ISLAND_SHAPES, parseIslandShape } from "../windowRegion";
+import "../styles/morph.css";
 import { Range, Segments, Switch } from "./controls";
 import { LookStudio } from "./LookStudio";
 import { SettingRow } from "./SettingRow";
-import { OwnRow, StoredSelect, StoredSwitch } from "./storeControls";
+import { OwnRow, StoredSelect, StoredSwitch, Tiles, useStored } from "./storeControls";
 import { ThemeGallery } from "./ThemeGallery";
 
 interface AppearanceTabProps {
@@ -48,6 +51,24 @@ interface AppearanceTabProps {
 }
 
 const BACKDROPS = ["none", "acrylic", "mica", "mica-alt"] as const;
+
+function IslandShapeTiles() {
+	const shape = parseIslandShape(useStored("bloom-notch-shape"));
+	return (
+		<Tiles
+			label={t("morph6c.island.title")}
+			value={shape}
+			options={ISLAND_SHAPES}
+			name={(one) => t(`morph6c.island.${one}`)}
+			sample={(one) => (
+				<span className="morph-sample" data-shape={one}>
+					<i />
+				</span>
+			)}
+			onChange={(one) => void setSettingValue("bloom-notch-shape", one)}
+		/>
+	);
+}
 
 const SMALLEST = 0.8;
 const BIGGEST = 1.3;
@@ -95,6 +116,11 @@ export const AppearanceTab = memo(function AppearanceTab({
 			/>
 
 			<LookStudio onSave={saveLook} />
+
+			<div className="setting-group-label">{t("morph6c.island.title")}</div>
+			<div className="setting-group">
+				<IslandShapeTiles />
+			</div>
 
 			<div className="setting-group-label">{t("settings.plus.look.colorGroup")}</div>
 			<div className="setting-group">

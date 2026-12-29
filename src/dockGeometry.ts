@@ -1,14 +1,25 @@
-import type { RegionRect } from "./windowRegion";
+import { padApart, type RegionRect } from "./windowRegion";
 
 /** The edge of the screen the Dock is at (`bloom-dock-side`). */
 export type DockSide = "bottom" | "left" | "right";
 /** How it is there (`bloom-dock-shape`). */
-export type DockShape = "docked" | "floating" | "full-width";
+export const DOCK_SHAPES = [
+	"docked",
+	"floating",
+	"full-width",
+	"split",
+	"shelf-3d",
+	"borderless"
+] as const;
+export type DockShape = (typeof DOCK_SHAPES)[number];
 
 export const parseDockSide = (raw: unknown): DockSide =>
 	raw === "left" || raw === "right" ? raw : "bottom";
 export const parseDockShape = (raw: unknown): DockShape =>
-	raw === "floating" || raw === "full-width" ? raw : "docked";
+	DOCK_SHAPES.find((shape) => shape === raw) ?? "docked";
+/** A shelf is only seen from the front: at a side of the screen it is the usual bar. */
+export const shapeAt = (shape: DockShape, side: DockSide): DockShape =>
+	shape === "shelf-3d" && side !== "bottom" ? "docked" : shape;
 
 const DOCK_RADIUS = 18;
 /** `bloom-dock-radius`: how round the free corners of the bar are, in px. */
@@ -19,6 +30,13 @@ export function parseDockRadius(raw: unknown): number {
 
 /** Between a floating Dock and the edge of the screen. geometry.rs reserves the same. */
 export const FLOATING_MARGIN = 8;
+/** Under the capsules of `split`: what the 56 px the backend reserves leave free. */
+export const SPLIT_MARGIN = 4;
+/** What each capsule adds to the row: 8 px of padding on both sides and 8 of gap, less the
+ * 12 there were between the two icons. */
+export const CAPSULE_EXTRA = 12;
+export const dockMargin = (shape: DockShape) =>
+	shape === "floating" ? FLOATING_MARGIN : shape === "split" ? SPLIT_MARGIN : 0;
 
 interface Size {
 	width: number;
@@ -67,6 +85,53 @@ export function reachEdge(rect: RegionRect, side: DockSide, { width, height }: S
 	if (side === "bottom") return { ...rect, height: height - rect.y };
 	if (side === "right") return { ...rect, width: width - rect.x };
 	return { ...rect, x: 0, width: rect.x + rect.width };
+}
+
+/**
+ * What the window shows of a Dock in capsules: each one down to the edge of the screen,
+ * with `pad` px at both ends of the row, and all along the edge what is over them, up to
+ * `band` px from it. Between two there is nothing.
+ */
+export function capsuleRegion(
+	capsules: RegionRect[],
+	side: DockSide,
+	room: Size,
+	band: number,
+	pad: number
+): RegionRect[] {
+	const { x, y, width } = unionRect(capsules[0], ...capsules);
+	const over =
+		side === "bottom"
+			? { x: 0, y: room.height - band, width: room.width, height: y - (room.height - band) }
+			: side === "left"
+				? { x: x + width, y: 0, width: band - x - width, height: room.height }
+				: { x: room.width - band, y: 0, width: x - (room.width - band), height: room.height };
+	const upright = side !== "bottom";
+	return [
+		over,
+		...padApart(capsules, pad, upright).map((box, i) => {
+			// Only along the row: over it there is the band.
+			const own = upright
+				? { ...box, x: capsules[i].x, width: capsules[i].width }
+				: { ...box, y: capsules[i].y, height: capsules[i].height };
+			return reachEdge(own, side, room);
+		})
+	];
+}
+
+/** An icon as the lens leaves it: how far it is from its place along the row, its size
+ * there, and how much larger it is drawn. */
+export interface LensedIcon {
+	moved: number;
+	size: number;
+	scale: number;
+}
+
+/** How the glass of a capsule `length` px long goes with its first and last icon. */
+export function capsuleStretch(first: LensedIcon, last: LensedIcon, length: number) {
+	const before = (first.size * (first.scale - 1)) / 2 - first.moved;
+	const after = (last.size * (last.scale - 1)) / 2 + last.moved;
+	return { moved: (after - before) / 2, scale: (length + before + after) / length };
 }
 
 /** Where something opens from an icon, in window pixels. */

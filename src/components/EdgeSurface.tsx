@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { motionReduced } from "../motion";
-import { edgeSurfaceContour, resolveCornerRadius, type CornerRadius } from "./edgeSurfaceContour";
+import {
+	edgeSurfaceContour,
+	hiddenContour,
+	resolveCornerRadius,
+	type CornerRadius,
+	type Flares
+} from "./edgeSurfaceContour";
 import "./EdgeSurface.css";
 // The overlay draws without components/Motion, which is who brings it to the other windows.
 import "./Motion.css";
@@ -24,8 +30,9 @@ interface RimLight {
 interface EdgeSurfaceProps extends RimLight {
 	/** The screen edge the surface hangs from. */
 	edge: Edge;
-	/** Show the concave flares that bridge the pill to the edge. */
-	flares?: boolean;
+	/** Show the concave flares that bridge the pill to the edge. Only one of them, in a
+	 * corner of the screen: the other side is against it. */
+	flares?: Flares;
 	/** Draw one continuous reflective contour around the surface. */
 	reflective?: boolean;
 	/** UI zoom/scale, in addition to the monitor's device pixel ratio. */
@@ -72,7 +79,7 @@ export function rimContour(
 	height: number,
 	radii: readonly CornerRadius[],
 	edge: "top" | "bottom",
-	flares: boolean,
+	flares: Flares,
 	closed: boolean
 ): string {
 	if (!closed) return edgeSurfaceContour(width, height, radii, edge, flares);
@@ -103,7 +110,7 @@ export function nearRim(
 
 interface RimShape {
 	edge: Edge;
-	flares: boolean;
+	flares: Flares;
 	closed: boolean;
 	resolutionScale: number;
 }
@@ -189,7 +196,7 @@ export function attachRim(
 			context.stroke(path);
 		}
 		if (reached !== null) {
-			context.setLineDash([reached, length]);
+			context.setLineDash([reached, length + hiddenContour(height, flares)]);
 			context.strokeStyle = accent;
 			// Its glow first. The path clips both, so only what falls inside is seen.
 			context.lineWidth = 12;
@@ -208,7 +215,7 @@ export function attachRim(
 		if (!length) {
 			const probe = document.createElementNS("http://www.w3.org/2000/svg", "path");
 			probe.setAttribute("d", contour);
-			length = probe.getTotalLength();
+			length = probe.getTotalLength() - hiddenContour(height, flares);
 		}
 		return Math.round(length * ratio * Math.min(1, Math.max(0, lit.progress))) / ratio;
 	};
@@ -234,10 +241,10 @@ export function attachRim(
 	/** The rim fades out along the flares. */
 	const fadeFlares = () => {
 		const fade = context.createLinearGradient(0, 0, width, 0);
-		fade.addColorStop(0, "transparent");
+		fade.addColorStop(0, flares === "end" ? "white" : "transparent");
 		fade.addColorStop(13 / width, "white");
 		fade.addColorStop(1 - 13 / width, "white");
-		fade.addColorStop(1, "transparent");
+		fade.addColorStop(1, flares === "start" ? "white" : "transparent");
 		context.save();
 		// Without it, this way of mixing goes over the whole canvas.
 		context.beginPath();
@@ -497,7 +504,7 @@ export function EdgeSurface({
 	const light = useRef<RimLight & { pointer?: Point | null }>({});
 	light.current = { rimPoint, progress, pointer: followPointer ? pointer.current : undefined };
 	const rim = useRef<ReturnType<typeof attachRim> | null>(null);
-	const showFlares = flares && !closedBottom;
+	const showFlares = !closedBottom && flares;
 
 	useLayoutEffect(() => {
 		if (!reflective) return;
@@ -541,7 +548,7 @@ export function EdgeSurface({
 	return (
 		<div
 			ref={surfaceRef}
-			className={`edge-surface edge-surface--${edge}${showFlares ? " show-flares" : ""}`}
+			className={`edge-surface edge-surface--${edge}${showFlares ? (showFlares === true ? " show-flares" : ` show-flare-${showFlares}`) : ""}`}
 			aria-hidden="true"
 		>
 			{(edge === "top" || edge === "bottom") && <LiveBackground />}

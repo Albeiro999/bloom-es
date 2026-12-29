@@ -8,13 +8,22 @@ export function resolveCornerRadius(value: string, width: number, height: number
 	return [pixels(horizontal, width), pixels(vertical, height)];
 }
 
+/** The curves beside a surface, where it meets the edge of the screen. With only one, the
+ * other side is against a corner of the screen, and goes on past it. */
+export type Flares = boolean | "start" | "end";
+
+/** What of the contour of a surface with one curve is past the corner of the screen: it
+ * is only there to close the shape. */
+export const hiddenContour = (height: number, flares: Flares) =>
+	typeof flares === "string" ? 13 + height : 0;
+
 /** SVG contour, also accepted verbatim by Canvas Path2D, in untransformed pixels. */
 export function edgeSurfaceContour(
 	width: number,
 	height: number,
 	radii: readonly CornerRadius[],
 	edge: "top" | "bottom",
-	flares: boolean
+	flares: Flares
 ): string {
 	const bottom = edge === "bottom";
 	const left = 13;
@@ -31,6 +40,19 @@ export function edgeSurfaceContour(
 		return (
 			`M ${left} ${backLeft[1]} A ${backLeft[0]} ${backLeft[1]} 0 0 1 ${left + backLeft[0]} 0 L ${right - backRight[0]} 0 A ${backRight[0]} ${backRight[1]} 0 0 1 ${right} ${backRight[1]}` +
 			` L ${right} ${height - rr[1]} A ${rr[0]} ${rr[1]} 0 0 1 ${right - rr[0]} ${height} L ${left + rl[0]} ${height} A ${rl[0]} ${rl[1]} 0 0 1 ${left} ${height - rl[1]} Z`
+		);
+	}
+	// From the curve to the corner of the screen, and up out of sight.
+	if (flares === "start") {
+		return (
+			`M 0 0 C 10 0 13 3 13 13 L ${left} ${height - rl[1]} A ${rl[0]} ${rl[1]} 0 0 0 ${left + rl[0]} ${height}` +
+			` L ${width} ${height} L ${width} 0`
+		);
+	}
+	if (flares === "end") {
+		return (
+			`M ${width} 0 C ${width - 10} 0 ${right} 3 ${right} 13 L ${right} ${height - rr[1]} A ${rr[0]} ${rr[1]} 0 0 1 ${right - rr[0]} ${height}` +
+			` L 0 ${height} L 0 0`
 		);
 	}
 	let path = flares ? "M 0 0 C 10 0 13 3 13 13" : `M ${left} 0`;

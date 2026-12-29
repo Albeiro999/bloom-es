@@ -3139,5 +3139,25 @@
         }
       }
     }
+  },
+  "morph6c": {
+    "island": {
+      "title": "Shape of the Island",
+      "notch": "Attached",
+      "pill": "Floating",
+      "corner-wing": "In a corner",
+      "top-bar": "Top bar",
+      "micro-line": "Line of light",
+      "split-pill": "Two pills"
+    },
+    "dock": {
+      "split": "In capsules",
+      "shelf-3d": "3D shelf",
+      "borderless": "No background"
+    },
+    "pin": {
+      "add": "Pin to the desktop",
+      "remove": "Remove from the desktop"
+    }
   }
 }
