@@ -8,6 +8,18 @@ import { BLOOM_APPS, bloomLook, bloomLookOf } from "../src/bloomIcons/match";
 import { PETALS } from "../src/bloomIcons/petals";
 import { loadAllSymbols } from "../src/bloomIcons/symbols";
 import { BloomBadge } from "../src/components/BloomBadge";
+import {
+	FLOWER_FINISHES,
+	FLOWER_SHAPES,
+	fillsSquare,
+	formOf,
+	ICON_MASKS,
+	MAX_DEPTH,
+	MIN_DEPTH,
+	parseIconMask,
+	type FlowerForm
+} from "../src/dockIconStyle";
+import { plateOf, silhouette } from "../src/styles/iconMask";
 
 const id = (name: string, path?: string) => bloomLook(name, path).app?.id ?? null;
 
@@ -133,12 +145,111 @@ describe("the shadow of a flower", () => {
 		const filtered = [...css.matchAll(/([^{}]+)\{[^{}]*filter:[^{}]*\}/g)].map(([, rule]) =>
 			rule.replace(/\/\*.*?\*\//gs, "").trim()
 		);
-		// The outline of the real icons, and the gray of the silver ones.
+		// The outline of the real icons, and the gray of the ones without color.
 		expect(filtered).toEqual([
-			".bloom-badge--night > img.bloom-badge-real",
-			".bloom-badge--porcelain > img.bloom-badge-real",
+			":is(.bloom-badge--night, .bloom-badge--neon) > img.bloom-badge-real",
+			":is(.bloom-badge--porcelain, .bloom-badge--duotone, .bloom-badge--ceramic) > img.bloom-badge-real",
 			".bloom-badge--silver > img.bloom-badge-real",
-			".bloom-badge--silver > .bloom-badge-symbol"
+			".bloom-badge--silver > .bloom-badge-symbol",
+			".bloom-badge--mono-dot > :is(.bloom-badge-symbol, .bloom-badge-real)"
 		]);
+	});
+});
+
+describe("the ten finishes and the five shapes", () => {
+	const draw = (form: Partial<FlowerForm>, name = "Spotify") =>
+		renderToStaticMarkup(
+			createElement(BloomBadge, {
+				look: bloomLook(name),
+				form: { finish: "color", shape: "natural", depth: 1, ...form }
+			})
+		);
+	const points = (d: string) =>
+		[...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) =>
+			Math.hypot(Number(x) - 50, Number(y) - 50)
+		);
+	const shapeOf = (shape: FlowerForm["shape"], depth = 1) =>
+		formOf(PETALS.five, { shape, depth }, { flower: PETALS.eight, dense: PETALS.sun });
+
+	test("each one is another drawing, with no filter nor address outside", () => {
+		const all = FLOWER_FINISHES.map((finish) => draw({ finish }));
+		expect(new Set(all).size).toBe(10);
+		for (const badge of all) expect(badge).not.toMatch(/filter|https?:|<image/);
+	});
+
+	test("as it comes, a program keeps its own flower", () => {
+		expect(shapeOf("natural")).toBe(PETALS.five);
+		expect(shapeOf("natural", 1.4).count).toBe(5);
+	});
+
+	test("the shapes of all are the same for each program, and fit where the flower was", () => {
+		for (const shape of FLOWER_SHAPES.slice(1)) {
+			const path = shapeOf(shape).path;
+			expect(draw({ shape }, "Spotify")).toContain(path);
+			expect(draw({ shape }, "Mi programa")).toContain(path);
+			for (const radius of points(path)) expect(radius).toBeWithin(30, 51);
+		}
+		const circle = points(shapeOf("circle").path);
+		expect(Math.max(...circle) - Math.min(...circle)).toBeLessThan(2.5);
+	});
+
+	test("the deeper the petals, the more they stand out, and never past the badge", () => {
+		const reach = (depth: number) => {
+			const radii = points(shapeOf("natural", depth).path);
+			return Math.max(...radii) - Math.min(...radii);
+		};
+		expect(reach(MIN_DEPTH)).toBeLessThan(reach(1));
+		expect(reach(1)).toBeLessThan(reach(MAX_DEPTH));
+		for (const petals of Object.values(PETALS)) {
+			const { path } = formOf(
+				petals,
+				{ shape: "natural", depth: MAX_DEPTH },
+				{ flower: PETALS.eight, dense: PETALS.sun }
+			);
+			for (const radius of points(path)) expect(radius).toBeWithin(20, 58);
+		}
+	});
+});
+
+describe("the silhouette of the real icons", () => {
+	const SIZE = 32;
+	const paint = (at: (x: number, y: number) => number[]) =>
+		new Uint8ClampedArray(
+			Array.from({ length: SIZE * SIZE }, (_, i) => at(i % SIZE, Math.floor(i / SIZE))).flat()
+		);
+	const square = (rgb: number[]) =>
+		paint((x, y) => {
+			const corner = Math.min(x, 31 - x) + Math.min(y, 31 - y) < 4;
+			return [...rgb, corner ? 0 : 255];
+		});
+	const disc = (rgb: number[]) =>
+		paint((x, y) => [...rgb, Math.hypot(x - 15.5, y - 15.5) < 13 ? 255 : 0]);
+
+	test("is off unless it is one of the four", () => {
+		for (const mask of ICON_MASKS) expect(parseIconMask(mask)).toBe(mask);
+		for (const raw of [null, undefined, "", "star", 3, {}]) expect(parseIconMask(raw)).toBe("off");
+	});
+
+	test("a square fills it, also with round corners, and a circle does not", () => {
+		expect(fillsSquare(square([20, 90, 200]), SIZE)).toBeTrue();
+		expect(fillsSquare(disc([20, 90, 200]), SIZE)).toBeFalse();
+	});
+
+	test("the plate is pale under a dark icon and deep under a light one, in its own hue", () => {
+		expect(plateOf(disc([24, 60, 200]), SIZE)).toMatchObject({ full: false });
+		expect(plateOf(disc([24, 60, 200]), SIZE).color).toContain("0.91");
+		expect(plateOf(disc([255, 214, 0]), SIZE).color).toContain("0.34");
+		// Without color, a gray: dark under white, light under black.
+		expect(plateOf(disc([255, 255, 255]), SIZE).color).toBe("#2b2d33");
+		expect(plateOf(disc([20, 20, 20]), SIZE).color).toBe("#e3e6eb");
+	});
+
+	test("each silhouette is another one, and with `natural` a program keeps the one it has", () => {
+		const all = (["circle", "squircle", "flower"] as const).map((mask) => silhouette(mask));
+		expect(new Set(all).size).toBe(3);
+		for (const one of all) expect(one).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\)$/);
+		expect(silhouette("natural", "Steam")).toBe(silhouette("natural", "Steam"));
+		const names = ["Steam", "Word", "Discord", "Notas", "Chrome", "Paint", "Slack", "OBS"];
+		expect(new Set(names.map((name) => silhouette("natural", name))).size).toBeGreaterThan(3);
 	});
 });

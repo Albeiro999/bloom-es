@@ -1,0 +1,22 @@
+/* See iconMask.ts, which gives each image its silhouette and the color of its plate. */
+[data-icon-mask] .dock .dock-icon > img[data-plate] {
+	box-sizing: border-box;
+	width: 36px;
+	height: 36px;
+	padding: 7px;
+	background: var(--icon-plate, #e3e6eb);
+	mask: var(--icon-mask) center / 100% 100% no-repeat;
+}
+
+[data-icon-mask] .dock .dock-icon > img[data-full] {
+	padding: 0;
+	object-fit: cover;
+	/* Without the margin that most of them have around, and their round corners. */
+	object-view-box: inset(8%);
+}
+
+/* The silhouette is the place of the icon: there is no tile behind it. */
+[data-icon-mask] .dock.dock.dock:not(.dock-icon-only) .dock-icon:has(> img[data-plate]) {
+	background: none;
+	box-shadow: none;
+}

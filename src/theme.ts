@@ -12,6 +12,7 @@ import {
 	semanticPalette,
 	type Rgb
 } from "./colorEngine";
+import { ICON_MASK_KEY, parseIconMask } from "./dockIconStyle";
 import { listen } from "./tauriEvent";
 import { subscribeSetting } from "./hooks/settingsBus";
 import {
@@ -299,6 +300,18 @@ export function initTheme() {
 			applyCurrentTheme();
 		})
 	);
+	let masked = false;
+	const wearMask = (value: unknown) => {
+		const mask = parseIconMask(value);
+		if (mask === "off" && !masked) return;
+		masked = true;
+		import("./styles/iconMask").then(
+			({ wearIconMask }) => wearIconMask(mask),
+			(error) => console.error("Could not load the silhouettes of the icons:", error)
+		);
+	};
+	wearMask(savedSetting(ICON_MASK_KEY));
+	stops.push(subscribeSetting(ICON_MASK_KEY, wearMask));
 	const accentPromise = listen<string>("system-accent-changed", () => {
 		if (!disposed && (mode === "adaptive" || mode === "wallpaper")) applyCurrentTheme();
 	});
