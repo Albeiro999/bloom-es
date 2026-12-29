@@ -112,9 +112,15 @@ img {
 	contain: layout style;
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
-	font-family:
-		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
-		var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
+	font-family: var(
+		--bloom-font,
+		"Inter Variable",
+		-apple-system,
+		BlinkMacSystemFont,
+		"Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"),
+		sans-serif
+	);
 
 	transition: --notch-bg 0.3s ease;
 }
@@ -182,6 +188,105 @@ img {
 
 .time-center {
 	position: relative;
+}
+
+/* The next meeting on both sides of the clock */
+.meeting-title,
+.meeting-in {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 11.5px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	color: var(--bloom-text, white);
+}
+.meeting-title {
+	margin-right: 10px;
+}
+.meeting-in {
+	color: var(--bloom-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.meeting-in.is-soon {
+	color: var(--bloom-text, white);
+}
+.meeting-join {
+	flex: none;
+	height: 22px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--bloom-text, white);
+	color: var(--bloom-bg-solid, black);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.meeting-join:focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 2px;
+}
+
+/* The flower of the block of work, beside its time */
+.timer-flower {
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 5px);
+	display: flex;
+	margin-top: -9px;
+}
+/* In the column beside the calendar */
+.timer-column .fg > .fg-flower {
+	width: 58px;
+	height: 75px;
+}
+
+/* The song under the clock of the closed Island */
+.closed-song {
+	height: 18px;
+	margin-top: -4px;
+	overflow: hidden;
+	color: var(--bloom-text, white);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 18px;
+	text-align: center;
+	text-overflow: ellipsis;
+	opacity: 0;
+	transition: opacity 0.2s ease;
+}
+.closed-song[data-shown] {
+	opacity: 1;
+}
+
+.island-notice {
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	padding: 0 8px 0 16px;
+	color: var(--bloom-text, white);
+	font-size: 12px;
+}
+.island-notice-title {
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+}
+.island-notice-body {
+	flex: 1;
+	min-width: 40%;
+	overflow: hidden;
+	color: var(--bloom-text-muted);
+	text-overflow: ellipsis;
+}
+.island-notice .meeting-join {
+	margin-left: auto;
 }
 
 /* Shelf: OS file drag hovering over the notch (see onDragDropEvent in App.tsx) */
@@ -605,13 +710,17 @@ img {
 	inset: auto 10px 0;
 	z-index: 3;
 	display: flex;
-	justify-content: center;
+	justify-content: safe center;
 	gap: 2px;
 	height: 30px;
+	/* More than fit slide, with the open one in the middle */
+	overflow-x: auto;
+	scrollbar-width: none;
+	mask-image: linear-gradient(90deg, transparent, #000 12px calc(100% - 12px), transparent);
 }
 
 .panel-tabs button {
-	min-width: 0;
+	flex: none;
 	height: 24px;
 	padding: 0 9px;
 	overflow: hidden;
@@ -659,9 +768,20 @@ img {
 
 .screen > .context-menu {
 	pointer-events: auto;
-	font-family:
-		"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
-		var(--bloom-cjk, "Microsoft YaHei UI"), sans-serif;
+	font-family: var(
+		--bloom-font,
+		"Inter Variable",
+		-apple-system,
+		BlinkMacSystemFont,
+		"Segoe UI",
+		var(--bloom-cjk, "Microsoft YaHei UI"),
+		sans-serif
+	);
+}
+
+/* Room for a third button over a copied text (QuickPanel.css leaves it for two) */
+.qp .qp-clip:is(:hover, :focus-within, .is-copied) .qp-clip-text {
+	mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent calc(100% - 42px));
 }
 
 .panel-failed {
@@ -681,7 +801,6 @@ img {
 /* Reminders or timer, beside the calendar */
 .side-switch {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
 	margin-bottom: 8px;
 	padding: 2px;
 	border-radius: 9px;
@@ -689,6 +808,8 @@ img {
 }
 
 .side-switch button {
+	display: grid;
+	place-items: center;
 	height: 22px;
 	padding: 0;
 	border: 0;
@@ -1044,6 +1165,45 @@ img {
 }
 .calendar-today.is-current {
 	visibility: hidden;
+}
+
+.calendar-header .calendar-clocks-open {
+	order: 3;
+	opacity: 0.65;
+}
+.calendar-second {
+	position: absolute;
+	top: 1px;
+	right: 4px;
+	font-size: 7px;
+	font-weight: 500;
+	opacity: 0.6;
+}
+.calendar-clocks {
+	position: relative;
+}
+/* Beside the way back, as in the panels that have one */
+.calendar-clocks .wc-header {
+	min-height: 24px;
+	padding-left: 24px;
+}
+.calendar-clocks > button {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: grid;
+	place-items: center;
+	width: 20px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+.calendar-clocks > button:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
 }
 
 .calendar-month-picker {
@@ -1930,6 +2090,45 @@ img {
 	display: none;
 }
 
+/* What can be done with the files, under them */
+.shelf-actions {
+	flex: none;
+	display: flex;
+	gap: 4px;
+	height: 24px;
+	margin-top: 8px;
+}
+.shelf-actions button {
+	flex: 1 1 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--bloom-text, white) 8%, transparent);
+	color: var(--bloom-text, white);
+	font: inherit;
+	font-size: 10.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.shelf-actions button:hover:enabled {
+	background: color-mix(in srgb, var(--bloom-text, white) 15%, transparent);
+}
+.shelf-actions button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+.shelf-actions button:focus-visible {
+	outline: 2px solid var(--bloom-accent, #007aff);
+	outline-offset: 1px;
+}
+.shelf-tile.is-picked {
+	box-shadow: inset 0 0 0 2px var(--bloom-accent, #007aff);
+}
+
 .shelf-tile {
 	position: relative;
 	display: flex;
@@ -2638,6 +2837,157 @@ img {
 	.shelf-tile-preview img {
 		animation: none;
 	}
+}
+
+/* Controls: monitors, sound by program and eyedropper */
+.cc-row.is-single {
+	grid-template-columns: 1fr;
+}
+
+.cc-sheet-list > * {
+	flex: none;
+}
+
+/* The bar's own buttons, which the list would paint as rows */
+.cc .cc-sheet-list button.cc-bar-mute {
+	min-height: 0;
+	padding: 0;
+	background: none;
+}
+
+.cc-section {
+	margin: 4px 2px 0;
+	color: var(--bloom-text-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.cc-line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 24px;
+	padding: 0 14px;
+}
+
+.cc-line > span:first-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cc-app {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.cc-app-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 40px;
+	gap: 4px;
+}
+
+.cc .cc-sheet-list .cc-app-row button + button {
+	justify-content: center;
+	padding: 0;
+}
+
+.cc-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.cc .cc-sheet-list .cc-chips button {
+	max-width: 100%;
+	min-height: 30px;
+	padding: 0 10px;
+}
+
+.cc .cc-sheet-list .cc-chips button[aria-pressed="true"] {
+	background: var(--cc-fill-hover);
+}
+
+.cc-picker {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.cc-loupe {
+	position: relative;
+	flex: none;
+	width: 105px;
+	height: 105px;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	border-radius: 14px;
+	background: var(--cc-fill);
+	cursor: crosshair;
+	touch-action: none;
+}
+
+.cc-loupe canvas {
+	width: 100%;
+	height: 100%;
+	image-rendering: pixelated;
+}
+
+.cc-loupe canvas[hidden] {
+	display: none;
+}
+
+/* The pixel in the middle, of 15 by 15 */
+.cc-loupe i {
+	position: absolute;
+	width: 7px;
+	height: 7px;
+	outline: 1px solid #fff;
+	box-shadow: 0 0 0 2px #000;
+}
+
+.cc-formats {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.cc .cc-sheet-list .cc-formats button {
+	min-height: 24px;
+	padding: 0 8px;
+	border-radius: 8px;
+	font-variant-numeric: tabular-nums;
+}
+
+.cc-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 2px;
+}
+
+.cc .cc-sheet-list .cc-swatches button {
+	width: 22px;
+	height: 22px;
+	min-height: 0;
+	padding: 0;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 30%, transparent);
+}
+
+.cc .cc-sheet-list .cc-swatches button[aria-pressed="true"] {
+	outline: 2px solid var(--bloom-text, white);
+}
+
+/* With the eyedropper there can be nine: all the same width */
+.cc .cc-buttons:has(> :nth-child(9)) .cc-button {
+	flex: 1 1 0;
+	min-width: 0;
 }
 
 /* Windows is saving battery: what only decorates stays still. */
