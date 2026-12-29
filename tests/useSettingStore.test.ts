@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 
 // A webview with localStorage, a backend that saves and tells everyone, and as much of a
 // page as React needs to draw components that show nothing.
@@ -40,6 +40,8 @@ webview.document = page;
 webview.IS_REACT_ACT_ENVIRONMENT = true;
 webview.window = {
 	document: page,
+	// Not the top one: React would look for its devtools in a navigator there is not.
+	self: {},
 	HTMLIFrameElement: class {},
 	addEventListener: nothing,
 	removeEventListener: nothing,
@@ -62,9 +64,11 @@ const send = (key: string, value: unknown) =>
 		.filter(({ event }) => event === "settings-changed")
 		.forEach(({ callback }) => callback({ payload: { key, value } }));
 
-// Another test may have left the bus listening to its own webview.
-for (const name of ["settingsBus", "useSettingStore"])
-	delete require.cache[require.resolve(`../src/hooks/${name}`)];
+// Another test may have left the bus listening to its own webview, or a pretend one in its
+// place: this one gets a bus of its own.
+const bus = { ...(await import("../src/hooks/settingsBus?own" as string)) };
+mock.module("../src/hooks/settingsBus", () => bus);
+delete require.cache[require.resolve("../src/hooks/useSettingStore")];
 const { act, createElement, memo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const {
