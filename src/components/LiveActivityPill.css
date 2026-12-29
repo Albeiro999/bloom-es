@@ -1,0 +1,251 @@
+.live-pill {
+	--live-ready: #8ee0c4;
+	--live-attention: #e9b873;
+	--live-error: #ef9292;
+	position: absolute;
+	inset: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	box-sizing: border-box;
+	pointer-events: auto;
+	color: var(--bloom-text, white);
+}
+.live-compact {
+	position: relative;
+	width: 100%;
+	height: 36px;
+	flex: none;
+	display: flex;
+	align-items: center;
+	padding: 0 16px;
+	box-sizing: border-box;
+}
+.live-toggle {
+	position: relative;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	margin-left: -4px;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--live-accent, var(--bloom-text, white));
+	font-family: inherit;
+	cursor: pointer;
+	transition: background-color 0.15s ease;
+}
+.live-toggle:hover {
+	background: rgba(128, 128, 128, 0.12);
+}
+.live-toggle:focus-visible,
+.live-actions button:focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: 2px;
+}
+.live-toggle.is-static,
+.live-toggle.is-static:hover {
+	cursor: default;
+	background: transparent;
+}
+.live-dot {
+	position: absolute;
+	top: 3px;
+	right: 2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--live-error);
+	animation: live-dot 1.8s steps(18) infinite;
+}
+@keyframes live-dot {
+	50% {
+		opacity: 0.3;
+	}
+}
+.live-count {
+	position: absolute;
+	right: 0;
+	bottom: 1px;
+	min-width: 12px;
+	height: 12px;
+	padding: 0 2px;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	border-radius: 999px;
+	background: var(--bloom-bg-expanded, black);
+	color: var(--bloom-text, white);
+	font-size: 8px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 32%, transparent);
+}
+.live-title,
+.live-card-title,
+.live-card-subtitle {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.live-title {
+	margin-left: 4px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.live-meta {
+	flex: none;
+	margin-left: auto;
+	padding-left: 16px;
+	color: var(--bloom-text-muted, #999);
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+.live-announce {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.live-bar {
+	height: 4px;
+	flex: none;
+	border-radius: 999px;
+	background: var(--bloom-group-bg, rgba(128, 128, 128, 0.18));
+	overflow: hidden;
+}
+.live-bar > div {
+	height: 100%;
+	background: var(--live-accent, var(--bloom-accent, #8ab4f8));
+	transform-origin: left;
+	transition: transform 0.3s ease;
+}
+.live-compact > .live-bar {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: 0;
+	height: 2px;
+}
+.live-list {
+	flex: 1;
+	min-height: 0;
+	box-sizing: border-box;
+	padding: 4px 5px 6px;
+	border-top: 1px solid var(--bloom-border, rgba(128, 128, 128, 0.2));
+	overflow: hidden;
+	pointer-events: auto;
+}
+.live-list ul {
+	max-height: 168px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.live-list ul::-webkit-scrollbar {
+	width: 6px;
+}
+.live-list ul::-webkit-scrollbar-thumb {
+	background: rgba(128, 128, 128, 0.3);
+	border-radius: 3px;
+}
+.live-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 7px 9px;
+	border-radius: 9px;
+}
+.live-card + .live-card {
+	margin-top: 4px;
+}
+.live-card {
+	background: var(--bloom-group-bg, rgba(128, 128, 128, 0.09));
+}
+.live-card-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+.live-card-title {
+	font-size: 11.5px;
+	font-weight: 600;
+}
+.live-card-state {
+	flex: none;
+	color: var(--bloom-text-muted, #999);
+	font-size: 10px;
+	font-weight: 600;
+}
+.live-card.state-live .live-card-state,
+.live-card.state-recording .live-card-state,
+.live-failed {
+	color: var(--live-error);
+}
+.live-card.state-waiting .live-card-state {
+	color: var(--live-attention);
+}
+.live-card.state-done .live-card-state {
+	color: var(--live-ready);
+}
+.live-card-subtitle {
+	color: var(--bloom-text-muted, #999);
+	font-size: 10.5px;
+}
+.live-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.live-actions button {
+	padding: 3px 10px;
+	border: 1px solid var(--bloom-border, rgba(128, 128, 128, 0.3));
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	font-family: inherit;
+	font-size: 10.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+.live-actions button:hover:enabled {
+	background: rgba(128, 128, 128, 0.14);
+}
+.live-actions button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.live-failed {
+	font-size: 10.5px;
+}
+.light-mode .live-pill {
+	--live-ready: #147a63;
+	--live-attention: #8a5a12;
+	--live-error: #a33a3a;
+}
+@media (prefers-reduced-motion: reduce) {
+	.live-pill * {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+@media (forced-colors: active) {
+	.live-dot,
+	.live-bar > div {
+		background: Highlight;
+	}
+	.live-bar {
+		border: 1px solid CanvasText;
+	}
+}

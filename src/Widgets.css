@@ -1,0 +1,137 @@
+/* The window of the desktop widgets (C-88): each panel of the Island in a frame of its own.
+   They were made to go below a row of 36 px, which here is the one that moves them. */
+.widgets {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	font-family: var(--bloom-font, "Inter Variable", "Segoe UI", sans-serif);
+	color: var(--bloom-text, white);
+}
+
+.widget {
+	position: absolute;
+}
+
+.widget-frame {
+	position: relative;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 18px;
+	background: var(--bloom-bg-expanded, rgba(0, 0, 0, 0.92));
+	box-shadow:
+		inset 0 0 0 1px var(--bloom-border, rgba(255, 255, 255, 0.1)),
+		0 6px 18px rgba(0, 0, 0, 0.28);
+	--radius-card: 10px;
+}
+
+.widget-bar {
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	height: 36px;
+	padding: 0 8px 0 0;
+}
+
+.widget-bar button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+.widget-move {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 8px 0 14px;
+	font-size: 12px;
+	font-weight: 600;
+	text-align: start;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.widget-move:active {
+	cursor: grabbing;
+}
+
+.widget-move span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.widget-move svg,
+.widget-remove {
+	flex: none;
+	color: var(--bloom-text-muted);
+	opacity: 0;
+	transition: opacity 140ms ease;
+}
+
+.widget:hover :is(.widget-move svg, .widget-remove),
+.widget:focus-within :is(.widget-move svg, .widget-remove) {
+	opacity: 1;
+}
+
+.widget-remove {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.widget-remove:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+	color: var(--bloom-text, white);
+}
+
+.widget-bar :focus-visible {
+	outline: 2px solid var(--bloom-text, white);
+	outline-offset: -3px;
+	border-radius: 12px;
+}
+
+/* Its panel already says what it is. */
+.widget[data-kind="notes"] .qp-title,
+.widget[data-kind="system"] .sys-header {
+	display: none;
+}
+
+.widget[data-kind="notes"] .qp-header {
+	justify-content: flex-end;
+}
+
+.widget[data-kind="calendar"] .widget-body,
+.widget[data-kind="card"] .widget-body {
+	position: absolute;
+	inset: 36px 0 0;
+	box-sizing: border-box;
+	padding: 2px 14px 14px;
+	overflow: auto;
+}
+
+.widget-note {
+	margin: 0;
+	color: var(--bloom-text-muted);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.widget-move svg,
+	.widget-remove {
+		transition: none;
+	}
+}

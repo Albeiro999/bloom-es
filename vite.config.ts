@@ -59,7 +59,8 @@ export default defineConfig(async () => ({
 				main: "index.html",
 				overlay: "overlay.html",
 				settings: "settings.html",
-				dock: "dock.html"
+				dock: "dock.html",
+				widgets: "widgets.html"
 			}
 		}
 	}

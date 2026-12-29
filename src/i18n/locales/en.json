@@ -2928,5 +2928,210 @@
       "label": "Open windows",
       "minimized": "Minimized"
     }
+  },
+  "platform6b": {
+    "search": {
+      "script": "Local script",
+      "scriptAsks": "Then type: {{what}}",
+      "scriptRunning": "Running…",
+      "scriptFailed": "It ended with error {{code}}",
+      "translate": "Translate",
+      "translating": "Translating…",
+      "translateTo": "To {{language}} · {{provider}}",
+      "translateSetup": "Finish setting up the translator in Settings"
+    },
+    "live": {
+      "list": "Live activities",
+      "show_one": "Show {{count}} live activity",
+      "show_other": "Show {{count}} live activities",
+      "hide": "Hide the live activities",
+      "failed": "Your answer could not be sent",
+      "state": {
+        "live": "Live",
+        "recording": "Recording",
+        "downloading": "Downloading",
+        "waiting": "Waiting for you",
+        "done": "Done"
+      }
+    },
+    "card": {
+      "broken": "This card cannot be shown",
+      "waiting": "Waiting for data for “{{id}}”"
+    },
+    "widgets": {
+      "label": "Desktop widgets",
+      "move": "Move {{name}}. The arrow keys move it too.",
+      "remove": "Remove {{name}} from the desktop",
+      "card": "Card {{id}}",
+      "kind": {
+        "weather": "Weather",
+        "calendar": "Calendar",
+        "notes": "Notes",
+        "system": "System"
+      },
+      "addCard": "Card id",
+      "cardHint": "The id a program sent it with, such as “render”",
+      "add": "Add",
+      "clear": "Remove them all",
+      "failed": "The desktop widgets could not be changed. {{error}}",
+      "count_one": "{{count}} on the desktop",
+      "count_other": "{{count}} on the desktop"
+    },
+    "groups": {
+      "live": "Live activities",
+      "desktop": "Desktop",
+      "open": "Open platform"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "Shows on the Island when you are recording or live"
+      },
+      "live-steam": {
+        "title": "Steam downloads",
+        "desc": "Shows the progress of the game being downloaded"
+      },
+      "live-qbit": {
+        "title": "qBittorrent downloads",
+        "desc": "Needs its web interface turned on in this PC"
+      },
+      "agent-interactive": {
+        "title": "Answer AI agents",
+        "desc": "Buttons on the Island to allow or refuse what an agent asks for"
+      },
+      "desktop-widgets": {
+        "title": "Desktop widgets",
+        "desc": "Panels that rest on the wallpaper, behind your windows"
+      },
+      "search-everything": {
+        "title": "Search with Everything",
+        "desc": "If you have it installed, finds files on all your drives"
+      },
+      "search-translate": {
+        "title": "Translator",
+        "desc": "Type “tr english” and a text. It is only sent when you press Enter"
+      },
+      "search-translate-url": {
+        "title": "Address of the translator",
+        "desc": "Empty, the one of this PC is used"
+      },
+      "search-translate-key": {
+        "title": "Translator key",
+        "desc": "Kept only in this PC, without encryption, and left out of backups"
+      },
+      "scripts": {
+        "title": "Your own scripts",
+        "desc": "Finds the .ps1, .py, .js and .bat files of a folder. They only run when you choose them"
+      },
+      "open-api": {
+        "title": "Let other programs send activities",
+        "desc": "Programs of this PC can show progress and cards. They cannot run anything"
+      },
+      "community-hub": {
+        "title": "Community",
+        "desc": "Looks, profiles and scripts chosen for Bloom. They come with it: nothing is downloaded"
+      }
+    },
+    "words": {
+      "live-obs": "obs stream streaming record twitch live activities rec",
+      "live-steam": "steam games download live activities",
+      "live-qbit": "torrent qbittorrent download live activities",
+      "agent-interactive": "claude codex approve permission agent ai answer",
+      "desktop-widgets": "widgets rainmeter wallpaper pin panel cards",
+      "search-everything": "voidtools everything files drives fast",
+      "search-translate": "translate language libretranslate deepl ollama",
+      "search-translate-url": "translate server host libretranslate ollama",
+      "search-translate-key": "translate api key deepl token",
+      "scripts": "script commands powershell python raycast bat automation",
+      "open-api": "api http developer token port webhook json localhost",
+      "community-hub": "gallery share download themes scripts profiles store hub"
+    },
+    "choices": {
+      "translateOff": "Off"
+    },
+    "tools": {
+      "everythingMissing": "Everything is not open or not installed. Bloom keeps using its own search.",
+      "urlInvalid": "Use an https address, or an http one of this PC or your network.",
+      "keyPlaceholder": "DeepL key",
+      "openScripts": "Open folder",
+      "scriptsFailed": "The folder could not be opened. {{error}}",
+      "apiAt": "Listening on {{address}}. Only this PC can reach it.",
+      "apiToken": "The token is in {{path}}",
+      "apiStarting": "Starting…",
+      "apiFailed": "It could not be started. Turn it off and on again.",
+      "rotate": "Change the token",
+      "rotated": "Token changed. Programs that used the old one have to read the new one.",
+      "rotateFailed": "The token could not be changed. {{error}}",
+      "docs": "How to use it"
+    },
+    "privacy": {
+      "translate": {
+        "title": "Translator",
+        "text": "Off unless you choose one. The text you ask to translate goes to that server: LibreTranslate or Ollama at the address you wrote, or DeepL."
+      }
+    },
+    "hub": {
+      "browse": "Browse",
+      "close": "Close",
+      "kinds": {
+        "look": "Looks",
+        "profile": "Profiles",
+        "script": "Scripts"
+      },
+      "by": "By {{author}} · {{license}}",
+      "use": "Use it",
+      "addProfile": "Add",
+      "seeCode": "See the code",
+      "added": "Added",
+      "lookOn": "It is on, and saved with your looks. Ctrl+Z undoes it.",
+      "profileAdded": "It is in General → Automatic profiles. Choose there when it is used.",
+      "changes_one": "Changes {{count}} setting",
+      "changes_other": "Changes {{count}} settings",
+      "codeOf": "Code of {{name}}",
+      "warning": "A script can do anything you can do on this PC. Read it whole before saving it.",
+      "save": "I have read it: save it",
+      "cancel": "Do not save",
+      "saved": "Saved as {{file}}. It has not been run: look for it in Search.",
+      "savedOff": "Saved as {{file}}. It has not been run. To find it in Search, turn on “Your own scripts”.",
+      "failed": "It could not be saved. {{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "Dawn over the salt flat",
+          "text": "Light glass with the pink of the first hour"
+        },
+        "illimani-dusk": {
+          "name": "Dusk over Illimani",
+          "text": "Dark plum with the orange the snow takes at six"
+        },
+        "night-terminal": {
+          "name": "Night terminal",
+          "text": "Black, green and with nothing that moves"
+        },
+        "deep-focus": {
+          "name": "Deep focus",
+          "text": "The Dock hides, and nothing blinks or counts"
+        },
+        "on-stage": {
+          "name": "On stage",
+          "text": "To present: Bloom out of the way and out of the captures"
+        },
+        "local-ip": {
+          "name": "My local IP",
+          "text": "Copies the address of this PC on your network"
+        },
+        "free-space": {
+          "name": "Free space",
+          "text": "Shows how much is left on each drive"
+        },
+        "one-line": {
+          "name": "Copied text on one line",
+          "text": "Takes the line breaks out of what you copied, such as a paragraph of a PDF"
+        },
+        "file-hash": {
+          "name": "SHA-256 of a file",
+          "text": "Type the path after its name to copy its hash"
+        }
+      }
+    }
   }
 }

@@ -2929,5 +2929,210 @@
       "label": "Ventanas abiertas",
       "minimized": "Minimizada"
     }
+  },
+  "platform6b": {
+    "search": {
+      "script": "Script local",
+      "scriptAsks": "Escribe después: {{what}}",
+      "scriptRunning": "Ejecutando…",
+      "scriptFailed": "Terminó con el error {{code}}",
+      "translate": "Traducir",
+      "translating": "Traduciendo…",
+      "translateTo": "Al {{language}} · {{provider}}",
+      "translateSetup": "Termina de configurar el traductor en Ajustes"
+    },
+    "live": {
+      "list": "Actividades en vivo",
+      "show_one": "Mostrar {{count}} actividad en vivo",
+      "show_other": "Mostrar {{count}} actividades en vivo",
+      "hide": "Ocultar las actividades en vivo",
+      "failed": "No se pudo enviar tu respuesta",
+      "state": {
+        "live": "En vivo",
+        "recording": "Grabando",
+        "downloading": "Descargando",
+        "waiting": "Espera tu respuesta",
+        "done": "Listo"
+      }
+    },
+    "card": {
+      "broken": "Esta tarjeta no se puede mostrar",
+      "waiting": "Esperando datos de «{{id}}»"
+    },
+    "widgets": {
+      "label": "Widgets del escritorio",
+      "move": "Mover {{name}}. También se mueve con las flechas.",
+      "remove": "Quitar {{name}} del escritorio",
+      "card": "Tarjeta {{id}}",
+      "kind": {
+        "weather": "Clima",
+        "calendar": "Calendario",
+        "notes": "Notas",
+        "system": "Sistema"
+      },
+      "addCard": "Id de la tarjeta",
+      "cardHint": "El id con que la envió un programa, como «render»",
+      "add": "Agregar",
+      "clear": "Quitar todos",
+      "failed": "No se pudieron cambiar los widgets del escritorio. {{error}}",
+      "count_one": "{{count}} en el escritorio",
+      "count_other": "{{count}} en el escritorio"
+    },
+    "groups": {
+      "live": "Actividades en vivo",
+      "desktop": "Escritorio",
+      "open": "Plataforma abierta"
+    },
+    "rows": {
+      "live-obs": {
+        "title": "OBS Studio",
+        "desc": "Muestra en la Isla cuando grabas o transmites"
+      },
+      "live-steam": {
+        "title": "Descargas de Steam",
+        "desc": "Muestra el avance del juego que se está descargando"
+      },
+      "live-qbit": {
+        "title": "Descargas de qBittorrent",
+        "desc": "Necesita su interfaz web activada en esta PC"
+      },
+      "agent-interactive": {
+        "title": "Responder a los agentes de IA",
+        "desc": "Botones en la Isla para permitir o rechazar lo que pide un agente"
+      },
+      "desktop-widgets": {
+        "title": "Widgets del escritorio",
+        "desc": "Paneles apoyados sobre el fondo de pantalla, detrás de tus ventanas"
+      },
+      "search-everything": {
+        "title": "Buscar con Everything",
+        "desc": "Si lo tienes instalado, encuentra archivos de todos tus discos"
+      },
+      "search-translate": {
+        "title": "Traductor",
+        "desc": "Escribe «tr inglés» y un texto. Solo se envía cuando pulsas Enter"
+      },
+      "search-translate-url": {
+        "title": "Dirección del traductor",
+        "desc": "Si la dejas vacía, se usa el de esta PC"
+      },
+      "search-translate-key": {
+        "title": "Clave del traductor",
+        "desc": "Se guarda solo en esta PC, sin cifrar, y no va en las copias de seguridad"
+      },
+      "scripts": {
+        "title": "Tus propios scripts",
+        "desc": "Encuentra los .ps1, .py, .js y .bat de una carpeta. Solo se ejecutan cuando los eliges"
+      },
+      "open-api": {
+        "title": "Recibir actividades de otros programas",
+        "desc": "Los programas de esta PC pueden mostrar avances y tarjetas. No pueden ejecutar nada"
+      },
+      "community-hub": {
+        "title": "Comunidad",
+        "desc": "Estilos, perfiles y scripts elegidos para Bloom. Vienen incluidos: no se descarga nada"
+      }
+    },
+    "words": {
+      "live-obs": "obs stream transmitir grabar twitch directo actividades",
+      "live-steam": "steam juegos descarga actividades",
+      "live-qbit": "torrent qbittorrent descarga actividades",
+      "agent-interactive": "claude codex aprobar permiso agente ia responder",
+      "desktop-widgets": "widgets rainmeter fondo fijar panel tarjetas",
+      "search-everything": "voidtools everything archivos discos rapido",
+      "search-translate": "traducir idioma libretranslate deepl ollama",
+      "search-translate-url": "traducir servidor host libretranslate ollama",
+      "search-translate-key": "traducir api key deepl token",
+      "scripts": "script comandos powershell python raycast bat automatizar",
+      "open-api": "api http desarrollador token puerto webhook json localhost",
+      "community-hub": "galeria compartir descargar estilos scripts perfiles tienda hub"
+    },
+    "choices": {
+      "translateOff": "Apagado"
+    },
+    "tools": {
+      "everythingMissing": "Everything no está abierto o no está instalado. Bloom sigue usando su propio buscador.",
+      "urlInvalid": "Usa una dirección https, o una http de esta PC o de tu red.",
+      "keyPlaceholder": "Clave de DeepL",
+      "openScripts": "Abrir carpeta",
+      "scriptsFailed": "No se pudo abrir la carpeta. {{error}}",
+      "apiAt": "Escucha en {{address}}. Solo se llega desde esta PC.",
+      "apiToken": "El token está en {{path}}",
+      "apiStarting": "Iniciando…",
+      "apiFailed": "No se pudo iniciar. Apágalo y vuelve a encenderlo.",
+      "rotate": "Cambiar el token",
+      "rotated": "Token cambiado. Los programas que usaban el anterior tienen que leer el nuevo.",
+      "rotateFailed": "No se pudo cambiar el token. {{error}}",
+      "docs": "Cómo se usa"
+    },
+    "privacy": {
+      "translate": {
+        "title": "Traductor",
+        "text": "Apagado mientras no elijas uno. El texto que pides traducir va a ese servidor: LibreTranslate u Ollama en la dirección que escribiste, o DeepL."
+      }
+    },
+    "hub": {
+      "browse": "Explorar",
+      "close": "Cerrar",
+      "kinds": {
+        "look": "Estilos",
+        "profile": "Perfiles",
+        "script": "Scripts"
+      },
+      "by": "De {{author}} · {{license}}",
+      "use": "Usar",
+      "addProfile": "Agregar",
+      "seeCode": "Ver el código",
+      "added": "Agregado",
+      "lookOn": "Ya está puesto y guardado con tus estilos. Ctrl+Z lo deshace.",
+      "profileAdded": "Está en General → Perfiles automáticos. Elige ahí cuándo se usa.",
+      "changes_one": "Cambia {{count}} ajuste",
+      "changes_other": "Cambia {{count}} ajustes",
+      "codeOf": "Código de {{name}}",
+      "warning": "Un script puede hacer todo lo que tú puedes hacer en esta PC. Léelo completo antes de guardarlo.",
+      "save": "Ya lo leí: guardar",
+      "cancel": "No guardar",
+      "saved": "Guardado como {{file}}. No se ejecutó: búscalo en el Buscador.",
+      "savedOff": "Guardado como {{file}}. No se ejecutó. Para encontrarlo en el Buscador, activa «Tus propios scripts».",
+      "failed": "No se pudo guardar. {{error}}",
+      "items": {
+        "salt-dawn": {
+          "name": "Amanecer en el salar",
+          "text": "Vidrio claro con el rosado de la primera hora"
+        },
+        "illimani-dusk": {
+          "name": "Atardecer en el Illimani",
+          "text": "Ciruela oscuro con el naranja de la nieve a las seis"
+        },
+        "night-terminal": {
+          "name": "Terminal de noche",
+          "text": "Negro, verde y sin nada que se mueva"
+        },
+        "deep-focus": {
+          "name": "Concentración",
+          "text": "El Dock se esconde y nada parpadea ni cuenta"
+        },
+        "on-stage": {
+          "name": "En el escenario",
+          "text": "Para presentar: Bloom no estorba ni sale en las capturas"
+        },
+        "local-ip": {
+          "name": "Mi IP local",
+          "text": "Copia la dirección de esta PC en tu red"
+        },
+        "free-space": {
+          "name": "Espacio libre",
+          "text": "Muestra cuánto queda en cada disco"
+        },
+        "one-line": {
+          "name": "Texto copiado en una línea",
+          "text": "Quita los saltos de línea de lo que copiaste, como un párrafo de un PDF"
+        },
+        "file-hash": {
+          "name": "SHA-256 de un archivo",
+          "text": "Escribe la ruta después de su nombre para copiar su huella"
+        }
+      }
+    }
   }
 }
