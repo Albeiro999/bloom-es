@@ -1058,7 +1058,8 @@
         "lock": "Lock",
         "night": "Night",
         "power": "Power"
-      }
+      },
+      "hideOutputHint": "Click to use · Right-click to hide this output"
     },
     "system": {
       "title": "System",
@@ -1865,7 +1866,8 @@
     "busy": "Bloom is still finishing something else. Try again in a moment.",
     "calendarUrl": "That calendar address is not valid. Use an https:// or webcal:// link.",
     "calendarLimit": "This calendar is too large or has too many links.",
-    "calendarFormat": "Could not read that calendar feed. Check that it is an .ics address."
+    "calendarFormat": "Could not read that calendar feed. Check that it is an .ics address.",
+    "uipiElevated": "That window belongs to an app running as administrator, so Windows blocks this action."
   },
   "notices": {
     "charger": "Plugging or unplugging the charger",

@@ -80,9 +80,9 @@ describe("going back to the defaults", () => {
 	});
 
 	test("each tab only touches its own", () => {
-		expect(settingsOfTab("overlays").every((key) => /volume|brightness|overlay/.test(key))).toBe(
-			true
-		);
+		expect(
+			settingsOfTab("overlays").every((key) => /volume|brightness|overlay|hud/.test(key))
+		).toBe(true);
 		expect(settingsOfTab("about")).toEqual([]);
 	});
 });

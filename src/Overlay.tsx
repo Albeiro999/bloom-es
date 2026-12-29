@@ -31,6 +31,7 @@ import type { IconLook } from "./search/ProgramIcon";
 import "./Overlay.css";
 import { BrightnessHud, MIXER_MAX_WIDTH, VolumeHud } from "./components/HudCard";
 import { initTheme } from "./theme";
+import { useSettingBool } from "./hooks/useSettingStore";
 import { Presence, type Leave } from "./components/Presence";
 import { AltTabOverlay } from "./components/AltTabOverlay";
 import { ErrorBoundary, StartOver } from "./components/ErrorBoundary";
@@ -469,6 +470,24 @@ function OverlayApp() {
 	useEffect(() => {
 		return initTheme();
 	}, []);
+
+	const circadian = useSettingBool("bloom-circadian-enabled", false);
+	const weatherTinted = useSettingBool("bloom-weather-tint-enabled", false);
+	useEffect(() => {
+		if (!circadian && !weatherTinted) return;
+		let stop: (() => void) | undefined;
+		let wanted = true;
+		import("./circadian").then(
+			({ followTheSun }) => {
+				if (wanted) stop = followTheSun({ sun: circadian, weather: weatherTinted });
+			},
+			(error) => console.error("Could not follow the sun:", error)
+		);
+		return () => {
+			wanted = false;
+			stop?.();
+		};
+	}, [circadian, weatherTinted]);
 
 	// Splash, update and onboarding each take over the overlay; "hud" is the
 	// normal screen, where the volume and brightness HUDs come and go.

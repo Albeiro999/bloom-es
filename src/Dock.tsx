@@ -104,6 +104,7 @@ import { WorkspacePicker } from "./components/WorkspacePicker";
 import { initTheme } from "./theme";
 import { GLIDE, createSwipe, reducedMotion, useFlip, useSprings } from "./hooks/useFlip";
 import { useFlag } from "./hooks/useFlag";
+import { useSettingBool } from "./hooks/useSettingStore";
 import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
@@ -429,6 +430,24 @@ const Dock = memo(function Dock() {
 	useEffect(() => {
 		return initTheme();
 	}, []);
+
+	const circadian = useSettingBool("bloom-circadian-enabled", false);
+	const weatherTinted = useSettingBool("bloom-weather-tint-enabled", false);
+	useEffect(() => {
+		if (!circadian && !weatherTinted) return;
+		let stop: (() => void) | undefined;
+		let wanted = true;
+		import("./circadian").then(
+			({ followTheSun }) => {
+				if (wanted) stop = followTheSun({ sun: circadian, weather: weatherTinted });
+			},
+			(error) => console.error("Could not follow the sun:", error)
+		);
+		return () => {
+			wanted = false;
+			stop?.();
+		};
+	}, [circadian, weatherTinted]);
 
 	const [pinnedApps, setPinnedApps] = useState<AppInfo[]>([]);
 	const pinsRef = useRef<AppInfo[] | null>(null);

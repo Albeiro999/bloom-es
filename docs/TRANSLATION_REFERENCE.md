@@ -1354,6 +1354,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.commandCenter.mobile` | Mobile data |
 | `notch.commandCenter.noInternet` | No internet |
 | `notch.commandCenter.networkSettings` | Open Windows' network settings |
+| `notch.commandCenter.hideOutputHint` | Click to use · Right-click to hide this output |
 
 ## Notch → Command Center → Short
 
@@ -2368,6 +2369,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `errors.calendarUrl` | That calendar address is not valid. Use an https:// or webcal:// link. |
 | `errors.calendarLimit` | This calendar is too large or has too many links. |
 | `errors.calendarFormat` | Could not read that calendar feed. Check that it is an .ics address. |
+| `errors.uipiElevated` | That window belongs to an app running as administrator, so Windows blocks this action. |
 
 ## Notices
 
@@ -3045,3 +3047,778 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `wire3c.dock.snapRight` | Right half |
 | `wire3c.dock.maximize` | Maximize |
 | `wire3c.dock.nextMonitor` | Move to the other display |
+
+## Settings5b → Rows → Backdrop-mode
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.backdrop-mode.title` | Windows 11 glass |
+| `settings5b.rows.backdrop-mode.desc` | The real glass of Windows behind the Island and the Dock |
+
+## Settings5b → Rows → Circadian
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.circadian.title` | Colors that follow the day |
+| `settings5b.rows.circadian.desc` | Bloom's light turns warmer as the sun goes down |
+
+## Settings5b → Rows → Weather-tint
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.weather-tint.title` | Tint of the weather |
+| `settings5b.rows.weather-tint.desc` | A touch of color from the sky of your city |
+
+## Settings5b → Rows → Island-place
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.island-place.title` | Place of the Island |
+| `settings5b.rows.island-place.desc` | On which side of the top edge it sits |
+
+## Settings5b → Rows → Island-offset
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.island-offset.title` | Fine adjustment |
+| `settings5b.rows.island-offset.desc` | Moves it a little to one side, to clear a camera or a menu |
+
+## Settings5b → Rows → Island-shape
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.island-shape.title` | Outline of the Island |
+| `settings5b.rows.island-shape.desc` | Attached to the edge, or a pill that floats just below it |
+
+## Settings5b → Rows → Island-reserve-space
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.island-reserve-space.title` | Make room for the Island |
+| `settings5b.rows.island-reserve-space.desc` | While it is fixed, maximized windows start below it |
+
+## Settings5b → Rows → Clock-face
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.clock-face.title` | Clock face |
+| `settings5b.rows.clock-face.desc` | How the time is written in the Island |
+
+## Settings5b → Rows → Oled-shift
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.oled-shift.title` | Move the pixels |
+| `settings5b.rows.oled-shift.desc` | Every so often the Island shifts a pixel, so nothing is left marked on an OLED screen |
+
+## Settings5b → Rows → Oled-dim
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.oled-dim.title` | Dim it at rest |
+| `settings5b.rows.oled-dim.desc` | The Island loses brightness when you have not used the PC for a while |
+
+## Settings5b → Rows → App-notifications
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.app-notifications.title` | Notices of your programs |
+| `settings5b.rows.app-notifications.desc` | They show in the Island for a moment. Their text is not kept |
+
+## Settings5b → Rows → Call-indicator
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.call-indicator.title` | Call in progress |
+| `settings5b.rows.call-indicator.desc` | How long you have been on it, with a button to mute yourself |
+
+## Settings5b → Rows → Privacy-ignored
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.privacy-ignored.title` | Programs that do not count |
+| `settings5b.rows.privacy-ignored.desc` | Their use of the camera or the microphone is not shown |
+
+## Settings5b → Rows → Clipboard-images
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.clipboard-images.title` | Pictures in the clipboard |
+| `settings5b.rows.clipboard-images.desc` | What you copy as a picture is kept in the history too. It turns the clipboard panel on |
+
+## Settings5b → Rows → Next-meeting
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.next-meeting.title` | Next meeting |
+| `settings5b.rows.next-meeting.desc` | The Island says when it starts, with a button to join |
+
+## Settings5b → Rows → Ics-calendars
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.ics-calendars.title` | Your calendars |
+| `settings5b.rows.ics-calendars.desc` | Paste the private .ics address of Google, Outlook or iCloud |
+
+## Settings5b → Rows → World-clocks
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.world-clocks.title` | World clocks |
+| `settings5b.rows.world-clocks.desc` | Up to three cities below the calendar, and a second calendar |
+
+## Settings5b → Rows → Second-calendar
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.second-calendar.title` | Second calendar |
+| `settings5b.rows.second-calendar.desc` | The date of another tradition beside each day |
+
+## Settings5b → Rows → Focus-garden
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.focus-garden.title` | Focus garden |
+| `settings5b.rows.focus-garden.desc` | Each finished round of the timer grows a flower |
+
+## Settings5b → Rows → Color-picker
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.color-picker.title` | Eyedropper |
+| `settings5b.rows.color-picker.desc` | A button in the control center to copy any color of the screen |
+
+## Settings5b → Rows → Mirror
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.mirror.title` | Mirror |
+| `settings5b.rows.mirror.desc` | A look at yourself before a call. The camera is on only while you see it |
+
+## Settings5b → Rows → Ambient-sound
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.ambient-sound.title` | Background sounds |
+| `settings5b.rows.ambient-sound.desc` | Rain, wind or a café, to concentrate |
+
+## Settings5b → Rows → Teleprompter
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.teleprompter.title` | Teleprompter |
+| `settings5b.rows.teleprompter.desc` | Your script moves by right below the camera |
+
+## Settings5b → Rows → Voice-notes
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.voice-notes.title` | Voice notes |
+| `settings5b.rows.voice-notes.desc` | Record from the Island and the audio goes to the Shelf. It stays on this PC |
+
+## Settings5b → Rows → Shelf-actions
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.shelf-actions.title` | Actions for your files |
+| `settings5b.rows.shelf-actions.desc` | Compress, convert, share or see a file from the Shelf |
+
+## Settings5b → Rows → Shelf-shake
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.shelf-shake.title` | Shake to bring out the Shelf |
+| `settings5b.rows.shelf-shake.desc` | Shake a file while you drag it and the Shelf comes to you |
+
+## Settings5b → Rows → Visualizer-style
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.visualizer-style.title` | Style of the visualizer |
+| `settings5b.rows.visualizer-style.desc` | What moves with the sound in the closed Island |
+
+## Settings5b → Rows → Closed-media
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.closed-media.title` | Song beside the clock |
+| `settings5b.rows.closed-media.desc` | What the closed Island shows of it. The lyrics need Synced lyrics on |
+
+## Settings5b → Rows → Swipe-media
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.swipe-media.title` | Swipe to change songs |
+| `settings5b.rows.swipe-media.desc` | With two fingers sideways, or by tilting the wheel, over the music |
+
+## Settings5b → Rows → Dock-shape
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-shape.title` | Shape of the Dock |
+| `settings5b.rows.dock-shape.desc` | Attached to the edge, floating or from side to side |
+
+## Settings5b → Rows → Dock-radius
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-radius.title` | Rounded corners |
+| `settings5b.rows.dock-radius.desc` | How round the corners of the Dock are |
+
+## Settings5b → Rows → Dock-side
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-side.title` | Side of the screen |
+| `settings5b.rows.dock-side.desc` | The Dock can also stand at the left or at the right |
+
+## Settings5b → Rows → Dock-scale
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-scale.title` | Size of the Dock |
+| `settings5b.rows.dock-scale.desc` | On top of the size of all Bloom |
+
+## Settings5b → Rows → Lens-mode
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.lens-mode.title` | What the magnifier does |
+| `settings5b.rows.lens-mode.desc` | How the icons react under the pointer |
+
+## Settings5b → Rows → Lens-peak
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.lens-peak.title` | Strength of the magnifier |
+| `settings5b.rows.lens-peak.desc` | How much the icon under the pointer grows |
+
+## Settings5b → Rows → Dock-labels
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-labels.title` | Names and windows |
+| `settings5b.rows.dock-labels.desc` | The name beside each open app, or a button per window. The magnifier rests meanwhile |
+
+## Settings5b → Rows → Dock-launch-anim
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-launch-anim.title` | On opening an app |
+| `settings5b.rows.dock-launch-anim.desc` | How its icon moves while it starts |
+
+## Settings5b → Rows → Dock-aura
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-aura.title` | Aura of the open apps |
+| `settings5b.rows.dock-aura.desc` | A soft light with the colors of each icon |
+
+## Settings5b → Rows → Badge-style
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.badge-style.title` | Style of the badges |
+| `settings5b.rows.badge-style.desc` | How the number of unread messages looks |
+
+## Settings5b → Rows → Icon-pack
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.icon-pack.title` | Folder of icons |
+| `settings5b.rows.icon-pack.desc` | Dress many programs at once with your own images |
+
+## Settings5b → Rows → Dock-progress
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-progress.title` | Progress on the icons |
+| `settings5b.rows.dock-progress.desc` | Downloads and copies fill up over the icon of their app |
+
+## Settings5b → Rows → Audio-badge
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.audio-badge.title` | Sound on the icons |
+| `settings5b.rows.audio-badge.desc` | Shows which app is playing, and mutes it with a click |
+
+## Settings5b → Rows → Swipe-preview
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.swipe-preview.title` | Swipe through the windows |
+| `settings5b.rows.swipe-preview.desc` | Two fingers sideways over an icon go from one window to the next |
+
+## Settings5b → Rows → Minimize-fly
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.minimize-fly.title` | Fly to the icon |
+| `settings5b.rows.minimize-fly.desc` | On minimizing from the Dock, the window goes down to its icon |
+
+## Settings5b → Rows → Alt-tab
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.alt-tab.title` | Bloom's Alt+Tab |
+| `settings5b.rows.alt-tab.desc` | Switch windows with cards. In full screen games, the one of Windows stays |
+
+## Settings5b → Rows → Dock-clock
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.dock-clock.title` | Clock in the Dock |
+| `settings5b.rows.dock-clock.desc` | The time, the battery and the weather in a corner |
+
+## Settings5b → Rows → Virtual-desktops
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.virtual-desktops.title` | Virtual desktops |
+| `settings5b.rows.virtual-desktops.desc` | A button for each one; the wheel goes through them |
+
+## Settings5b → Rows → Workspaces
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.workspaces.title` | Workspaces |
+| `settings5b.rows.workspaces.desc` | Keep the windows you have open and bring them back where they were |
+
+## Settings5b → Rows → Hud-layout
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.hud-layout.title` | Shape of the bars |
+| `settings5b.rows.hud-layout.desc` | Where and how the volume and the brightness come out |
+
+## Settings5b → Rows → Hud-meter
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.hud-meter.title` | Style of the level |
+| `settings5b.rows.hud-meter.desc` | How the volume and the brightness fill up |
+
+## Settings5b → Rows → Hud-edge
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.hud-edge.title` | Place of the capsule |
+| `settings5b.rows.hud-edge.desc` | At the top or at the bottom of the screen |
+
+## Settings5b → Rows → Search-win-key
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.search-win-key.title` | With the Windows key |
+| `settings5b.rows.search-win-key.desc` | Pressed alone, it opens the Search in place of the Start menu. Its shortcuts stay the same |
+
+## Settings5b → Rows → Search-bookmarks
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.search-bookmarks.title` | Bookmarks of your browser |
+| `settings5b.rows.search-bookmarks.desc` | They come up among the results. They are only read on this PC |
+
+## Settings5b → Rows → Hidden-outputs
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.rows.hidden-outputs.title` | Sound outputs |
+| `settings5b.rows.hidden-outputs.desc` | Leave out the ones you do not use, like a monitor without speakers |
+
+## Settings5b → Choices
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.off` | Off |
+| `settings5b.choices.center` | Center |
+| `settings5b.choices.bottom` | Bottom |
+| `settings5b.choices.bars` | Five bars |
+
+## Settings5b → Choices → Backdrop
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.backdrop.none` | None |
+| `settings5b.choices.backdrop.acrylic` | Acrylic |
+| `settings5b.choices.backdrop.mica` | Mica |
+| `settings5b.choices.backdrop.mica-alt` | Mica Alt |
+
+## Settings5b → Choices → Island
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.island.notch` | Attached |
+| `settings5b.choices.island.pill` | Floating |
+
+## Settings5b → Choices → Dock
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.dock.docked` | Attached |
+| `settings5b.choices.dock.floating` | Floating |
+| `settings5b.choices.dock.full-width` | Side to side |
+
+## Settings5b → Choices → Lens
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.lens.wave` | Wave |
+| `settings5b.choices.lens.pop-lift` | Lift |
+| `settings5b.choices.lens.flat-glow` | Light |
+
+## Settings5b → Choices → Labels
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.labels.icons` | Icons only |
+| `settings5b.choices.labels.names` | With names |
+| `settings5b.choices.labels.ungrouped` | One per window |
+
+## Settings5b → Choices → Clock
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.clock.auto` | Without the Island |
+| `settings5b.choices.clock.always` | Always |
+| `settings5b.choices.clock.off` | Never |
+
+## Settings5b → Choices → Launch
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.launch.spring-hop` | Hop |
+| `settings5b.choices.launch.bloom-unfold` | Bloom |
+| `settings5b.choices.launch.ripple-ring` | Ripple |
+| `settings5b.choices.launch.levitate` | Levitate |
+| `settings5b.choices.launch.specular-flash` | Flash |
+
+## Settings5b → Choices → Badge
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.badge.classic` | Classic |
+| `settings5b.choices.badge.accent` | Your color |
+| `settings5b.choices.badge.calm-dot` | Dot |
+
+## Settings5b → Choices → Closed
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.choices.closed.cover` | Cover |
+| `settings5b.choices.closed.title` | Title |
+| `settings5b.choices.closed.lyrics` | Lyrics |
+
+## Settings5b → Groups
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.groups.place` | Place and shape |
+| `settings5b.groups.clock` | Clock and screen |
+| `settings5b.groups.privacy` | Notices and privacy |
+| `settings5b.groups.shelf` | Shelf |
+| `settings5b.groups.size` | Shape and size |
+| `settings5b.groups.sound` | Sound |
+
+## Settings5b
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.islandOff` | Turned off. The Search, the reminders and the timer still show up |
+| `settings5b.petals` | Finish and shape of the petals |
+| `settings5b.previewOff` | The Island is off |
+| `settings5b.backdropNote` | It needs Windows 11 with transparency effects on, and it rests in battery saver. In Windows 10, Bloom keeps its own glass. |
+| `settings5b.notificationsDenied` | Windows did not give permission. Turn it on in Windows Settings › Privacy &amp; security › Notifications, and try again. |
+| `settings5b.gardenNeedsTimer` | It needs the timer on |
+
+## Settings5b → Ics
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.ics.address` | Private .ics address |
+| `settings5b.ics.add` | Add |
+| `settings5b.ics.name` | Calendar {{number}} · {{host}} |
+| `settings5b.ics.remove` | Remove {{name}} |
+| `settings5b.ics.refresh` | Read again |
+| `settings5b.ics.reading` | Reading… |
+| `settings5b.ics.read_one` | {{count}} event read |
+| `settings5b.ics.read_other` | {{count}} events read |
+| `settings5b.ics.unread` | It was saved, but it could not be read: {{error}} |
+| `settings5b.ics.failed` | It could not be saved: {{error}} |
+| `settings5b.ics.private` | Whoever has this address can see your calendar: that is why only its site is shown here. It stays on this PC, out of the backups and the profiles. |
+
+## Settings5b → Ignored
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.ignored.needs` | For when the privacy indicator or the call in progress is on |
+| `settings5b.ignored.program` | Program, like obs64.exe |
+| `settings5b.ignored.add` | Add |
+| `settings5b.ignored.remove` | Count {{name}} again |
+
+## Settings5b → Outputs
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.outputs.none` | No sound outputs were found |
+| `settings5b.outputs.default` | In use now |
+| `settings5b.outputs.restore` | Show them all |
+
+## Settings5b → Pack
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.pack.choose` | Choose folder… |
+| `settings5b.pack.dialog` | Folder with the icons |
+| `settings5b.pack.looking` | Looking… |
+| `settings5b.pack.found_one` | {{count}} image matches a program |
+| `settings5b.pack.found_other` | {{count}} images match a program |
+| `settings5b.pack.unmatched_one` | {{count}} image was not recognized |
+| `settings5b.pack.unmatched_other` | {{count}} images were not recognized |
+| `settings5b.pack.empty` | There are no images Bloom can use in that folder |
+| `settings5b.pack.file` | Image |
+| `settings5b.pack.app` | Program |
+| `settings5b.pack.own` | Already has one of yours |
+| `settings5b.pack.nobody` | Not recognized |
+| `settings5b.pack.overwrite` | Replace the ones that already have an icon of yours |
+| `settings5b.pack.apply` | Use these icons |
+| `settings5b.pack.restore` | Undo the last folder |
+| `settings5b.pack.applied_one` | {{count}} program with a new icon |
+| `settings5b.pack.applied_other` | {{count}} programs with a new icon |
+| `settings5b.pack.restored_one` | {{count}} icon is as it was before |
+| `settings5b.pack.restored_other` | {{count}} icons are as they were before |
+| `settings5b.pack.nothing` | There is nothing to undo |
+| `settings5b.pack.failed` | It could not be done: {{error}} |
+
+## Settings5b → Words
+
+| Reference key | English text |
+| --- | --- |
+| `settings5b.words.backdrop-mode` | mica acrylic glass real blur transparency windows 11 |
+| `settings5b.words.circadian` | circadian sun sunset night warm blue light eyes |
+| `settings5b.words.weather-tint` | weather rain sun clouds tint color |
+| `settings5b.words.island-place` | position move left center right side |
+| `settings5b.words.island-offset` | offset pixels move sideways nudge |
+| `settings5b.words.island-shape` | shape pill floating notch attached rounded |
+| `settings5b.words.island-reserve-space` | reserve space cover overlap maximized windows room |
+| `settings5b.words.clock-face` | clock time face flip analog pixel digital hands words |
+| `settings5b.words.oled-shift` | oled burn in screen protection pixel shift |
+| `settings5b.words.oled-dim` | oled dim idle rest brightness screen |
+| `settings5b.words.app-notifications` | notifications toast apps messages whatsapp mail windows |
+| `settings5b.words.call-indicator` | call meeting zoom teams meet microphone mute duration |
+| `settings5b.words.privacy-ignored` | ignore ignored exclude programs camera microphone |
+| `settings5b.words.clipboard-images` | clipboard pictures images copy screenshots |
+| `settings5b.words.next-meeting` | meeting join meet teams zoom event soon |
+| `settings5b.words.ics-calendars` | ics ical google outlook icloud link address subscribe events |
+| `settings5b.words.world-clocks` | world clock time zone cities countries |
+| `settings5b.words.second-calendar` | chinese islamic hebrew persian indian buddhist lunar |
+| `settings5b.words.focus-garden` | garden pomodoro focus grow streak |
+| `settings5b.words.color-picker` | eyedropper color picker hex copy contrast |
+| `settings5b.words.mirror` | camera webcam selfie look hair video |
+| `settings5b.words.ambient-sound` | ambient noise rain wind cafe brown pink white relax |
+| `settings5b.words.teleprompter` | script read speech presentation video text |
+| `settings5b.words.voice-notes` | voice record audio memo microphone dictate |
+| `settings5b.words.shelf-actions` | shelf files zip compress convert share quick look preview |
+| `settings5b.words.shelf-shake` | shelf shake drag file wiggle |
+| `settings5b.words.visualizer-style` | visualizer equalizer wave vinyl halo pulse dots |
+| `settings5b.words.closed-media` | song title name lyrics cover closed marquee |
+| `settings5b.words.swipe-media` | swipe gesture trackpad touchpad tilt next previous song |
+| `settings5b.words.dock-shape` | floating attached full width shape mac windows |
+| `settings5b.words.dock-radius` | corners radius round square dock |
+| `settings5b.words.dock-side` | vertical left right bottom side position dock |
+| `settings5b.words.dock-scale` | size big small icons scale dock |
+| `settings5b.words.lens-mode` | magnifier wave lift glow mode |
+| `settings5b.words.lens-peak` | magnifier strength maximum grow zoom |
+| `settings5b.words.dock-labels` | labels names text ungroup never combine buttons |
+| `settings5b.words.dock-launch-anim` | launch open animation bounce hop ripple levitate |
+| `settings5b.words.dock-aura` | aura backplate color light icons open |
+| `settings5b.words.badge-style` | badge style dot accent red unread |
+| `settings5b.words.icon-pack` | icon pack folder import png ico custom images |
+| `settings5b.words.dock-progress` | progress bar download copy percentage |
+| `settings5b.words.audio-badge` | audio sound speaker mute app playing |
+| `settings5b.words.swipe-preview` | swipe gesture trackpad touchpad windows preview |
+| `settings5b.words.minimize-fly` | minimize genie animation fly window |
+| `settings5b.words.alt-tab` | alt tab switcher windows change keyboard |
+| `settings5b.words.dock-clock` | clock time battery weather corner tray |
+| `settings5b.words.virtual-desktops` | virtual desktops spaces switch pills |
+| `settings5b.words.workspaces` | workspaces session layout restore windows save |
+| `settings5b.words.hud-layout` | shape capsule pill dial ring line island hud |
+| `settings5b.words.hud-meter` | meter steps dots thermal smooth level |
+| `settings5b.words.hud-edge` | capsule top bottom edge place |
+| `settings5b.words.search-win-key` | windows key start menu super |
+| `settings5b.words.search-bookmarks` | bookmarks favorites chrome edge brave browser |
+| `settings5b.words.hidden-outputs` | audio output speakers headphones hdmi hide restore device |
+| `settings5b.words.look-styles` | styles presets skins look one click |
+| `settings5b.words.look-material` | material glass metal paper matte |
+| `settings5b.words.look-geometry` | outline shape corners squircle |
+| `settings5b.words.look-font` | font typeface letters typography |
+| `settings5b.words.look-motion` | motion speed bounce spring calm |
+| `settings5b.words.look-palettes` | palette base16 catppuccin nord dracula gruvbox wallpaper |
+| `settings5b.words.look-flowers` | finish petals gold crystal holographic |
+| `settings5b.words.flower-depth` | petals cut deep |
+| `settings5b.words.flower-living` | petals lean pointer alive |
+| `settings5b.words.icon-mask` | mask same icons circle square squircle |
+| `settings5b.words.look-own` | save share code export my styles |
+| `settings5b.words.weather-landscape` | landscape mountains city andes |
+
+## Island5c → Call
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.call.withApp` | On a call: {{app}} |
+| `island5c.call.plain` | On a call |
+| `island5c.call.pcMic` | PC microphone |
+| `island5c.call.pcMicOff` | PC microphone muted |
+| `island5c.call.mute` | Mute the PC microphone |
+| `island5c.call.unmute` | Unmute the PC microphone |
+| `island5c.call.failed` | Couldn’t change the PC microphone |
+
+## Island5c → App Notice
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.appNotice.title` | Notification from {{app}} |
+| `island5c.appNotice.open` | Open {{app}} |
+| `island5c.appNotice.close` | Dismiss the notification |
+
+## Island5c → Hud
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.hud.volume` | Volume {{percent}}% |
+| `island5c.hud.brightness` | Brightness {{percent}}% |
+| `island5c.hud.muted` | Muted |
+| `island5c.hud.mixer` | Open the volume mixer |
+
+## Island5c → Shelf
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.shelf.look` | Quick look at {{name}} |
+
+## Island5c → Look
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.look.title` | Quick look |
+| `island5c.look.close` | Close quick look |
+| `island5c.look.loading` | Opening… |
+| `island5c.look.failed` | This file couldn’t be opened |
+| `island5c.look.unsupported` | There’s no quick look for this kind of file |
+| `island5c.look.open` | Open the file |
+| `island5c.look.pin` | Pin to screen |
+| `island5c.look.previous` | Previous page |
+| `island5c.look.next` | Next page |
+| `island5c.look.page` | Page {{page}} of {{total}} |
+| `island5c.look.zoomIn` | Zoom in |
+| `island5c.look.zoomOut` | Zoom out |
+| `island5c.look.zoomReset` | Fit to window |
+| `island5c.look.zoom` | {{percent}}% |
+| `island5c.look.entries_one` | {{count}} item |
+| `island5c.look.entries_other` | {{count}} items |
+| `island5c.look.emptyZip` | This file is empty |
+
+## Island5c → Annotate
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.annotate.title` | Annotate the screenshot |
+| `island5c.annotate.close` | Close without saving |
+| `island5c.annotate.tools` | Tools |
+| `island5c.annotate.arrow` | Arrow |
+| `island5c.annotate.rectangle` | Rectangle |
+| `island5c.annotate.text` | Text |
+| `island5c.annotate.blur` | Blur |
+| `island5c.annotate.colors` | Color |
+| `island5c.annotate.red` | Red |
+| `island5c.annotate.yellow` | Yellow |
+| `island5c.annotate.green` | Green |
+| `island5c.annotate.blue` | Blue |
+| `island5c.annotate.white` | White |
+| `island5c.annotate.black` | Black |
+| `island5c.annotate.undo` | Undo |
+| `island5c.annotate.save` | Save |
+| `island5c.annotate.saving` | Saving… |
+| `island5c.annotate.failed` | The screenshot couldn’t be saved |
+| `island5c.annotate.loadFailed` | The screenshot couldn’t be opened |
+| `island5c.annotate.typeHere` | Type and press Enter |
+| `island5c.annotate.canvas` | Screenshot to draw on |
+
+## Island5c → Capture
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.capture.pin` | Pin to screen |
+| `island5c.capture.pinned` | Pinned |
+| `island5c.capture.pinFailed` | Couldn’t pin it |
+| `island5c.capture.annotate` | Annotate |
+
+## Island5c → Clipboard
+
+| Reference key | English text |
+| --- | --- |
+| `island5c.clipboard.filter` | Show |
+| `island5c.clipboard.all` | All |
+| `island5c.clipboard.texts` | Text |
+| `island5c.clipboard.images` | Images |
+| `island5c.clipboard.pin` | Pin |
+| `island5c.clipboard.unpin` | Unpin |
+| `island5c.clipboard.image` | Image, {{width}} × {{height}} |
+| `island5c.clipboard.copyImage` | Copy the image |
+| `island5c.clipboard.copyFailed` | Couldn’t copy the image |
+| `island5c.clipboard.noTexts` | There’s no copied text |
+| `island5c.clipboard.noImages` | There are no copied images |
+| `island5c.clipboard.empty` | What you copy shows up here |
+
+## Dock5d → Separator
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.separator.add` | Add separator |
+| `dock5d.separator.remove` | Remove separator |
+
+## Dock5d
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.minimized` | minimized |
+| `dock5d.progress` | {{percent}}% done |
+| `dock5d.working` | in progress |
+
+## Dock5d → Clock
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.clock.label` | Time, battery and weather |
+| `dock5d.clock.battery` | Battery at {{percent}}% |
+| `dock5d.clock.charging` | Battery at {{percent}}%, charging |
+
+## Dock5d → Desktops
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.desktops.label` | Virtual desktops |
+| `dock5d.desktops.number` | Desktop {{number}} |
+
+## Dock5d → Workspaces
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.workspaces.title` | Workspaces |
+| `dock5d.workspaces.empty` | Arrange your windows and save them here to open them again just like that. |
+| `dock5d.workspaces.name` | Name of the workspace |
+| `dock5d.workspaces.placeholder` | Work, Study… |
+| `dock5d.workspaces.save` | Save what is open |
+| `dock5d.workspaces.windows_one` | {{count}} window |
+| `dock5d.workspaces.windows_other` | {{count}} windows |
+| `dock5d.workspaces.open` | Open {{name}} |
+| `dock5d.workspaces.delete` | Delete {{name}} |
+| `dock5d.workspaces.confirmDelete` | Delete? |
+| `dock5d.workspaces.missing` | Could not open: {{names}} |
+
+## Dock5d → Alt Tab
+
+| Reference key | English text |
+| --- | --- |
+| `dock5d.altTab.label` | Open windows |
+| `dock5d.altTab.minimized` | Minimized |

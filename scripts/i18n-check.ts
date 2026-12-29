@@ -10,7 +10,11 @@ const directory = join(root, "src", "i18n", "locales");
 const en = JSON.parse(readFileSync(join(directory, "en.json"), "utf8")) as Catalog;
 const reference = flatten(en);
 // Other names of each setting, for its search: a language may leave them out.
-const wanted = new Map([...reference].filter(([key]) => !key.startsWith("settings.words.")));
+const wanted = new Map(
+	[...reference].filter(
+		([key]) => !key.startsWith("settings.words.") && !key.startsWith("settings5b.words.")
+	)
+);
 const errors = validateCatalog(en, en, "en").map((issue) => `en: ${issue}`);
 // Read by the language list of Bloom: how much of each language is translated.
 const coverageFile = join(root, "src", "i18n", "coverage.json");

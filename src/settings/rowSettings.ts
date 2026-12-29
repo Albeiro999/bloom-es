@@ -333,6 +333,9 @@ export const ROW_SETTINGS: Record<string, readonly string[]> = {
 	"overlays:brightness-position": ["bloom-brightness-overlay-position"],
 	"overlays:brightness-edge-hover": ["bloom-brightness-edge-enabled"],
 	"overlays:overlay-edge-delay": ["bloom-overlay-edge-delay"],
+	"overlays:hud-layout": ["bloom-hud-layout"],
+	"overlays:hud-meter": ["bloom-hud-meter"],
+	"overlays:hud-edge": ["bloom-hud-edge"],
 
 	"tools:search-enabled": ["bloom-search-enabled"],
 	"tools:search-hotkey": ["bloom-search-hotkey"],

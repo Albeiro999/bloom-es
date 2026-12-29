@@ -59,6 +59,7 @@ function plateFor(src: string): Promise<Plate> {
 	if (!plate) {
 		plate = (async () => {
 			const image = new Image();
+			image.crossOrigin = "anonymous";
 			image.src = src;
 			await image.decode();
 			const canvas = new OffscreenCanvas(SIZE, SIZE);

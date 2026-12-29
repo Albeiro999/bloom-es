@@ -19,7 +19,8 @@ type Settings = ReturnType<typeof useSettings>;
 const MODE_LABEL_KEYS: Record<BehaviorMode, string> = {
 	fixed: "common.behavior.fixed",
 	smart: "common.behavior.smart",
-	peek: "notch.commandCenter.hidden"
+	peek: "notch.commandCenter.hidden",
+	off: "settings5b.choices.off"
 };
 
 /** On which displays the Island or the Dock shows. Nothing to choose with one. */

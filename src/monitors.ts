@@ -33,12 +33,12 @@ export const NOTCH_MONITOR_MODES_KEY = "bloom-notch-monitor-modes";
 export const DOCK_MONITOR_MODES_KEY = "bloom-dock-monitor-modes";
 export const NOTCH_MEDIA_ALL_DISPLAYS_KEY = "bloom-notch-media-all-displays";
 
-export type BehaviorMode = "fixed" | "smart" | "peek";
+export type BehaviorMode = "fixed" | "smart" | "peek" | "off";
 export type MonitorModeOverrides = Record<string, BehaviorMode>;
 
 export function normalizeBehaviorMode(value: unknown, fallback: BehaviorMode = "fixed"): BehaviorMode {
 	const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
-	if (raw === "fixed" || raw === "smart" || raw === "peek") return raw;
+	if (raw === "fixed" || raw === "smart" || raw === "peek" || raw === "off") return raw;
 	if (raw === "auto-hide") return "smart";
 	return fallback;
 }
@@ -61,7 +61,13 @@ export function parseMonitorModes(value: unknown): MonitorModeOverrides {
 		const id = rawId.trim();
 		if (!id || typeof rawMode !== "string") continue;
 		const normalized = rawMode.trim().toLowerCase();
-		if (normalized !== "fixed" && normalized !== "smart" && normalized !== "peek" && normalized !== "auto-hide") {
+		if (
+			normalized !== "fixed" &&
+			normalized !== "smart" &&
+			normalized !== "peek" &&
+			normalized !== "off" &&
+			normalized !== "auto-hide"
+		) {
 			continue;
 		}
 		result[id] = normalized === "auto-hide" ? "smart" : normalized;

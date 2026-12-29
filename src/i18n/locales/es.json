@@ -1058,7 +1058,8 @@
         "lock": "Bloquear",
         "night": "Nocturna",
         "power": "Apagar"
-      }
+      },
+      "hideOutputHint": "Clic para usar · Clic derecho para ocultar esta salida"
     },
     "system": {
       "title": "Sistema",
@@ -1865,7 +1866,8 @@
     "busy": "Bloom todavía está terminando otra cosa. Prueba de nuevo en un momento.",
     "calendarUrl": "Esa dirección de calendario no es válida. Usa un enlace https:// o webcal://.",
     "calendarLimit": "Este calendario es demasiado grande o hay demasiados enlaces.",
-    "calendarFormat": "No se pudo leer el calendario. Revisa que sea una dirección .ics."
+    "calendarFormat": "No se pudo leer el calendario. Revisa que sea una dirección .ics.",
+    "uipiElevated": "Esa ventana es de un programa abierto como administrador, así que Windows bloquea esta acción."
   },
   "notices": {
     "charger": "Enchufar o desenchufar el cargador",

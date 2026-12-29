@@ -49,7 +49,8 @@ const EXCLUDED = new Set([
 	"bloom-weather-lon",
 	"bloom-weather-ip-allowed",
 	"bloom-search-snippets",
-	"bloom-search-extra-roots"
+	"bloom-search-extra-roots",
+	"bloom-privacy-ignored"
 ]);
 
 export const isProfileKey = (key: string) =>

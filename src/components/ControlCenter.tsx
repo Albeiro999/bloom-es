@@ -10,11 +10,13 @@ import {
 	Contrast,
 	Crop,
 	EthernetPort,
+	Headphones,
 	LayoutGrid,
 	Leaf,
 	Lock,
 	Mic,
 	MicOff,
+	Monitor,
 	Moon,
 	PanelBottom,
 	PanelTop,
@@ -23,6 +25,7 @@ import {
 	RotateCw,
 	Settings,
 	Signal,
+	Speaker,
 	Sun,
 	SunDim,
 	SunMedium,
@@ -41,10 +44,12 @@ import { hexToHsl, hexToRgb, rgbToLinear, rgbToOklch } from "../colorEngine";
 import { useFlag } from "../hooks/useFlag";
 import type { NetworkStatus } from "../hooks/useNetworkStatus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
+import { setSettingValue, useSettingValue } from "../hooks/useSettingStore";
 import { useTrailingThrottle } from "../hooks/useTrailingThrottle";
 import { wheelSteps } from "../hudSide";
 import { t, tCount, useTranslation } from "../i18n";
 import { startScreenshot } from "../screenshot";
+import { parseNames } from "../settings/lists";
 import {
 	CONTROL_BUTTON_IDS,
 	DEFAULT_CONTROL_BUTTONS,
@@ -103,6 +108,7 @@ interface AudioOutput {
 	id: string;
 	name: string;
 	is_default: boolean;
+	kind?: "headphones" | "speaker" | "hdmi" | "handsfree" | "other";
 }
 
 interface AudioInput extends AudioOutput {
@@ -575,6 +581,8 @@ function Programs({ outputs }: { outputs: AudioOutput[] }) {
 /** Where the sound plays, in place of the rest of the panel. */
 export function AudioOutputs({ onClose }: { onClose: () => void }) {
 	const [outputs, setOutputs] = useState<AudioOutput[] | null>(null);
+	const hiddenRaw = useSettingValue("bloom-audio-hidden-outputs", "[]");
+	const hiddenIds = parseNames(hiddenRaw);
 	useEffect(() => {
 		invoke<AudioOutput[]>("get_audio_outputs")
 			.then(setOutputs)
@@ -583,6 +591,16 @@ export function AudioOutputs({ onClose }: { onClose: () => void }) {
 				setOutputs([]);
 			});
 	}, []);
+	const visibleOutputs = outputs?.filter((o) => o.is_default || !hiddenIds.includes(o.id)) ?? null;
+	const hideOutput = (id: string) => {
+		if (hiddenIds.includes(id)) return;
+		setSettingValue("bloom-audio-hidden-outputs", JSON.stringify([...hiddenIds, id]));
+	};
+	const iconFor = (kind?: AudioOutput["kind"]) => {
+		if (kind === "headphones" || kind === "handsfree") return <Headphones size={14} strokeWidth={2} />;
+		if (kind === "hdmi") return <Monitor size={14} strokeWidth={2} />;
+		return <Speaker size={14} strokeWidth={2} />;
+	};
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.outputs")}>
 			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
@@ -590,23 +608,30 @@ export function AudioOutputs({ onClose }: { onClose: () => void }) {
 				{t("notch.commandCenter.outputs")}
 			</button>
 			<div className="cc-sheet-list qp-list">
-				{outputs?.length === 0 && <p>{t("notch.commandCenter.noOutputs")}</p>}
-				{outputs?.map((output) => (
+				{visibleOutputs?.length === 0 && <p>{t("notch.commandCenter.noOutputs")}</p>}
+				{visibleOutputs?.map((output) => (
 					<button
 						key={output.id}
 						type="button"
 						aria-pressed={output.is_default}
+						title={output.is_default ? output.name : t("notch.commandCenter.hideOutputHint")}
 						onClick={() => {
 							void run("set_audio_output", { id: output.id });
 							onClose();
 						}}
+						onContextMenu={(e) => {
+							if (output.is_default) return;
+							e.preventDefault();
+							hideOutput(output.id);
+						}}
 					>
+						{iconFor(output.kind)}
 						<span>{output.name}</span>
 						{output.is_default && <Check size={15} strokeWidth={2.4} />}
 					</button>
 				))}
 				<Microphones />
-				<Programs outputs={outputs ?? []} />
+				<Programs outputs={visibleOutputs ?? []} />
 			</div>
 		</div>
 	);

@@ -38,6 +38,7 @@ function readColors(src: string): Promise<[string, string] | null> {
 	if (!pending) {
 		pending = (async () => {
 			const image = new Image();
+			image.crossOrigin = "anonymous";
 			image.src = src;
 			await image.decode();
 			const canvas = document.createElement("canvas");
