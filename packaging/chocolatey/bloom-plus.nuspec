@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>bloom-plus</id>
+    <version>4.0.0</version>
+    <packageSourceUrl>https://github.com/Albeiro999/bloom-es/tree/plus/packaging/chocolatey</packageSourceUrl>
+    <owners>Albeiro999</owners>
+    <title>Bloom Plus</title>
+    <authors>Albeiro999, sehaz</authors>
+    <projectUrl>https://github.com/Albeiro999/bloom-es</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/Albeiro999/bloom-es@v4.0.0/src-tauri/icons/256x256.png</iconUrl>
+    <licenseUrl>https://github.com/Albeiro999/bloom-es/blob/v4.0.0/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/Albeiro999/bloom-es</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/Albeiro999/bloom-es/issues</bugTrackerUrl>
+    <tags>bloom-plus dock taskbar customization</tags>
+    <summary>A Dock and an Island for Windows</summary>
+    <description>Bloom Plus replaces the Windows taskbar with a Dock and adds an Island with music, quick controls, weather, notes and more.
+
+For 64-bit Windows 10 and 11. Free and open source (GPL-3.0-only).
+
+It installs for the current user only: run Chocolatey elevated from the same account that will use Bloom.
+
+Bloom Plus is a fork of [Bloom](https://github.com/little-systems/bloom), created by sehaz and little-systems.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
