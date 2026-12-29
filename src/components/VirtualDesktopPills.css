@@ -1,0 +1,53 @@
+/* One pill per virtual desktop, the current one lit. */
+.dock-desktops {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.dock-desktops-side {
+	flex-direction: column;
+}
+
+.dock-desktop-pill {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--bloom-text, white) 8%, transparent);
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background-color 140ms,
+		color 140ms;
+}
+
+.dock-desktop-pill > span {
+	max-width: 72px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dock-desktop-pill.is-active {
+	background: color-mix(in srgb, var(--bloom-text, white) 26%, transparent);
+	color: var(--bloom-text, white);
+}
+
+.dock-desktop-pill:focus-visible {
+	outline: 1.5px solid color-mix(in srgb, var(--bloom-text, white) 70%, transparent);
+	outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-desktop-pill {
+		transition: none;
+	}
+}

@@ -33,6 +33,7 @@ import {
 	ImagePlus,
 	Layers,
 	LayoutGrid,
+	LayoutPanelLeft,
 	Lock,
 	LogOut,
 	Monitor,
@@ -77,20 +78,29 @@ import {
 	DockAppItem,
 	DockItemName,
 	hear,
+	isMinimized,
 	liftsOff,
+	noteTitles,
 	parseDockScale,
+	parseLaunchAnim,
 	parseSeparators,
 	restorePin,
 	soundOf,
+	transferOwner,
 	windowButtons,
 	type AppSound,
 	type AudioMeter,
 	type DockButton,
-	type DockItemActions
+	type DockItemActions,
+	type TitleProgress,
+	type WindowedApp
 } from "./components/DockAppItem";
+import { DockClockCorner } from "./components/DockClockCorner";
 import type { PreviewWindow, SnapPreset } from "./components/DockPreview";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { FolderStack } from "./components/FolderStack";
+import { VirtualDesktopPills } from "./components/VirtualDesktopPills";
+import { WorkspacePicker } from "./components/WorkspacePicker";
 import { initTheme } from "./theme";
 import { GLIDE, createSwipe, reducedMotion, useFlip, useSprings } from "./hooks/useFlip";
 import { useFlag } from "./hooks/useFlag";
@@ -187,6 +197,7 @@ import {
 	type DraggedItem
 } from "./dockDrop";
 import { plain } from "./search/math";
+import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
 import { createRegionSender, measureElements, type RegionRect } from "./windowRegion";
 
 // It brings the whole catalog of flowers.
@@ -240,7 +251,7 @@ function sameWindows(left: AppInfo["all_hwnds"] = [], right: AppInfo["all_hwnds"
 // WinEvent notifications can arrive for windows that do not change the dock.
 // Keep the existing array when its visible content is identical so Framer
 // Motion does not restart dock layout work on every notification.
-function sameRunningApps(left: AppInfo[], right: AppInfo[]): boolean {
+function sameRunningApps(left: WindowedApp[], right: WindowedApp[]): boolean {
 	return (
 		left.length === right.length &&
 		left.every((app, index) => {
@@ -254,6 +265,7 @@ function sameRunningApps(left: AppInfo[], right: AppInfo[]): boolean {
 				app.hwnd === next.hwnd &&
 				app.executable === next.executable &&
 				(app.tray_ids?.join("\0") ?? "") === (next.tray_ids?.join("\0") ?? "") &&
+				(app.minimized_hwnds?.join() ?? "") === (next.minimized_hwnds?.join() ?? "") &&
 				sameWindows(app.all_hwnds, next.all_hwnds)
 			);
 		})
@@ -365,7 +377,16 @@ type Over = {
 		| { kind: "folder"; extra: DockExtra }
 		| { kind: "group"; id: string }
 		| { kind: "flower"; app: AppInfo }
+		| { kind: "workspaces" }
 	);
+
+/** The one before, if the new one says the same: nothing is drawn again. */
+function keepSame(before: Record<string, number>, next: Record<string, number>) {
+	const keys = Object.keys(next);
+	const same =
+		keys.length === Object.keys(before).length && keys.every((key) => before[key] === next[key]);
+	return same ? before : next;
+}
 
 function resolveStartIcon(startIcon: string): string {
 	if (startIcon === "bloom-colorful") return "/bloom-colorful.png";
@@ -432,7 +453,7 @@ const Dock = memo(function Dock() {
 				showActionError(error);
 			});
 	};
-	const [activeApps, setActiveApps] = useState<AppInfo[]>([]);
+	const [activeApps, setActiveApps] = useState<WindowedApp[]>([]);
 	const [installedApps, setInstalledApps] = useState<AppInfo[]>([]);
 	const [trayApps, setTrayApps] = useState<TrayApp[]>([]);
 	const iconsRef = useRef<Record<string, string>>({});
@@ -531,6 +552,17 @@ const Dock = memo(function Dock() {
 		() => localStorage.getItem("bloom-dock-middle-click") || "new"
 	);
 	const jumpList = useFlag("bloom-dock-jumplist-enabled", true);
+	const launchAnim = parseLaunchAnim(useText("bloom-dock-launch-anim", "spring-hop")[0]);
+	const auras = useFlag("bloom-dock-aura");
+	const [badgeStyle] = useText("bloom-dock-badge-style", "classic");
+	const showsProgress = useFlag("bloom-dock-progress", true);
+	const showsDesktops = useFlag("bloom-dock-desktops");
+	const showsWorkspaces = useFlag("bloom-dock-workspaces");
+	const [clockCorner] = useText("bloom-dock-clock-corner", "auto");
+	const [notchMode] = useText("bloom-notch-mode", "smart");
+	/** Without the Island, the time has nowhere else to be. */
+	const showsClock =
+		clockCorner === "always" || (clockCorner === "auto" && notchMode === "off");
 	const side = parseDockSide(useText("bloom-dock-side", "bottom")[0]);
 	const shape = parseDockShape(useText("bloom-dock-shape", "docked")[0]);
 	const radius = parseDockRadius(useText("bloom-dock-radius", "18")[0]);
@@ -2548,6 +2580,7 @@ const Dock = memo(function Dock() {
 			[".folder-stack", 34],
 			[".flower-picker", 34],
 			[".add-app-popup", 34],
+			[".workspace-picker", 34],
 			[".dock-toast", 20],
 			[".tray-icon-tooltip", 8]
 		];
@@ -2716,7 +2749,7 @@ const Dock = memo(function Dock() {
 			return undefined;
 		};
 
-		const pinned: AppInfo[] = [
+		const pinned: WindowedApp[] = [
 			{
 				name: "Start",
 				path: "start",
@@ -2741,6 +2774,7 @@ const Dock = memo(function Dock() {
 					icon_name: liveIcon?.name,
 					hwnd: running?.hwnd,
 					all_hwnds: running?.all_hwnds,
+					minimized_hwnds: running?.minimized_hwnds,
 					tray_ids: running?.tray_ids,
 					is_background: running?.is_background
 				};
@@ -2751,7 +2785,7 @@ const Dock = memo(function Dock() {
 		const unpinned = activeOrder
 			.map((id) => activeApps.find((a) => appIdentity(a.path, a.executable, a.name) === id))
 			.filter(
-				(a): a is AppInfo =>
+				(a): a is WindowedApp =>
 					!!a &&
 					(dockShowBackgroundApps || !a.is_background) &&
 					!matchedRunningKeys.has(itemKey(a)) &&
@@ -2804,10 +2838,11 @@ const Dock = memo(function Dock() {
 			"task-view",
 			...shownItems.keys(),
 			...dockExtras.map((extra) => extra.id),
-			...dockGroups.map((group) => `group:${group.id}`)
+			...dockGroups.map((group) => `group:${group.id}`),
+			...(showsWorkspaces ? ["workspaces"] : [])
 		];
 		if (over && (barGone || !shown.includes(over.key))) closeMenu();
-	}, [over, barGone, shownItems, dockExtras, dockGroups]);
+	}, [over, barGone, shownItems, dockExtras, dockGroups, showsWorkspaces]);
 
 	const startItem = useMemo(
 		() => dockItems.find((i) => i.path === "start") as AppInfo,
@@ -2897,10 +2932,14 @@ const Dock = memo(function Dock() {
 	);
 	const unpinnedItems = useMemo(() => dockItems.filter((i) => !i.is_pinned), [dockItems]);
 
-	// Unread counts live in window titles ("(3) WhatsApp"), which can change without
-	// any window event, so poll while they are on show.
+	/** What the title of each window told of its progress. */
+	const titlesRef = useRef(new Map<number, TitleProgress>());
+	const [titleProgress, setTitleProgress] = useState<Record<string, number>>({});
+	const readsProgress = showsProgress && !batterySaver;
+	// Unread counts and progress live in window titles ("(3) WhatsApp", "45% - file.zip"),
+	// which can change without any window event, so poll while they are on show.
 	useEffect(() => {
-		if (!dockBadges || barGone) return;
+		if (!(dockBadges || readsProgress) || barGone) return;
 		let stopped = false;
 		const poll = async () => {
 			const apps = [...shownItems].filter(([, app]) => app.is_running);
@@ -2911,18 +2950,19 @@ const Dock = memo(function Dock() {
 				);
 				if (stopped) return;
 				const next: Record<string, number> = {};
+				const percents: Record<string, number> = {};
+				noteTitles(titlesRef.current, readsProgress ? [...titles] : []);
 				for (const [id, app] of apps) {
-					const count = badgeForApp(
-						(app.all_hwnds ?? []).flatMap(([hwnd]) => titles.get(hwnd) ?? [])
-					);
+					const windows = app.all_hwnds ?? [];
+					const count = badgeForApp(windows.flatMap(([hwnd]) => titles.get(hwnd) ?? []));
 					if (count) next[id] = count;
+					const moving = windows
+						.map(([hwnd]) => titlesRef.current.get(hwnd))
+						.find((noted) => noted?.moves);
+					if (moving) percents[id] = moving.percent;
 				}
-				setBadgeCounts((prev) => {
-					const keys = Object.keys(next);
-					return keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k])
-						? prev
-						: next;
-				});
+				setBadgeCounts((prev) => keepSame(prev, next));
+				setTitleProgress((prev) => keepSame(prev, percents));
 			} catch (e) {
 				console.error("Failed to read window titles:", e);
 			}
@@ -2933,7 +2973,43 @@ const Dock = memo(function Dock() {
 			stopped = true;
 			clearInterval(interval);
 		};
-	}, [dockBadges, shownItems, barGone]);
+	}, [dockBadges, readsProgress, shownItems, barGone]);
+
+	// Copies and downloads. Rust tells the Island, which is who lists them.
+	const [transfers, setTransfers] = useState<Transfer[]>([]);
+	useEffect(() => {
+		if (!showsProgress) return;
+		const unlisten = listen<TransferUpdate>(
+			"transfer-update",
+			({ payload }) =>
+				setTransfers((list) => applyTransfer(list.filter(isFresh), payload, Date.now()).list),
+			{ target: { kind: "AnyLabel", label: "main" } }
+		);
+		return () => {
+			void unlisten.then((stop) => stop());
+			setTransfers([]);
+		};
+	}, [showsProgress]);
+	/** They are told every second: one that went quiet ended without saying so. */
+	const isFresh = ({ at }: Transfer) => Date.now() - at < 6000;
+	useEffect(() => {
+		if (!transfers.length) return;
+		const timer = setTimeout(() => setTransfers((list) => list.filter(isFresh)), 6100);
+		return () => clearTimeout(timer);
+	}, [transfers]);
+	/** How far the copies and downloads of each program have got; null if it is not known. */
+	const working = useMemo(() => {
+		const percents = new Map<string, number | null>();
+		for (const transfer of transfers) {
+			const owner = transferOwner(transfer, activeApps);
+			const own = owner ? windowsOf(owner) : [];
+			const app = dockItems.find((item) => windowsOf(item).some((hwnd) => own.includes(hwnd)));
+			if (!app) continue;
+			const known = [percents.get(itemKey(app)), transfer.percent].filter((n) => n != null);
+			percents.set(itemKey(app), known.length ? Math.round(Math.min(...known)) : null);
+		}
+		return percents;
+	}, [transfers, activeApps, dockItems]);
 
 	const runningDragRef = useRef(false);
 	/** The shown pin index a running app dragged to `x` (along the bar) would be
@@ -3738,6 +3814,12 @@ const Dock = memo(function Dock() {
 		const badge = dockBadges ? (badgeCounts[key] ?? 0) : 0;
 		const calls = isCalling(app);
 		const sound = sounds[key];
+		const minimized = isOpen && isMinimized(app);
+		const progress = !showsProgress
+			? undefined
+			: working.has(key)
+				? working.get(key)
+				: titleProgress[key];
 		const label = [
 			app.name,
 			text !== app.name && text,
@@ -3745,6 +3827,11 @@ const Dock = memo(function Dock() {
 				(app.is_background
 					? t("ui.dock.runningInBackground")
 					: tCount("ui.dock.countOpenWindows", app.all_hwnds?.length ?? 1)),
+			minimized && t("dock5d.minimized"),
+			progress !== undefined &&
+				(progress === null
+					? t("dock5d.working")
+					: t("dock5d.progress", { percent: progress })),
 			badge > 0 && tCount("dock.badge.unread", badge),
 			sound && (sound.muted ? t("wire3c.dock.muted") : t("wire3c.dock.playing")),
 			calls && t("dock.a11y.attention")
@@ -3760,15 +3847,16 @@ const Dock = memo(function Dock() {
 				bloom={isBloomItself(app)}
 				look={lookOf(app)}
 				tone={dockIconTone}
-				marks={`${frontClass(app)}${dropTargetKey === key ? " dock-drop-target" : ""}${calls ? " is-calling" : ""}${liftedKey === key ? " is-lifted" : ""}${marks}`}
+				marks={`${frontClass(app)}${dropTargetKey === key ? " dock-drop-target" : ""}${calls ? " is-calling" : ""}${liftedKey === key ? " is-lifted" : ""}${minimized ? " is-minimized" : ""}${marks}`}
 				front={windowsOf(app).includes(frontWindow)}
 				raised={raised(key)}
 				launching={isLaunching(key)}
-				launchAnim="spring-hop"
+				launchAnim={launchAnim}
 				side={side}
 				movable={!more}
 				text={text}
-				aura={false}
+				aura={auras && isOpen && !batterySaver}
+				progress={progress}
 				preview={previewData?.id === key ? previewData.previews : null}
 				dots={dots}
 				badge={badge}
@@ -3805,7 +3893,7 @@ const Dock = memo(function Dock() {
 		isRunningApart && "|",
 		...unpinnedItems.map(itemKey),
 		isExtrasRight && "|",
-		dockShowHiddenIcons && "end"
+		(dockShowHiddenIcons || showsWorkspaces || showsDesktops || showsClock) && "end"
 	].filter(Boolean);
 	const divided = new Set(
 		separators.filter((id) => {
@@ -3837,6 +3925,7 @@ const Dock = memo(function Dock() {
 		...unpinnedItems.flatMap(buttonsOf).map(({ id }) => id),
 		...(dockExtrasPosition === "right" ? extraKeys : []),
 		dockShowHiddenIcons && "tray-overflow",
+		showsWorkspaces && "workspaces",
 		"desktop"
 	].filter(Boolean) as string[];
 	const tabKey = navKey && navKeys.includes(navKey) ? navKey : navKeys[0];
@@ -3960,6 +4049,9 @@ const Dock = memo(function Dock() {
 		dockSeparatorEnabled,
 		...unpinnedItems.flatMap(buttonsOf).map(({ id }) => id),
 		dockShowHiddenIcons,
+		showsWorkspaces,
+		showsDesktops,
+		showsClock,
 		...divided,
 		labels,
 		labelsShown,
@@ -4029,7 +4121,7 @@ const Dock = memo(function Dock() {
 					key={side}
 					ref={dockRef}
 					onAnimationComplete={settleBar}
-					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""} ${keyboard ? "dock-keyboard" : ""} ${labelsShown ? "" : "dock-labels-hidden"}`}
+					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""} ${keyboard ? "dock-keyboard" : ""} ${labelsShown ? "" : "dock-labels-hidden"} badges-${badgeStyle}`}
 					onKeyDown={handleKeyDown}
 					onFocus={(e) => {
 						const item = (e.target as Element).closest<HTMLElement>("[data-dock-nav]");
@@ -4237,6 +4329,38 @@ const Dock = memo(function Dock() {
 										</span>
 									</button>
 								)}
+								{showsWorkspaces && (
+									<button
+										className={`dock-icon-wrapper dock-workspaces${raisedClass("workspaces")}`}
+										type="button"
+										data-workspaces-button
+										data-dock-nav="workspaces"
+										tabIndex={tabKey === "workspaces" ? 0 : -1}
+										aria-label={t("dock5d.workspaces.title")}
+										aria-expanded={over?.kind === "workspaces"}
+										aria-haspopup="dialog"
+										onMouseEnter={() => hoverDockItem("workspaces")}
+										onMouseLeave={() => hoverDockItem(null)}
+										onClick={(event) => {
+											event.stopPropagation();
+											if (over?.kind === "workspaces") return closeMenu();
+											closePopup();
+											setOver({
+												kind: "workspaces",
+												key: "workspaces",
+												...anchorOver(event.currentTarget)
+											});
+										}}
+									>
+										{renderTooltip("workspaces", t("dock5d.workspaces.title"))}
+										{reach}
+										<span className="dock-icon">
+											<LayoutPanelLeft />
+										</span>
+									</button>
+								)}
+								{showsDesktops && <VirtualDesktopPills side={side} onError={showActionError} />}
+								{showsClock && <DockClockCorner side={side} />}
 							</m.div>
 						)}
 					</AnimatePresence>
@@ -4311,6 +4435,17 @@ const Dock = memo(function Dock() {
 						onClose={closeMenu}
 						onError={showActionError}
 						onLayout={setOverRect}
+					/>
+				)}
+				{over?.kind === "workspaces" && (
+					<WorkspacePicker
+						key="workspaces"
+						at={over}
+						side={side}
+						borrowKeyboard={borrowKeyboard}
+						onClose={closeMenu}
+						onLayout={setOverRect}
+						onError={showActionError}
 					/>
 				)}
 				{over?.kind === "flower" && (

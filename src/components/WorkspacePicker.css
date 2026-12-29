@@ -1,0 +1,142 @@
+/* The dock's workspaces: a list to open them and a field to save one more. */
+.workspace-picker {
+	position: fixed;
+	z-index: 9999;
+	width: 260px;
+	outline: none;
+	color: var(--bloom-text, white);
+	font-size: 12.5px;
+	font-weight: 500;
+	--menu-danger: #ff6b63;
+}
+
+.light-mode .workspace-picker {
+	--menu-danger: #b01a15;
+}
+
+.workspace-panel {
+	box-sizing: border-box;
+	padding: 6px;
+	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+	border-radius: 14px;
+	background: var(--bloom-bg-expanded, rgba(20, 20, 22, 0.95));
+	backdrop-filter: blur(var(--bloom-blur, 20px));
+	box-shadow: var(--pop-shadow);
+}
+
+.workspace-empty {
+	margin: 0;
+	padding: 6px 10px;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	line-height: 1.4;
+}
+
+/* Six rows of 40px. */
+.workspace-list {
+	max-height: 240px;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.workspace-row {
+	display: flex;
+	align-items: center;
+	height: 40px;
+	border-radius: 8px;
+}
+
+.workspace-row:hover,
+.workspace-row:focus-within {
+	background: var(--pop-active);
+}
+
+.workspace-picker button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.workspace-picker button:focus-visible,
+.workspace-form input:focus-visible {
+	outline: 1.5px solid color-mix(in srgb, currentColor 70%, transparent);
+	outline-offset: -1.5px;
+}
+
+.workspace-open {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	min-width: 0;
+	height: 100%;
+	padding: 0 10px;
+	border-radius: 8px;
+	text-align: left;
+}
+
+.workspace-open > * {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.workspace-open small {
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	font-size: 10.5px;
+}
+
+.workspace-delete {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	min-width: 28px;
+	height: 28px;
+	margin-right: 4px;
+	padding: 0 6px;
+	border-radius: 8px;
+}
+
+.workspace-delete svg {
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+}
+
+.workspace-picker .workspace-delete.is-asking {
+	color: var(--menu-danger);
+}
+
+.workspace-form {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 5px;
+	padding-top: 6px;
+	border-top: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+}
+
+.workspace-form input {
+	box-sizing: border-box;
+	height: 30px;
+	padding: 0 8px;
+	border: 1px solid var(--bloom-border, rgba(255, 255, 255, 0.1));
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.workspace-picker .workspace-form button {
+	flex: none;
+	height: 28px;
+	padding: 0 8px;
+	border-radius: 8px;
+	background: var(--pop-active);
+}
+
+.workspace-picker .workspace-form button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}

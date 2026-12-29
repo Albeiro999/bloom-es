@@ -471,7 +471,8 @@ body {
 	transform-origin: 50% calc(100% + 8px);
 }
 
-.dock-tray-toggle {
+.dock-tray-toggle,
+.dock-workspaces {
 	padding: 0;
 	border: none;
 	background: none;
@@ -1369,4 +1370,173 @@ html[data-battery-saver="true"] .dock-icon-wrapper.is-front.front-glow > .dock-i
 		var(--surface-crown),
 		var(--surface-foot) calc(100% - 13px)
 	);
+}
+
+/* --- What the icons say --- */
+
+/* Every window of it is minimized: rings instead of dots. */
+.dock-icon-wrapper.is-minimized > .dock-icon {
+	opacity: 0.72;
+}
+
+.dock-icon-wrapper.is-minimized .window-dots .active-indicator {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.25px color-mix(in srgb, var(--bloom-text, white) 85%, transparent);
+}
+
+.dock-icon-wrapper.is-minimized .window-dots .active-indicator:not(.background-indicator) {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+}
+
+/* A light of its own color behind what is open. */
+.dock-icon:has(> .dock-aura) {
+	isolation: isolate;
+}
+
+.dock-aura {
+	position: absolute;
+	inset: -9px;
+	z-index: -1;
+	border-radius: 50%;
+	background: radial-gradient(
+		closest-side,
+		color-mix(in srgb, var(--aura) 62%, transparent),
+		transparent
+	);
+	opacity: 0.5;
+	pointer-events: none;
+	transition: opacity 200ms ease;
+}
+
+[aria-current] > .dock-icon > .dock-aura {
+	opacity: 1;
+}
+
+/* Unread messages, with the accent or without a number. */
+.badges-accent .dock-badge {
+	background: color-mix(in oklab, var(--accent, #007aff), black 14%);
+}
+
+.badges-calm-dot .dock-badge {
+	top: -2px;
+	min-width: 9px;
+	height: 9px;
+	padding: 0;
+	background: var(--accent, #007aff);
+	font-size: 0;
+	line-height: 0;
+}
+
+/* While its program opens (launchMotion moves them). */
+.dock-launch-ring {
+	position: absolute;
+	inset: -1px;
+	border: 2px solid color-mix(in srgb, var(--bloom-text, white) 80%, transparent);
+	border-radius: 50%;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.dock-launch-flash {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.dock-icon:has(> .bloom-badge) > .dock-launch-flash {
+	border-radius: 50%;
+}
+
+.dock-launch-flash > span {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent 20%, rgba(255, 255, 255, 0.75), transparent 80%);
+	transform: translateX(-140%);
+}
+
+/* How far a copy or a download has got. */
+.dock-progress-bar {
+	position: absolute;
+	inset: auto 4px 1px;
+	z-index: 1;
+	height: 4px;
+	overflow: hidden;
+	border-radius: 2px;
+	background: rgba(0, 0, 0, 0.55);
+	pointer-events: none;
+}
+
+.dock-progress-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--accent, #007aff);
+	transform-origin: 0 50%;
+	transition: transform 300ms ease;
+}
+
+.dock-progress-bar.is-busy > span {
+	width: 40%;
+	animation: dock-busy-bar 1.2s ease-in-out infinite alternate;
+}
+
+.dock-icon > .dock-progress-ring {
+	position: absolute;
+	inset: -3px;
+	z-index: 1;
+	width: 42px;
+	height: 42px;
+	fill: none;
+	stroke: rgba(0, 0, 0, 0.45);
+	stroke-width: 3;
+	transform: rotate(-90deg);
+	pointer-events: none;
+}
+
+.dock-progress-ring > circle + circle {
+	stroke: var(--accent, #007aff);
+	stroke-dasharray: 100;
+	stroke-linecap: round;
+	transition: stroke-dashoffset 300ms ease;
+}
+
+.dock-icon > .dock-progress-ring.is-busy {
+	animation: dock-busy-ring 1.2s linear infinite;
+}
+
+@keyframes dock-busy-bar {
+	to {
+		transform: translateX(150%);
+	}
+}
+
+@keyframes dock-busy-ring {
+	from {
+		transform: rotate(-90deg);
+	}
+	to {
+		transform: rotate(270deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dock-progress-bar.is-busy > span,
+	.dock-icon > .dock-progress-ring.is-busy {
+		animation: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.dock-icon-wrapper.is-minimized .window-dots .active-indicator {
+		outline: 1px solid CanvasText;
+	}
+
+	.dock-progress-bar,
+	.dock-progress-ring {
+		forced-color-adjust: none;
+	}
 }
