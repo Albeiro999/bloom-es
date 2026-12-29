@@ -8,6 +8,7 @@ mod bluetooth;
 mod buds;
 mod captures;
 mod clipboard_history;
+mod color_picker;
 mod com;
 mod commands;
 mod ddc;
@@ -27,6 +28,7 @@ mod network;
 mod night_light;
 mod onboarding;
 mod privacy_watch;
+mod processes;
 mod profiles;
 mod quick_actions;
 mod services;
@@ -47,6 +49,7 @@ mod wallpaper;
 mod weather;
 mod wifi;
 mod window_region;
+mod window_snap;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -63,6 +66,7 @@ unsafe extern "system" fn ctrl_handler(ctrl_type: u32) -> BOOL {
     if ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT || ctrl_type == CTRL_CLOSE_EVENT {
         SHUTTING_DOWN.store(true, Ordering::Relaxed);
         let _ = flush_settings_now();
+        window_snap::restore_windows();
         crate::utils::release_recorded_appbars_native();
         set_taskbar_visibility(true, true);
         NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
@@ -240,6 +244,12 @@ fn main() {
             focus_app_windows,
             get_window_titles,
             close_window,
+            window_snap::snap_window,
+            window_snap::toggle_always_on_top,
+            window_snap::set_window_opacity,
+            color_picker::capture_pixel_grid,
+            processes::get_top_processes,
+            processes::kill_process_tree,
             quit_bloom,
             restart_bloom,
             get_volume,

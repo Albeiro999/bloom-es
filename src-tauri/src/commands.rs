@@ -3968,8 +3968,10 @@ pub fn clear_volume_mixer_rect(window: Window) {
     });
 }
 
-/// Unregisters every notch and dock AppBar so Windows gives the work areas back.
+/// Bloom closes: unregisters every notch and dock AppBar so Windows gives the
+/// work areas back, and undoes what Bloom did to other programs' windows.
 pub fn release_appbars(handle: &AppHandle) {
+    crate::window_snap::restore_windows();
     for role in [
         crate::monitors::WindowRole::Notch,
         crate::monitors::WindowRole::Dock,
@@ -4041,7 +4043,7 @@ fn check_closable(app: &AppHandle, window: HWND) -> Result<(), String> {
     check_foreign_window(window)
 }
 
-fn check_foreign_window(window: HWND) -> Result<(), String> {
+pub(crate) fn check_foreign_window(window: HWND) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetWindowThreadProcessId, IsWindow, GA_ROOT,
     };
