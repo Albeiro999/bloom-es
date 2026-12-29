@@ -1,19 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import {
 	ONBOARDING_DEFAULTS,
-	ONBOARDING_STYLES,
 	onboardingValues,
-	styleChanges,
-	styleOf,
-	type OnboardingStyle
+	RECIPES,
+	setChanges,
+	setOf,
+	TOOL_LEVELS,
+	type Recipe
 } from "../src/onboardingState";
 
-/** The settings after choosing styles one after another. */
-function choose(start: Record<string, string>, ...styles: OnboardingStyle[]) {
+const recipes = Object.keys(RECIPES) as Recipe[];
+
+/** The settings after choosing recipes one after another; null leaves things as they were. */
+function choose(start: Record<string, string>, ...picks: (Recipe | null)[]) {
 	let values = start;
 	let undo: Record<string, string> = {};
-	for (const style of styles) {
-		const next = styleChanges(style, values, undo);
+	for (const pick of picks) {
+		const next = setChanges(pick ? RECIPES[pick] : {}, values, undo);
 		values = { ...values, ...next.changes };
 		undo = next.undo;
 	}
@@ -21,9 +24,10 @@ function choose(start: Record<string, string>, ...styles: OnboardingStyle[]) {
 }
 
 describe("settings the welcome reads", () => {
-	test("a new installation is the minimal style", () => {
+	test("a new installation has the essential tools and no recipe", () => {
 		expect(onboardingValues({})).toEqual(ONBOARDING_DEFAULTS);
-		expect(styleOf(onboardingValues({}))).toBe("minimal");
+		expect(setOf(TOOL_LEVELS, onboardingValues({}))).toBe("essential");
+		expect(setOf(RECIPES, onboardingValues({}))).toBeNull();
 	});
 
 	test("values of any type and the old name of the smart mode", () => {
@@ -32,36 +36,58 @@ describe("settings the welcome reads", () => {
 		expect(values["bloom-dock-mode"]).toBe("smart");
 	});
 
-	test("a mix of one's own is none of the styles", () => {
-		expect(styleOf(onboardingValues({ "bloom-dock-lens": "true" }))).toBeNull();
+	test("a mix of one's own is none of the levels", () => {
+		const mine = onboardingValues({ "bloom-notch-notes-enabled": "true" });
+		expect(setOf(TOOL_LEVELS, mine)).toBeNull();
+	});
+
+	test("it knows the value of everything it can change, to put it back", () => {
+		for (const set of [...Object.values(RECIPES), ...Object.values(TOOL_LEVELS)]) {
+			for (const key of Object.keys(set)) expect(ONBOARDING_DEFAULTS).toHaveProperty(key);
+		}
 	});
 });
 
-describe("choosing a style", () => {
-	test("each one is recognized after choosing it", () => {
-		for (const style of Object.keys(ONBOARDING_STYLES) as OnboardingStyle[]) {
-			expect(styleOf(choose(ONBOARDING_DEFAULTS, style))).toBe(style);
+describe("choosing a recipe", () => {
+	test("each one is recognized after choosing it, whichever was before", () => {
+		for (const before of recipes) {
+			for (const recipe of recipes) {
+				expect(setOf(RECIPES, choose(ONBOARDING_DEFAULTS, before, recipe))).toBe(recipe);
+			}
 		}
 	});
 
-	test("nothing of the style before is left", () => {
-		const full = choose(ONBOARDING_DEFAULTS, "full");
-		expect(choose(ONBOARDING_DEFAULTS, "colorful", "full")).toEqual(full);
-		expect(choose(ONBOARDING_DEFAULTS, "colorful", "full", "minimal")).toEqual(ONBOARDING_DEFAULTS);
+	test("nothing of the recipe before is left", () => {
+		const gamer = choose(ONBOARDING_DEFAULTS, "gamer");
+		expect(choose(ONBOARDING_DEFAULTS, "aesthetic", "focus", "gamer")).toEqual(gamer);
 	});
 
-	test("what the user had comes back when leaving a style that replaced it", () => {
+	test("leaving things as they were gives back what the user had", () => {
 		const mine = onboardingValues({
 			"bloom-theme-mode": "custom",
 			"bloom-theme-color": "#ff0000",
 			"bloom-notch-notes-enabled": "true"
 		});
-		const after = choose(mine, "colorful", "full");
-		expect(after["bloom-theme-color"]).toBe("#ff0000");
-		expect(choose(mine, "colorful")["bloom-notch-notes-enabled"]).toBe("true");
+		expect(choose(mine, "aesthetic", "win11")["bloom-theme-color"]).toBe("#ff0000");
+		expect(choose(mine, "aesthetic", "gamer", null)).toEqual(mine);
+	});
+
+	test("it never touches the tools, nor the tools the look", () => {
+		const tools = Object.keys(TOOL_LEVELS.complete);
+		for (const recipe of recipes) {
+			expect(Object.keys(RECIPES[recipe]).filter((key) => tools.includes(key))).toEqual([]);
+		}
+	});
+
+	test("the theme mode is saved last, also when it comes from the undo", () => {
+		const toAesthetic = setChanges(RECIPES.aesthetic, ONBOARDING_DEFAULTS, {});
+		const values = { ...ONBOARDING_DEFAULTS, ...toAesthetic.changes };
+		for (const { changes } of [toAesthetic, setChanges(RECIPES.dev, values, toAesthetic.undo)]) {
+			expect(Object.keys(changes).at(-1)).toBe("bloom-theme-mode");
+		}
 	});
 
 	test("choosing the one in use saves nothing", () => {
-		expect(styleChanges("minimal", ONBOARDING_DEFAULTS, {}).changes).toEqual({});
+		expect(setChanges(TOOL_LEVELS.essential, ONBOARDING_DEFAULTS, {}).changes).toEqual({});
 	});
 });

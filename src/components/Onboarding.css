@@ -47,7 +47,7 @@
 	display: flex;
 	flex-direction: column;
 	width: 560px;
-	height: 424px;
+	height: 100%;
 	animation: onboarding-arrive 280ms var(--ease-out) backwards;
 }
 
@@ -71,6 +71,18 @@
 	display: flex;
 	flex-direction: column;
 	padding: 36px 36px 0;
+}
+
+/* A long language, or a low screen: it scrolls, and the buttons stay. */
+.onboarding-page:not(.is-welcome) {
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--fill-hover) transparent;
+	padding-bottom: 12px;
+}
+
+.onboarding-page > * {
+	flex: none;
 }
 
 .onboarding-page > * {
@@ -300,16 +312,16 @@
 .onboarding-styles {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
-	gap: 12px;
-	margin-top: 20px;
+	gap: 10px;
+	margin-top: 16px;
 }
 
 .onboarding-style {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	padding: 6px 6px 12px;
-	border-radius: 18px;
+	padding: 5px 5px 9px;
+	border-radius: 16px;
 	background: var(--fill);
 	cursor: pointer;
 	transition:
@@ -341,22 +353,24 @@
 }
 
 .onboarding-style > b {
-	margin: 10px 8px 2px;
+	margin: 7px 6px 1px;
+	font-size: 12.5px;
 	font-weight: 650;
+	line-height: 1.35;
 }
 
 .onboarding-style > small {
-	margin: 0 8px;
+	margin: 0 6px;
 	font-size: 11px;
-	line-height: 1.4;
+	line-height: 1.35;
 	color: var(--muted);
 	text-wrap: pretty;
 }
 
 .onboarding-style-check {
 	position: absolute;
-	top: 120px;
-	right: 12px;
+	top: 44px;
+	right: 10px;
 	display: grid;
 	place-items: center;
 	width: 18px;
@@ -380,19 +394,11 @@
 .style-scene {
 	--glass: rgb(10 11 15 / 0.92);
 	position: relative;
-	height: 104px;
+	height: 62px;
 	overflow: hidden;
-	border-radius: 12px;
+	border-radius: 11px;
 	background: linear-gradient(165deg, #1d2655, #5a3a7e 58%, #c0667a);
 	color: #fff;
-}
-
-.style-scene.is-colorful {
-	--glass: hsl(255 42% 20% / 0.94);
-}
-
-.is-colorful > :is(.style-island, .style-dock) {
-	box-shadow: 0 0 0 1px rgb(167 139 250 / 0.55);
 }
 
 .style-island,
@@ -408,8 +414,10 @@
 .style-island {
 	top: 0;
 	justify-content: center;
-	min-width: 62px;
-	height: 17px;
+	gap: 6px;
+	min-width: 56px;
+	height: 16px;
+	padding: 0 7px;
 	border-radius: 0 0 8px 8px;
 	font-size: 9px;
 	font-weight: 650;
@@ -417,36 +425,23 @@
 	white-space: nowrap;
 }
 
-.is-full > .style-island {
-	flex-wrap: wrap;
-	gap: 7px 12px;
-	width: 104px;
-	height: 43px;
-	border-radius: 0 0 11px 11px;
-}
-
-.style-search {
-	display: flex;
-	align-items: center;
-	width: 88px;
-	height: 15px;
-	padding: 0 5px;
-	border-radius: 5px;
-	background: rgb(255 255 255 / 0.16);
+.style-island > small {
+	font-size: 7px;
+	opacity: 0.75;
 }
 
 .style-dock {
 	bottom: 0;
 	align-items: flex-end;
 	gap: 5px;
-	height: 29px;
+	height: 27px;
 	padding: 0 8px 5px;
-	border-radius: 10px 10px 0 0;
+	border-radius: 9px 9px 0 0;
 }
 
 .style-dock > span {
-	width: 19px;
-	height: 19px;
+	width: 17px;
+	height: 17px;
 	transform-origin: 50% 100%;
 }
 
@@ -456,14 +451,80 @@
 	height: 100%;
 }
 
-/* The magnifier, open over the middle one. */
-.is-full .style-dock > :nth-child(2),
-.is-full .style-dock > :nth-child(4) {
-	transform: scale(1.18);
+.style-tile,
+.style-start {
+	display: grid;
+	place-items: center;
 }
 
-.is-full .style-dock > :nth-child(3) {
-	transform: scale(1.5);
+.style-tile {
+	height: 100%;
+	border-radius: 5px;
+	background: var(--tile);
+}
+
+.style-start {
+	color: #6cc4ff;
+}
+
+/* The magnifier, open over the middle one. */
+.style-scene.is-mac {
+	background: linear-gradient(165deg, #2b6cb0, #7fb2e5 60%, #f3c9a5);
+}
+
+.is-mac .style-dock > :is(:nth-child(2), :nth-child(4)) {
+	transform: scale(1.16);
+}
+
+.is-mac .style-dock > :nth-child(3) {
+	transform: scale(1.42);
+}
+
+.style-scene.is-win11 {
+	background: radial-gradient(circle at 50% 120%, #7cc4ff, #1f5fd0 45%, #0b2463);
+}
+
+/* From side to side, as the taskbar. */
+.is-win11 > .style-dock {
+	left: 0;
+	right: 0;
+	justify-content: center;
+	border-radius: 0;
+	transform: none;
+}
+
+.style-scene.is-focus {
+	background: linear-gradient(165deg, #3a3f47, #23262b);
+}
+
+.is-focus .style-dock > span {
+	filter: grayscale(1);
+}
+
+.style-scene.is-dev {
+	background: linear-gradient(165deg, #0f1720, #12303a);
+}
+
+.is-dev .style-dock > :first-child {
+	border-radius: 5px;
+	box-shadow: 0 0 0 3px rgb(255 255 255 / 0.22);
+}
+
+.style-scene.is-aesthetic {
+	--glass: hsl(255 42% 20% / 0.94);
+}
+
+.is-aesthetic > :is(.style-island, .style-dock) {
+	box-shadow: 0 0 0 1px rgb(167 139 250 / 0.55);
+}
+
+.style-scene.is-gamer {
+	--glass: hsl(350 50% 9% / 0.95);
+	background: linear-gradient(165deg, #12060a, #4a0d1f 60%, #a3142f);
+}
+
+.is-gamer > :is(.style-island, .style-dock) {
+	box-shadow: 0 0 9px rgb(255 59 92 / 0.75);
 }
 
 /* They come alive under the pointer: the petals turn, the magnifier goes by. */
@@ -472,14 +533,62 @@
 	transition-delay: calc(var(--i) * 50ms);
 }
 
-.onboarding-style:hover .is-full .style-dock > span {
+.onboarding-style:hover .is-mac .style-dock > span {
 	animation: style-magnify 620ms calc(var(--i) * 80ms) ease-in-out;
 }
 
 @keyframes style-magnify {
 	50% {
-		transform: scale(1.5);
+		transform: scale(1.42);
 	}
+}
+
+/* Over the cards, at the end of the title. */
+.onboarding-undo {
+	position: absolute;
+	top: 28px;
+	right: 32px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--fill);
+	font-size: 12px;
+}
+
+.onboarding-undo:hover {
+	background: var(--fill-hover);
+}
+
+.onboarding .is-style .onboarding-rows {
+	margin-top: 10px;
+}
+
+.onboarding-page.is-style {
+	padding-top: 26px;
+}
+
+.onboarding .is-style h1 {
+	padding-right: 150px;
+}
+
+/* The picker of the shortcut, dressed as the rest of the card. */
+.onboarding :is(.settings-select, .settings-input) {
+	flex: none;
+	max-width: 200px;
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 9px;
+	background: var(--fill);
+	font-size: 12px;
+}
+
+.onboarding .settings-select option {
+	background: var(--panel);
 }
 
 /* ─── Last details ──────────────────────────────────────────────────────── */
@@ -496,11 +605,8 @@
 	gap: 10px;
 	min-height: 46px;
 	margin: 0 14px;
-}
-
-/* With the row of the keyboard, all six still fit in the card. */
-.onboarding-rows:has(> :nth-child(6)) > * {
-	min-height: 39px;
+	padding: 5px 0;
+	box-sizing: border-box;
 }
 
 .onboarding-rows > * + * {

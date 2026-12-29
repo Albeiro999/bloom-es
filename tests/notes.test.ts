@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	NOTES_MAX_LENGTH,
+	addTask,
 	applyEdit,
 	clampNotes,
 	dropTask,
@@ -107,5 +108,17 @@ describe("al escribir", () => {
 		expect(applyEdit(text, dropTask(text, 7)!)).toBe("uno\n pan");
 		expect(dropTask(text, 8)).toBeNull();
 		expect(dropTask(text, 3)).toBeNull();
+	});
+});
+
+describe("addTask", () => {
+	const add = (text: string, caret: number) => toSaved(applyEdit(text, addTask(text, caret)));
+	test("en una nota vacía o en una línea vacía, ahí mismo", () => {
+		expect(add("", 0)).toBe("[ ] ");
+		expect(add("uno\n\ndos", 4)).toBe("uno\n[ ] \ndos");
+	});
+	test("con algo escrito, en una línea nueva debajo", () => {
+		expect(add("uno\ndos", 1)).toBe("uno\n[ ] \ndos");
+		expect(add("uno", 0)).toBe("uno\n[ ] ");
 	});
 });

@@ -9,6 +9,8 @@ const root = join(import.meta.dir, "..");
 const directory = join(root, "src", "i18n", "locales");
 const en = JSON.parse(readFileSync(join(directory, "en.json"), "utf8")) as Catalog;
 const reference = flatten(en);
+// Other names of each setting, for its search: a language may leave them out.
+const wanted = new Map([...reference].filter(([key]) => !key.startsWith("settings.words.")));
 const errors = validateCatalog(en, en, "en").map((issue) => `en: ${issue}`);
 // Read by the language list of Bloom: how much of each language is translated.
 const coverageFile = join(root, "src", "i18n", "coverage.json");
@@ -30,12 +32,12 @@ for (const name of readdirSync(directory)
 		const catalog: unknown = JSON.parse(readFileSync(join(directory, name), "utf8"));
 		errors.push(...validateCatalog(en, catalog, locale).map((issue) => `${locale}: ${issue}`));
 		const translated = flatten(catalog);
-		const missing = [...reference.keys()].filter((key) => !translated.has(key));
+		const missing = [...wanted.keys()].filter((key) => !translated.has(key));
 		console.log(
-			`${locale}: ${reference.size - missing.length}/${reference.size} English messages covered; ${missing.length} use English fallback`
+			`${locale}: ${wanted.size - missing.length}/${wanted.size} English messages covered; ${missing.length} use English fallback`
 		);
 		// Down, so that only a whole language says 100.
-		coverage[locale] = Math.floor((100 * (reference.size - missing.length)) / reference.size);
+		coverage[locale] = Math.floor((100 * (wanted.size - missing.length)) / wanted.size);
 		if (locale !== "en") {
 			const known = reviewed === locale ? {} : sources[locale];
 			const { sources: next, keys } = outdated(reference, translated, known ?? {});

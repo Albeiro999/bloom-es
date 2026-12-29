@@ -1,57 +1,80 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Bell, Check, ClipboardList, CloudSun, Search, StickyNote } from "lucide-react";
+import { Check, Folder, Globe, Grid2x2, Image, Mail, Music } from "lucide-react";
 import { bloomLook } from "../bloomIcons/match";
 import type { AppInfo } from "../dockApps";
 import { t } from "../i18n";
-import { ONBOARDING_STYLES, type OnboardingStyle } from "../onboardingState";
+import { RECIPES, type Recipe } from "../onboardingState";
 import { BloomBadge } from "./BloomBadge";
 
-const STYLES = Object.keys(ONBOARDING_STYLES) as OnboardingStyle[];
-const EXTRAS = [StickyNote, ClipboardList, Bell, CloudSun];
+const NAMES = Object.keys(RECIPES) as Recipe[];
 
-/** A small desktop with the user's own programs, as each style leaves it. */
-function Scene({ style, apps }: { style: OnboardingStyle; apps: AppInfo[] }) {
+type SceneApp = Pick<AppInfo, "name" | "path" | "executable" | "icon">;
+
+/** Programs every PC has, for a Dock that is still empty. */
+const FALLBACK = [
+	{ name: "File Explorer", exe: "explorer.exe", Icon: Folder, color: "#f5b83d" },
+	{ name: "Microsoft Edge", exe: "msedge.exe", Icon: Globe, color: "#2a9df4" },
+	{ name: "Outlook", exe: "olk.exe", Icon: Mail, color: "#2f6fe4" },
+	{ name: "Spotify", exe: "spotify.exe", Icon: Music, color: "#2dbd63" },
+	{ name: "Photos", exe: "photos.exe", Icon: Image, color: "#a567e8" }
+];
+
+/** A small desktop with the user's own programs, as each recipe leaves it. */
+function Scene({ recipe, apps }: { recipe: Recipe; apps: SceneApp[] }) {
+	const flowers = recipe === "aesthetic";
+	const metrics = recipe === "dev" || recipe === "gamer";
 	return (
-		<span className={`style-scene is-${style}`} aria-hidden="true">
+		<span className={`style-scene is-${recipe}`} aria-hidden="true">
 			<span className="style-island">
-				{style === "full" ? (
-					<>
-						<span className="style-search">
-							<Search size={9} strokeWidth={2.6} />
-						</span>
-						{EXTRAS.map((Icon, i) => (
-							<Icon key={i} size={11} strokeWidth={2.2} />
-						))}
-					</>
-				) : (
-					new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-				)}
+				{metrics && <small>CPU 12</small>}
+				{new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+				{metrics && <small>RAM 48</small>}
 			</span>
 			<span className="style-dock">
-				{apps.map((app, i) => (
-					<span key={app.path} style={{ "--i": i } as CSSProperties}>
-						{style === "colorful" ? (
-							<BloomBadge look={bloomLook(app.name, app.executable ?? app.path)} icon={app.icon} />
-						) : (
-							app.icon && <img src={app.icon} alt="" draggable={false} />
-						)}
+				{recipe === "win11" && (
+					<span className="style-start">
+						<Grid2x2 size={13} strokeWidth={2.6} />
 					</span>
-				))}
+				)}
+				{apps.length
+					? apps.map((app, i) => (
+							<span key={app.path} style={{ "--i": i } as CSSProperties}>
+								{flowers ? (
+									<BloomBadge
+										look={bloomLook(app.name, app.executable ?? app.path)}
+										icon={app.icon}
+									/>
+								) : (
+									<img src={app.icon!} alt="" draggable={false} />
+								)}
+							</span>
+						))
+					: FALLBACK.map(({ name, exe, Icon, color }, i) => (
+							<span key={exe} style={{ "--i": i, "--tile": color } as CSSProperties}>
+								{flowers ? (
+									<BloomBadge look={bloomLook(name, exe)} />
+								) : (
+									<span className="style-tile">
+										<Icon size={11} strokeWidth={2.4} />
+									</span>
+								)}
+							</span>
+						))}
 			</span>
 		</span>
 	);
 }
 
-/** The three looks to start from. Picking one changes the real Dock and Island at once. */
+/** The looks to start from. Picking one changes the real Dock and Island at once. */
 export function StyleCards({
 	picked,
 	onPick
 }: {
-	picked: OnboardingStyle | null;
-	onPick: (style: OnboardingStyle) => void;
+	picked: Recipe | null;
+	onPick: (recipe: Recipe) => void;
 }) {
-	const [apps, setApps] = useState<AppInfo[]>([]);
+	const [apps, setApps] = useState<SceneApp[]>([]);
 	useEffect(() => {
 		let gone = false;
 		void (async () => {
@@ -73,17 +96,17 @@ export function StyleCards({
 
 	return (
 		<div className="onboarding-styles" role="radiogroup" aria-labelledby="onboarding-title">
-			{STYLES.map((style) => (
-				<label key={style} className="onboarding-style">
+			{NAMES.map((recipe) => (
+				<label key={recipe} className="onboarding-style">
 					<input
 						type="radio"
 						name="bloom-style"
-						checked={style === picked}
-						onChange={() => onPick(style)}
+						checked={recipe === picked}
+						onChange={() => onPick(recipe)}
 					/>
-					<Scene style={style} apps={apps} />
-					<b>{t(`onboarding.style.${style}`)}</b>
-					<small>{t(`onboarding.style.${style}Text`)}</small>
+					<Scene recipe={recipe} apps={apps} />
+					<b>{t(`onboarding.style.${recipe}`)}</b>
+					<small>{t(`onboarding.style.${recipe}Text`)}</small>
 					<span className="onboarding-style-check" aria-hidden="true">
 						<Check size={11} strokeWidth={3.4} />
 					</span>

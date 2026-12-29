@@ -514,6 +514,9 @@ export function BluetoothPanel({ enabled, onToggle, onBack, onPinChange }: Bluet
 					<div className="qp-empty">
 						<BluetoothOff />
 						{t("ui.bluetoothPanel.bluetoothIsOff")}
+						<button type="button" className="qp-btn" onClick={onToggle}>
+							{t("ui.bluetoothPanel.turnOn")}
+						</button>
 					</div>
 				) : adding ? (
 					renderNearby()

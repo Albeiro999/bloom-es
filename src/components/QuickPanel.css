@@ -664,6 +664,35 @@
 	transition-duration: 140ms;
 }
 
+.qp-notes-tool {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	margin-left: 2px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 7px;
+	background: none;
+	color: var(--bloom-text-muted);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		color 140ms ease;
+}
+
+.qp-notes-tool:hover:enabled {
+	background: color-mix(in srgb, var(--bloom-text) 10%, transparent);
+	color: var(--bloom-text);
+}
+
+.qp-notes-tool:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
 .qp-notes-count {
 	color: var(--bloom-text-muted);
 	font-size: 10.5px;

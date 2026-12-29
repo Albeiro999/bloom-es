@@ -401,14 +401,24 @@
 			"lowBatteryDesc": "La Isla te avisa al llegar a este nivel",
 			"profiles": {
 				"desc": "Cambia los ajustes y los programas anclados según la hora o el programa que uses",
-				"note": "Lo que cambies con un perfil activo se pierde al pasar a otro. Un ajuste que nunca tocaste queda con el valor de Normal.",
+				"note": "Con un perfil activo, arriba eliges si lo que cambias se guarda en él o en Normal. Un ajuste que nunca tocaste queda con el valor de Normal.",
 				"normalDesc": "Tus ajustes de siempre, cuando ninguna regla se cumple",
 				"atTime": "A una hora",
 				"withApp": "Con un programa",
 				"choose": "Elige un programa",
 				"names": "Trabajo, Casa, Juegos…",
 				"save": "Guardar Bloom como está ahora",
-				"when": "Elige cuándo se activa"
+				"when": "Elige cuándo se activa",
+				"same": "Igual que Normal",
+				"changes_one": "{{count}} cambio",
+				"changes_other": "{{count}} cambios",
+				"try": "Probar ahora",
+				"tryDesc": "Lo activa unos segundos y después todo vuelve a como estaba",
+				"update": "Actualizar con actuales",
+				"updateDesc": "Guarda en este perfil Bloom como está ahora",
+				"trying": "Estás probando «{{name}}». En unos segundos todo vuelve a como estaba.",
+				"stopTrial": "Volver ya",
+				"inEffect": "«{{name}}» está activo. Lo que cambies se guarda en:"
 			},
 			"setup": {
 				"title": "Configuración inicial",
@@ -442,7 +452,11 @@
 				"placeholder": "Buscar",
 				"shortcut": "Ctrl F",
 				"none": "Ningún ajuste coincide con «{{query}}»",
-				"noneHint": "Prueba con otra palabra, como «reloj» o «íconos»."
+				"noneHint": "Prueba con otra palabra, como «reloj» o «íconos».",
+				"all": "Ver los {{total}} resultados",
+				"toggle": "Activar o desactivar desde aquí (Ctrl+Enter)",
+				"on": "Activado",
+				"off": "Desactivado"
 			},
 			"look": {
 				"mode": "Modo",
@@ -515,6 +529,22 @@
 			"tools": {
 				"copy": "Buscador, notas, recordatorios, capturas y tus agentes de programación",
 				"keep": "Anotar y recordar"
+			},
+			"view": {
+				"essential": "Esencial",
+				"advanced": "Avanzado",
+				"modeDesc": "Esencial muestra los ajustes más usados. La búsqueda siempre mira en todos.",
+				"more": "Ver todas las opciones",
+				"resetTab": "Restaurar esta pestaña",
+				"resetRow": "Restaurar: {{name}}",
+				"undo": "Deshacer el último cambio (Ctrl+Z)",
+				"backdrop": "Fondo de la vista previa",
+				"backdrops": {
+					"wallpaper": "Tu fondo de pantalla",
+					"oled": "Negro puro",
+					"light": "Día claro",
+					"vivid": "Colores vivos"
+				}
 			}
 		},
 		"themes": {
@@ -680,6 +710,145 @@
 				"title": "Tasas de cambio de monedas",
 				"text": "A Frankfurter (api.frankfurter.dev): pide las tasas del día solo si activas la actualización en línea desde el Buscador. Apagado de fábrica, usando la tabla sin internet"
 			}
+		},
+		"words": {
+			"whatsnew": {
+				"tab": "nuevo cambios version funciones news changelog novedades"
+			},
+			"general": {
+				"tab": "basico principal inicio",
+				"language": "lengua idioma espanol ingles frances traduccion",
+				"launch-at-login": "arranque iniciar encender abrir solo automatico",
+				"24-hour-time": "hora reloj am pm formato",
+				"low-battery-alert": "aviso porcentaje carga bateria poca",
+				"update-indicator": "actualizaciones aviso punto verde",
+				"hide-from-capture": "ocultar compartir pantalla grabar captura privacidad invisible",
+				"battery-saver-auto": "ahorro bateria energia rendimiento ahorrar",
+				"automatic-profiles": "reglas horario trabajo casa juegos perfiles cambiar",
+				"welcome-to-bloom": "bienvenida guia tutorial ayuda",
+				"restart-bloom": "reinicio reiniciar recargar",
+				"reset-to-defaults": "borrar fabrica defecto original restablecer deshacer",
+				"quit-bloom": "cerrar apagar salir"
+			},
+			"appearance": {
+				"tab": "aspecto colores personalizar estilo",
+				"themes": "tema color bolivia salar uyuni illimani titicaca yungas laguna colorada tiwanaku",
+				"theme-mode": "tema oscuro claro noche dia negro blanco",
+				"custom-theme-color": "acento tono propio personalizado elegir",
+				"color-saturation": "saturacion color vivo apagado",
+				"background-brightness": "brillo luminosidad fondo mas oscuro",
+				"background-opacity": "transparencia transparente fondo opacidad",
+				"background-blur": "desenfoque borroso transparencia vidrio difuminado",
+				"background-animated": "aurora pulso movimiento animaciones animado mover",
+				"edge-shine": "borde reflejo contorno luz brillito",
+				"screen-corners": "redondas monitor esquinas redondeadas",
+				"ui-font-scale": "escala zoom letra grande pequeno texto mas tamano"
+			},
+			"notch": {
+				"tab": "notch island isla arriba",
+				"notch-behavior": "comportamiento mostrar ocultar fijo inteligente oculto esconder siempre visible",
+				"peek-delay": "retraso espera demora tiempo lento rapido",
+				"default-panel": "predeterminado inicial ultimo recordar clic abrir",
+				"notch-wheel": "rueda raton mouse gestos desplazar volumen paneles scroll",
+				"status-widgets": "widgets cpu ram memoria disco red bateria clima temperatura",
+				"status-always": "siempre fecha dia bateria clima reloj cerrada visible",
+				"privacy-dot": "seguridad espia naranja verde privacidad camara",
+				"offline-badge": "internet sin conexion red cable desconectado",
+				"notices": "avisos notificaciones cargador bateria dispositivos musica mayus silenciar alertas",
+				"calendar-timer": "fecha dia agenda calendario mes",
+				"notch-timer": "pomodoro cronometro cuenta regresiva alarma temporizador",
+				"timer-sound": "alarma aviso recordatorio temporizador sonido pitido",
+				"day-greeting": "saludo buenos dias manana resumen clima recordatorios hola",
+				"monday-first-calendar": "lunes domingo semana empieza",
+				"command-center": "volumen brillo wifi internet centro control rapido",
+				"control-buttons": "botones ordenar concentracion no molestar ahorro microfono captura bloquear oscuro despierta",
+				"system-panel": "cpu ram rendimiento monitor sistema lenta uso",
+				"connected-devices": "auriculares audifonos mouse bluetooth usb bateria dispositivos",
+				"music-mode": "cancion reproductor spotify youtube musica controles",
+				"media-layout": "reproductor musica caratula clasico compacto diseno",
+				"compact-mode": "musica cancion cerrada compacto chico",
+				"visualizer": "barras ondas audio musica visualizador ecualizador",
+				"synced-lyrics": "cancion karaoke cantar musica letra",
+				"ambient-glow": "luz resplandor ambiente musica brillo",
+				"glow-color": "luz caratula fondo pantalla color",
+				"glow-reactive": "luz musica ritmo latir bailar",
+				"glow-always": "luz siempre encendida",
+				"compact-glow": "luz caratula cerrada",
+				"notch-weather-panel": "tiempo pronostico lluvia temperatura clima",
+				"weather-city": "clima tiempo ubicacion lugar ciudad",
+				"weather-my-city": "clima ubicacion automatica ip internet detectar donde",
+				"weather-unit": "celsius fahrenheit temperatura clima unidad grados",
+				"weather-wind": "viento velocidad millas kilometros metros clima mph"
+			},
+			"dock": {
+				"tab": "barra tareas taskbar dock abajo",
+				"bloom-dock": "barra tareas activar apagar quitar poner",
+				"behavior": "comportamiento mostrar ocultar fijo inteligente oculto esconder barra tareas",
+				"peek-delay": "retraso espera demora tiempo lento rapido",
+				"adaptive-mode": "ancho maximizada automatico adaptable estirar",
+				"icon-style": "flor flores petalos simbolo color porcelana noche plata blanco negro iconos",
+				"active-app": "activo adelante enfoque foco linea punto pildora luz brillo indicador actual",
+				"start-menu-icon": "boton menu windows imagen inicio logo",
+				"dock-lens": "aumentar agrandar zoom mac lupa mas grande",
+				"icon-only": "fondo sin cuadro solo iconos",
+				"badges": "no leidos mensajes notificaciones contador numero globos globitos",
+				"app-separator": "linea divisor separador dividir",
+				"show-app-previews": "miniaturas ventanas vista previa",
+				"dock-live-preview": "miniaturas video en vivo movimiento",
+				"dock-live-peek": "ver ventana tamano real asomar completa",
+				"dock-flash-alerts": "parpadea llama aviso atencion naranja titila",
+				"dock-jumplist": "recientes archivos clic derecho lista historial",
+				"dock-middle-click": "boton del medio rueda cerrar ventana nueva clic",
+				"dock-wheel-volume": "rueda mouse sonido audio volumen subir",
+				"show-background-apps": "segundo plano programas abiertos",
+				"show-hidden-icons": "bandeja sistema flecha iconos escondidos",
+				"win-number-shortcuts": "atajos teclado numeros windows teclas",
+				"dock-groups": "abrir varias programas juntas grupos",
+				"task-view": "escritorios virtuales ventanas vista tareas",
+				"dock-extras": "carpetas unidades papelera extras",
+				"drives": "discos usb pendrive red unidades",
+				"recycle-bin": "reciclaje vaciar basura papelera",
+				"special-folders": "escritorio descargas documentos imagenes musica videos carpetas",
+				"custom-folders": "agregar propia carpetas mis",
+				"folder-stack": "pila abanico desplegar"
+			},
+			"overlays": {
+				"tab": "superposiciones hud overlays indicadores",
+				"volume-hud": "sonido audio barra volumen",
+				"volume-position": "volumen lado izquierda derecha posicion mover",
+				"volume-edge-hover": "borde puntero mouse orilla",
+				"brightness-hud": "pantalla monitor barra brillo",
+				"brightness-position": "brillo lado izquierda derecha posicion mover",
+				"brightness-edge-hover": "borde puntero mouse orilla",
+				"overlay-edge-delay": "retraso espera demora borde volumen brillo sin querer"
+			},
+			"tools": {
+				"tab": "integraciones conexiones herramientas extras",
+				"search-enabled": "buscar lanzador spotlight raycast encontrar",
+				"search-hotkey": "tecla teclado alt espacio buscador atajo",
+				"search-files": "carpetas buscador archivos encontrar documentos",
+				"search-url": "buscador propio direccion baidu naver yandex ecosia url",
+				"search-engine": "google bing duckduckgo brave internet navegador buscador",
+				"reminders": "avisos tareas alarma recordar repetir todos los dias cada semana mes diario pastilla cumpleanos recordatorios",
+				"notes": "anotar apuntes texto notas escribir",
+				"clipboard": "copiar pegar historial portapapeles copiado",
+				"clipboard-persist": "portapapeles guardar conservar reiniciar",
+				"captures": "recorte foto imagen ocr captura pantallazo",
+				"transfers": "descargas copias progreso bajando",
+				"keep-items": "archivos guardar estante conservar",
+				"agent-alerts": "integraciones claude code codex opencode ia programar agentes"
+			},
+			"about": {
+				"tab": "informacion creditos licencia acerca",
+				"about-check": "actualizar actualizacion descargar buscar nueva version",
+				"about-download": "descargar cambios github releases versiones instalador",
+				"about-privacy": "datos telemetria creditos licencia open meteo geonames lrclib inter privacidad rastreo",
+				"about-support": "ayuda problema error diagnostico soporte falla",
+				"export-settings": "respaldo copia seguridad guardar exportar",
+				"import-settings": "respaldo copia seguridad restaurar cargar importar",
+				"full-backup": "todo completa otra pc mudar migrar iconos fijados notas copia pasar"
+			},
+			"around": "como cambiar poner quitar elegir activar desactivar el la los las de del en mi un una"
 		}
 	},
 	"dock": {
@@ -817,7 +986,10 @@
 			"title": "Notas",
 			"placeholder": "Escribe lo que necesites.\nEmpieza una línea con «- » para hacer una tarea.",
 			"saved": "Guardado",
-			"task": "Tarea"
+			"task": "Tarea",
+			"addTask": "+ Tarea",
+			"copy": "Copiar",
+			"copied": "Copiado"
 		},
 		"clipboard": {
 			"title": "Portapapeles",
@@ -1235,7 +1407,8 @@
 			"couldnTPairWithThisDevice": "No se pudo vincular con este dispositivo",
 			"putTheDeviceInPairingModeFirst": "Primero pon el dispositivo en modo de vinculación",
 			"disconnecting": "Desconectando…",
-			"connecting": "Conectando…"
+			"connecting": "Conectando…",
+			"turnOn": "Activar"
 		},
 		"calendar": {
 			"calendarPageUpAndPageDownChangeMonthHoldShift": "Calendario. Re Pág y Av Pág cambian el mes; mantén Mayús para cambiar el año. Inicio vuelve a hoy.",
@@ -1260,7 +1433,8 @@
 			"onBattery": "Con batería",
 			"headphoneJack": "Conector para auriculares",
 			"usb": "USB",
-			"eachBudAndTheCase": "Cada auricular y el estuche"
+			"eachBudAndTheCase": "Cada auricular y el estuche",
+			"connectOne": "Conectar uno"
 		},
 		"wifiPanel": {
 			"thisNetworkNeedsASignInWindowsHandles": "Esta red pide iniciar sesión desde Windows.",
@@ -1501,7 +1675,7 @@
 		"chargingPercent": "{{level}} %, cargando"
 	},
 	"agentIntegrations": {
-		"group": "Avisos de agentes",
+		"group": "Agentes de IA (Dev)",
 		"description": "Una actividad en vivo mientras tu agente trabaja, con avisos cuando te necesita",
 		"previewLabel": "Vista previa del aviso",
 		"previewAgent": "Agente de la vista previa",
@@ -1624,13 +1798,27 @@
 		},
 		"style": {
 			"title": "Elige tu estilo",
-			"text": "Es un punto de partida: todo se puede cambiar después en Ajustes.",
-			"minimal": "Minimalista",
-			"minimalText": "Bloom tal como viene: solo lo esencial.",
-			"colorful": "Colorido",
-			"colorfulText": "Cada programa se vuelve una flor con su propio color.",
-			"full": "Completo",
-			"fullText": "Suma el Buscador, notas, portapapeles, recordatorios, clima y la lupa del Dock."
+			"text": "Un clic viste todo Bloom. Después puedes cambiar lo que quieras en Ajustes.",
+			"mac": "Mac Pure",
+			"macText": "Lupa, puntos y esquinas redondas",
+			"win11": "Win11 Pro",
+			"win11Text": "Inicio de Windows y Dock siempre a la vista",
+			"focus": "Focus",
+			"focusText": "Sin colores ni distracciones",
+			"dev": "Dev",
+			"devText": "Procesador, memoria y red a la vista",
+			"aesthetic": "Aesthetic",
+			"aestheticText": "Cada programa es una flor, con aurora",
+			"gamer": "Gamer",
+			"gamerText": "Todo se esconde; brillo rojo y métricas",
+			"undo": "Dejar como estaba",
+			"tools": "Herramientas",
+			"essential": "Esenciales",
+			"complete": "Completas",
+			"mine": "Las tuyas",
+			"essentialText": "Lo básico; puedes sumar más en Ajustes",
+			"completeText": "Buscador, notas, portapapeles, recordatorios y clima",
+			"mineText": "Las que ya tenías activadas"
 		},
 		"preferences": {
 			"title": "Los últimos detalles",
