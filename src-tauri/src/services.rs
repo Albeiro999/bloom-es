@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::mpsc::{channel, sync_channel, Sender, SyncSender};
 use std::sync::{
-    atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU8, Ordering},
+    atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering},
     Mutex, OnceLock,
 };
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -40,13 +40,13 @@ static KEYBOARD_HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
 /// it back.
 const KEYBOARD_HOOK_RENEWAL_MS: u32 = 60_000;
 
-/// Win+1-9 and the Win key on its own are the only features that need a global
-/// keyboard hook: Explorer already registers those hotkeys, so `RegisterHotKey`
-/// can't claim them. Volume and brightness keys are left to Windows, and Bloom's
-/// overlays follow the resulting changes instead. The hook only exists while
-/// Win+1-9 is in use (the dock replaces the taskbar and the setting is on) or the
-/// Win key opens the search (off by default); the rest of the time Bloom doesn't
-/// see the keyboard at all.
+/// Win+1-9, the Win key on its own and Alt+Tab are the only features that need a
+/// global keyboard hook: Explorer already registers those hotkeys, so
+/// `RegisterHotKey` can't claim them. Volume and brightness keys are left to
+/// Windows, and Bloom's overlays follow the resulting changes instead. The hook only
+/// exists while Win+1-9 is in use (the dock replaces the taskbar and the setting is
+/// on), the Win key opens the search or Alt+Tab is Bloom's (both off by default);
+/// the rest of the time Bloom doesn't see the keyboard at all.
 ///
 /// Every key pressed in Windows waits for the thread that installed the hook,
 /// so it has one of its own, where nothing else can hold it up.
@@ -54,6 +54,7 @@ fn sync_keyboard_hook(app_handle: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
     let _ = KEYBOARD_HOOK_APP_HANDLE.get_or_init(|| app_handle.clone());
     let wanted = win_key_opens_search()
+        || crate::alt_tab::enabled(app_handle)
         || (NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
             && primary_native_taskbar_hidden()
             && dock_win_number_enabled());
@@ -90,6 +91,7 @@ fn run_keyboard_hook_thread(started: Sender<u32>) {
         WIN_KEY_DOWN.store(false, Ordering::Relaxed);
         WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
         WIN_KEY_ALONE.store(false, Ordering::Relaxed);
+        crate::alt_tab::set_closed();
         let mut hook = install();
         SetTimer(None, 0, KEYBOARD_HOOK_RENEWAL_MS, None);
         let _ = started.send(GetCurrentThreadId());
@@ -343,7 +345,8 @@ unsafe extern "system" fn keyboard_hook_proc(
 ) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_LWIN, VK_RWIN};
     use windows::Win32::UI::WindowsAndMessaging::{
-        KBDLLHOOKSTRUCT, LLKHF_INJECTED, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+        KBDLLHOOKSTRUCT, LLKHF_ALTDOWN, LLKHF_INJECTED, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
+        WM_SYSKEYUP,
     };
     if code >= 0 {
         let kb = *(lparam.0 as *const KBDLLHOOKSTRUCT);
@@ -352,6 +355,14 @@ unsafe extern "system" fn keyboard_hook_proc(
         let is_up = wparam.0 == WM_KEYUP as usize || wparam.0 == WM_SYSKEYUP as usize;
         let injected = (kb.flags.0 & LLKHF_INJECTED.0) != 0;
         let is_win = vk_code == VK_LWIN || vk_code == VK_RWIN;
+
+        // One that was sent, as by a remote desktop, gets Windows' own Alt+Tab.
+        if let Some(app) = KEYBOARD_HOOK_APP_HANDLE.get().filter(|_| !injected) {
+            let alt = (kb.flags.0 & LLKHF_ALTDOWN.0) != 0;
+            if crate::alt_tab::on_key(app, vk_code, is_down, alt) {
+                return windows::Win32::Foundation::LRESULT(1);
+            }
+        }
 
         // A key sent by another program makes a combination too, but a Win key that
         // was sent (Bloom's own Start button) always opens the Start menu.
@@ -895,7 +906,7 @@ static THUMBNAILS: OnceLock<Sender<(isize, Instant, i64)>> = OnceLock::new();
 
 /// Has the thumbnail worker capture a window in `delay_ms`, once its animation
 /// has ended. Asking again meanwhile changes nothing.
-fn queue_thumbnail(hwnd: isize, delay_ms: u64, max_age_ms: i64) {
+pub(crate) fn queue_thumbnail(hwnd: isize, delay_ms: u64, max_age_ms: i64) {
     let worker = THUMBNAILS.get_or_init(|| {
         let (tx, rx) = channel();
         std::thread::spawn(move || run_thumbnail_worker(&rx));
@@ -2287,6 +2298,7 @@ fn start_visibility_worker(app_handle: AppHandle) {
                     is_game = SHQueryUserNotificationState()
                         .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN);
                 }
+                GAME_RUNNING.store(is_game, Ordering::Relaxed);
                 if is_game {
                     if let Some(ctx) = fg_ctx.as_mut() {
                         ctx.fullscreen = true;
@@ -2766,6 +2778,12 @@ static MOUSE_HOOK_LAST_EVENT_MS: AtomicI64 = AtomicI64::new(0);
 static MH_APPLIED_HUD_CONFIG: AtomicU8 = AtomicU8::new(u8::MAX);
 /// A game or a video covers everything the pointer could reach of Bloom.
 static POINTER_COVERED: AtomicBool = AtomicBool::new(false);
+/// A game draws over everything, as Windows said last.
+static GAME_RUNNING: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_game_running() -> bool {
+    GAME_RUNNING.load(Ordering::Relaxed)
+}
 static CAPTURE_UI_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_RECHECK: AtomicBool = AtomicBool::new(true);
 /// Until when the notch stays out of the way of a capture that is about to start.
@@ -4884,9 +4902,79 @@ fn overlay_hud_scale(app_handle: &AppHandle, label: &str, monitor: &MonitorInfo)
     webview_scale(label, monitor.scale_factor) * crate::utils::get_bloom_scale(app_handle)
 }
 
-/// Where an overlay window goes: the whole display for the welcome and the
-/// splash, and otherwise only where the HUDs show. Windows keeps a picture of
-/// every visible window in graphics memory, 33 MB for a whole 4K display.
+/// An overlay on its whole display for a moment.
+struct Spread {
+    label: String,
+    turn: u64,
+    /// It takes the clicks of the whole display: Alt+Tab. A window that flies to
+    /// its icon takes none.
+    takes_clicks: bool,
+}
+
+static SPREAD: Mutex<Option<Spread>> = Mutex::new(None);
+
+fn lock_spread() -> std::sync::MutexGuard<'static, Option<Spread>> {
+    SPREAD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn spread(is: impl Fn(&Spread) -> bool) -> bool {
+    lock_spread().as_ref().is_some_and(is)
+}
+
+/// Whether an overlay can be put on its whole display now.
+pub(crate) fn overlay_is_free() -> bool {
+    !crate::state::OVERLAY_IN_SPLASH.load(Ordering::Relaxed)
+        && !ONBOARDING_ACTIVE.load(Ordering::Relaxed)
+        && !spread(|spread| spread.takes_clicks)
+        && !labels_for_role(WindowRole::Overlay).is_empty()
+}
+
+/// Puts an overlay on its whole display until `release_overlay` gets the turn this
+/// returns. Its page shows the window and says which part it draws. `None` when
+/// the overlay is busy.
+pub(crate) fn spread_overlay(app: &AppHandle, label: &str, takes_clicks: bool) -> Option<u64> {
+    static TURNS: AtomicU64 = AtomicU64::new(0);
+    if !overlay_is_free() {
+        return None;
+    }
+    let turn = TURNS.fetch_add(1, Ordering::Relaxed) + 1;
+    *lock_spread() = Some(Spread {
+        label: label.to_string(),
+        turn,
+        takes_clicks,
+    });
+    sync_overlays(app);
+    if takes_clicks {
+        set_click_through(HWND(window_state(label).hwnd as *mut _), false);
+    }
+    Some(turn)
+}
+
+/// The overlay lets clicks through at once, and goes back to its place `after` its
+/// page is done, if nothing else is using it by then.
+pub(crate) fn release_overlay(app: &AppHandle, turn: u64, after: Duration) {
+    if let Some(spread) = lock_spread().as_mut().filter(|spread| spread.turn == turn) {
+        if std::mem::take(&mut spread.takes_clicks) {
+            set_click_through(HWND(window_state(&spread.label).hwnd as *mut _), true);
+        }
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(after).await;
+        let mut spread = lock_spread();
+        if spread.as_ref().is_some_and(|spread| spread.turn == turn) {
+            *spread = None;
+            drop(spread);
+            sync_overlays(&app);
+        }
+    });
+}
+
+/// Where an overlay window goes: the whole display for the welcome, the splash and
+/// whatever spread it, and otherwise only where the HUDs show. Windows keeps a
+/// picture of every visible window in graphics memory, 33 MB for a whole 4K display.
 pub(crate) fn overlay_rect(
     app_handle: &AppHandle,
     label: &str,
@@ -4894,6 +4982,7 @@ pub(crate) fn overlay_rect(
 ) -> (i32, i32, i32, i32) {
     if crate::state::OVERLAY_IN_SPLASH.load(Ordering::Relaxed)
         || ONBOARDING_ACTIVE.load(Ordering::Relaxed)
+        || spread(|spread| spread.label == label)
     {
         return monitor.rect();
     }
@@ -6260,8 +6349,9 @@ fn process_mouse_position(
             // HUD's card takes input where it is drawn (see
             // `hud::over_any_card`); everywhere else clicks pass through,
             // and under a fullscreen app all of them do.
-            let should_ignore =
-                fullscreen || !(in_mixer || hud::over_any_card(hud_config, point, bounds, scale));
+            let should_ignore = !spread(|spread| spread.takes_clicks && spread.label == label)
+                && (fullscreen
+                    || !(in_mixer || hud::over_any_card(hud_config, point, bounds, scale)));
             let new_val = i32::from(should_ignore);
             let before = with_window_state(&label, |state| {
                 std::mem::replace(&mut state.last_ov_ignore, new_val)

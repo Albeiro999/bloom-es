@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod alt_tab;
 mod assets;
 mod audio_pro;
 mod backdrop;
@@ -30,6 +31,7 @@ mod jump_list;
 mod keyboard_layout;
 mod launcher;
 mod media_session;
+mod minimize;
 mod monitors;
 mod network;
 mod night_light;
@@ -56,12 +58,14 @@ mod types;
 mod updater;
 mod usb;
 mod utils;
+mod virtual_desktops;
 mod voice_memo;
 mod wallpaper;
 mod weather;
 mod wifi;
 mod window_region;
 mod window_snap;
+mod workspaces;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -270,6 +274,13 @@ fn main() {
             window_snap::snap_window,
             window_snap::toggle_always_on_top,
             window_snap::set_window_opacity,
+            minimize::minimize_window_with_capture,
+            workspaces::list_workspaces,
+            workspaces::capture_workspace,
+            workspaces::launch_workspace,
+            workspaces::delete_workspace,
+            virtual_desktops::get_virtual_desktops,
+            virtual_desktops::switch_virtual_desktop,
             color_picker::capture_pixel_grid,
             processes::get_top_processes,
             processes::kill_process_tree,

@@ -1,12 +1,13 @@
 //! A whole Bloom in one file, for another PC or after reinstalling Windows: the
-//! settings, the pinned programs, the groups, the icons the user chose and, if
-//! asked, their notes and reminders.
+//! settings, the pinned programs, the groups, the workspaces, the icons the user
+//! chose and, if asked, their notes and reminders.
 //!
 //! The file can come from anybody. It is looked at before anything is applied,
 //! with the list of its programs on screen; what was looked at is what is applied;
 //! and nothing in it is ever opened, not even to see whether a network path exists.
 use crate::errors;
 use crate::types::AppInfo;
+use crate::workspaces::WorkspaceSpec;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -60,6 +61,9 @@ struct Backup {
     custom_icons: HashMap<String, String>,
     #[serde(default)]
     personal: HashMap<String, String>,
+    /// The workspaces of `workspaces.json`. Copies made before them have none.
+    #[serde(default)]
+    workspaces: Option<Vec<WorkspaceSpec>>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -146,6 +150,9 @@ fn retain_apps(backup: &mut Backup, keep: &mut dyn FnMut(&str, &str) -> bool) {
             }
         }
         *profiles = Value::Array(list).to_string();
+    }
+    if let Some(workspaces) = &mut backup.workspaces {
+        crate::workspaces::retain_apps(workspaces, keep);
     }
 }
 
@@ -255,6 +262,10 @@ fn collect(app: &AppHandle, include_personal: bool) -> Result<Backup, String> {
         } else {
             HashMap::new()
         },
+        // A file of them that can't be read doesn't keep the rest from being saved.
+        workspaces: crate::workspaces::read(app)
+            .ok()
+            .map(crate::workspaces::without_titles),
     })
 }
 
@@ -377,6 +388,9 @@ pub async fn apply_full_backup(
             }
             crate::commands::save_pinned_apps(app.clone(), pins)?;
         }
+        if let Some(workspaces) = backup.workspaces {
+            crate::workspaces::replace(&app, workspaces)?;
+        }
         for (key, picture) in backup.custom_icons {
             // A picture that can't be read leaves the program with its own icon.
             if let Err(error) = crate::commands::store_custom_icon(&app, key, picture) {
@@ -411,7 +425,19 @@ mod tests {
         let profiles = json!([{ "id": "normal", "name": "Normal",
             "pinned_apps": [pin("P", "C:\\p.exe"), pin("Gone", "C:\\gone.exe")],
             "settings": { "bloom-dock-groups": groups.to_string() }, "rules": [] }]);
+        let workspace = |id: &str, programs: &[&str]| {
+            let window = |exe: &&str| {
+                json!({ "exe": exe, "title": "", "monitor_index": 0, "x": 0, "y": 0,
+                    "width": 800, "height": 600, "maximized": false })
+            };
+            json!({ "id": id, "name": id, "created_at_ms": 1,
+                "windows": programs.iter().map(window).collect::<Vec<_>>() })
+        };
         json!({
+            "workspaces": [
+                workspace("both", &["C:\\a.exe", "C:\\gone.exe"]),
+                workspace("old", &["C:\\gone.exe"])
+            ],
             "format": FORMAT, "version": 1, "exported_at": "2026-12-28T00:00:00Z",
             "settings": {
                 "bloom-scale": "1.2",
@@ -494,6 +520,9 @@ mod tests {
         retain_apps(&mut backup, &mut |_, path| path != "C:\\gone.exe");
         assert_eq!(backup.pinned_apps.as_ref().unwrap().len(), 1);
         assert!(!serde_json::to_string(&backup).unwrap().contains("gone.exe"));
+        let workspaces = backup.workspaces.unwrap();
+        assert_eq!(workspaces.len(), 1);
+        assert_eq!(workspaces[0].windows.len(), 1);
         let groups: Vec<Value> = serde_json::from_str(&backup.settings[GROUPS_KEY]).unwrap();
         // The group left empty goes too.
         assert_eq!(groups.len(), 1);

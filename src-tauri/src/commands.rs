@@ -925,10 +925,7 @@ pub async fn get_active_windows(app: AppHandle, window: Window) -> Vec<AppInfo> 
         // COM is required while enumerating: each window's AppUserModelID is read
         // through the shell property store.
         let _com = crate::com::ComGuard::mta();
-        let settings_hwnd = app
-            .get_webview_window("settings")
-            .and_then(|window| window.hwnd().ok())
-            .map(|hwnd| hwnd.0 as isize);
+        let settings_hwnd = settings_hwnd(&app);
 
         let mut scan: (Vec<AppInfo>, Option<isize>) = (Vec::new(), settings_hwnd);
         unsafe {
@@ -1210,10 +1207,13 @@ fn last_focused_window() -> Option<HWND> {
         .then_some(last)
 }
 
+pub(crate) fn settings_hwnd(app: &AppHandle) -> Option<isize> {
+    let settings = app.get_webview_window("settings")?;
+    Some(settings.hwnd().ok()?.0 as isize)
+}
+
 pub(crate) fn is_settings_hwnd(app: &AppHandle, hwnd: HWND) -> bool {
-    app.get_webview_window("settings")
-        .and_then(|window| window.hwnd().ok())
-        .is_some_and(|settings| settings.0 == hwnd.0)
+    settings_hwnd(app) == Some(hwnd.0 as isize)
 }
 
 /// The window in front, as the dock lists it, or the last one that was while one
@@ -2081,6 +2081,33 @@ fn is_app_runtime(path: &str) -> bool {
         .any(|runtime| name.eq_ignore_ascii_case(runtime))
 }
 
+/// Only the dock asks for 256 px file icons; the tray popup and other lists
+/// keep the shell's 32 px icon, which every app provides. The two are cached
+/// separately because the same exe can show in both.
+fn icon_memo_key(cache_key: &str, large: bool) -> String {
+    if large {
+        format!("{cache_key}|256")
+    } else {
+        cache_key.to_string()
+    }
+}
+
+/// The icon the user chose for a program, or the one it had before. Never makes
+/// one, so it answers at once.
+pub(crate) fn known_icon(
+    app: &AppHandle,
+    path: &str,
+    name: Option<&str>,
+    large: bool,
+) -> Option<String> {
+    let key = get_cache_key(path, name);
+    let custom = crate::utils::config_dir(app).ok().and_then(|dir| {
+        let file = format!("{}.png", sanitize_filename(&key));
+        crate::assets::custom_icon(&dir.join("custom_icons").join(file))
+    });
+    custom.or_else(|| crate::assets::icon(app, &icon_memo_key(&key, large)))
+}
+
 #[tauri::command]
 pub async fn get_app_icon(
     app: AppHandle,
@@ -2090,27 +2117,11 @@ pub async fn get_app_icon(
     large: Option<bool>,
 ) -> Result<Option<String>, String> {
     let cache_key = get_cache_key(&path, name.as_deref());
-    // Only the dock asks for 256 px file icons; the tray popup and other lists
-    // keep the shell's 32 px icon, which every app provides. The two are cached
-    // separately because the same exe can show in both.
     let large = large.unwrap_or(false);
-    let memo_key = if large {
-        format!("{cache_key}|256")
-    } else {
-        cache_key.clone()
-    };
+    let memo_key = icon_memo_key(&cache_key, large);
 
-    // Strategy 0: Check for custom icon first
-    let custom_file = crate::utils::config_dir(&app)
-        .map_err(|e| e.to_string())?
-        .join("custom_icons")
-        .join(format!("{}.png", sanitize_filename(&cache_key)));
-    if let Some(icon) = crate::assets::custom_icon(&custom_file) {
-        return Ok(Some(icon));
-    }
-
-    // Strategy 1: One already on disk
-    if let Some(icon) = crate::assets::icon(&app, &memo_key) {
+    // Strategies 0 and 1: the one the user chose, or one already on disk
+    if let Some(icon) = known_icon(&app, &path, name.as_deref(), large) {
         return Ok(Some(icon));
     }
     let keep = |icon| crate::assets::keep_icon(&app, &memo_key, icon);
@@ -3980,7 +3991,7 @@ pub async fn restart_bloom(handle: AppHandle) {
 
 /// Whether a page may close this window: another program's, or Bloom's settings,
 /// which are in the dock like any program.
-fn check_closable(app: &AppHandle, window: HWND) -> Result<(), String> {
+pub(crate) fn check_closable(app: &AppHandle, window: HWND) -> Result<(), String> {
     if is_settings_hwnd(app, window) {
         return Ok(());
     }
