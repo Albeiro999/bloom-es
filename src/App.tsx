@@ -89,7 +89,7 @@ import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { ambient } from "./ambientAudio";
 import { dayKey, readGarden, recordFlower } from "./focusGarden";
 import { motionReduced } from "./motion";
-import { NORMAL_PROFILE_ID, parseProfiles, profileChanges, TRIAL_PROFILE_ID } from "./profiles";
+import { NORMAL_PROFILE_ID, parseProfiles, TRIAL_PROFILE_ID } from "./profiles";
 import type { WifiSecurity } from "./qr";
 import { effectiveDockMode, NOTICES, noticeAllowed, peekAllowed, type NoticeId } from "./focusMode";
 import { DockMenu, type DockMenuItem } from "./components/DockMenu";
@@ -99,7 +99,7 @@ import { TransferProgress } from "./components/TransferProgress";
 import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { startDrag } from "@crabnebula/tauri-plugin-drag";
+import { dragOut } from "./components/ShelfDrag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
 import { CLOCK_FACE_KEY, CLOCK_FACE_WIDTH, parseClockFace } from "./components/ClockFace";
@@ -950,21 +950,6 @@ const savedSetting = (key: string): string | null => {
 	return value == null ? null : String(value);
 };
 const savedProfiles = () => parseProfiles(savedSetting("bloom-profiles"));
-
-/** Back to the profile that was in effect, as profiles.rs does it. */
-async function returnToProfile(id: string) {
-	const profiles = savedProfiles();
-	const profile = profiles.find((each) => each.id === id);
-	if (!profile) return;
-	const changes = Object.entries(profileChanges(profiles, profile, savedSetting));
-	const kept = changes.filter((change): change is [string, string] => change[1] !== null);
-	await saveSettings(Object.fromEntries(kept));
-	for (const [key, value] of changes)
-		if (value === null) await invoke("save_setting", { key, value });
-	// shortcut: a profile saved with the default pins keeps the current ones, needs a command in profiles.rs
-	if (profile.pinned_apps) await invoke("save_pinned_apps", { apps: profile.pinned_apps });
-	await invoke("save_setting", { key: ACTIVE_PROFILE_KEY, value: id });
-}
 
 const SHELF_IMAGE = /\.(?:png|jpe?g|webp)$/i;
 
@@ -2720,7 +2705,7 @@ function App() {
 		clearShelfCollapse();
 		shelfSelfDragRef.current = true;
 		const dragStartedAt = Date.now();
-		startDrag({ item: [path], icon })
+		dragOut(path, icon)
 			.catch((err) => console.error("[shelf] drag out failed:", path, err))
 			.finally(() => {
 				shelfSelfDragRef.current = false;
@@ -3635,12 +3620,7 @@ function App() {
 				}),
 				ms: 2000,
 				// Held, or the rule that chose this one would choose it again some seconds later.
-				undo:
-					before &&
-					(() =>
-						void returnToProfile(from)
-							.then(() => invoke("hold_profile", { id: from }))
-							.catch(console.error))
+				undo: before && (() => void invoke("hold_profile", { id: from }).catch(console.error))
 			});
 		});
 		return () => {

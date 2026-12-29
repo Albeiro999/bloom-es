@@ -1,9 +1,9 @@
-import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Archive, Check, Pencil, Pin, ScanText, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { t, useTranslation } from "../i18n";
+import { dragOut } from "./ShelfDrag";
 import "./CaptureCard.css";
 
 /** Payload of `capture-added`. */
@@ -88,7 +88,7 @@ export function CaptureCard({
 			onDragChange?.(on);
 		};
 		change(true);
-		startDrag({ item: [path], icon: thumbnail })
+		dragOut(path, thumbnail)
 			.catch((error) => console.error("Dragging the screenshot failed:", error))
 			.finally(() => change(false));
 	};

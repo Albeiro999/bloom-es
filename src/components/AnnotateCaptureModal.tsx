@@ -137,6 +137,8 @@ function Editor({ path, onClose, onSaved }: AnnotateCaptureModalProps) {
 			const picture = new Image();
 			picture.onload = () => current && setImage(picture);
 			picture.onerror = fail;
+			// From another origin, the canvas could be drawn on but not saved.
+			picture.crossOrigin = "anonymous";
 			picture.src = data_url;
 		}, fail);
 		return () => {
