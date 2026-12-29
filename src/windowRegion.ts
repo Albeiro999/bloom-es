@@ -39,6 +39,33 @@ export function unionRect(rects: RegionRect[]): RegionRect {
 	};
 }
 
+/**
+ * A box as rows, with its lower corners rounded. Its upper ones too, or, if it hangs from
+ * the edge of the screen, the curve of `flare` px that goes out from each. Windows paints its
+ * glass (C-27) in the whole region: a plain box would show it past the corners.
+ */
+export function roundedRows(
+	rect: RegionRect,
+	radius: number,
+	top: "round" | { flare: number }
+): RegionRect[] {
+	const { x, y, width, height } = rect;
+	const round = top === "round";
+	const r = Math.floor(Math.min(radius, width / 2, round ? height / 2 : height));
+	const above = round ? r : 0;
+	const rows = [{ x, y: y + above, width, height: height - above - r }];
+	// What an arc of `size` leaves out of its square, from its edge inwards.
+	const outside = (size: number, i: number) => size - Math.sqrt(size ** 2 - (size - i - 0.5) ** 2);
+	const row = (at: number, inset: number) =>
+		rows.push({ x: x + inset, y: at, width: width - inset * 2, height: 1 });
+	for (let i = 0; i < r; i++) {
+		row(y + height - i - 1, outside(r, i));
+		if (round) row(y + i, outside(r, i));
+	}
+	if (!round) for (let i = 0; i < Math.floor(top.flare); i++) row(y + i, -outside(top.flare, i));
+	return rows;
+}
+
 /** Whole pixels, rounded outwards; null if nothing of it is inside the window. */
 export function clipToWindow(rect: RegionRect, width: number, height: number): RegionRect | null {
 	const left = Math.max(0, Math.floor(rect.x));

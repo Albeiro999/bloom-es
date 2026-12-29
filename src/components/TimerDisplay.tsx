@@ -1,28 +1,32 @@
 import { AnimatePresence, m } from "framer-motion";
-import { memo, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useEffect, useReducer, useSyncExternalStore, type ReactNode } from "react";
 import { getFormatLocale, t, useTranslation } from "../i18n";
 
-let seconds = 0;
-const watching = new Set<() => void>();
-
-/** The seconds left in the timer, outside the Island's state: only what shows them draws
- * again each second. */
-export const timerClock = {
-	get: () => seconds,
-	set(next: number) {
-		if (next === seconds) return;
-		seconds = next;
-		for (const tell of watching) tell();
-	},
-	watch(tell: () => void) {
-		watching.add(tell);
-		return () => void watching.delete(tell);
-	}
-};
+/** Seconds outside the Island's state: only what shows them draws again each second. */
+function createClock() {
+	let seconds = 0;
+	const watching = new Set<() => void>();
+	return {
+		get: () => seconds,
+		set(next: number) {
+			if (next === seconds) return;
+			seconds = next;
+			for (const tell of watching) tell();
+		},
+		watch(tell: () => void) {
+			watching.add(tell);
+			return () => void watching.delete(tell);
+		}
+	};
+}
+/** What is left of the timer. */
+export const timerClock = createClock();
+/** What has been recorded of a voice note. */
+export const voiceClock = createClock();
 
 const useSeconds = () => useSyncExternalStore(timerClock.watch, timerClock.get);
 /** Whether there is time on it. */
-export const useTimerSet = () => useSyncExternalStore(timerClock.watch, () => seconds > 0);
+export const useTimerSet = () => useSyncExternalStore(timerClock.watch, () => timerClock.get() > 0);
 
 export function formatTimer(total: number): string {
 	const left = Math.abs(total);
@@ -36,6 +40,27 @@ export const timerShare = (left: number, total: number): number =>
 /** The time left, in the pill. */
 export const TimerDisplay = memo(function TimerDisplay() {
 	return <>{formatTimer(useSeconds())}</>;
+});
+
+/** How long the voice note goes, in the pill. */
+export const VoiceTime = memo(function VoiceTime() {
+	return <>{formatTimer(useSyncExternalStore(voiceClock.watch, voiceClock.get))}</>;
+});
+
+/** Draws the component again each second, while `on`. */
+export function useEachSecond(on: boolean) {
+	const [, tick] = useReducer((count: number) => count + 1, 0);
+	useEffect(() => {
+		if (!on) return;
+		const timer = setInterval(tick, 1000);
+		return () => clearInterval(timer);
+	}, [on]);
+}
+
+/** The time since a moment, in Unix ms. */
+export const ElapsedTime = memo(function ElapsedTime({ since }: { since: number }) {
+	useEachSecond(true);
+	return <>{formatTimer(Math.max(0, Math.floor((Date.now() - since) / 1000)))}</>;
 });
 
 /** Hands what it holds the share of the timer that is done, each second. */

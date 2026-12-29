@@ -9,6 +9,7 @@ import {
 	padRect,
 	parseIslandOffset,
 	parseIslandPosition,
+	roundedRows,
 	unionRect,
 	type RegionState
 } from "../src/windowRegion";
@@ -215,5 +216,35 @@ describe("window region", () => {
 		const b = nextRegion(a.state, rects, 50, 700, 1.5);
 		expect(b.changed).toBe(true);
 		expect(b.rects).toEqual(rects);
+	});
+});
+
+describe("the region as round as the Island", () => {
+	const box = { x: 100, y: 0, width: 200, height: 36 };
+	/** How much of a line of the screen the rows cover, and from where. */
+	const at = (rows: ReturnType<typeof roundedRows>, y: number) => {
+		const row = rows.filter((each) => y >= each.y && y < each.y + each.height);
+		const left = Math.min(...row.map((each) => each.x));
+		return { left, right: Math.max(...row.map((each) => each.x + each.width)) };
+	};
+
+	test("hanging from the edge, it opens at the top and closes at the bottom", () => {
+		const rows = roundedRows(box, 18, { flare: 13 });
+		// Almost the 13 px of the curve at the edge, and nothing below it.
+		expect(at(rows, 0).left).toBeLessThan(100 - 9);
+		expect(at(rows, 0).right).toBeGreaterThan(300 + 9);
+		expect(at(rows, 14)).toEqual({ left: 100, right: 300 });
+		expect(at(rows, 35).left).toBeGreaterThan(100 + 13);
+		// Nothing past its height.
+		expect(Math.max(...rows.map((row) => row.y + row.height))).toBe(36);
+	});
+
+	test("floating, its four corners are round and never cross", () => {
+		const rows = roundedRows({ ...box, y: 8 }, 24, "round");
+		expect(at(rows, 8)).toEqual(at(rows, 43));
+		expect(at(rows, 8).left).toBeGreaterThan(100);
+		// A radius over half its height: the rows still cover all of it, once.
+		for (let y = 8; y < 44; y++) expect(at(rows, y).left).toBeLessThan(200);
+		expect(rows.every((row) => row.width > 0 && row.height >= 0)).toBe(true);
 	});
 });
