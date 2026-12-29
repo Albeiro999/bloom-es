@@ -1,0 +1,100 @@
+.fg {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	color: var(--bloom-text, white);
+	font-size: 11px;
+	font-weight: 500;
+	user-select: none;
+}
+
+.fg-soil,
+.fg-stem {
+	fill: none;
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+
+.fg-soil {
+	stroke: color-mix(in srgb, var(--bloom-text, white) 22%, transparent);
+}
+
+.fg-stem {
+	stroke: #3fa66a;
+}
+
+.fg-leaf {
+	fill: #4cb878;
+}
+
+.fg-heart {
+	fill: #ffe08a;
+}
+
+.fg-flower * {
+	transition:
+		transform 1s linear,
+		r 1s linear;
+}
+
+.fg-week {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.fg-week li {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	padding: 3px 0;
+	border-radius: 8px;
+	color: var(--bloom-text-muted);
+}
+
+.fg-week li.is-today {
+	background: color-mix(in srgb, var(--bloom-accent, #007aff) 18%, transparent);
+	color: var(--bloom-text, white);
+	font-weight: 700;
+}
+
+.fg-week li.is-future {
+	opacity: 0.55;
+}
+
+.fg-stack {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 1px;
+}
+
+.fg-stack small {
+	font-size: 9px;
+}
+
+.fg-dot {
+	width: 3px;
+	height: 3px;
+	margin: 4px 0;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--bloom-text, white) 30%, transparent);
+}
+
+.fg-summary {
+	margin: 0;
+	color: var(--bloom-text-muted);
+	text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fg-flower * {
+		transition: none;
+	}
+}
