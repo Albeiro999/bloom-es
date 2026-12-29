@@ -42,10 +42,18 @@ export function useReminders(enabled: boolean) {
 		.sort((a, b) => a - b)[0];
 	useEffect(() => {
 		if (!enabled || next === undefined) return;
-		const wait = Math.min(MAX_WAIT_MS, Math.max(0, next - Date.now()));
-		const timer = setTimeout(() => setNow(Date.now()), wait);
+		let timer: ReturnType<typeof setTimeout>;
+		// Between steps nobody hears: there is news only when one comes due.
+		const wait = () => {
+			const left = next - Date.now();
+			timer = setTimeout(
+				() => (Date.now() < next ? wait() : setNow(Date.now())),
+				Math.min(MAX_WAIT_MS, Math.max(0, left))
+			);
+		};
+		wait();
 		return () => clearTimeout(timer);
-	}, [enabled, next, now]);
+	}, [enabled, next]);
 
 	const save = (changed: Reminder[]) => {
 		const value = JSON.stringify(changed);

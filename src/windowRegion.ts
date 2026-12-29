@@ -27,6 +27,18 @@ export function padRect(rect: RegionRect, pad: number): RegionRect {
 	};
 }
 
+/** The box that holds them all. */
+export function unionRect(rects: RegionRect[]): RegionRect {
+	const x = Math.min(...rects.map((r) => r.x));
+	const y = Math.min(...rects.map((r) => r.y));
+	return {
+		x,
+		y,
+		width: Math.max(...rects.map((r) => r.x + r.width)) - x,
+		height: Math.max(...rects.map((r) => r.y + r.height)) - y
+	};
+}
+
 /** Whole pixels, rounded outwards; null if nothing of it is inside the window. */
 export function clipToWindow(rect: RegionRect, width: number, height: number): RegionRect | null {
 	const left = Math.max(0, Math.floor(rect.x));

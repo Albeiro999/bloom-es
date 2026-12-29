@@ -6,6 +6,7 @@ import {
 	nextRegion,
 	notchPillBox,
 	padRect,
+	unionRect,
 	type RegionState
 } from "../src/windowRegion";
 
@@ -27,6 +28,19 @@ describe("window region", () => {
 		});
 		// A notch hidden above the window has nothing left to clip to.
 		expect(clipToWindow({ x: 10, y: -100, width: 50, height: 60 }, 100, 100)).toBeNull();
+	});
+
+	test("one box holds where the pill is and where it goes", () => {
+		const closed = { x: 650, y: 0, width: 140, height: 36 };
+		const open = { x: 530, y: 0, width: 380, height: 288 };
+		expect(unionRect([closed, open])).toEqual(open);
+		// Beside it, a bubble; above the window, a pill on its way out.
+		expect(unionRect([closed, { x: 800, y: -100, width: 34, height: 34 }])).toEqual({
+			x: 650,
+			y: -100,
+			width: 184,
+			height: 136
+		});
 	});
 
 	test("centers the pill box and pads its sides and bottom", () => {

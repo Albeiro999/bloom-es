@@ -57,14 +57,18 @@ export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
 			]);
 			if (!disposed) {
 				// Publish one complete snapshot; transient errors keep the last good data.
-				setSnapshot((previous) => ({
-					devices: devices ?? previous.devices ?? [],
-					wired: [
-						...(jack ?? previous.wired.filter((device) => device.class.startsWith("jack-"))),
-						...(usb ?? previous.wired.filter((device) => !device.class.startsWith("jack-")))
-					],
-					pc: pc ?? previous.pc
-				}));
+				setSnapshot((previous) => {
+					const next = {
+						devices: devices ?? previous.devices ?? [],
+						wired: [
+							...(jack ?? previous.wired.filter((device) => device.class.startsWith("jack-"))),
+							...(usb ?? previous.wired.filter((device) => !device.class.startsWith("jack-")))
+						],
+						pc: pc ?? previous.pc
+					};
+					// Most readings bring nothing new: the same object draws nothing again.
+					return JSON.stringify(next) === JSON.stringify(previous) ? previous : next;
+				});
 			}
 			refreshing = false;
 			if (refreshAgain && !disposed) {

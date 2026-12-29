@@ -21,6 +21,7 @@ import {
 	measureLayoutElements,
 	notchPillBox,
 	padRect,
+	unionRect,
 	type RegionRect
 } from "./windowRegion";
 import "./App.css";
@@ -92,6 +93,16 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
+import { IslandName, NotchClock, useToday } from "./components/NotchClock";
+import {
+	TimerDigits,
+	TimerDisplay,
+	TimerEnd,
+	TimerShare,
+	timerClock,
+	useTimerSet
+} from "./components/TimerDisplay";
+import { METRICS, pollMetrics, StatusMetricsWidget } from "./components/StatusMetricsWidget";
 import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
 import {
 	packHistory,
@@ -122,10 +133,6 @@ import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
 import {
-	Cpu,
-	MemoryStick,
-	HardDrive,
-	ArrowUpDown,
 	BellRing,
 	Play,
 	Pause,
@@ -613,34 +620,6 @@ export const Visualizer = memo(function Visualizer({
 	);
 });
 
-// Odometer-style digit for the timer clock. When the value changes the old
-// digit rolls up and out while the new one rolls in from below with a slight
-// 3D tilt — no card chrome, just the numerals.
-const RollDigit = memo(function RollDigit({
-	value,
-	compact = false
-}: {
-	value: string;
-	compact?: boolean;
-}) {
-	return (
-		<span className={`roll-digit ${compact ? "compact" : ""}`}>
-			<AnimatePresence initial={false}>
-				<m.span
-					key={value}
-					className="roll-num"
-					initial={{ y: "72%", rotateX: -50, opacity: 0 }}
-					animate={{ y: "0%", rotateX: 0, opacity: 1 }}
-					exit={{ y: "-72%", rotateX: 50, opacity: 0 }}
-					transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-				>
-					{value}
-				</m.span>
-			</AnimatePresence>
-		</span>
-	);
-});
-
 interface MediaInfo {
 	title: string;
 	artist: string;
@@ -966,7 +945,6 @@ function App() {
 		return initTheme();
 	}, []);
 
-	const [time, setTime] = useState("");
 	const [isHovered, setIsHovered] = useState(false);
 	// Expanded into a panel by a click. Hover alone only peeks.
 	const [isOpen, setIsOpen] = useState(false);
@@ -1126,40 +1104,32 @@ function App() {
 	const [albumArtKey, setAlbumArtKey] = useState(0);
 	const latestMediaRef = useRef<MediaInfo>(NO_MEDIA_INFO);
 	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
+	// What is on screen, to tell what a new report changes.
+	const mediaRef = useRef(mediaInfo);
 	const applyMediaInfo = useCallback((info: MediaInfo) => {
+		const prev = mediaRef.current;
+		const art = info.artwork?.[0] ?? null;
+		const artChanged = art !== (prev.artwork?.[0] ?? null);
 		setIsPlaying(info.is_playing);
-		setMediaInfo((prev) => {
-			const prevArt = prev.artwork?.[0];
-			const nextArt = info.artwork?.[0];
-			const artChanged = prevArt !== nextArt;
-			if (
-				prev.title === info.title &&
-				prev.artist === info.artist &&
-				prev.is_playing === info.is_playing &&
-				prev.has_media === info.has_media &&
-				prev.source_app === info.source_app &&
-				prev.player === info.player &&
-				prev.players?.join() === info.players?.join() &&
-				!artChanged &&
-				prev.position_ms === info.position_ms &&
-				(!info.is_playing || prev.position_updated_at === info.position_updated_at) &&
-				prev.duration_ms === info.duration_ms
-			) {
-				return prev;
-			}
-			if (nextArt) {
-				setAlbumArtUrl((prevUrl) => {
-					if (prevUrl !== nextArt) {
-						setAlbumArtKey((k) => k + 1);
-						return nextArt;
-					}
-					return prevUrl;
-				});
-			} else {
-				setAlbumArtUrl(null);
-			}
-			return info;
-		});
+		if (
+			prev.title === info.title &&
+			prev.artist === info.artist &&
+			prev.is_playing === info.is_playing &&
+			prev.has_media === info.has_media &&
+			prev.source_app === info.source_app &&
+			prev.player === info.player &&
+			prev.players?.join() === info.players?.join() &&
+			!artChanged &&
+			prev.position_ms === info.position_ms &&
+			(!info.is_playing || prev.position_updated_at === info.position_updated_at) &&
+			prev.duration_ms === info.duration_ms
+		)
+			return;
+		mediaRef.current = info;
+		setMediaInfo(info);
+		if (!artChanged) return;
+		setAlbumArtUrl(art);
+		if (art) setAlbumArtKey((key) => key + 1);
 	}, []);
 
 	// Per-display media: when `bloom-notch-media-all-displays` is off, only
@@ -1192,12 +1162,6 @@ function App() {
 		return new Date(now.getFullYear(), now.getMonth(), 1);
 	});
 
-	// System metrics for status widgets
-	const [cpuUsage, setCpuUsage] = useState(0);
-	const [ramUsage, setRamUsage] = useState(0);
-	const [diskSpace, setDiskSpace] = useState(0);
-	const [netUpSpeed, setNetUpSpeed] = useState(0);
-	const [netDownSpeed, setNetDownSpeed] = useState(0);
 	const [statusWidgets, setStatusWidgets] = useState<WidgetConfig>({
 		left: ["weather"],
 		right: ["battery"]
@@ -1374,7 +1338,7 @@ function App() {
 	const musicBubbleRef = useRef<HTMLButtonElement>(null);
 	const shelfBubbleRef = useRef<HTMLButtonElement>(null);
 	const agentBubbleRef = useRef<HTMLButtonElement>(null);
-	const reportNotchRect = useRef<() => void>(() => {});
+	const reportNotchRect = useRef<(moving?: boolean) => void>(() => {});
 	// The pill's target box in window CSS px, and the sender that applies the
 	// notch window's region (holding earlier regions while it shrinks).
 	const pillTargetRef = useRef<RegionRect | null>(null);
@@ -1480,48 +1444,48 @@ function App() {
 		}
 	}, [isVisible, isHidden, isNotch]);
 
+	// Where the Island takes the pointer: the box it has, and while it moves the one that
+	// holds that and the one it goes to. Once at the start and once at the end: following
+	// it frame by frame was a message to the backend each time.
+	const sentRect = useRef("");
 	useEffect(() => {
-		const updateRect = () => {
-			if (bloomRef.current && isNotch) {
-				// Activity bubbles sit beside the pill and must stay clickable too.
-				const rects = [
-					bloomRef.current,
-					musicBubbleRef.current,
-					shelfBubbleRef.current,
-					agentBubbleRef.current
-				]
-					.filter((el): el is NonNullable<typeof el> => el !== null)
-					.map((el) => el.getBoundingClientRect());
-				if (menuRect.current) rects.push(DOMRect.fromRect(menuRect.current));
-				const left = Math.min(...rects.map((r) => r.left));
-				const top = Math.min(...rects.map((r) => r.top));
-				const right = Math.max(...rects.map((r) => r.right));
-				const bottom = Math.max(...rects.map((r) => r.bottom));
-				invoke("update_notch_rect", {
-					rect: {
-						x: Math.round(left),
-						y: Math.round(top),
-						width: Math.round(right - left),
-						height: Math.round(bottom - top)
-					},
-					scale: window.devicePixelRatio
-				}).catch(() => {});
-				// Bubbles finishing their entrance land here too.
-				updateNotchRegion();
+		const report = (moving = false) => {
+			if (!bloomRef.current || !isNotch) return;
+			// Activity bubbles sit beside the pill and must stay clickable too.
+			const rects: RegionRect[] = [
+				bloomRef.current,
+				musicBubbleRef.current,
+				shelfBubbleRef.current,
+				agentBubbleRef.current
+			]
+				.filter((el): el is NonNullable<typeof el> => el !== null)
+				.map((el) => el.getBoundingClientRect());
+			if (menuRect.current) rects.push(menuRect.current);
+			if (moving && pillTargetRef.current) rects.push(pillTargetRef.current);
+			const { x, y, width, height } = unionRect(rects);
+			const rect = {
+				x: Math.round(x),
+				y: Math.round(y),
+				width: Math.round(width),
+				height: Math.round(height)
+			};
+			const key = `${Object.values(rect)}@${window.devicePixelRatio}`;
+			if (key !== sentRect.current) {
+				sentRect.current = key;
+				invoke("update_notch_rect", { rect, scale: window.devicePixelRatio }).catch(() => {});
 			}
+			// Bubbles finishing their entrance land here too.
+			updateNotchRegion();
 		};
-		reportNotchRect.current = updateRect;
+		reportNotchRect.current = report;
 
-		updateRect();
-		window.addEventListener("resize", updateRect);
-		const observer = new ResizeObserver(updateRect);
-		if (bloomRef.current) observer.observe(bloomRef.current);
-
-		return () => {
-			window.removeEventListener("resize", updateRect);
-			observer.disconnect();
-		};
-	}, [isExpanded, isHidden, windowLabel, scale, monitorId]);
+		// Another monitor or scale: the backend may have let go of the last one.
+		sentRect.current = "";
+		report(true);
+		const onResize = () => report();
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, [isNotch, scale, monitorId]);
 
 	useEffect(() => {
 		if (!windowLabel) return;
@@ -2963,7 +2927,7 @@ function App() {
 	};
 
 	// Timer state
-	const [timerSeconds, setTimerSeconds] = useState(0);
+	const timerSet = useTimerSet();
 	const [isTimerRunning, setIsTimerRunning] = useState(false);
 	const [isTimerFinished, setIsTimerFinished] = useState(false);
 	const [isEditingTimer, setIsEditingTimer] = useState(false);
@@ -2976,14 +2940,7 @@ function App() {
 	});
 	const timerInputRef = useRef<HTMLInputElement>(null);
 	const timerEditActiveRef = useRef(false);
-	const timerIntervalRef = useRef<any>(null);
 	const prevTimerFinishedRef = useRef(false);
-
-	const formatTimerTime = (totalSeconds: number) => {
-		const mins = Math.floor(Math.abs(totalSeconds) / 60);
-		const secs = Math.abs(totalSeconds) % 60;
-		return `${mins}:${secs.toString().padStart(2, "0")}`;
-	};
 
 	const startTimer = (seconds: number) => {
 		// Unlock audio here (user gesture) so the completion chime can play later.
@@ -2991,7 +2948,7 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		setPomodoro(null);
-		setTimerSeconds(seconds);
+		timerClock.set(seconds);
 		setLastDurationSeconds(seconds);
 		localStorage.setItem("bloom-timer-last-duration", String(seconds));
 		setIsTimerRunning(true);
@@ -3004,7 +2961,7 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		setPomodoro({ phase: "work", round: 1 });
-		setTimerSeconds(PHASE_SECONDS.work);
+		timerClock.set(PHASE_SECONDS.work);
 		setIsTimerRunning(true);
 		setIsTimerFinished(false);
 	};
@@ -3014,7 +2971,7 @@ function App() {
 		setIsEditingTimer(false);
 		setPomodoro(null);
 		setIsTimerRunning(false);
-		setTimerSeconds(0);
+		timerClock.set(0);
 		setIsTimerFinished(false);
 	};
 
@@ -3032,7 +2989,7 @@ function App() {
 			commitTimerEdit(true);
 		} else if (isTimerRunning) {
 			setIsTimerRunning(false);
-		} else if (timerSeconds > 0) {
+		} else if (timerSet) {
 			getTimerChimeCtx();
 			setIsTimerRunning(true);
 		} else if (isTimerFinished && pomodoro) {
@@ -3040,7 +2997,7 @@ function App() {
 			const next = advancePomodoro(pomodoro);
 			getTimerChimeCtx();
 			setPomodoro(next.state);
-			setTimerSeconds(next.seconds);
+			timerClock.set(next.seconds);
 			setIsTimerFinished(false);
 			setIsTimerRunning(true);
 		} else {
@@ -3052,7 +3009,7 @@ function App() {
 	const beginTimerEdit = () => {
 		if (isTimerRunning || isEditingTimer) return;
 		if (isTimerFinished) resetTimer();
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
+		const base = timerClock.get() || lastDurationSeconds;
 		setTimerEditDigits(timerSecondsToDigits(base));
 		timerEditActiveRef.current = true;
 		setIsEditingTimer(true);
@@ -3068,13 +3025,13 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		if (total === null) return;
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
+		const base = timerClock.get() || lastDurationSeconds;
 		// A tap that changes nothing (e.g. paused timer) must not reset the state.
 		if (!start && total === base) return;
 		localStorage.setItem("bloom-timer-last-duration", String(total));
 		setLastDurationSeconds(total);
 		setPomodoro(null);
-		setTimerSeconds(total);
+		timerClock.set(total);
 		setIsTimerRunning(start);
 		setIsTimerFinished(false);
 		if (start) getTimerChimeCtx();
@@ -3106,63 +3063,33 @@ function App() {
 			? "finished"
 			: isTimerRunning
 				? "running"
-				: timerSeconds > 0
+				: timerSet
 					? "paused"
 					: "idle";
-	const timerDisplaySeconds =
-		timerSeconds > 0 || isTimerFinished ? timerSeconds : lastDurationSeconds;
 	const primaryTimerLabel = t(
 		timerButtonLabelKey({
 			running: isTimerRunning,
-			seconds: timerSeconds,
+			seconds: timerSet ? 1 : 0,
 			finished: isTimerFinished,
 			pomodoro: !!pomodoro
 		})
 	);
-	const timerEndTime =
-		timerSeconds > 0 && !isTimerFinished
-			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getFormatLocale(), {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: !timeFormat24h
-				})
-			: null;
-
-	// Split the display time into individual flip-clock digits. Keys are counted
-	// from the right so existing digits keep their identity when minutes grow
-	// from two digits to three. The editor occupies the same clock row.
-	const clockText = isEditingTimer
-		? formatTimerDigits(timerEditDigits)
-		: formatTimerTime(timerDisplaySeconds);
-	const [clockMinutesText, clockSecondsText] = clockText.split(":");
-	const clockMinutesPadded = clockMinutesText.padStart(2, "0");
-	const clockCompact = clockMinutesPadded.length > 2;
-	const minuteDigitItems = clockMinutesPadded
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `m${arr.length - i}` }));
-	const secondDigitItems = clockSecondsText
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `s${arr.length - i}` }));
-
 	useEffect(() => {
-		if (isTimerRunning && timerSeconds > 0) {
-			// Subtract the seconds that actually passed, not one per tick: a late
-			// interval or a sleeping PC must not leave the countdown behind.
-			let lastTick = Date.now();
-			timerIntervalRef.current = setInterval(() => {
-				const elapsed = Math.round((Date.now() - lastTick) / 1000);
-				if (elapsed <= 0) return;
-				lastTick += elapsed * 1000;
-				setTimerSeconds((s) => Math.max(0, s - elapsed));
-			}, 1000);
-		} else if (isTimerRunning && timerSeconds === 0) {
+		if (!isTimerRunning) return;
+		// Subtract the seconds that actually passed, not one per tick: a late
+		// interval or a sleeping PC must not leave the countdown behind.
+		let lastTick = Date.now();
+		const timer = setInterval(() => {
+			const elapsed = Math.round((Date.now() - lastTick) / 1000);
+			if (elapsed <= 0) return;
+			lastTick += elapsed * 1000;
+			timerClock.set(Math.max(0, timerClock.get() - elapsed));
+			if (timerClock.get() > 0) return;
 			setIsTimerRunning(false);
 			setIsTimerFinished(true);
-		}
-		return () => {
-			if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-		};
-	}, [isTimerRunning, timerSeconds === 0]);
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [isTimerRunning]);
 
 	// Completion moment: chime once and reveal the notch in peek mode.
 	useEffect(() => {
@@ -3186,7 +3113,12 @@ function App() {
 	// Every block of work grows a flower.
 	const [gardenLog, setGardenLog] = useState(readGarden);
 	const working = pomodoro?.phase === "work";
-	const flowerProgress = !working ? 0 : isTimerFinished ? 1 : 1 - timerSeconds / PHASE_SECONDS.work;
+	/** What the flower of this block of work has grown. */
+	const growing = (draw: (progress: number) => React.ReactNode) => (
+		<TimerShare total={working ? PHASE_SECONDS.work : 0}>
+			{(share) => draw(working && isTimerFinished ? 1 : share)}
+		</TimerShare>
+	);
 	const flowerSeed = () => {
 		const today = dayKey(new Date());
 		const grown = gardenLog[today] ?? 0;
@@ -3224,7 +3156,8 @@ function App() {
 	// time. Music fades a few seconds after playback stops. A set timer
 	// (running, paused or just finished) takes the pill, and music then moves to
 	// its own bubble beside it.
-	const timerActive = timerOn && (timerSeconds > 0 || isTimerFinished);
+	// Its last second is gone a moment before it says it finished.
+	const timerActive = timerOn && (timerSet || isTimerRunning || isTimerFinished);
 	const musicActivity =
 		settingsMusicModeEnabled &&
 		settingsMusicCompactNotch &&
@@ -3420,6 +3353,7 @@ function App() {
 		return () => clearTimeout(timer);
 	}, [capture, isNotchHovered]);
 	// Once a day, as soon as somebody is at the computer and nothing covers the notch.
+	const day = useToday();
 	const greets =
 		windowLabel === "main" &&
 		greetingEnabled &&
@@ -3448,8 +3382,7 @@ function App() {
 			active = false;
 			clearTimeout(timer);
 		};
-		// The clock moving on is what notices a new day, also after a night asleep.
-	}, [greets, time]);
+	}, [greets, day]);
 	useEffect(() => {
 		if (!shownGreeting || isNotchHovered) return;
 		const timer = setTimeout(() => setGreeting(false), DAY_CARD_MS);
@@ -4014,27 +3947,6 @@ function App() {
 		}
 	}, [collapsedMode, bloomMode, isOpen]);
 
-	// Update time
-	useEffect(() => {
-		const updateTime = () => {
-			const now = new Date();
-			setTime(
-				now.toLocaleTimeString(getFormatLocale(), {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: !timeFormat24h
-				})
-			);
-		};
-
-		updateTime();
-		const interval = setInterval(updateTime, 1000);
-
-		return () => {
-			clearInterval(interval);
-		};
-	}, [timeFormat24h]);
-
 	// Battery API
 	useEffect(() => {
 		let battery: any = null;
@@ -4205,38 +4117,14 @@ function App() {
 
 	// Poll system metrics for status widgets. Only the metrics a widget shows
 	// are read; with none of them placed (the default), nothing is polled.
-	const activeWidgetIds = [...statusWidgets.left, ...statusWidgets.right];
-	const pollCpu = activeWidgetIds.includes("cpu");
-	const pollRam = activeWidgetIds.includes("ram");
-	const pollDisk = activeWidgetIds.includes("disk");
-	const pollNet = activeWidgetIds.includes("net");
+	const polled = METRICS.filter((id) =>
+		[...statusWidgets.left, ...statusWidgets.right].includes(id)
+	).join();
+	const outOfSight = !isVisible || isHidden;
 	useEffect(() => {
-		if (!pollCpu && !pollRam && !pollDisk && !pollNet) return;
-		const fetchMetrics = () => {
-			if (pollCpu)
-				invoke<number>("get_cpu_usage")
-					.then(setCpuUsage)
-					.catch((e) => console.warn("CPU:", e));
-			if (pollRam)
-				invoke<number>("get_ram_usage")
-					.then(setRamUsage)
-					.catch((e) => console.warn("RAM:", e));
-			if (pollDisk)
-				invoke<number>("get_disk_space")
-					.then(setDiskSpace)
-					.catch((e) => console.warn("Disk:", e));
-			if (pollNet)
-				invoke<[number, number]>("get_network_speed")
-					.then(([up, down]) => {
-						setNetUpSpeed(up);
-						setNetDownSpeed(down);
-					})
-					.catch(() => {});
-		};
-		fetchMetrics();
-		const interval = setInterval(fetchMetrics, 3000);
-		return () => clearInterval(interval);
-	}, [pollCpu, pollRam, pollDisk, pollNet]);
+		if (!polled || outOfSight) return;
+		return pollMetrics(METRICS.filter((id) => polled.split(",").includes(id)));
+	}, [polled, outOfSight]);
 
 	// Listen for brightness changes
 	useEffect(() => {
@@ -4270,16 +4158,16 @@ function App() {
 		try {
 			await invoke("media_play_pause");
 			// Where the song is at this moment: the bar and the lyrics go on, or stop, there.
-			setMediaInfo((prev) => {
-				const now = Date.now();
-				const played = isPlaying && prev.position_updated_at ? now - prev.position_updated_at : 0;
-				const position = (prev.position_ms ?? 0) + Math.max(0, played);
-				return {
-					...prev,
-					position_ms: Math.min(position, prev.duration_ms || position),
-					position_updated_at: now
-				};
-			});
+			const prev = mediaRef.current;
+			const now = Date.now();
+			const played = isPlaying && prev.position_updated_at ? now - prev.position_updated_at : 0;
+			const position = (prev.position_ms ?? 0) + Math.max(0, played);
+			mediaRef.current = {
+				...prev,
+				position_ms: Math.min(position, prev.duration_ms || position),
+				position_updated_at: now
+			};
+			setMediaInfo(mediaRef.current);
 			setIsPlaying(!isPlaying);
 		} catch (e) {
 			console.error("Failed to toggle play/pause:", e);
@@ -4749,10 +4637,7 @@ function App() {
 				return statusWidget(
 					"cpu",
 					t("notch.status.cpuUsage"),
-					<>
-						<Cpu size={12} strokeWidth={2} />
-						<span className="label">{cpuUsage}%</span>
-					</>,
+					<StatusMetricsWidget id="cpu" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4760,10 +4645,7 @@ function App() {
 				return statusWidget(
 					"ram",
 					t("notch.status.ramUsage"),
-					<>
-						<MemoryStick size={12} strokeWidth={2} />
-						<span className="label">{Math.round(ramUsage)}%</span>
-					</>,
+					<StatusMetricsWidget id="ram" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4771,10 +4653,7 @@ function App() {
 				return statusWidget(
 					"disk",
 					t("notch.status.freeDiskSpace"),
-					<>
-						<HardDrive size={12} strokeWidth={2} />
-						<span className="label">{diskSpace}GB</span>
-					</>,
+					<StatusMetricsWidget id="disk" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4782,24 +4661,13 @@ function App() {
 				return statusWidget(
 					"net",
 					t("notch.status.networkSpeed"),
-					<>
-						<ArrowUpDown size={12} strokeWidth={2} />
-						<span className="label">
-							↑{formatBytes(netUpSpeed)} ↓{formatBytes(netDownSpeed)}
-						</span>
-					</>,
+					<StatusMetricsWidget id="net" />,
 					undefined,
 					openSystemPanel
 				);
 			default:
 				return null;
 		}
-	};
-
-	const formatBytes = (bytes: number) => {
-		if (bytes < 1024) return `${bytes}B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)}M`;
 	};
 
 	// Music mode shows any time we have media info (playing or paused) and music mode setting is enabled
@@ -5013,8 +4881,6 @@ function App() {
 			: glowCss !== null && (glowAlways || (isMusicMode && !isCalendarMode)));
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
-	// "11:46 a. m.": the figures lead, what follows them is smaller.
-	const clockPeriod = /^(\d[\d:.]*)\s+(\D+)$/.exec(time);
 	const panelsHere = isOpen && asNotchPanel(bloomMode) ? NOTCH_PANELS.filter(panelAvailable) : [];
 	const showPanelArrows = panelsHere.length > 1;
 	const showPanelTabs = panelsHere.length >= PANEL_TABS_FROM;
@@ -5089,7 +4955,9 @@ function App() {
 	const pillTarget = pillTargetRef.current;
 	const bubblesOffset = getDynamicWidth();
 	useLayoutEffect(() => {
-		if (isNotch) updateNotchRegion();
+		if (!isNotch) return;
+		updateNotchRegion();
+		reportNotchRect.current(true);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		isNotch,
@@ -5184,7 +5052,7 @@ function App() {
 					// Open, it holds what it shows; a button can hold nothing.
 					role={isOpen ? "group" : "button"}
 					aria-expanded={isOpen ? undefined : false}
-					aria-label={t("notch.status.island", { time })}
+					aria-labelledby="island-name"
 					tabIndex={-1}
 					onKeyDown={onIslandKey}
 					onContextMenu={openMenu}
@@ -5233,6 +5101,7 @@ function App() {
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
 					onHoverEnd={releaseNotchHover}
+					onAnimationComplete={() => reportNotchRect.current()}
 					style={
 						{
 							originY: 0,
@@ -5250,6 +5119,7 @@ function App() {
 						borderBottomRightRadius: springs.radius
 					}}
 				>
+					<IslandName id="island-name" hour24={timeFormat24h} />
 					<EdgeSurface
 						edge="top"
 						flares={isImpacted}
@@ -5778,11 +5648,13 @@ function App() {
 																	!pillMeeting && (
 																		<span className="timer-flower">
 																			<Suspense>
-																				<GrowingFlower
-																					progress={flowerProgress}
-																					seed={flowerSeed()}
-																					size={14}
-																				/>
+																				{growing((progress) => (
+																					<GrowingFlower
+																						progress={progress}
+																						seed={flowerSeed()}
+																						size={14}
+																					/>
+																				))}
 																			</Suspense>
 																		</span>
 																	)}
@@ -5804,7 +5676,7 @@ function App() {
 																						className="timer-bell"
 																					/>
 																				)}
-																				{formatTimerTime(timerSeconds)}
+																				<TimerDisplay />
 																			</m.span>
 																		) : (
 																			<m.span
@@ -5815,8 +5687,7 @@ function App() {
 																				exit={{ rotateX: 90, opacity: 0 }}
 																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
 																			>
-																				{clockPeriod ? clockPeriod[1] : time}
-																				{clockPeriod && <small>{clockPeriod[2]}</small>}
+																				<NotchClock face="classic" hour24={timeFormat24h} />
 																			</m.span>
 																		)}
 																	</AnimatePresence>
@@ -6436,12 +6307,14 @@ function App() {
 													)}
 													{sideView === "garden" ? (
 														<Suspense fallback={null}>
-															<FocusGarden
-																progress={flowerProgress}
-																active={working && timerSeconds > 0}
-																mondayFirst={calendarMondayFirst}
-																log={gardenLog}
-															/>
+															{growing((progress) => (
+																<FocusGarden
+																	progress={progress}
+																	active={working && timerSet}
+																	mondayFirst={calendarMondayFirst}
+																	log={gardenLog}
+																/>
+															))}
 														</Suspense>
 													) : sideView === "reminders" ? (
 														<RemindersList
@@ -6470,14 +6343,13 @@ function App() {
 																				)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
 																			: isTimerFinished
 																				? t("notch.calendar.timesUp")
-																				: timerEndTime
-																					? t(
-																							timerState === "paused"
-																								? "notch.calendar.pausedEndsAt"
-																								: "notch.calendar.endsAt",
-																							{ time: timerEndTime }
-																						)
-																					: t("notch.calendar.clickToEdit")}
+																				: (
+																					<TimerEnd
+																						paused={timerState === "paused"}
+																						hour24={timeFormat24h}
+																						idle={t("notch.calendar.clickToEdit")}
+																					/>
+																				)}
 																</div>
 
 																<div
@@ -6492,13 +6364,10 @@ function App() {
 																				: t("notch.calendar.clickToSetDuration")
 																		}
 																	>
-																		{minuteDigitItems.map(({ digit, key }) => (
-																			<RollDigit key={key} value={digit} compact={clockCompact} />
-																		))}
-																		<span className="timer-colon">:</span>
-																		{secondDigitItems.map(({ digit, key }) => (
-																			<RollDigit key={key} value={digit} compact={clockCompact} />
-																		))}
+																		<TimerDigits
+																			typed={isEditingTimer ? formatTimerDigits(timerEditDigits) : null}
+																			idle={isTimerFinished ? 0 : lastDurationSeconds}
+																		/>
 																	</div>
 																	<span className="timer-edit-underline" aria-hidden="true" />
 																	{isEditingTimer && (
@@ -6565,7 +6434,7 @@ function App() {
 																<button
 																	onClick={resetTimer}
 																	className="timer-btn-reset"
-																	disabled={timerSeconds === 0 && !isTimerFinished}
+																	disabled={!timerSet && !isTimerFinished}
 																	title={t("notch.calendar.reset")}
 																>
 																	<RotateCcw size={14} strokeWidth={2.5} />
