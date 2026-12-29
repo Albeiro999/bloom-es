@@ -22,6 +22,16 @@
 	outline-offset: -1px;
 }
 
+/* With only icons beside it, the field opens over the page. */
+.is-narrow .settings-search:focus-within {
+	width: 240px;
+	background: var(--popup);
+}
+
+.is-narrow .settings-search:not(:focus-within) > :is(kbd, button) {
+	display: none;
+}
+
 .settings-search > svg {
 	flex: none;
 	pointer-events: none;

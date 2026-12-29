@@ -154,6 +154,34 @@ export interface Reading {
 export const isStale = (reading: Reading | null, key: string, now: number, maxAge: number) =>
 	!reading || reading.key !== key || !(now - reading.at >= 0 && now - reading.at < maxAge);
 
+/** The last forecast, for the panel to have something without a connection. */
+export interface KeptForecast {
+	/** Place and unit it is of. */
+	key: string;
+	forecast: Forecast;
+}
+
+/** What was kept, or null when it is damaged or older than `maxAge`. */
+export function readKeptForecast(
+	raw: string | null,
+	now: number,
+	maxAge: number
+): KeptForecast | null {
+	try {
+		const kept = JSON.parse(raw ?? "null") as KeptForecast | null;
+		const { at, hourly, daily, utcOffset } = kept?.forecast ?? ({} as Partial<Forecast>);
+		const whole =
+			typeof kept?.key === "string" &&
+			typeof at === "number" &&
+			typeof utcOffset === "number" &&
+			Array.isArray(hourly) &&
+			Array.isArray(daily);
+		return whole && now - at >= 0 && now - at < maxAge ? kept : null;
+	} catch {
+		return null;
+	}
+}
+
 /** MET Norway's "compact" answer, only what is read of it. */
 export interface MetNorwayForecast {
 	properties: {

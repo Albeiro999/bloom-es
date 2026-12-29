@@ -26,7 +26,7 @@ import {
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
 import { useKeyboardLayout } from "../hooks/useKeyboardLayout";
-import { findMyCity } from "../hooks/useWeather";
+import { findMyCity, useIpCity } from "../hooks/useWeather";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
 import { Motion } from "./Motion";
@@ -122,13 +122,15 @@ function Arrow({ down }: { down: boolean }) {
 
 /** The city of the weather: Bloom only looks for it when asked. */
 function CityRow() {
-	const [city, setCity] = useState(() => localStorage.getItem("bloom-weather-city"));
+	const ipCity = useIpCity();
+	const [found, setFound] = useState("");
+	const city = found || localStorage.getItem("bloom-weather-city") || ipCity;
 	const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 	const find = async () => {
 		setState("busy");
 		const place = await findMyCity().catch(() => null);
 		setState(place ? "idle" : "failed");
-		if (place) setCity(place.city);
+		if (place) setFound(place.city);
 	};
 	return (
 		<div role="group" aria-label={t("onboarding.preferences.city")}>

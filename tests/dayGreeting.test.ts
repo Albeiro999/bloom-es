@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { greetingDay, partOfDay } from "../src/dayGreeting";
+import { greetingDay, greetingOf, partOfDay } from "../src/dayGreeting";
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 30);
 
@@ -21,4 +21,12 @@ test("says good morning, afternoon or evening by the clock", () => {
 		"night",
 		"night"
 	]);
+});
+
+test("before 4 the greeting is the one for who is still up", () => {
+	const at = (hour: number, minute = 0) => greetingOf(new Date(2026, 11, 28, hour, minute));
+	expect(at(0)).toBe("lateNight");
+	expect(at(3, 59)).toBe("lateNight");
+	expect(at(4)).toBe(partOfDay(new Date(2026, 11, 28, 4)));
+	expect(at(21)).toBe(partOfDay(new Date(2026, 11, 28, 21)));
 });

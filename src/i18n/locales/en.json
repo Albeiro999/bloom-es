@@ -252,7 +252,9 @@
 			"edgeDescRight": "When the pointer reaches the right edge",
 			"edgeSharedDesc": "Shares the edge with the volume bar, which goes first if they don't both fit",
 			"edgeDelay": "Edge wait",
-			"edgeDelayDesc": "How long the pointer stays on the edge before the bar opens (0 opens right away)"
+			"edgeDelayDesc": "How long the pointer stays on the edge before the bar opens (0 opens right away)",
+			"ultrawide": "On a screen this wide, volume and brightness are easier to see together on the same edge.",
+			"ultrawideAction": "Put them together"
 		},
 		"about": {
 			"version": "Version {{version}}",
@@ -346,7 +348,12 @@
 				"findDesc": "Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off",
 				"findFailed": "Couldn't find it. Type your city above",
 				"wind": "Wind speed",
-				"windAuto": "Like Windows"
+				"windAuto": "Like Windows",
+				"searching": "Searching…",
+				"pick": "Choose one from the list to save it.",
+				"none": "No city by that name.",
+				"offline": "No connection. It will be searched when it comes back.",
+				"byConnection": "{{city}} (by connection)"
 			},
 			"privacy": {
 				"title": "Privacy indicator",
@@ -1050,7 +1057,8 @@
 			"afternoon": "Good afternoon",
 			"night": "Good evening",
 			"nothing": "Nothing left for today",
-			"close": "Click to close"
+			"close": "Click to close",
+			"lateNight": "Up late?"
 		},
 		"reminders": {
 			"title": "Reminders",
@@ -1137,7 +1145,10 @@
 			"readAt": "Updated at {{time}}",
 			"source": "Weather data by Open-Meteo",
 			"windSpeed": "Wind {{speed}} {{unit}}",
-			"sourceMet": "Weather: MET Norway"
+			"sourceMet": "Weather: MET Norway",
+			"changePlace": "Change the city",
+			"reload": "Refresh the forecast",
+			"offline": "No connection. The forecast will arrive when it comes back."
 		}
 	},
 	"overlay": {

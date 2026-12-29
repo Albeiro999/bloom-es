@@ -7,6 +7,7 @@ import {
 	isStale,
 	offsetOfLongitude,
 	readForecast,
+	readKeptForecast,
 	readMetNorway,
 	wmoOfSymbol,
 	type OpenMeteoForecast
@@ -179,4 +180,18 @@ describe("readMetNorway", () => {
 	test("throws on another shape", () => {
 		expect(() => readMetNorway({} as never, place, at)).toThrow();
 	});
+});
+
+test("the kept forecast is used while it is whole and recent", () => {
+	const DAY = 86_400_000;
+	const now = Date.UTC(2026, 11, 28);
+	const kept = (at: number) =>
+		JSON.stringify({ key: "a", forecast: { at, utcOffset: 0, hourly: [], daily: [] } });
+	expect(readKeptForecast(kept(now - 1000), now, DAY)?.key).toBe("a");
+	expect(readKeptForecast(kept(now - DAY), now, DAY)).toBeNull();
+	// The clock was moved back.
+	expect(readKeptForecast(kept(now + 1000), now, DAY)).toBeNull();
+	for (const bad of [null, "", "{", "null", '{"key":"a"}']) {
+		expect(readKeptForecast(bad, now, DAY)).toBeNull();
+	}
 });

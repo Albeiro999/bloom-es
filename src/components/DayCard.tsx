@@ -1,7 +1,7 @@
 import { Bell } from "lucide-react";
 import { useState } from "react";
 import type { BloomApp } from "../bloomIcons/types";
-import { partOfDay, type PartOfDay } from "../dayGreeting";
+import { greetingOf, partOfDay, type PartOfDay } from "../dayGreeting";
 import { useForecast, weatherIconForCode } from "../hooks/useWeather";
 import { getFormatLocale, t, useTranslation } from "../i18n";
 import { remindersOn, type Reminder } from "../reminders";
@@ -78,7 +78,7 @@ export function DayCard({ weather, clock24h, reminders, onClose }: DayCardProps)
 			<span className="day-words" role="status">
 				<span className="day-top">
 					<span>
-						<strong>{t(`notch.day.${part}`)}</strong>
+						<strong>{t(`notch.day.${greetingOf(now)}`)}</strong>
 						<span className="day-date">
 							{now.toLocaleDateString(getFormatLocale(), {
 								weekday: "long",

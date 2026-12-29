@@ -20,6 +20,7 @@ import {
 	parseBloomScale,
 	sameHuds,
 	showHud,
+	suggestsStackedHuds,
 	showingClosesMixer,
 	type HudSide,
 	type HudVisibility,
@@ -1039,4 +1040,13 @@ describe("what the icon brings back from 0", () => {
 		expect(levelBefore(after([45, 0]), 0, 0, 9000).percent).toBe(45);
 		expect(levelBefore(NO_LEVEL_BEFORE, 0, 0, 0).percent).toBe(50);
 	});
+});
+
+test("an ultrawide screen suggests both HUDs on one edge", () => {
+	expect(suggestsStackedHuds("left", "right", 3440, 1440, 1)).toBe(true);
+	expect(suggestsStackedHuds("left", "right", 5120, 1440, 1.5)).toBe(true);
+	// Already together, a common 16:9, and one too short to stack them.
+	expect(suggestsStackedHuds("left", "left", 3440, 1440, 1)).toBe(false);
+	expect(suggestsStackedHuds("left", "right", 1920, 1080, 1)).toBe(false);
+	expect(suggestsStackedHuds("left", "right", 1280, 440, 1)).toBe(false);
 });

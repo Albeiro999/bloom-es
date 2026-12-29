@@ -87,7 +87,7 @@ function DayPage({ at }: { at: number }) {
 	const date = new Date(at);
 	return (
 		<span className="rem-page" aria-hidden="true">
-			<small>{date.toLocaleDateString(getFormatLocale(), { weekday: "short" }).slice(0, 3)}</small>
+			<small>{date.toLocaleDateString(getFormatLocale(), { weekday: "short" })}</small>
 			<b key={date.getDate()}>{date.getDate()}</b>
 		</span>
 	);

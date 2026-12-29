@@ -150,13 +150,33 @@ function Sidebar({
 					tabIndex={active === id ? 0 : -1}
 					className={`sidebar-tab${startsGroup ? " starts-group" : ""}`}
 					onClick={() => onSelect(id)}
+					aria-label={t(`settings.tabs.${id}`)}
+					title={t(`settings.tabs.${id}`)}
 				>
 					<Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-					{t(`settings.tabs.${id}`)}
+					<span>{t(`settings.tabs.${id}`)}</span>
 				</button>
 			))}
 		</div>
 	);
+}
+
+/** What Settings is drawn for, before the scale. */
+const WIDTH = 740;
+const HEIGHT = 560;
+
+/** The scale that fits the window, which Windows may have made smaller than what was asked. */
+function useFit(scale: number) {
+	const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
+	useEffect(() => {
+		const measure = () => setSize([window.innerWidth, window.innerHeight]);
+		window.addEventListener("resize", measure);
+		return () => window.removeEventListener("resize", measure);
+	}, []);
+	const [width, height] = size;
+	// Under 100 % only for who chose it: the text has to stay readable.
+	const zoom = Math.max(Math.min(scale, 1), Math.min(scale, width / WIDTH, height / HEIGHT));
+	return { zoom, narrow: width / zoom < 680, short: height / zoom < 500 };
 }
 
 function SettingsApp() {
@@ -248,6 +268,7 @@ function SettingsApp() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [closeSettings]);
 	const { announcement, dismissed, dismiss } = useAnnouncement();
+	const fit = useFit(settings.scale);
 
 	useEffect(() => {
 		return initTheme();
@@ -271,8 +292,8 @@ function SettingsApp() {
 
 	useEffect(() => {
 		invoke("resize_settings_window", {
-			width: 740 * settings.scale,
-			height: 560 * settings.scale
+			width: WIDTH * settings.scale,
+			height: HEIGHT * settings.scale
 		}).catch(console.error);
 	}, [settings.scale]);
 
@@ -308,7 +329,11 @@ function SettingsApp() {
 	};
 
 	return (
-		<div className="settings-container" style={{ zoom: settings.scale }} inert={isClosing}>
+		<div
+			className={`settings-container${fit.narrow ? " is-narrow" : ""}${fit.short ? " is-short" : ""}`}
+			style={{ zoom: fit.zoom }}
+			inert={isClosing}
+		>
 			<aside className="settings-sidebar">
 				<div className="settings-brand" data-tauri-drag-region>
 					<img src="/bloom.png" alt="" width={22} height={22} draggable={false} />

@@ -1,5 +1,13 @@
-import { ArrowLeftToLine, ArrowRightToLine, Clock, MoveHorizontal, Sun, Volume2 } from "lucide-react";
-import type { HudSide } from "../hudSide";
+import {
+	ArrowLeftToLine,
+	ArrowRightToLine,
+	Clock,
+	MoveHorizontal,
+	Sun,
+	Volume2
+} from "lucide-react";
+import { useMonitors } from "../hooks/useMonitors";
+import { suggestsStackedHuds, type HudSide } from "../hudSide";
 import { t, useTranslation } from "../i18n";
 import { EdgeDelayRange, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
@@ -21,6 +29,18 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 		settings.volumeOverlayPosition === settings.brightnessOverlayPosition &&
 		volumeOverlayEnabled &&
 		settings.volumeEdgeEnabled;
+	const screen = useMonitors().find((monitor) => monitor.is_primary);
+	const suggestStacked =
+		!!screen &&
+		volumeOverlayEnabled &&
+		brightnessOverlayEnabled &&
+		suggestsStackedHuds(
+			settings.volumeOverlayPosition,
+			settings.brightnessOverlayPosition,
+			screen.width,
+			screen.height,
+			screen.scale_factor * settings.scale
+		);
 	const sides = [
 		{ value: "left", label: t("common.left") },
 		{ value: "right", label: t("common.right") }
@@ -28,6 +48,20 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 
 	return (
 		<>
+			{suggestStacked && (
+				<div className="settings-tip">
+					<span>{t("settings.overlays.ultrawide")}</span>
+					<button
+						type="button"
+						className="settings-button"
+						onClick={() =>
+							settings.handleBrightnessOverlayPositionChange(settings.volumeOverlayPosition)
+						}
+					>
+						{t("settings.overlays.ultrawideAction")}
+					</button>
+				</div>
+			)}
 			<div className="setting-group">
 				<SettingRow
 					previewId="volume-hud"

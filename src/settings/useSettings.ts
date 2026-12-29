@@ -148,6 +148,9 @@ function asPanelChoice(val: unknown): NotchPanelChoice {
 		: "calendar";
 }
 
+/** How the search of a city goes. */
+export type CitySearch = "idle" | "searching" | "found" | "empty" | "offline";
+
 export function useSettings() {
 	useTranslation();
 	const [isLoaded, setIsLoaded] = useState(false);
@@ -304,6 +307,8 @@ export function useSettings() {
 		Array<{ name: string; country: string; latitude: number; longitude: number }>
 	>([]);
 	const [showCityDropdown, setShowCityDropdown] = useState(false);
+	const [citySearch, setCitySearch] = useState<CitySearch>("idle");
+	const [cityRetry, setCityRetry] = useState(0);
 	// Only search when the user types; programmatic city updates (load, select,
 	// external sync) must not reopen the dropdown.
 	const citySearchArmedRef = useRef(false);
@@ -1021,17 +1026,21 @@ export function useSettings() {
 		if (cityName.trim().length < 2) {
 			setCitySearchResults([]);
 			setShowCityDropdown(false);
+			setCitySearch("idle");
 			return;
 		}
 
 		let cancelled = false;
+		setCitySearch("searching");
 		const timeout = setTimeout(async () => {
 			try {
 				const res = await fetch(
 					`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityName)}&count=5&language=${getLocale()}&format=json`
 				);
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const data = await res.json();
 				if (cancelled) return;
+				setCitySearch(data.results?.length ? "found" : "empty");
 				if (data.results && data.results.length > 0) {
 					setCitySearchResults(
 						data.results.map((r: any) => ({
@@ -1046,7 +1055,9 @@ export function useSettings() {
 					setCitySearchResults([]);
 				}
 			} catch {
-				if (!cancelled) setCitySearchResults([]);
+				if (cancelled) return;
+				setCitySearchResults([]);
+				setCitySearch("offline");
 			}
 		}, 300);
 
@@ -1054,7 +1065,15 @@ export function useSettings() {
 			cancelled = true;
 			clearTimeout(timeout);
 		};
-	}, [cityName]);
+	}, [cityName, cityRetry]);
+
+	// What was typed without internet is looked for when it comes back.
+	useEffect(() => {
+		if (citySearch !== "offline") return;
+		const retry = () => setCityRetry((n) => n + 1);
+		window.addEventListener("online", retry);
+		return () => window.removeEventListener("online", retry);
+	}, [citySearch]);
 
 	// ── Update checker ──
 	const checkForUpdates = async (manual = true) => {
@@ -1825,6 +1844,7 @@ export function useSettings() {
 		setCityName(city.name);
 		setShowCityDropdown(false);
 		setCitySearchResults([]);
+		setCitySearch("idle");
 		const saved =
 			(await saveLocation("bloom-weather-lat", city.latitude.toString())) &&
 			(await saveLocation("bloom-weather-lon", city.longitude.toString())) &&
@@ -1832,11 +1852,19 @@ export function useSettings() {
 		if (saved) emit("weather-refresh", { lat: city.latitude, lon: city.longitude });
 	};
 
-	/** Leaving the city field without choosing one: back to the saved city. */
+	/** Without choosing one: back to the saved city. */
 	const cancelCitySearch = () => {
 		citySearchArmedRef.current = false;
 		setShowCityDropdown(false);
+		setCitySearchResults([]);
+		setCitySearch("idle");
 		setCityName(localStorage.getItem("bloom-weather-city") ?? "");
+	};
+
+	/** Leaving the field closes the list, and what was typed stays. */
+	const leaveCityField = () => {
+		if (cityName.trim()) setShowCityDropdown(false);
+		else cancelCitySearch();
 	};
 
 	const handleCityClear = async () => {
@@ -1844,6 +1872,7 @@ export function useSettings() {
 		setCityName("");
 		setShowCityDropdown(false);
 		setCitySearchResults([]);
+		setCitySearch("idle");
 		const saved =
 			(await saveLocation("bloom-weather-lat", null)) &&
 			(await saveLocation("bloom-weather-lon", null)) &&
@@ -2090,7 +2119,9 @@ export function useSettings() {
 		showCityDropdown,
 		setShowCityDropdown,
 		selectCity,
+		citySearch,
 		cancelCitySearch,
+		leaveCityField,
 		handleCityClear,
 
 		// Widgets

@@ -92,7 +92,7 @@ body {
 	z-index: 2;
 	box-sizing: border-box;
 	flex: none;
-	width: 184px;
+	width: 204px;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -124,7 +124,9 @@ body {
 
 .sidebar-tabs {
 	/* Scrolls inside the sidebar instead of growing past it. */
+	flex: 1;
 	min-height: 0;
+	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -137,6 +139,7 @@ body {
 .settings-container .sidebar-tab {
 	display: flex;
 	align-items: center;
+	flex: none;
 	gap: 10px;
 	height: 34px;
 	padding: 0 10px;
@@ -151,6 +154,13 @@ body {
 	flex: none;
 }
 
+.sidebar-tab > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .settings-container .sidebar-tab:hover {
 	background: var(--fill);
 	color: var(--text-color);
@@ -160,6 +170,39 @@ body {
 	background: var(--fill-hover);
 	color: var(--text-color);
 	font-weight: 600;
+}
+
+/* A small screen, or a big scale: the names give their room to the page. */
+.is-narrow .settings-sidebar {
+	width: 56px;
+}
+
+.is-narrow .settings-brand {
+	padding: 0 7px;
+}
+
+.is-narrow :is(.settings-brand, .sidebar-tab) > span {
+	display: none;
+}
+
+.settings-container.is-short .settings-brand {
+	height: 46px;
+}
+
+.settings-container.is-short .sidebar-tab {
+	height: 29px;
+}
+
+.is-short .sidebar-tab.starts-group {
+	margin-top: 6px;
+}
+
+.is-short .settings-header {
+	padding-block: 8px 6px;
+}
+
+.is-short .settings-header p {
+	display: none;
 }
 
 .settings-main {
@@ -262,6 +305,7 @@ body {
 /* ── Notices ── */
 
 .settings-save-error,
+.settings-tip,
 .announcement-banner {
 	display: flex;
 	align-items: flex-start;
@@ -280,7 +324,12 @@ body {
 	background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
+.settings-container .settings-tip {
+	align-items: center;
+}
+
 .settings-save-error > span,
+.settings-tip > span,
 .announcement-banner-text {
 	flex: 1;
 	min-width: 0;
@@ -950,9 +999,23 @@ body {
 /* ── Island: city and buttons of the control center ── */
 
 .city-field {
-	position: relative;
 	flex: none;
 	width: 176px;
+}
+
+.city-box {
+	position: relative;
+}
+
+.city-field > small {
+	display: block;
+	color: var(--text-muted);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+.city-field > small:not(:empty) {
+	margin-top: 4px;
 }
 
 .settings-container .city-field .settings-input {

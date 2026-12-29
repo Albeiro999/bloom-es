@@ -1,6 +1,16 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { freshDefaults, loadRegion, systemRegion, windSpeed, windUnit } from "../src/regional";
-import { getFormatLocale } from "../src/i18n";
+import {
+	formatBytes,
+	formatHourLabel,
+	formatPercent,
+	freshDefaults,
+	isSouthernZone,
+	loadRegion,
+	systemRegion,
+	windSpeed,
+	windUnit
+} from "../src/regional";
+import { getFormatLocale, setLocale } from "../src/i18n";
 
 const region = {
 	locale_tag: "en-GB",
@@ -64,4 +74,30 @@ test("loadRegion asks once, and its tag formats only its own language", async ()
 	expect(getFormatLocale()).toBe("en");
 	region.locale_tag = "not a tag!";
 	expect(getFormatLocale()).toBe("en");
+});
+
+describe("numbers as each language writes them", () => {
+	afterAll(() => setLocale("en"));
+	// Whatever kind of space Intl puts before the unit.
+	const plain = (text: string) => text.replace(/\s/g, " ");
+
+	test("in French", async () => {
+		await setLocale("fr");
+		expect(plain(formatPercent(0.86))).toBe("86 %");
+		expect(plain(formatBytes(1.5 * 1024 ** 3))).toBe("1,5 Go");
+		expect(formatHourLabel(15, true)).toEqual({ hour: "15", unit: "h" });
+	});
+
+	test("in English", async () => {
+		await setLocale("en");
+		expect(formatPercent(0.86)).toBe("86%");
+		expect(plain(formatBytes(1.5 * 1024 ** 3))).toBe("1.5 GB");
+		expect(formatBytes(-1)).toBe("0B");
+		expect(formatHourLabel(15, false)).toEqual({ hour: "3", unit: "pm" });
+	});
+
+	test("the moon grows by the side of the world the clock is on", () => {
+		expect(["America/La_Paz", "Australia/Sydney"].map(isSouthernZone)).toEqual([true, true]);
+		expect(["Europe/Madrid", "America/Mexico_City"].map(isSouthernZone)).toEqual([false, false]);
+	});
 });

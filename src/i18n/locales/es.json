@@ -241,7 +241,9 @@
 			"edgeDescRight": "Al llevar el puntero al borde derecho",
 			"edgeSharedDesc": "Comparte el borde con la de volumen; si no caben las dos, va primero la de volumen",
 			"edgeDelay": "Espera en el borde",
-			"edgeDelayDesc": "Cuánto tiempo queda el puntero en el borde antes de abrir la barra (0 es al instante)"
+			"edgeDelayDesc": "Cuánto tiempo queda el puntero en el borde antes de abrir la barra (0 es al instante)",
+			"ultrawide": "En una pantalla tan ancha, el volumen y el brillo se ven mejor juntos en el mismo borde.",
+			"ultrawideAction": "Juntarlos"
 		},
 		"about": {
 			"version": "Versión {{version}}",
@@ -335,7 +337,12 @@
 				"findDesc": "Le pregunta a GeoJS dónde está tu conexión a internet, una vez al día. Al borrar la ciudad se apaga",
 				"findFailed": "No se pudo encontrar. Escribe tu ciudad arriba",
 				"wind": "Velocidad del viento",
-				"windAuto": "Como en Windows"
+				"windAuto": "Como en Windows",
+				"searching": "Buscando…",
+				"pick": "Elige una de la lista para guardarla.",
+				"none": "No hay ninguna ciudad con ese nombre.",
+				"offline": "Sin conexión. Se buscará cuando vuelva.",
+				"byConnection": "{{city}} (por conexión)"
 			},
 			"privacy": {
 				"title": "Indicador de privacidad",
@@ -1050,7 +1057,8 @@
 			"afternoon": "Buenas tardes",
 			"night": "Buenas noches",
 			"nothing": "Nada pendiente para hoy",
-			"close": "Haz clic para cerrar"
+			"close": "Haz clic para cerrar",
+			"lateNight": "Buena madrugada"
 		},
 		"reminders": {
 			"title": "Recordatorios",
@@ -1137,7 +1145,10 @@
 			"readAt": "Actualizado: {{time}}",
 			"source": "Datos del clima: Open-Meteo",
 			"windSpeed": "Viento {{speed}} {{unit}}",
-			"sourceMet": "Clima: MET Norway"
+			"sourceMet": "Clima: MET Norway",
+			"changePlace": "Cambiar la ciudad",
+			"reload": "Actualizar el pronóstico",
+			"offline": "Sin conexión. El pronóstico llegará cuando vuelva."
 		}
 	},
 	"overlay": {

@@ -11,6 +11,7 @@ import {
 	Waves
 } from "lucide-react";
 import { t, useTranslation } from "../i18n";
+import { formatPercent } from "../regional";
 import { Range, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
 import { ThemeGallery } from "./ThemeGallery";
@@ -38,7 +39,6 @@ interface AppearanceTabProps {
 	handleScaleChange: (val: number) => void;
 }
 
-const percent = (share: number) => `${Math.round(share * 100)} %`;
 const SMALLEST = 0.8;
 const BIGGEST = 1.3;
 
@@ -122,7 +122,7 @@ export function AppearanceTab({
 									max={1}
 									step={0.01}
 									value={themeSaturation}
-									text={percent(themeSaturation)}
+									text={formatPercent(themeSaturation)}
 									onChange={handleSaturationChange}
 								/>
 							</SettingRow>
@@ -137,7 +137,7 @@ export function AppearanceTab({
 									max={1}
 									step={0.01}
 									value={themeBrightness}
-									text={percent(themeBrightness)}
+									text={formatPercent(themeBrightness)}
 									onChange={handleBrightnessChange}
 								/>
 							</SettingRow>
@@ -167,7 +167,7 @@ export function AppearanceTab({
 						max={1}
 						step={0.05}
 						value={themeOpacity}
-						text={percent(themeOpacity)}
+						text={formatPercent(themeOpacity)}
 						onChange={handleOpacityChange}
 					/>
 				</SettingRow>
@@ -224,7 +224,7 @@ export function AppearanceTab({
 							−
 						</button>
 						<span className="scale-display-value" aria-live="polite">
-							{percent(scale)}
+							{formatPercent(scale)}
 						</span>
 						<button
 							type="button"

@@ -34,6 +34,35 @@
 	line-height: 16px;
 }
 
+.wx-now h2 button,
+.wx-corner button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-shadow: inherit;
+	cursor: pointer;
+}
+
+.wx-now h2 button {
+	max-width: 220px;
+	margin: 0 -4px;
+	padding: 0 4px;
+	overflow: hidden;
+	border-radius: 5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.wx-now h2 button:hover {
+	background: rgba(255, 255, 255, 0.16);
+}
+
+.wx :is(.wx-now, .wx-corner) button:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 0;
+}
+
 .wx-temperature {
 	margin-left: -2px;
 	font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
@@ -56,6 +85,8 @@
 	top: 98px;
 	display: flex;
 	justify-content: space-between;
+	gap: 6px;
+	white-space: nowrap;
 }
 
 .wx-details svg {
@@ -63,10 +94,35 @@
 	vertical-align: -1px;
 }
 
-.wx-read-at {
+.wx-corner {
 	position: absolute;
-	right: 14px;
-	top: 10px;
+	right: 8px;
+	top: 7px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.wx-corner button {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border-radius: 8px;
+	opacity: 0.8;
+}
+
+.wx-corner button:hover {
+	background: rgba(4, 10, 28, 0.45);
+	opacity: 1;
+}
+
+.wx-corner .is-busy svg {
+	animation: wx-spin 0.9s linear infinite;
+}
+
+.wx-read-at {
 	padding: 2px 8px;
 	border-radius: 9px;
 	background: rgba(4, 10, 28, 0.6);
@@ -78,6 +134,7 @@
 	inset: 122px 14px 22px;
 	display: flex;
 	justify-content: space-between;
+	gap: 10px;
 }
 
 .wx-source {
@@ -102,6 +159,7 @@
 }
 
 .wx-hours {
+	flex: none;
 	position: relative;
 	margin-left: -4px;
 }
@@ -146,7 +204,8 @@
 }
 
 .wx-days {
-	width: 130px;
+	flex: 0 1 auto;
+	min-width: 130px;
 	display: grid;
 	/* As wide as the longest day and temperature need, the same in every row. */
 	grid-template-columns: auto auto auto 1fr auto;
@@ -205,7 +264,8 @@
 /* On the plain, clear of the mountain */
 .wx-notice {
 	position: absolute;
-	inset: 104px 0 0;
+	inset: 104px 16px 0;
+	text-align: center;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -233,6 +293,12 @@
 
 .wx-ahead {
 	animation-delay: 70ms;
+}
+
+@keyframes wx-spin {
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 @keyframes wx-in {
@@ -267,7 +333,8 @@
 	.wx-details,
 	.wx-ahead,
 	.wx-read-at,
-	.wx-notice .is-late {
+	.wx-notice .is-late,
+	.wx-corner .is-busy svg {
 		animation: none;
 	}
 }
