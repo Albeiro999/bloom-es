@@ -50,7 +50,7 @@ Como siempre, **las funciones nuevas vienen apagadas de fábrica** para no alter
 ### 🎨 16 estilos completos, nuevas formas y Flores 2.0
 
 - **16 estilos en un clic** sobre **Bloom Look Engine** (colores perceptuales OKLCH, contraste APCA, 6 ejes independientes, códigos `.bloomlook`, importación Base16, 7 paletas comunitarias, 6 temas de Bolivia + 6 del mundo, paleta del fondo de pantalla, ciclo solar Circadiano y vidrio real DWM en Windows 11).
-- **Formas de la Isla y del Dock:** mové o flotando la Isla (`notch`, `pill`, `corner-wing`, `top-bar`, `micro-line`, `split-pill` o apagada `off`); Dock pegado, flotante, ancho completo, vertical izquierda/derecha, cápsulas divididas (`split`), repisa 3D (`shelf-3d`) o sin fondo (`borderless`).
+- **Formas de la Isla y del Dock:** mové la Isla o hacela flotar (`notch`, `pill`, `corner-wing`, `top-bar`, `micro-line`, `split-pill` o apagada `off`); Dock pegado, flotante, ancho completo, vertical izquierda/derecha, cápsulas divididas (`split`), repisa 3D (`shelf-3d`) o sin fondo (`borderless`).
 - **HUDs 2.0, 6 visualizadores de audio y 7 caras de reloj**, **Flores 2.0** (10 acabados SVG, formas paramétricas, pétalos vivos, silueta pareja para íconos reales e importador de carpetas de íconos) y **6 paisajes climáticos**.
 
 ### 🏝️ Isla, Dock y Buscador Pro
