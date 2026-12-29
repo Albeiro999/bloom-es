@@ -626,7 +626,7 @@ pub fn primary_role_label(app: &AppHandle, role: WindowRole) -> Option<String> {
     labels.into_iter().next()
 }
 
-unsafe fn monitor_device_from_handle(
+pub(crate) unsafe fn monitor_device_from_handle(
     hmonitor: windows::Win32::Graphics::Gdi::HMONITOR,
 ) -> Option<String> {
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MONITORINFOEXW};

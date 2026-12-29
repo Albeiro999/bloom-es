@@ -573,6 +573,27 @@ pub fn restore_taskbar_after_crash() {
     set_taskbar_visibility(true, true);
 }
 
+/// Puts the taskbar back and gives the work area its space again without a Bloom
+/// running (`bloom --restore-taskbar`), whatever the last one left.
+pub fn restore_taskbar_cold() {
+    let dir = portable_dir().map(PathBuf::from).or_else(|| {
+        // Where Tauri keeps it, which can't be asked yet.
+        Some(PathBuf::from(std::env::var_os("APPDATA")?).join("com.sehaz.bloom"))
+    });
+    if let Some(dir) = dir {
+        let _ = TASKBAR_MARKER.set(dir.join("taskbar_hidden.flag"));
+        cleanup_appbars_from_file(&dir.join("appbar_cleanup.flag"), None);
+    }
+    // Explorer may be starting again: until it takes it, for five seconds.
+    for _ in 0..20 {
+        restore_taskbar_after_crash();
+        if !taskbar_marker_exists() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
 pub fn secondary_taskbar_windows() -> Vec<windows::Win32::Foundation::HWND> {
     use windows::core::BOOL;
     use windows::Win32::Foundation::{HWND, LPARAM};

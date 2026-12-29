@@ -1,14 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod audio_pro;
 mod backup;
 mod battery;
 mod bluetooth;
+mod bookmarks;
 mod buds;
 mod captures;
+mod cli;
 mod clipboard_history;
+mod color_picker;
 mod com;
 mod commands;
+mod ddc;
 mod diagnostics;
 mod dock_drop;
 mod dock_extras;
@@ -25,11 +30,13 @@ mod network;
 mod night_light;
 mod onboarding;
 mod privacy_watch;
+mod processes;
 mod profiles;
 mod quick_actions;
 mod services;
 mod settings_window;
 mod shelf;
+mod shelf_actions;
 mod shelf_preview;
 mod startup;
 mod state;
@@ -45,6 +52,7 @@ mod wallpaper;
 mod weather;
 mod wifi;
 mod window_region;
+mod window_snap;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -61,6 +69,7 @@ unsafe extern "system" fn ctrl_handler(ctrl_type: u32) -> BOOL {
     if ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT || ctrl_type == CTRL_CLOSE_EVENT {
         SHUTTING_DOWN.store(true, Ordering::Relaxed);
         let _ = flush_settings_now();
+        window_snap::restore_windows();
         crate::utils::release_recorded_appbars_native();
         set_taskbar_visibility(true, true);
         NATIVE_TASKBAR_HIDDEN.store(false, Ordering::Relaxed);
@@ -93,6 +102,9 @@ fn main() {
             return;
         }
         _ => {}
+    }
+    if let Some(code) = cli::run(std::env::args_os().skip(1)) {
+        std::process::exit(code);
     }
     if let Some(dir) = utils::portable_dir() {
         // The interface keeps things of its own (localStorage) with WebView2.
@@ -210,6 +222,10 @@ fn main() {
             shelf_drag_icon,
             shelf_prune,
             shelf_open,
+            shelf_actions::shelf_zip_files,
+            shelf_actions::shelf_convert_image,
+            shelf_actions::shelf_file_hash,
+            shelf_actions::shelf_file_base64,
             get_active_windows,
             get_active_window_hwnd,
             launch_app_as_admin,
@@ -238,6 +254,12 @@ fn main() {
             focus_app_windows,
             get_window_titles,
             close_window,
+            window_snap::snap_window,
+            window_snap::toggle_always_on_top,
+            window_snap::set_window_opacity,
+            color_picker::capture_pixel_grid,
+            processes::get_top_processes,
+            processes::kill_process_tree,
             quit_bloom,
             restart_bloom,
             get_volume,
@@ -248,6 +270,9 @@ fn main() {
             get_audio_sessions,
             set_app_volume,
             set_app_mute,
+            audio_pro::get_audio_meters,
+            audio_pro::set_app_muted,
+            audio_pro::set_app_audio_output,
             set_volume_mixer_rect,
             clear_volume_mixer_rect,
             save_setting,
@@ -264,6 +289,10 @@ fn main() {
             open_bluetooth_settings,
             open_airplane_mode_settings,
             set_brightness,
+            ddc::get_brightness_capabilities,
+            ddc::set_monitor_brightness,
+            ddc::set_monitor_contrast,
+            ddc::set_monitor_input,
             get_battery_saver_state,
             open_battery_saver_settings,
             battery::get_battery_details,
@@ -309,9 +338,12 @@ fn main() {
             launcher::search_focus,
             launcher::search_files,
             launcher::reveal_path,
+            bookmarks::get_browser_bookmarks,
             privacy_watch::get_privacy_use,
             quick_actions::get_quick_state,
             quick_actions::set_mic_muted,
+            quick_actions::list_audio_inputs,
+            quick_actions::set_mic_volume,
             quick_actions::set_keep_awake,
             quick_actions::set_windows_dark_mode,
             night_light::set_night_light,
@@ -445,6 +477,7 @@ fn main() {
             network::start(app.handle().clone());
             battery::start(app.handle().clone());
             keyboard_layout::start(app.handle().clone());
+            cli::start(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

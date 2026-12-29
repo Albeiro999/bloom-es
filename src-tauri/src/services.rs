@@ -1746,6 +1746,13 @@ unsafe fn panel_brightness(wmi: &windows::Win32::System::Wmi::IWbemServices) -> 
     first_wmi_byte(wmi, query, windows::core::w!("CurrentBrightness"))
 }
 
+/// Brightness of the laptop's own panel; `None` on a PC without one.
+pub fn internal_brightness() -> Option<u32> {
+    let _com = crate::com::ComGuard::mta();
+    let wmi = unsafe { connect_wmi() }?;
+    unsafe { panel_brightness(&wmi) }
+}
+
 /// The thread of `follow_brightness`, which sleeps on a PC without a panel.
 static BRIGHTNESS_FOLLOWER: OnceLock<std::thread::Thread> = OnceLock::new();
 
@@ -1761,7 +1768,7 @@ fn follow_brightness(app: &AppHandle) {
         BRIGHTNESS_READ.call_once(|| {
             // A desktop has no WMI brightness: ask the monitor itself, so the
             // slider starts at the real value instead of a made-up 50.
-            let initial = panel.or_else(read_physical_monitors_brightness);
+            let initial = panel.or_else(crate::ddc::first_brightness);
             CURRENT_BRIGHTNESS.store(initial.unwrap_or(50), Ordering::Relaxed);
         });
         if let (Some(wmi), Some(_)) = (wmi, panel) {
@@ -2443,181 +2450,6 @@ fn window_reaches_dock(span: (i32, i32), window: (i32, i32, i32), trigger_y: i32
     window.0 < span.1 - 4 && window.1 > span.0 + 4 && window.2 > trigger_y + 4
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct PhysicalMonitor {
-    handle: usize,
-    description: [u16; 128],
-}
-
-#[link(name = "dxva2")]
-extern "system" {
-    fn GetNumberOfPhysicalMonitorsFromHMONITOR(
-        hMonitor: windows::Win32::Graphics::Gdi::HMONITOR,
-        pdwNumberOfPhysicalMonitors: *mut u32,
-    ) -> windows::core::BOOL;
-    fn GetPhysicalMonitorsFromHMONITOR(
-        hMonitor: windows::Win32::Graphics::Gdi::HMONITOR,
-        dwPhysicalMonitorArraySize: u32,
-        pPhysicalMonitorArray: *mut PhysicalMonitor,
-    ) -> windows::core::BOOL;
-    fn DestroyPhysicalMonitors(
-        dwPhysicalMonitorArraySize: u32,
-        pPhysicalMonitorArray: *mut PhysicalMonitor,
-    ) -> windows::core::BOOL;
-    fn SetMonitorBrightness(hMonitor: usize, dwNewBrightness: u32) -> windows::core::BOOL;
-    fn GetVCPFeatureAndVCPFeatureReply(
-        hMonitor: usize,
-        bVCPCode: u8,
-        pvct: *mut u32,
-        pdwCurrentValue: *mut u32,
-        pdwMaximumValue: *mut u32,
-    ) -> windows::core::BOOL;
-}
-
-/// A monitor drops a DDC/CI command that arrives too soon after the previous one.
-const DDC_COMMAND_GAP: std::time::Duration = std::time::Duration::from_millis(50);
-const DDC_ATTEMPTS: u32 = 3;
-
-/// What to do after reading back the brightness that was just written.
-#[derive(Debug, PartialEq)]
-enum DdcStep {
-    Done,
-    Rewrite,
-    ReadAgain,
-}
-
-fn ddc_next_step(read_back: Option<u32>, target: u32) -> DdcStep {
-    match read_back {
-        Some(current) if current == target => DdcStep::Done,
-        Some(_) => DdcStep::Rewrite,
-        None => DdcStep::ReadAgain,
-    }
-}
-
-fn display_monitors() -> Vec<windows::Win32::Graphics::Gdi::HMONITOR> {
-    use windows::core::BOOL;
-    use windows::Win32::Foundation::{LPARAM, RECT};
-    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
-
-    unsafe extern "system" fn collect(
-        hmonitor: HMONITOR,
-        _: HDC,
-        _: *mut RECT,
-        lparam: LPARAM,
-    ) -> BOOL {
-        (*(lparam.0 as *mut Vec<HMONITOR>)).push(hmonitor);
-        true.into()
-    }
-
-    let mut monitors: Vec<HMONITOR> = Vec::new();
-    unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(collect),
-            LPARAM(&mut monitors as *mut Vec<HMONITOR> as isize),
-        );
-    }
-    monitors
-}
-
-/// Runs `f` on every physical monitor behind `hmonitor`.
-unsafe fn with_physical_monitors(
-    hmonitor: windows::Win32::Graphics::Gdi::HMONITOR,
-    mut f: impl FnMut(usize),
-) {
-    let mut count = 0u32;
-    if !GetNumberOfPhysicalMonitorsFromHMONITOR(hmonitor, &mut count).as_bool() || count == 0 {
-        return;
-    }
-    let mut monitors = vec![std::mem::zeroed::<PhysicalMonitor>(); count as usize];
-    if GetPhysicalMonitorsFromHMONITOR(hmonitor, count, monitors.as_mut_ptr()).as_bool() {
-        // A handle of 0 is valid: Windows numbers them from zero.
-        for mon in &monitors {
-            f(mon.handle);
-        }
-        let _ = DestroyPhysicalMonitors(count, monitors.as_mut_ptr());
-    }
-}
-
-/// Brightness (VCP 0x10) as the monitor reports it over DDC/CI.
-unsafe fn read_ddc_brightness(handle: usize) -> Option<u32> {
-    let mut current = 0u32;
-    let mut maximum = 0u32;
-    GetVCPFeatureAndVCPFeatureReply(
-        handle,
-        0x10,
-        std::ptr::null_mut(),
-        &mut current,
-        &mut maximum,
-    )
-    .as_bool()
-    .then_some(current)
-}
-
-/// Brightness of the first external monitor that answers over DDC/CI.
-pub fn read_physical_monitors_brightness() -> Option<u32> {
-    let mut found = None;
-    for hmonitor in display_monitors() {
-        unsafe {
-            with_physical_monitors(hmonitor, |handle| {
-                for _ in 0..DDC_ATTEMPTS {
-                    if found.is_some() {
-                        break;
-                    }
-                    found = read_ddc_brightness(handle);
-                    std::thread::sleep(DDC_COMMAND_GAP);
-                }
-            });
-        }
-        if found.is_some() {
-            break;
-        }
-    }
-    found.map(|v| v.min(100))
-}
-
-/// Writes the brightness and reads it back, because a DDC/CI write reports
-/// success even when the monitor dropped it. `silent` remembers the monitors
-/// that never answer, so they do not slow down every later change.
-fn set_physical_monitors_brightness(
-    brightness: u32,
-    silent: &mut std::collections::HashSet<isize>,
-) {
-    for hmonitor in display_monitors() {
-        let key = hmonitor.0 as isize;
-        let mut answered = false;
-        unsafe {
-            with_physical_monitors(hmonitor, |handle| {
-                let _ = SetMonitorBrightness(handle, brightness);
-                if silent.contains(&key) {
-                    return;
-                }
-                std::thread::sleep(DDC_COMMAND_GAP);
-                for _ in 0..DDC_ATTEMPTS {
-                    let read_back = read_ddc_brightness(handle);
-                    answered |= read_back.is_some();
-                    match ddc_next_step(read_back, brightness) {
-                        DdcStep::Done => break,
-                        DdcStep::Rewrite => {
-                            std::thread::sleep(DDC_COMMAND_GAP);
-                            let _ = SetMonitorBrightness(handle, brightness);
-                        }
-                        DdcStep::ReadAgain => {}
-                    }
-                    std::thread::sleep(DDC_COMMAND_GAP);
-                }
-            });
-        }
-        if answered {
-            silent.remove(&key);
-        } else {
-            silent.insert(key);
-        }
-    }
-}
-
 /// Explorer-owned windows that host the Windows 11 volume/brightness flyout.
 /// The flyout lives in a small, non-activating `XamlExplorerHostIslandWindow`;
 /// the same class also hosts full-screen surfaces (Alt+Tab, Task View), which
@@ -2754,7 +2586,6 @@ pub fn setup_brightness_worker() {
             in_cls
         };
 
-        let mut silent_monitors = std::collections::HashSet::new();
         while let Ok(mut brightness) = rx.recv() {
             // A slider drag queues a value per input event, and each write is
             // slow (WMI plus DDC/CI per monitor). Only the latest value matters.
@@ -2823,7 +2654,7 @@ pub fn setup_brightness_worker() {
             }
 
             // 2. Desktop external monitor via Physical Monitor API (DXVA2 DDC/CI)
-            set_physical_monitors_brightness(brightness, &mut silent_monitors);
+            crate::ddc::set_every_brightness(brightness);
         }
     });
 }
@@ -5480,6 +5311,16 @@ fn in_monitor_edge_band(
     inside && near
 }
 
+/// Whether the pointer is close enough to the Island to call it. On a display of
+/// 21:9 or wider the corners are far from it, and they belong to other windows;
+/// on the rest the whole edge does.
+fn is_near_island(x: i32, monitor: &MonitorInfo) -> bool {
+    const REACH_PX: f64 = 280.0;
+    let is_ultrawide = u64::from(monitor.width) * 9 >= u64::from(monitor.height) * 21;
+    let center = monitor.x + monitor.width as i32 / 2;
+    !is_ultrawide || f64::from((x - center).abs()) <= REACH_PX * monitor.scale_factor
+}
+
 /// True once the cursor has stayed inside the top band long enough to count as
 /// a deliberate reveal. Mere contact does not arm: a pass through the top strip
 /// on the way to a maximized window's tab/title-bar controls must not peek the
@@ -5495,7 +5336,7 @@ fn top_edge_armed_for(
     now: i64,
     monitor: &MonitorInfo,
 ) -> bool {
-    let in_band = in_top_edge_band(cursor, monitor);
+    let in_band = in_top_edge_band(cursor, monitor) && is_near_island(cursor.x, monitor);
     let dwell_ms = top_edge_dwell_ms(app_handle);
     with_window_state(label, |state| {
         edge_armed(
@@ -6373,10 +6214,14 @@ pub fn trigger_app_scan() {
 /// Filters out shell entries that are not real launchable apps (web links,
 /// documents, protocol handlers, helpers) so the add-app list stays clean.
 fn is_launchable_entry(name: &str, path: &str) -> bool {
-    if name.is_empty() || name == "Unknown" || is_helper_name(name) {
+    if name.is_empty() || name == "Unknown" {
         return false;
     }
     let lower = path.to_lowercase();
+    // A Store app has an id here, and any other program the path of its file.
+    if is_helper(name, lower.ends_with(".exe").then_some((path, ""))) || opens_document(path) {
+        return false;
+    }
     if lower.is_empty() {
         return false;
     }
@@ -6392,15 +6237,54 @@ fn is_launchable_entry(name: &str, path: &str) -> bool {
     true
 }
 
-/// Companion/helper entries nobody pins: uninstallers, installers, help and
-/// documentation, troubleshooters. Matched on whole words only — substring
-/// matching would nuke legit names like "Helper" or "Remover".
+/// Whether an entry is a companion of a program and not one: `opens` is the file
+/// it opens and its arguments, which tell it in any language. Without them there
+/// is only the name to go by, and an "installer" is taken for one that came
+/// along; with them, Visual Studio Installer is the program it is.
+fn is_helper(name: &str, opens: Option<(&str, &str)>) -> bool {
+    is_helper_name(name)
+        || match opens {
+            Some((target, args)) => opens_helper(target, args),
+            None => has_word(name, &["installer", "setup"]),
+        }
+}
+
+/// Help, a licence, a manual or a website.
+fn opens_document(path: &str) -> bool {
+    const DOCUMENTS: &[&str] = &["chm", "txt", "html", "htm", "rtf", "pdf", "url"];
+    let extension = path.trim_matches([' ', '"']).rsplit('.').next();
+    extension.is_some_and(|e| DOCUMENTS.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
+/// Documents and uninstallers (`unins000.exe`, `msiexec /x`).
+fn opens_helper(target: &str, args: &str) -> bool {
+    let file = target.rsplit(['\\', '/']).next().unwrap_or_default();
+    let file = file.to_lowercase();
+    match file.as_str() {
+        "msiexec.exe" => args.to_lowercase().split_whitespace().any(|arg| {
+            let option = arg.trim_start_matches(['/', '-']);
+            option.len() < arg.len() && (option.starts_with('x') || option == "uninstall")
+        }),
+        // What Windows opens help and notes with.
+        "hh.exe" | "notepad.exe" => opens_document(args),
+        _ => (file.starts_with("unins") && file.ends_with(".exe")) || opens_document(target),
+    }
+}
+
+/// Matched on whole words only: substring matching would nuke legit names like
+/// "Helper" or "Remover".
+fn has_word(name: &str, words: &[&str]) -> bool {
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|token| words.contains(&token))
+}
+
+/// Companion/helper entries nobody pins: uninstallers, help and documentation,
+/// troubleshooters.
 fn is_helper_name(name: &str) -> bool {
     const HELPER_WORDS: &[&str] = &[
         "uninstall",
         "uninstaller",
-        "installer",
-        "setup",
         "help",
         "readme",
         "manual",
@@ -6409,13 +6293,7 @@ fn is_helper_name(name: &str) -> bool {
         "troubleshooting",
         "repair",
     ];
-    let lower = name.to_lowercase();
-    if lower.contains("release notes") {
-        return true;
-    }
-    lower
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|token| HELPER_WORDS.contains(&token))
+    name.to_lowercase().contains("release notes") || has_word(name, HELPER_WORDS)
 }
 
 fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32) {
@@ -6432,28 +6310,28 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                 .is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
             {
                 let name = path.file_stem().unwrap().to_string_lossy().to_string();
-                if is_helper_name(&name) || name.starts_with("Install") {
-                    continue;
-                }
-
                 // Keep the .lnk itself: its args identify PWAs and arguments must be
                 // passed through when launching. The resolved target is stored as the
                 // executable name so pinned entries still match running windows.
                 let path_str = path.to_string_lossy().to_string();
-                let executable =
-                    crate::utils::resolve_shortcut(&path_str).and_then(|(target, _args)| {
-                        let file = std::path::Path::new(&target)
-                            .file_name()
-                            .and_then(|n| n.to_str())?
-                            .to_string();
-                        // UWP shortcuts launch explorer.exe with a shell:AppsFolder argument;
-                        // storing that would wrongly match File Explorer windows.
-                        if file.eq_ignore_ascii_case("explorer.exe") {
-                            None
-                        } else {
-                            Some(file)
-                        }
-                    });
+                let opens = crate::utils::resolve_shortcut(&path_str);
+                let known = opens.as_ref().map(|(target, args)| (&**target, &**args));
+                if is_helper(&name, known) || name.starts_with("Install") {
+                    continue;
+                }
+                let executable = opens.and_then(|(target, _args)| {
+                    let file = std::path::Path::new(&target)
+                        .file_name()
+                        .and_then(|n| n.to_str())?
+                        .to_string();
+                    // UWP shortcuts launch explorer.exe with a shell:AppsFolder argument;
+                    // storing that would wrongly match File Explorer windows.
+                    if file.eq_ignore_ascii_case("explorer.exe") {
+                        None
+                    } else {
+                        Some(file)
+                    }
+                });
 
                 if !apps.iter().any(|a| a.name == name || a.path == path_str) {
                     apps.push(AppInfo {
@@ -6471,7 +6349,7 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                 // and reads its icon from the IconFile it names.
                 let name = path.file_stem().unwrap().to_string_lossy().to_string();
                 let path_str = path.to_string_lossy().to_string();
-                if !is_helper_name(&name)
+                if !is_helper(&name, None)
                     && !apps.iter().any(|a| a.name == name || a.path == path_str)
                 {
                     apps.push(AppInfo {
@@ -6494,11 +6372,19 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
 /// Meet come preinstalled like this). Website links inside an app's own folder
 /// ("Node.js website", "Git FAQs") are its documentation and stay out, as do
 /// the same sites' entries in the apps list, which only carry the address.
+/// Steam's games are the exception: it writes theirs in a folder of its own.
 fn is_web_app_shortcut(path: &std::path::Path, depth: i32) -> bool {
-    depth == 0
-        && path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+        && (depth == 0 || std::fs::read(path).is_ok_and(|contents| opens_steam_game(&contents)))
+}
+
+/// Whether a `.url` file opens a game: `URL=steam://rungameid/620`.
+fn opens_steam_game(contents: &[u8]) -> bool {
+    let contents = String::from_utf8_lossy(contents).to_lowercase();
+    contents
+        .lines()
+        .any(|line| line.trim().starts_with("url=steam://rungameid/"))
 }
 
 pub fn sync_overlays(app: &AppHandle) {
@@ -7601,6 +7487,7 @@ unsafe extern "system" fn display_monitor_proc(
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
+            crate::ddc::invalidate();
             schedule_display_reposition(200);
             if let Some(thread) = BRIGHTNESS_FOLLOWER.get() {
                 thread.unpark();
@@ -7618,6 +7505,9 @@ unsafe extern "system" fn display_monitor_proc(
                 return LRESULT(1);
             }
             let resumed = pw == PBT_APMRESUMESUSPEND || pw == PBT_APMRESUMEAUTOMATIC;
+            if resumed {
+                crate::ddc::invalidate();
+            }
             if pw == PBT_APMPOWERSTATUSCHANGE || resumed {
                 // Longer delay for wake from sleep to allow display to fully initialize
                 schedule_display_reposition(if resumed { 500 } else { 300 });
@@ -8016,27 +7906,6 @@ mod webview_restart_tests {
 #[cfg(test)]
 mod tests {
     #[test]
-    #[ignore = "changes the brightness of the real monitors"]
-    fn real_monitors_take_every_brightness_write() {
-        let original = super::read_physical_monitors_brightness().expect("no DDC/CI monitor");
-        let mut silent = std::collections::HashSet::new();
-        for value in [30, 70, 45, 90, 20, 60, 35, 80] {
-            super::set_physical_monitors_brightness(value, &mut silent);
-            assert_eq!(super::read_physical_monitors_brightness(), Some(value));
-        }
-        super::set_physical_monitors_brightness(original, &mut silent);
-        assert_eq!(super::read_physical_monitors_brightness(), Some(original));
-    }
-
-    #[test]
-    fn a_brightness_write_is_only_done_once_the_monitor_reports_it() {
-        use super::{ddc_next_step, DdcStep};
-        assert_eq!(ddc_next_step(Some(40), 40), DdcStep::Done);
-        assert_eq!(ddc_next_step(Some(100), 40), DdcStep::Rewrite);
-        assert_eq!(ddc_next_step(None, 40), DdcStep::ReadAgain);
-    }
-
-    #[test]
     fn a_pointer_left_at_the_left_end_is_parked_until_it_moves() {
         let mut last = (0, 0, 0);
         assert!(!super::left_parked(&mut last, (0, 500), 1_000));
@@ -8348,6 +8217,34 @@ mod tests {
     };
 
     #[test]
+    fn only_the_middle_of_an_ultrawide_calls_the_island() {
+        let monitor = |x, width, height, scale_factor| super::MonitorInfo {
+            id: String::new(),
+            display_number: 1,
+            x,
+            y: 0,
+            width,
+            height,
+            work_x: x,
+            work_y: 0,
+            work_width: width,
+            work_height: height,
+            scale_factor,
+            is_primary: true,
+        };
+        let near = super::is_near_island;
+        let wide = monitor(0, 5120, 1440, 1.0);
+        assert!(near(2560, &wide) && near(2280, &wide) && near(2840, &wide));
+        assert!(!near(2279, &wide) && !near(0, &wide) && !near(5119, &wide));
+        // To the left of the main one, and at 150%.
+        let left = monitor(-3440, 3440, 1440, 1.5);
+        assert!(near(-1720 + 420, &left) && !near(-1720 + 421, &left));
+        // The whole edge of a common display, wide or tall.
+        assert!(near(0, &monitor(0, 1920, 1080, 1.0)));
+        assert!(near(0, &monitor(0, 1080, 1920, 1.0)));
+    }
+
+    #[test]
     fn names_a_process_from_the_process_list() {
         let own = std::env::current_exe().unwrap();
         let expected = own.file_name().unwrap().to_string_lossy().to_string();
@@ -8372,6 +8269,77 @@ mod tests {
             1
         ));
         assert!(!is_web_app_shortcut(&programs.join("Discord.lnk"), 0));
+    }
+
+    #[test]
+    fn lists_steam_games_from_their_own_folder() {
+        let steam = std::env::temp_dir().join(format!("bloom-steam-{}", std::process::id()));
+        std::fs::create_dir_all(&steam).unwrap();
+        let shortcut = |name: &str, address: &str| {
+            let path = steam.join(name);
+            let contents = format!("[InternetShortcut]\r\nIconIndex=0\r\nURL={address}\r\n");
+            std::fs::write(&path, contents).unwrap();
+            is_web_app_shortcut(&path, 1)
+        };
+        assert!(shortcut("Portal 2.url", "steam://rungameid/620"));
+        assert!(!shortcut("Support.url", "https://help.steampowered.com/"));
+        assert!(!shortcut("Store.url", "steam://store/620"));
+        assert!(!shortcut("Portal 2.txt", "steam://rungameid/620"));
+        std::fs::remove_dir_all(&steam).unwrap();
+    }
+
+    #[test]
+    fn companions_are_told_by_what_they_open_in_any_language() {
+        use super::is_helper;
+        fn opens(name: &str, target: &str, args: &str) -> bool {
+            is_helper(name, Some((target, args)))
+        }
+        assert!(opens(
+            "Desinstalar GIMP",
+            r"C:\GIMP 2\uninst\unins000.exe",
+            ""
+        ));
+        assert!(opens(
+            "Entfernen",
+            r"C:\Windows\System32\msiexec.exe",
+            "/x {0A1B}"
+        ));
+        assert!(opens(
+            "Quitar",
+            r"C:\Windows\System32\MsiExec.exe",
+            "/X{0A1B}"
+        ));
+        assert!(opens(
+            "Ayuda",
+            r"C:\Windows\hh.exe",
+            r#""C:\App\ayuda.chm""#
+        ));
+        for file in [
+            "Guía.CHM",
+            "Licencia.txt",
+            "Novedades.html",
+            "a.rtf",
+            "b.pdf",
+            "c.url",
+        ] {
+            let path = format!(r"C:\Program Files\App\{file}");
+            assert!(opens("Algo", &path, ""), "{file}");
+        }
+        // By name when there is no other way, or when it says it all.
+        assert!(is_helper("App Setup", None) && is_helper("App Installer", None));
+        assert!(opens("Uninstall App", r"C:\App\remove.exe", ""));
+        // Programs of their own.
+        let installer = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe";
+        assert!(!opens("Visual Studio Installer", installer, ""));
+        assert!(is_launchable_entry("Visual Studio Installer", installer));
+        assert!(!is_launchable_entry("Licencia", r"{6D80}\App\license.txt"));
+        assert!(!opens("Bloc de notas", r"C:\Windows\notepad.exe", ""));
+        assert!(!opens(
+            "Orca",
+            r"C:\Windows\System32\msiexec.exe",
+            "/i {0A1B}"
+        ));
+        assert!(!opens("Unison", r"C:\Unison\unison.exe", ""));
     }
 
     #[test]
