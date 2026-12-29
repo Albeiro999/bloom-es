@@ -1,6 +1,7 @@
-/* The System panel: a small, quiet widget grid. No charts, no colour coding,
-   no list rows — just the numbers worth glancing at. Sits below the notch's
-   36px top strip like the other panels. */
+/* The System panel: a mosaic of what the PC is doing, each piece with the drawing
+   that suits it. Every color is a token of the theme (colorEngine.ts), so it reads
+   the same on light and dark glass. Sits below the notch's 36px top strip like the
+   other panels. */
 .sys-panel {
 	position: absolute;
 	top: 36px;
@@ -13,7 +14,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	color: var(--bloom-text, white);
+	color: var(--ink-primary);
 	border-radius: 0 0 18px 18px;
 	overflow: hidden;
 	font-size: 11px;
@@ -37,26 +38,32 @@
 	flex: 1;
 	min-height: 0;
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
+	grid-template-columns: repeat(12, minmax(0, 1fr));
 	grid-template-rows: 1.12fr 1fr;
 	gap: 6px;
 }
 
 .sys-tile {
+	--sys-tint: var(--accent);
+	--sys-tint-soft: var(--accent-soft);
 	min-width: 0;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	grid-column: span 3;
-	padding: 8px 10px 7px;
+	padding: 7px 9px 6px;
 	border-radius: 12px;
-	background: color-mix(in srgb, var(--bloom-text, white) 7%, transparent);
+	background: color-mix(in srgb, var(--ink-primary) 7%, transparent);
 	overflow: hidden;
 }
 
-.sys-tile--compact {
-	grid-column: span 2;
-	padding: 7px 9px 6px;
+.sys-tile[data-alert="warm"] {
+	--sys-tint: var(--state-warn);
+	--sys-tint-soft: var(--state-warn-soft);
+}
+
+.sys-tile[data-alert="hot"] {
+	--sys-tint: var(--state-danger);
+	--sys-tint-soft: var(--state-danger-soft);
 }
 
 .sys-tile-head {
@@ -64,11 +71,16 @@
 	align-items: center;
 	gap: 5px;
 	min-width: 0;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	color: var(--ink-secondary);
 }
 
 .sys-tile-icon {
 	flex: none;
+}
+
+/* The warning takes its place, so the name still fits. */
+.sys-tile[data-alert] .sys-tile-icon {
+	display: none;
 }
 
 .sys-tile-label {
@@ -79,29 +91,187 @@
 	text-overflow: ellipsis;
 }
 
+.sys-alert {
+	flex: none;
+	margin: -1px 0 -1px auto;
+	padding: 1px 5px;
+	border-radius: 999px;
+	background: var(--sys-tint-soft);
+	color: var(--sys-tint);
+	font-size: 9px;
+	font-weight: 600;
+}
+
 .sys-tile-value {
 	margin-top: auto;
 	padding-top: 3px;
-	font-size: 20px;
+	font-size: 15px;
 	font-weight: 600;
 	line-height: 1.1;
-	letter-spacing: -0.025em;
+	letter-spacing: -0.015em;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.sys-tile--compact .sys-tile-value {
-	font-size: 15px;
-	letter-spacing: -0.015em;
-}
-
 .sys-tile-detail {
+	min-height: 12px;
 	margin-top: 1px;
 	font-size: 10px;
-	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.6));
+	color: var(--ink-secondary);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* ─── The processor and the memory: a ring, and what goes with it ───────── */
+
+.sys-tile--cpu,
+.sys-tile--memory {
+	grid-column: span 6;
+	display: grid;
+	grid-template-columns: 54px minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	column-gap: 9px;
+}
+
+.sys-tile--memory .sys-tile-value {
+	font-size: 19px;
+	letter-spacing: -0.025em;
+}
+
+.sys-ring {
+	position: relative;
+	grid-area: 1 / 1 / -1;
+	align-self: center;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+
+.sys-ring > svg {
+	position: absolute;
+	inset: 0;
+	/* It starts at the top. */
+	transform: rotate(-90deg);
+}
+
+.sys-ring circle {
+	fill: none;
+	stroke-width: 4.5;
+}
+
+.sys-ring-track {
+	stroke: color-mix(in srgb, var(--ink-primary) 12%, transparent);
+}
+
+.sys-ring-level {
+	stroke: var(--sys-tint);
+	stroke-linecap: round;
+	transition:
+		stroke-dasharray 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		stroke 300ms ease;
+}
+
+/* ─── The last minute, as a line ────────────────────────────────────────── */
+
+.sys-spark {
+	display: block;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	overflow: visible;
+}
+
+.sys-tile--cpu .sys-spark {
+	padding: 4px 0 2px;
+	box-sizing: border-box;
+}
+
+.sys-spark-area {
+	fill: var(--sys-tint-soft);
+}
+
+.sys-spark-line {
+	fill: none;
+	stroke: var(--sys-tint);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.sys-spark-second .sys-spark-area {
+	fill: none;
+}
+
+.sys-spark-second .sys-spark-line {
+	stroke: var(--ink-muted);
+	stroke-width: 1;
+}
+
+/* ─── The smaller ones ──────────────────────────────────────────────────── */
+
+.sys-tile--network {
+	grid-column: span 5;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	column-gap: 10px;
+}
+
+.sys-tile--network > .sys-tile-head {
+	grid-column: 1 / -1;
+}
+
+.sys-tile--network > .sys-spark {
+	grid-area: 2 / 2 / -1;
+	padding: 7px 0 2px;
+	box-sizing: border-box;
+}
+
+.sys-tile--network > .sys-tile-value,
+.sys-tile--network > .sys-tile-detail {
+	grid-column: 1;
+	/* The line keeps its width while the numbers change. */
+	min-width: 76px;
+}
+
+.sys-tile--network > .sys-tile-value {
+	font-size: 13.5px;
+}
+
+.sys-tile--disk {
+	grid-column: span 4;
+}
+
+.sys-segments {
+	display: flex;
+	gap: 2px;
+	margin-top: 6px;
+}
+
+.sys-segments > i {
+	flex: 1;
+	height: 5px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--ink-primary) 12%, transparent);
+}
+
+.sys-segments > .is-lit {
+	background: var(--sys-tint);
+}
+
+.sys-tile--gpu {
+	grid-column: span 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sys-ring-level {
+		transition: none;
+	}
 }
