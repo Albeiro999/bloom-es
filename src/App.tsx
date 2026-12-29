@@ -7,20 +7,30 @@ import {
 	useCallback,
 	useMemo,
 	useRef,
+	useSyncExternalStore,
+	useContext,
+	createContext,
 	memo,
+	type ComponentProps,
 	type CSSProperties
 } from "react";
 import { listen } from "./tauriEvent";
 import { invoke } from "@tauri-apps/api/core";
+import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { batteryTooltip, type BatteryDetails } from "./batteryTooltip";
 import {
 	createRegionSender,
+	islandShift,
 	measureElements,
 	measureLayoutElements,
 	notchPillBox,
 	padRect,
+	roundedRows,
+	parseIslandOffset,
+	parseIslandPosition,
+	unionRect,
 	type RegionRect
 } from "./windowRegion";
 import "./App.css";
@@ -45,7 +55,7 @@ import {
 	MusicNoteIcon,
 	HeadphonesIcon
 } from "./icons";
-import { CompactMediaPlayer } from "./CompactMediaPlayer";
+import { CompactMediaPlayer, SkipButton, SleepRow, TimeLeft } from "./CompactMediaPlayer";
 import { loadedAhead } from "./loadedAhead";
 import { singleFlight } from "./singleFlight";
 import { useBatterySaver } from "./hooks/useBatterySaver";
@@ -79,7 +89,7 @@ import { useAgentAlerts } from "./hooks/useAgentAlerts";
 import { ambient } from "./ambientAudio";
 import { dayKey, readGarden, recordFlower } from "./focusGarden";
 import { motionReduced } from "./motion";
-import { NORMAL_PROFILE_ID, parseProfiles, profileChanges, TRIAL_PROFILE_ID } from "./profiles";
+import { NORMAL_PROFILE_ID, parseProfiles, TRIAL_PROFILE_ID } from "./profiles";
 import type { WifiSecurity } from "./qr";
 import { effectiveDockMode, NOTICES, noticeAllowed, peekAllowed, type NoticeId } from "./focusMode";
 import { DockMenu, type DockMenuItem } from "./components/DockMenu";
@@ -89,17 +99,54 @@ import { TransferProgress } from "./components/TransferProgress";
 import { applyTransfer, type Transfer, type TransferUpdate } from "./transfers";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { startDrag } from "@crabnebula/tauri-plugin-drag";
+import { dragOut } from "./components/ShelfDrag";
 import type { WidgetConfig } from "./components/StatusWidgetConfig";
 import { EdgeSurface } from "./components/EdgeSurface";
-import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
+import { CLOCK_FACE_KEY, CLOCK_FACE_WIDTH, parseClockFace } from "./components/ClockFace";
+import { MusicVisualizer, parseVisualizer, VISUALIZER_KEY } from "./components/MusicVisualizer";
+import { IslandName, NotchClock, useToday } from "./components/NotchClock";
 import {
-	packHistory,
-	pushEntry,
-	restoreEntries,
-	unpackHistory,
-	type ClipEntry
-} from "./clipboardHistory";
+	ElapsedTime,
+	TimerDigits,
+	TimerDisplay,
+	TimerEnd,
+	timerClock,
+	TimerShare,
+	timerShare,
+	useEachSecond,
+	useTimerSet,
+	voiceClock,
+	VoiceTime
+} from "./components/TimerDisplay";
+import { METRICS, pollMetrics, StatusMetricsWidget } from "./components/StatusMetricsWidget";
+import { ShelfTypeIcon } from "./components/ShelfTypeIcon";
+import { unpackHistory } from "./clipboardHistory";
+import {
+	pushImage,
+	pushText,
+	readClips,
+	restoreClips,
+	textsOf,
+	type RichClip
+} from "./components/ClipboardPanel.history";
+import {
+	DOTS,
+	heatAt,
+	ISLAND_HUD_EVENT,
+	ISLAND_HUD_MIXER_EVENT,
+	ISLAND_HUD_SHOWN_EVENT,
+	meterLevel,
+	type IslandHud
+} from "./hudLayout";
+import {
+	isLong,
+	oledPixelShift,
+	positionNow,
+	SKIP_BACK_MS,
+	SKIP_FORWARD_MS,
+	skipTarget,
+	sleepTimer
+} from "./mediaPro";
 import { deviceArtFor } from "./devices/deviceArtFor";
 import { deviceLookFor } from "./devices/deviceLooks";
 import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
@@ -122,10 +169,6 @@ import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
 import {
-	Cpu,
-	MemoryStick,
-	HardDrive,
-	ArrowUpDown,
 	BellRing,
 	Play,
 	Pause,
@@ -140,6 +183,8 @@ import {
 	Search,
 	Camera,
 	Mic,
+	MicOff,
+	Phone,
 	Moon,
 	ArrowBigUpDash,
 	BellOff,
@@ -147,6 +192,10 @@ import {
 	CircleDot,
 	Eye,
 	EyeOff,
+	SlidersHorizontal,
+	Sun,
+	Volume2,
+	VolumeX,
 	PanelTop,
 	Settings,
 	WifiOff,
@@ -223,6 +272,16 @@ const [FocusGarden, loadFocusGarden] = loadedAhead(
 const [GrowingFlower, loadGrowingFlower] = loadedAhead(
 	async () => (await import("./components/FocusGarden")).GrowingFlower
 );
+const [VoiceRecorder, loadVoiceRecorder] = loadedAhead(
+	async () => (await import("./components/VoiceRecorder")).VoiceRecorder
+);
+// These, for whoever presses their button.
+const [QuickLookModal] = loadedAhead(
+	async () => (await import("./components/QuickLookModal")).QuickLookModal
+);
+const [AnnotateCaptureModal] = loadedAhead(
+	async () => (await import("./components/AnnotateCaptureModal")).AnnotateCaptureModal
+);
 /** What comes out by itself. */
 const loadCards = () =>
 	Promise.all([loadCaptureCard(), loadDayCard(), loadDeviceArt(), loadDeviceArtDefs()]);
@@ -261,7 +320,8 @@ type NotchPanel =
 	| "clipboard"
 	| "mirror"
 	| "ambient"
-	| "prompter";
+	| "prompter"
+	| "voice";
 const NOTCH_PANELS: readonly NotchPanel[] = [
 	"calendar",
 	"command-center",
@@ -272,14 +332,17 @@ const NOTCH_PANELS: readonly NotchPanel[] = [
 	"clipboard",
 	"mirror",
 	"ambient",
-	"prompter"
+	"prompter",
+	"voice"
 ];
 const panelName = (id: NotchPanel) =>
-	t(
-		id === "mirror" || id === "ambient" || id === "prompter"
-			? `wire3c.island.tabs.${id}`
-			: `notch.tabs.${id}`
-	);
+	id === "voice"
+		? t("surfaces4c.voice.title")
+		: t(
+				id === "mirror" || id === "ambient" || id === "prompter"
+					? `wire3c.island.tabs.${id}`
+					: `notch.tabs.${id}`
+			);
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
 
@@ -288,6 +351,8 @@ const PANEL_WIDTH = 380;
 /** The lower corners of the open Island, and of the closed one. */
 const OPEN_RADIUS = 24;
 const CLOSED_RADIUS = 18;
+/** Of the curves beside it, where it meets the edge (EdgeSurface.css). */
+const FLARE = 13;
 const COMMAND_CENTER_HEIGHT = 288;
 /** The row with the name of every panel, at the foot of the open one. */
 const PANEL_TABS_HEIGHT = 30;
@@ -297,7 +362,7 @@ const WEATHER_HEIGHT = 274;
 const SEARCH_WIDTH = 520;
 const SEARCH_MIN_HEIGHT = 56;
 const REMINDER_CARD = { width: 360, height: 92 };
-const CAPTURE_CARD = { width: 380, height: 116 };
+const CAPTURE_CARD = { width: 424, height: 116 };
 const DAY_CARD = { width: 372, height: 88 };
 const DAY_REMINDERS_CARD = { width: 372, height: 108 };
 // How long a new screenshot stays in the pill, unless the pointer is on it.
@@ -313,6 +378,18 @@ const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
 const NOTES_HEIGHT = 190;
 const CLIPBOARD_HEIGHT = 220;
+const VOICE_HEIGHT = 190;
+/** The two that fill the whole Island. The window is 420 px high. */
+const LOOK_SIZE = { width: 640, height: 392 };
+const ANNOTATE_SIZE = { width: 700, height: 392 };
+const APP_NOTICE_CARD = { width: 360, height: 60 };
+const APP_NOTICE_MS = 6000;
+/** A level changed with the keys, for `island-unified`. */
+const HUD_MS = 1500;
+/** With nothing happening for this long, the closed Island is dimmed on an OLED screen. */
+const IDLE_MS = 60_000;
+/** The Island opened by a shake of the pointer waits this long for the files. */
+const SHAKE_PEEK_MS = 3000;
 // The expanded agent live activity grows by its fixed rows, not a panel size.
 const AGENT_SESSIONS_MIN_WIDTH = 400;
 const AGENT_SESSION_ROW_HEIGHT = 42;
@@ -343,7 +420,7 @@ const HIDDEN_UNTIL_KEY = "bloom-notch-hidden-until";
 const HIDE_MS = 60 * 60 * 1000;
 /** Travel, in px, before the wheel takes the volume: two fingers resting on a touchpad are not a wheel. */
 const WHEEL_START = 80;
-const NO_CLIPS: ClipEntry[] = [];
+const NO_CLIPS: RichClip[] = [];
 
 const saveSetting = (key: string, value: string) => {
 	localStorage.setItem(key, value);
@@ -570,17 +647,169 @@ function GreenDownArrowIcon() {
 	);
 }
 
-// Bars that follow the music. The levels go straight to the elements: at 30 a
-// second, React has no part in it.
-export const Visualizer = memo(function Visualizer({
-	isPlaying,
-	bars = 5,
-	height = 20
+/** What the rim tells: a part of it is lit in the accent. */
+type RimShare =
+	| { of: "timer"; total: number }
+	| { of: "media"; media: MediaInfo }
+	| { of: "fixed"; share: number }
+	| null;
+
+/** The glass of the Island. What the rim counts is only drawn again here. */
+function IslandSurface({
+	share,
+	...surface
+}: { share: RimShare } & Omit<ComponentProps<typeof EdgeSurface>, "edge" | "progress">) {
+	const media = share?.of === "media" ? share.media : null;
+	const total = share?.of === "timer" ? share.total : 0;
+	const left = useSyncExternalStore(timerClock.watch, () => (total ? timerClock.get() : 0));
+	useEachSecond(media?.is_playing ?? false);
+	const progress = !share
+		? null
+		: share.of === "fixed"
+			? share.share
+			: media
+				? positionNow(media) / media.duration_ms!
+				: timerShare(left, total);
+	return <EdgeSurface edge="top" progress={progress} {...surface} />;
+}
+
+/** The volume or the brightness in the pill, instead of the card at the side. */
+function HudRow({
+	hud: { hud, percent, muted, meter, from },
+	onMixer
 }: {
+	hud: IslandHud;
+	onMixer: () => void;
+}) {
+	const level = Math.round(muted ? 0 : percent);
+	const shown = meterLevel(meter, "row", level);
+	const Icon = hud === "brightness" ? Sun : level === 0 ? VolumeX : Volume2;
+	return (
+		<>
+			<Icon size={14} strokeWidth={2.2} aria-hidden="true" />
+			<span
+				className="island-hud-track"
+				data-meter={meter}
+				style={
+					{
+						"--pieces": meter === "dot-matrix" ? DOTS.row : 16,
+						"--level": `${shown}%`,
+						"--heat": meter === "thermal" ? heatAt(level) : undefined
+					} as CSSProperties
+				}
+			/>
+			<span className="island-hud-number" aria-hidden="true">
+				{level}
+			</span>
+			<span className="sr-only">
+				{muted ? t("island5c.hud.muted") : t(`island5c.hud.${hud}`, { percent: level })}
+			</span>
+			{hud === "volume" && (
+				<button
+					type="button"
+					aria-label={t("island5c.hud.mixer")}
+					title={t("island5c.hud.mixer")}
+					onClick={(e) => {
+						e.stopPropagation();
+						void emitTo(from, ISLAND_HUD_MIXER_EVENT).catch(console.error);
+						onMixer();
+					}}
+				>
+					<SlidersHorizontal size={13} strokeWidth={2.2} />
+				</button>
+			)}
+		</>
+	);
+}
+
+/** A notification of another program: gone with the card, it is not kept anywhere. */
+interface AppNotification {
+	id: number;
+	app_name: string;
+	aumid: string;
+	title: string;
+	body: string;
+}
+
+function AppNoticeCard({ notice, onClose }: { notice: AppNotification; onClose: () => void }) {
+	useTranslation();
+	const icon = useMediaSourceIcon(notice.aumid);
+	const app = { app: notice.app_name };
+	return (
+		<section className="app-notice" aria-label={t("island5c.appNotice.title", app)}>
+			<button
+				type="button"
+				className="app-notice-main"
+				title={t("island5c.appNotice.open", app)}
+				onClick={() => {
+					onClose();
+					if (notice.aumid)
+						invoke("open_app", { appName: `shell:AppsFolder\\${notice.aumid}` }).catch(
+							console.error
+						);
+				}}
+			>
+				{icon ? <img src={icon} alt="" draggable={false} /> : <BellRing size={18} />}
+				<span className="app-notice-text" role="status">
+					<strong>{notice.title || notice.app_name}</strong>
+					<span>{notice.body || notice.app_name}</span>
+				</span>
+			</button>
+			<button
+				type="button"
+				className="app-notice-close"
+				aria-label={t("island5c.appNotice.close")}
+				title={t("island5c.appNotice.close")}
+				onClick={onClose}
+			>
+				<X size={13} strokeWidth={2.4} />
+			</button>
+		</section>
+	);
+}
+
+/** Who has the microphone, as `call-status-changed` tells it. */
+interface CallStatus {
+	active: boolean;
+	app_name: string;
+	started_at_ms: number;
+	/** The PC's microphone, for every program. */
+	muted: boolean;
+}
+
+const BACKDROPS = ["acrylic", "mica", "mica-alt"] as const;
+
+interface VisualizerProps {
 	isPlaying: boolean;
 	bars?: number;
 	height?: number;
-}) {
+}
+
+/** The cover of what plays, for the visualizers that draw it. */
+const ArtworkContext = createContext<string | undefined>(undefined);
+
+/** What moves with the music: the one chosen in Settings, or the five bars. */
+export const Visualizer = memo(function Visualizer(props: VisualizerProps) {
+	const variant = useChoice(VISUALIZER_KEY, parseVisualizer);
+	const artwork = useContext(ArtworkContext);
+	if (!variant) return <VisualizerBars {...props} />;
+	return (
+		<MusicVisualizer
+			variant={variant}
+			isPlaying={props.isPlaying}
+			height={props.height}
+			artwork={artwork}
+		/>
+	);
+});
+
+// Bars that follow the music. The levels go straight to the elements: at 30 a
+// second, React has no part in it.
+const VisualizerBars = memo(function VisualizerBars({
+	isPlaying,
+	bars = 5,
+	height = 20
+}: VisualizerProps) {
 	const root = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -610,34 +839,6 @@ export const Visualizer = memo(function Visualizer({
 				<div key={i} className="bar-horizontal" />
 			))}
 		</div>
-	);
-});
-
-// Odometer-style digit for the timer clock. When the value changes the old
-// digit rolls up and out while the new one rolls in from below with a slight
-// 3D tilt — no card chrome, just the numerals.
-const RollDigit = memo(function RollDigit({
-	value,
-	compact = false
-}: {
-	value: string;
-	compact?: boolean;
-}) {
-	return (
-		<span className={`roll-digit ${compact ? "compact" : ""}`}>
-			<AnimatePresence initial={false}>
-				<m.span
-					key={value}
-					className="roll-num"
-					initial={{ y: "72%", rotateX: -50, opacity: 0 }}
-					animate={{ y: "0%", rotateX: 0, opacity: 1 }}
-					exit={{ y: "-72%", rotateX: 50, opacity: 0 }}
-					transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-				>
-					{value}
-				</m.span>
-			</AnimatePresence>
-		</span>
 	);
 });
 
@@ -713,6 +914,9 @@ type BloomMode =
 	| "mirror"
 	| "ambient"
 	| "prompter"
+	| "voice"
+	| "look"
+	| "annotate"
 	| "qr"
 	| "search"
 	| "device";
@@ -746,21 +950,6 @@ const savedSetting = (key: string): string | null => {
 	return value == null ? null : String(value);
 };
 const savedProfiles = () => parseProfiles(savedSetting("bloom-profiles"));
-
-/** Back to the profile that was in effect, as profiles.rs does it. */
-async function returnToProfile(id: string) {
-	const profiles = savedProfiles();
-	const profile = profiles.find((each) => each.id === id);
-	if (!profile) return;
-	const changes = Object.entries(profileChanges(profiles, profile, savedSetting));
-	const kept = changes.filter((change): change is [string, string] => change[1] !== null);
-	await saveSettings(Object.fromEntries(kept));
-	for (const [key, value] of changes)
-		if (value === null) await invoke("save_setting", { key, value });
-	// shortcut: a profile saved with the default pins keeps the current ones, needs a command in profiles.rs
-	if (profile.pinned_apps) await invoke("save_pinned_apps", { apps: profile.pinned_apps });
-	await invoke("save_setting", { key: ACTIVE_PROFILE_KEY, value: id });
-}
 
 const SHELF_IMAGE = /\.(?:png|jpe?g|webp)$/i;
 
@@ -950,6 +1139,24 @@ function useRegionGatedReveal(
 	return visible && armed;
 }
 
+/** A setting that is not on or off, kept in step with the Settings window. `parse` gives
+ * the default to what is missing or is not valid. */
+function useChoice<T extends string | number | null>(key: string, parse: (raw: unknown) => T): T {
+	const [value, setValue] = useState(() => parse(localStorage.getItem(key)));
+	useSettingsSync({
+		[key]: { set: (raw: unknown) => setValue(parse(raw)), defaultValue: null, raw: true }
+	});
+	return value;
+}
+
+/** What an Island that floats leaves above it (`FLOATING_MARGIN` in geometry.rs). */
+const FLOATING_GAP = 8;
+/** What there has to be beside the pill: its flares and its shadow. */
+const BESIDE = 24;
+/** And with the bubbles of the shelf and of the agents, or with the one of the music. */
+const BUBBLES_LEFT = 128;
+const BUBBLE_RIGHT = 66;
+
 function App() {
 	useTranslation();
 	const monitorContext = useWindowMonitorContext();
@@ -958,15 +1165,11 @@ function App() {
 	const [mediaAllDisplays, setMediaAllDisplays] = useState(
 		() => localStorage.getItem(NOTCH_MEDIA_ALL_DISPLAYS_KEY) !== "false"
 	);
-	const mediaAllowedHere = mediaAllDisplays || isPrimaryNotch;
-	const mediaAllowedRef = useRef(mediaAllowedHere);
-	mediaAllowedRef.current = mediaAllowedHere;
 
 	useEffect(() => {
 		return initTheme();
 	}, []);
 
-	const [time, setTime] = useState("");
 	const [isHovered, setIsHovered] = useState(false);
 	// Expanded into a panel by a click. Hover alone only peeks.
 	const [isOpen, setIsOpen] = useState(false);
@@ -979,6 +1182,25 @@ function App() {
 	const [timeFormat24h, setTimeFormat24h] = useState(
 		() => localStorage.getItem("bloom-time-format-24h") === "true"
 	);
+
+	// The theme in the light of the hour and of the weather (off by default).
+	const circadian = useFlag("bloom-circadian-enabled");
+	const weatherTinted = useFlag("bloom-weather-tint-enabled");
+	useEffect(() => {
+		if (!circadian && !weatherTinted) return;
+		let stop: (() => void) | undefined;
+		let wanted = true;
+		import("./circadian").then(
+			({ followTheSun }) => {
+				if (wanted) stop = followTheSun({ sun: circadian, weather: weatherTinted });
+			},
+			(error) => console.error("Could not follow the sun:", error)
+		);
+		return () => {
+			wanted = false;
+			stop?.();
+		};
+	}, [circadian, weatherTinted]);
 
 	const [batteryLevel, setBatteryLevel] = useState(100);
 	const [isCharging, setIsCharging] = useState(false);
@@ -1011,8 +1233,22 @@ function App() {
 	const [focusMode, setFocusMode] = useState(
 		() => localStorage.getItem("bloom-focus-mode") === "true"
 	);
-	const focusModeRef = useRef(focusMode);
-	focusModeRef.current = focusMode;
+	// Turned off, it says nothing either. It still comes out for the search, a reminder,
+	// the timer or the keyboard (Win+B), and leaves as one that hides by itself.
+	const [notchMode, setNotchMode] = useState(() => {
+		const raw = localStorage.getItem("bloom-notch-mode") || "fixed";
+		if (raw === "auto-hide") return "smart";
+		return raw;
+	});
+	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
+		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
+	);
+	const turnedOff = notchMode === "off" && !monitorModeOverride(notchMonitorModes, monitorId);
+	const turnedOffRef = useRef(turnedOff);
+	turnedOffRef.current = turnedOff;
+	const quiet = focusMode || turnedOff;
+	const focusModeRef = useRef(quiet);
+	focusModeRef.current = quiet;
 	const [showFocusPulse, setShowFocusPulse] = useState(false);
 	const focusWasOn = useRef<boolean | null>(null);
 	const [transfersEnabled, setTransfersEnabled] = useState(
@@ -1025,14 +1261,6 @@ function App() {
 		eventPeekTimeoutRef.current = setTimeout(() => setEventPeek(false), duration);
 	}, []);
 
-	const [notchMode, setNotchMode] = useState(() => {
-		const raw = localStorage.getItem("bloom-notch-mode") || "fixed";
-		if (raw === "auto-hide") return "smart";
-		return raw;
-	});
-	const [notchMonitorModes, setNotchMonitorModes] = useState<MonitorModeOverrides>(() =>
-		parseMonitorModes(localStorage.getItem(NOTCH_MONITOR_MODES_KEY))
-	);
 	// Its menu can put it away for an hour: until then it is as hidden as it can be.
 	const [hiddenUntil, setHiddenUntil] = useState(
 		() => Number(localStorage.getItem(HIDDEN_UNTIL_KEY)) || 0
@@ -1045,9 +1273,8 @@ function App() {
 		const timer = setTimeout(() => setPutAway(false), Math.min(left, HIDE_MS));
 		return () => clearTimeout(timer);
 	}, [hiddenUntil]);
-	const effectiveNotchMode = putAway
-		? "peek"
-		: resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
+	const effectiveNotchMode =
+		putAway || turnedOff ? "peek" : resolveBehaviorMode(notchMode, notchMonitorModes, monitorId);
 
 	useEffect(() => {
 		if (isReady && prevChargingRef.current !== null && prevChargingRef.current !== isCharging) {
@@ -1102,7 +1329,7 @@ function App() {
 	useEffect(() => {
 		if (!isReady) return;
 		if (focusWasOn.current !== null && focusWasOn.current !== focusMode)
-			setShowFocusPulse(focusMode);
+			setShowFocusPulse(focusMode && !turnedOffRef.current);
 		focusWasOn.current = focusMode;
 	}, [focusMode, isReady]);
 	useEffect(() => {
@@ -1125,41 +1352,36 @@ function App() {
 	const [albumArtUrl, setAlbumArtUrl] = useState<string | null>(null);
 	const [albumArtKey, setAlbumArtKey] = useState(0);
 	const latestMediaRef = useRef<MediaInfo>(NO_MEDIA_INFO);
+	const mediaAllowedHere = (mediaAllDisplays || isPrimaryNotch) && !turnedOff;
+	const mediaAllowedRef = useRef(mediaAllowedHere);
+	mediaAllowedRef.current = mediaAllowedHere;
 	const sourceAppIcon = useMediaSourceIcon(mediaInfo.source_app);
+	// What is on screen, to tell what a new report changes.
+	const mediaRef = useRef(mediaInfo);
 	const applyMediaInfo = useCallback((info: MediaInfo) => {
+		const prev = mediaRef.current;
+		const art = info.artwork?.[0] ?? null;
+		const artChanged = art !== (prev.artwork?.[0] ?? null);
 		setIsPlaying(info.is_playing);
-		setMediaInfo((prev) => {
-			const prevArt = prev.artwork?.[0];
-			const nextArt = info.artwork?.[0];
-			const artChanged = prevArt !== nextArt;
-			if (
-				prev.title === info.title &&
-				prev.artist === info.artist &&
-				prev.is_playing === info.is_playing &&
-				prev.has_media === info.has_media &&
-				prev.source_app === info.source_app &&
-				prev.player === info.player &&
-				prev.players?.join() === info.players?.join() &&
-				!artChanged &&
-				prev.position_ms === info.position_ms &&
-				(!info.is_playing || prev.position_updated_at === info.position_updated_at) &&
-				prev.duration_ms === info.duration_ms
-			) {
-				return prev;
-			}
-			if (nextArt) {
-				setAlbumArtUrl((prevUrl) => {
-					if (prevUrl !== nextArt) {
-						setAlbumArtKey((k) => k + 1);
-						return nextArt;
-					}
-					return prevUrl;
-				});
-			} else {
-				setAlbumArtUrl(null);
-			}
-			return info;
-		});
+		if (
+			prev.title === info.title &&
+			prev.artist === info.artist &&
+			prev.is_playing === info.is_playing &&
+			prev.has_media === info.has_media &&
+			prev.source_app === info.source_app &&
+			prev.player === info.player &&
+			prev.players?.join() === info.players?.join() &&
+			!artChanged &&
+			prev.position_ms === info.position_ms &&
+			(!info.is_playing || prev.position_updated_at === info.position_updated_at) &&
+			prev.duration_ms === info.duration_ms
+		)
+			return;
+		mediaRef.current = info;
+		setMediaInfo(info);
+		if (!artChanged) return;
+		setAlbumArtUrl(art);
+		if (art) setAlbumArtKey((key) => key + 1);
 	}, []);
 
 	// Per-display media: when `bloom-notch-media-all-displays` is off, only
@@ -1192,12 +1414,6 @@ function App() {
 		return new Date(now.getFullYear(), now.getMonth(), 1);
 	});
 
-	// System metrics for status widgets
-	const [cpuUsage, setCpuUsage] = useState(0);
-	const [ramUsage, setRamUsage] = useState(0);
-	const [diskSpace, setDiskSpace] = useState(0);
-	const [netUpSpeed, setNetUpSpeed] = useState(0);
-	const [netDownSpeed, setNetDownSpeed] = useState(0);
 	const [statusWidgets, setStatusWidgets] = useState<WidgetConfig>({
 		left: ["weather"],
 		right: ["battery"]
@@ -1287,7 +1503,7 @@ function App() {
 		[]
 	);
 	const announcementShownRef = useRef<string | null>(null);
-	const announcementOpen = !!announcement && !announcementDismissed && !focusMode;
+	const announcementOpen = !!announcement && !announcementDismissed && !quiet;
 	const announcementOpenRef = useRef(false);
 	announcementOpenRef.current = announcementOpen;
 
@@ -1312,7 +1528,7 @@ function App() {
 			deviceAlertOnScreen ||
 			cardOnScreen ||
 			bloomMode === "shelf",
-		focusMode,
+		quiet,
 		agentSessionsExpanded
 	);
 	const agentAlert = agentAlerts.active;
@@ -1374,10 +1590,12 @@ function App() {
 	const musicBubbleRef = useRef<HTMLButtonElement>(null);
 	const shelfBubbleRef = useRef<HTMLButtonElement>(null);
 	const agentBubbleRef = useRef<HTMLButtonElement>(null);
-	const reportNotchRect = useRef<() => void>(() => {});
+	const reportNotchRect = useRef<(moving?: boolean) => void>(() => {});
 	// The pill's target box in window CSS px, and the sender that applies the
 	// notch window's region (holding earlier regions while it shrinks).
 	const pillTargetRef = useRef<RegionRect | null>(null);
+	/** The pill itself, corners and all, without its shadow. */
+	const pillRowsRef = useRef<(() => RegionRect[]) | null>(null);
 	// Each region sent gets a sequence number; floating bubbles hold their
 	// entrance until the region sent after they mounted has been applied.
 	const sentRegionSeq = useRef(0);
@@ -1397,6 +1615,18 @@ function App() {
 	// floating parts drawn around it, and sends it if it changed. Reads only
 	// refs and the DOM, so it is safe to call from any callback.
 	const updateNotchRegion = () => {
+		if (hasBackdrop.current && pillRowsRef.current) {
+			const beside = measureLayoutElements([[".activity-bubble", 0]]).concat(
+				measureElements([[".status-tooltip", 0]])
+			);
+			if (menuRect.current) beside.push(menuRect.current);
+			sendNotchRegion([
+				...pillRowsRef.current(),
+				...beside.flatMap((rect) => roundedRows(rect, 12 * scale, "round")),
+				...measureElements([[".screen-corner", 0]])
+			]);
+			return;
+		}
 		const wanted: RegionRect[] = [];
 		if (pillTargetRef.current) wanted.push(pillTargetRef.current);
 		// Each floating part, padded to cover what it paints outside its box: a
@@ -1435,12 +1665,48 @@ function App() {
 	menuRef.current = menu;
 	const menuRect = useRef<RegionRect | null>(null);
 
+	// Where it is and whether it hangs from the edge or floats under it.
+	const islandPosition = useChoice("bloom-notch-position", parseIslandPosition);
+	const islandOffset = useChoice("bloom-notch-offset-x", parseIslandOffset);
+	const floats =
+		useChoice("bloom-notch-shape", (raw) => (raw === "pill" ? "pill" : "notch")) === "pill";
+	const restingY = floats ? FLOATING_GAP : 0;
+	const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+
+	// Windows' own glass behind it. It is not kept by the backend, and it answers whether
+	// there is any: then it fills the region, which has to be as round as the Island.
+	const backdrop = useChoice(
+		"bloom-backdrop-mode",
+		(raw) => BACKDROPS.find((mode) => mode === raw) ?? null
+	);
+	const hasBackdrop = useRef(false);
+	useEffect(() => {
+		if (!windowLabel || !isNotch || !backdrop) return;
+		let active = true;
+		const put = (mode: string) =>
+			invoke<boolean>("apply_window_backdrop", { label: windowLabel, mode }).catch((error) => {
+				console.error("Putting the backdrop failed:", error);
+				return false;
+			});
+		void put(backdrop).then((on) => {
+			if (!active) return;
+			hasBackdrop.current = on;
+			reportNotchRect.current();
+		});
+		return () => {
+			active = false;
+			hasBackdrop.current = false;
+			reportNotchRect.current();
+			void put("none");
+		};
+	}, [windowLabel, isNotch, backdrop]);
+
 	const isAnyInteraction =
 		isHovered || isNotchHovered || isEdgeHovered || keyboardIn || menu !== null;
 	const onboardingReveal = useOnboardingReveal("island");
 	const isHidden =
 		!onboardingReveal &&
-		!startupAnimating &&
+		(!startupAnimating || turnedOff) &&
 		!agentAlert &&
 		!agentAlertOnScreen &&
 		!deviceAlertOnScreen &&
@@ -1480,48 +1746,51 @@ function App() {
 		}
 	}, [isVisible, isHidden, isNotch]);
 
+	// Where the Island takes the pointer: the box it has, and while it moves the one that
+	// holds that and the one it goes to. Once at the start and once at the end: following
+	// it frame by frame was a message to the backend each time.
+	const sentRect = useRef("");
 	useEffect(() => {
-		const updateRect = () => {
-			if (bloomRef.current && isNotch) {
-				// Activity bubbles sit beside the pill and must stay clickable too.
-				const rects = [
-					bloomRef.current,
-					musicBubbleRef.current,
-					shelfBubbleRef.current,
-					agentBubbleRef.current
-				]
-					.filter((el): el is NonNullable<typeof el> => el !== null)
-					.map((el) => el.getBoundingClientRect());
-				if (menuRect.current) rects.push(DOMRect.fromRect(menuRect.current));
-				const left = Math.min(...rects.map((r) => r.left));
-				const top = Math.min(...rects.map((r) => r.top));
-				const right = Math.max(...rects.map((r) => r.right));
-				const bottom = Math.max(...rects.map((r) => r.bottom));
-				invoke("update_notch_rect", {
-					rect: {
-						x: Math.round(left),
-						y: Math.round(top),
-						width: Math.round(right - left),
-						height: Math.round(bottom - top)
-					},
-					scale: window.devicePixelRatio
-				}).catch(() => {});
-				// Bubbles finishing their entrance land here too.
-				updateNotchRegion();
+		const report = (moving = false) => {
+			if (!bloomRef.current || !isNotch) return;
+			// Activity bubbles sit beside the pill and must stay clickable too.
+			const rects: RegionRect[] = [
+				bloomRef.current,
+				musicBubbleRef.current,
+				shelfBubbleRef.current,
+				agentBubbleRef.current
+			]
+				.filter((el): el is NonNullable<typeof el> => el !== null)
+				.map((el) => el.getBoundingClientRect());
+			if (menuRect.current) rects.push(menuRect.current);
+			if (moving && pillTargetRef.current) rects.push(pillTargetRef.current);
+			const { x, y, width, height } = unionRect(rects);
+			const rect = {
+				x: Math.round(x),
+				y: Math.round(y),
+				width: Math.round(width),
+				height: Math.round(height)
+			};
+			const key = `${Object.values(rect)}@${window.devicePixelRatio}`;
+			if (key !== sentRect.current) {
+				sentRect.current = key;
+				invoke("update_notch_rect", { rect, scale: window.devicePixelRatio }).catch(() => {});
 			}
+			// Bubbles finishing their entrance land here too.
+			updateNotchRegion();
 		};
-		reportNotchRect.current = updateRect;
+		reportNotchRect.current = report;
 
-		updateRect();
-		window.addEventListener("resize", updateRect);
-		const observer = new ResizeObserver(updateRect);
-		if (bloomRef.current) observer.observe(bloomRef.current);
-
-		return () => {
-			window.removeEventListener("resize", updateRect);
-			observer.disconnect();
+		// Another monitor or scale: the backend may have let go of the last one.
+		sentRect.current = "";
+		report(true);
+		const onResize = () => {
+			setWindowWidth(window.innerWidth);
+			report();
 		};
-	}, [isExpanded, isHidden, windowLabel, scale, monitorId]);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, [isNotch, scale, monitorId]);
 
 	useEffect(() => {
 		if (!windowLabel) return;
@@ -1666,13 +1935,23 @@ function App() {
 	const ambientEnabled = useFlag("bloom-notch-ambient-enabled");
 	const prompterEnabled = useFlag("bloom-notch-prompter-enabled");
 	const gardenEnabled = useFlag("bloom-notch-garden-enabled");
+	const voiceEnabled = useFlag("bloom-notch-voice-enabled");
+	const clockFace = useChoice(CLOCK_FACE_KEY, parseClockFace);
 	useEffect(() => {
 		if (!isAnyInteraction) return;
 		if (mirrorEnabled) void loadMirrorNotch();
 		if (ambientEnabled) void loadAmbientSound();
 		if (prompterEnabled) void loadTeleprompter();
 		if (gardenEnabled) void Promise.all([loadFocusGarden(), loadGrowingFlower()]);
-	}, [isAnyInteraction, mirrorEnabled, ambientEnabled, prompterEnabled, gardenEnabled]);
+		if (voiceEnabled) void loadVoiceRecorder();
+	}, [
+		isAnyInteraction,
+		mirrorEnabled,
+		ambientEnabled,
+		prompterEnabled,
+		gardenEnabled,
+		voiceEnabled
+	]);
 	const captureHidden = useFlag("bloom-hide-from-capture");
 	const swipeMedia = useFlag("bloom-notch-swipe-media");
 	const shelfActionsEnabled = useFlag("bloom-shelf-actions");
@@ -1694,7 +1973,9 @@ function App() {
 	const remindersEnabled = useFlag("bloom-reminders-enabled");
 	const greetingEnabled = useFlag("bloom-day-greeting");
 	const privacyEnabled = useFlag("bloom-privacy-indicator");
-	const connectedDevices = useConnectedDevices(isNotch && settingsDevicesPanelEnabled);
+	const connectedDevices = useConnectedDevices(
+		isNotch && settingsDevicesPanelEnabled && !turnedOff
+	);
 	const [settingsTimerSoundEnabled, setSettingsTimerSoundEnabled] = useState(
 		() => localStorage.getItem("bloom-timer-sound-enabled") !== "false"
 	);
@@ -2226,7 +2507,7 @@ function App() {
 	// while the panel is closed; it stays in memory unless bloom-clipboard-persist
 	// is on, which keeps it in a file only this Windows user can read. Nothing is
 	// collected while the panel is off.
-	const [clipboardItems, setClipboardItems] = useState<ClipEntry[]>(NO_CLIPS);
+	const [clipboardItems, setClipboardItems] = useState<RichClip[]>(NO_CLIPS);
 	/** The file was read: before that, saving would write over it. */
 	const [clipboardRead, setClipboardRead] = useState(false);
 	useEffect(() => {
@@ -2239,25 +2520,26 @@ function App() {
 				localStorage.getItem("bloom-clipboard-persist") === "true" &&
 				localStorage.getItem("bloom-notch-clipboard-enabled") === "true";
 			const saved = kept
-				? await invoke<string[] | null>("load_clipboard_history").catch((error) => {
+				? await invoke("load_clipboard_rich_history").catch((error) => {
 						// Of another user or broken: it cannot be read again either.
 						console.error("Could not read the clipboard history:", error);
 						return null;
 					})
 				: null;
-			const entries = kept ? unpackHistory(saved ?? [], old) : NO_CLIPS;
+			let entries = kept ? readClips(saved) : NO_CLIPS;
+			if (kept && !entries.length && old !== null)
+				entries = unpackHistory([], old).map((entry) => ({ ...entry, pinned: false }));
 			// An older Bloom left it unencrypted. It goes once it is safe in the file.
 			if (windowLabel === "main") {
 				if (old !== null) {
-					if (entries.length)
-						await invoke("save_clipboard_history", { items: packHistory(entries) });
+					if (entries.length) await invoke("save_clipboard_rich_history", { items: entries });
 					localStorage.removeItem(key);
 				}
 				if (getBootSettings()?.[key] != null) await invoke("save_setting", { key, value: null });
 			}
 			if (!active) return;
 			// What was copied meanwhile stays on top.
-			setClipboardItems((now) => restoreEntries(now, entries));
+			setClipboardItems((now) => restoreClips(now, entries));
 			setClipboardRead(true);
 		})().catch((error) => console.error("Could not move the clipboard history:", error));
 		return () => {
@@ -2270,22 +2552,37 @@ function App() {
 		if (!isNotch) return;
 		const unlisten = listen<{ text: string }>("clipboard-changed", ({ payload }) => {
 			if (!clipboardEnabledRef.current) return;
-			setClipboardItems((prev) => pushEntry(prev, payload.text));
+			setClipboardItems((prev) => pushText(prev, payload.text));
+		});
+		// Only with `bloom-clipboard-images`, and only to the main Island.
+		const unlistenImage = listen<Capture>("clipboard-image-changed", ({ payload }) => {
+			if (!clipboardEnabledRef.current) return;
+			setClipboardItems((prev) => pushImage(prev, payload));
 		});
 		return () => {
 			unlisten.then((f) => f());
+			unlistenImage.then((f) => f());
 		};
 	}, [isNotch]);
 	useEffect(() => {
 		if (!settingsClipboardPanelEnabled) setClipboardItems(NO_CLIPS);
 	}, [settingsClipboardPanelEnabled]);
-	// An empty one leaves no file.
+	// No longer kept: the pictures are files, and they go with the history.
+	useEffect(() => {
+		if (!clipboardPersist)
+			setClipboardItems((prev) =>
+				prev.some(({ image }) => image) ? prev.filter(({ image }) => !image) : prev
+			);
+	}, [clipboardPersist]);
+	// An empty one leaves no file, nor any picture: it is saved empty even when the history
+	// is not kept, once there are no pictures left in it.
 	const clipboardKept =
 		clipboardPersist && settingsClipboardPanelEnabled ? clipboardItems : NO_CLIPS;
+	const picturesInUse = !clipboardKept.length && clipboardItems.some(({ image }) => image);
 	useEffect(() => {
-		if (windowLabel !== "main" || !clipboardRead) return;
-		invoke("save_clipboard_history", { items: packHistory(clipboardKept) }).catch(console.error);
-	}, [windowLabel, clipboardRead, clipboardKept]);
+		if (windowLabel !== "main" || !clipboardRead || picturesInUse) return;
+		invoke("save_clipboard_rich_history", { items: clipboardKept }).catch(console.error);
+	}, [windowLabel, clipboardRead, clipboardKept, picturesInUse]);
 	const pasteClipboardEntry = (text: string) => {
 		foldNotch();
 		invoke("paste_text", { text }).catch(console.error);
@@ -2387,9 +2684,9 @@ function App() {
 		if (e.button !== 0) return;
 		// Text items have no native drag-out; a click copies them.
 		if (item.type !== "file" || !item.path) return;
-		// The remove button must keep receiving its own click; capturing the
+		// Its buttons must keep receiving their own click; capturing the
 		// pointer on the tile would retarget it.
-		if ((e.target as HTMLElement).closest(".shelf-tile-remove")) return;
+		if ((e.target as HTMLElement).closest("button")) return;
 		e.stopPropagation();
 		e.currentTarget.setPointerCapture(e.pointerId);
 		shelfPointerRef.current = { id: item.id, x: e.clientX, y: e.clientY, dragging: false };
@@ -2408,7 +2705,7 @@ function App() {
 		clearShelfCollapse();
 		shelfSelfDragRef.current = true;
 		const dragStartedAt = Date.now();
-		startDrag({ item: [path], icon })
+		dragOut(path, icon)
 			.catch((err) => console.error("[shelf] drag out failed:", path, err))
 			.finally(() => {
 				shelfSelfDragRef.current = false;
@@ -2569,6 +2866,8 @@ function App() {
 			shelfCollapseTimer.current = null;
 			if (bloomModeRef.current !== "shelf") return;
 			setIsOpen(false);
+			// The pointer is not over it, or it would have called this off.
+			setIsHovered(false);
 			setBloomMode(restingModeRef.current);
 		}, delay);
 	};
@@ -2775,6 +3074,11 @@ function App() {
 	const shelfPrevModeRef = useRef<BloomMode>("status");
 	const shelfPrevOpenRef = useRef(false);
 	const shelfDragActiveRef = useRef(false);
+	/** It came out by itself and nobody has touched it yet. */
+	const shelfPeekRef = useRef(false);
+	useEffect(() => {
+		if (bloomMode !== "shelf") shelfPeekRef.current = false;
+	}, [bloomMode]);
 	useEffect(() => {
 		let unlisteners: (() => void)[] = [];
 		let cancelled = false;
@@ -2785,8 +3089,10 @@ function App() {
 			if (shelfSelfDragRef.current) return;
 			console.info("[shelf] drag-enter:", event.payload.paths ?? event.payload.text);
 			setIsDragHovering(true);
+			// It may have come out by itself (`shelf-shake-peek`) for these files.
+			clearShelfCollapse();
 			const prev = bloomModeRef.current;
-			if (prev === "announcement" || prev === "shelf") return;
+			if (prev === "announcement" || prev === "annotate" || prev === "shelf") return;
 			shelfPrevModeRef.current = prev;
 			shelfPrevOpenRef.current = isOpenRef.current;
 			shelfDragActiveRef.current = true;
@@ -2801,7 +3107,7 @@ function App() {
 					setIsOpen(shelfPrevOpenRef.current);
 					setBloomMode(shelfPrevModeRef.current);
 				}
-			}
+			} else if (shelfPeekRef.current) collapseShelfSoon();
 		};
 		const drop = (event: { payload: { paths?: string[]; text?: string } }) => {
 			setIsDragHovering(false);
@@ -2813,17 +3119,29 @@ function App() {
 			if (paths.length === 0 && !text) return;
 			if (paths.length > 0) addShelfItems(paths);
 			if (text) addShelfText(text);
-			if (bloomModeRef.current !== "announcement") {
+			if (bloomModeRef.current !== "announcement" && bloomModeRef.current !== "annotate") {
 				setIsOpen(true);
 				setBloomMode("shelf");
 			}
 			collapseShelfSoon();
 		};
+		/** The pointer was shaken with something held: the shelf looks out and leaves. */
+		const peek = () => {
+			const mode = bloomModeRef.current;
+			if (isOpenRef.current || turnedOffRef.current || cardOpenRef.current) return;
+			if (mode !== "status" && mode !== "music") return;
+			shelfPeekRef.current = true;
+			setIsHovered(true);
+			setIsOpen(true);
+			setBloomMode("shelf");
+			collapseShelfSoon(SHAKE_PEEK_MS);
+		};
 
 		Promise.all([
 			listen<{ paths?: string[]; text?: string }>("shelf-drag-enter", enter),
 			listen("shelf-drag-leave", leave),
-			listen<{ paths?: string[]; text?: string }>("shelf-drag-drop", drop)
+			listen<{ paths?: string[]; text?: string }>("shelf-drag-drop", drop),
+			listen("shelf-shake-peek", peek)
 		])
 			.then((fns) => {
 				if (cancelled) {
@@ -2846,12 +3164,12 @@ function App() {
 	useEffect(() => {
 		if (!announcement || announcementDismissed) return;
 		// Focus mode keeps it pending: it shows once the mode is turned off.
-		if (focusMode) return;
+		if (quiet) return;
 		if (announcementShownRef.current === announcement.id) return;
 		announcementShownRef.current = announcement.id;
 		setBloomMode("announcement");
 		if (effectiveNotchMode === "peek") triggerEventPeek(6000);
-	}, [announcement, announcementDismissed, focusMode, effectiveNotchMode, triggerEventPeek]);
+	}, [announcement, announcementDismissed, quiet, effectiveNotchMode, triggerEventPeek]);
 
 	// Leave the announcement view once it is dismissed (or gone).
 	useEffect(() => {
@@ -2886,6 +3204,8 @@ function App() {
 		const target = e.target as HTMLElement;
 		if (
 			bloomMode === "search" ||
+			bloomMode === "look" ||
+			bloomMode === "annotate" ||
 			cardOnScreen ||
 			target.closest(".calendar-container") ||
 			target.closest(".timer-column") ||
@@ -2924,6 +3244,7 @@ function App() {
 		if (panel === "mirror") return mirrorEnabled;
 		if (panel === "ambient") return ambientEnabled;
 		if (panel === "prompter") return prompterEnabled;
+		if (panel === "voice") return voiceEnabled;
 		return settingsDevicesPanelEnabled;
 	}
 
@@ -2963,7 +3284,7 @@ function App() {
 	};
 
 	// Timer state
-	const [timerSeconds, setTimerSeconds] = useState(0);
+	const timerSet = useTimerSet();
 	const [isTimerRunning, setIsTimerRunning] = useState(false);
 	const [isTimerFinished, setIsTimerFinished] = useState(false);
 	const [isEditingTimer, setIsEditingTimer] = useState(false);
@@ -2976,14 +3297,7 @@ function App() {
 	});
 	const timerInputRef = useRef<HTMLInputElement>(null);
 	const timerEditActiveRef = useRef(false);
-	const timerIntervalRef = useRef<any>(null);
 	const prevTimerFinishedRef = useRef(false);
-
-	const formatTimerTime = (totalSeconds: number) => {
-		const mins = Math.floor(Math.abs(totalSeconds) / 60);
-		const secs = Math.abs(totalSeconds) % 60;
-		return `${mins}:${secs.toString().padStart(2, "0")}`;
-	};
 
 	const startTimer = (seconds: number) => {
 		// Unlock audio here (user gesture) so the completion chime can play later.
@@ -2991,7 +3305,7 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		setPomodoro(null);
-		setTimerSeconds(seconds);
+		timerClock.set(seconds);
 		setLastDurationSeconds(seconds);
 		localStorage.setItem("bloom-timer-last-duration", String(seconds));
 		setIsTimerRunning(true);
@@ -3004,7 +3318,7 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		setPomodoro({ phase: "work", round: 1 });
-		setTimerSeconds(PHASE_SECONDS.work);
+		timerClock.set(PHASE_SECONDS.work);
 		setIsTimerRunning(true);
 		setIsTimerFinished(false);
 	};
@@ -3014,7 +3328,7 @@ function App() {
 		setIsEditingTimer(false);
 		setPomodoro(null);
 		setIsTimerRunning(false);
-		setTimerSeconds(0);
+		timerClock.set(0);
 		setIsTimerFinished(false);
 	};
 
@@ -3032,7 +3346,7 @@ function App() {
 			commitTimerEdit(true);
 		} else if (isTimerRunning) {
 			setIsTimerRunning(false);
-		} else if (timerSeconds > 0) {
+		} else if (timerSet) {
 			getTimerChimeCtx();
 			setIsTimerRunning(true);
 		} else if (isTimerFinished && pomodoro) {
@@ -3040,7 +3354,7 @@ function App() {
 			const next = advancePomodoro(pomodoro);
 			getTimerChimeCtx();
 			setPomodoro(next.state);
-			setTimerSeconds(next.seconds);
+			timerClock.set(next.seconds);
 			setIsTimerFinished(false);
 			setIsTimerRunning(true);
 		} else {
@@ -3052,7 +3366,7 @@ function App() {
 	const beginTimerEdit = () => {
 		if (isTimerRunning || isEditingTimer) return;
 		if (isTimerFinished) resetTimer();
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
+		const base = timerClock.get() || lastDurationSeconds;
 		setTimerEditDigits(timerSecondsToDigits(base));
 		timerEditActiveRef.current = true;
 		setIsEditingTimer(true);
@@ -3068,13 +3382,13 @@ function App() {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
 		if (total === null) return;
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
+		const base = timerClock.get() || lastDurationSeconds;
 		// A tap that changes nothing (e.g. paused timer) must not reset the state.
 		if (!start && total === base) return;
 		localStorage.setItem("bloom-timer-last-duration", String(total));
 		setLastDurationSeconds(total);
 		setPomodoro(null);
-		setTimerSeconds(total);
+		timerClock.set(total);
 		setIsTimerRunning(start);
 		setIsTimerFinished(false);
 		if (start) getTimerChimeCtx();
@@ -3106,63 +3420,33 @@ function App() {
 			? "finished"
 			: isTimerRunning
 				? "running"
-				: timerSeconds > 0
+				: timerSet
 					? "paused"
 					: "idle";
-	const timerDisplaySeconds =
-		timerSeconds > 0 || isTimerFinished ? timerSeconds : lastDurationSeconds;
 	const primaryTimerLabel = t(
 		timerButtonLabelKey({
 			running: isTimerRunning,
-			seconds: timerSeconds,
+			seconds: timerSet ? 1 : 0,
 			finished: isTimerFinished,
 			pomodoro: !!pomodoro
 		})
 	);
-	const timerEndTime =
-		timerSeconds > 0 && !isTimerFinished
-			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getFormatLocale(), {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: !timeFormat24h
-				})
-			: null;
-
-	// Split the display time into individual flip-clock digits. Keys are counted
-	// from the right so existing digits keep their identity when minutes grow
-	// from two digits to three. The editor occupies the same clock row.
-	const clockText = isEditingTimer
-		? formatTimerDigits(timerEditDigits)
-		: formatTimerTime(timerDisplaySeconds);
-	const [clockMinutesText, clockSecondsText] = clockText.split(":");
-	const clockMinutesPadded = clockMinutesText.padStart(2, "0");
-	const clockCompact = clockMinutesPadded.length > 2;
-	const minuteDigitItems = clockMinutesPadded
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `m${arr.length - i}` }));
-	const secondDigitItems = clockSecondsText
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `s${arr.length - i}` }));
-
 	useEffect(() => {
-		if (isTimerRunning && timerSeconds > 0) {
-			// Subtract the seconds that actually passed, not one per tick: a late
-			// interval or a sleeping PC must not leave the countdown behind.
-			let lastTick = Date.now();
-			timerIntervalRef.current = setInterval(() => {
-				const elapsed = Math.round((Date.now() - lastTick) / 1000);
-				if (elapsed <= 0) return;
-				lastTick += elapsed * 1000;
-				setTimerSeconds((s) => Math.max(0, s - elapsed));
-			}, 1000);
-		} else if (isTimerRunning && timerSeconds === 0) {
+		if (!isTimerRunning) return;
+		// Subtract the seconds that actually passed, not one per tick: a late
+		// interval or a sleeping PC must not leave the countdown behind.
+		let lastTick = Date.now();
+		const timer = setInterval(() => {
+			const elapsed = Math.round((Date.now() - lastTick) / 1000);
+			if (elapsed <= 0) return;
+			lastTick += elapsed * 1000;
+			timerClock.set(Math.max(0, timerClock.get() - elapsed));
+			if (timerClock.get() > 0) return;
 			setIsTimerRunning(false);
 			setIsTimerFinished(true);
-		}
-		return () => {
-			if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-		};
-	}, [isTimerRunning, timerSeconds === 0]);
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [isTimerRunning]);
 
 	// Completion moment: chime once and reveal the notch in peek mode.
 	useEffect(() => {
@@ -3186,7 +3470,12 @@ function App() {
 	// Every block of work grows a flower.
 	const [gardenLog, setGardenLog] = useState(readGarden);
 	const working = pomodoro?.phase === "work";
-	const flowerProgress = !working ? 0 : isTimerFinished ? 1 : 1 - timerSeconds / PHASE_SECONDS.work;
+	/** What the flower of this block of work has grown. */
+	const growing = (draw: (progress: number) => React.ReactNode) => (
+		<TimerShare total={working ? PHASE_SECONDS.work : 0}>
+			{(share) => draw(working && isTimerFinished ? 1 : share)}
+		</TimerShare>
+	);
 	const flowerSeed = () => {
 		const today = dayKey(new Date());
 		const grown = gardenLog[today] ?? 0;
@@ -3224,7 +3513,8 @@ function App() {
 	// time. Music fades a few seconds after playback stops. A set timer
 	// (running, paused or just finished) takes the pill, and music then moves to
 	// its own bubble beside it.
-	const timerActive = timerOn && (timerSeconds > 0 || isTimerFinished);
+	// Its last second is gone a moment before it says it finished.
+	const timerActive = timerOn && (timerSet || isTimerRunning || isTimerFinished);
 	const musicActivity =
 		settingsMusicModeEnabled &&
 		settingsMusicCompactNotch &&
@@ -3321,8 +3611,6 @@ function App() {
 			if (savedSetting("bloom-profiles-enabled") !== "true") return;
 			const profiles = savedProfiles();
 			const [before, now] = [from, active].map((id) => profiles.find((each) => each.id === id));
-			// What a rule chose, the same rule would choose again some seconds later.
-			const lasts = !(active === NORMAL_PROFILE_ID ? before : now)?.rules.length;
 			say({
 				title: t("wire3c.island.profile", {
 					name:
@@ -3331,7 +3619,8 @@ function App() {
 							: (now?.name ?? active)
 				}),
 				ms: 2000,
-				undo: before && lasts ? () => void returnToProfile(from).catch(console.error) : undefined
+				// Held, or the rule that chose this one would choose it again some seconds later.
+				undo: before && (() => void invoke("hold_profile", { id: from }).catch(console.error))
 			});
 		});
 		return () => {
@@ -3362,6 +3651,8 @@ function App() {
 	const reminders = useReminders(windowLabel === "main" && remindersEnabled);
 	const [capture, setCapture] = useState<Capture | null>(null);
 	const [greeting, setGreeting] = useState(false);
+	/** Of another program, for as long as the card lasts. */
+	const [appNotice, setAppNotice] = useState<AppNotification | null>(null);
 	const cardFits =
 		!isOpen &&
 		!announcementOpen &&
@@ -3369,16 +3660,19 @@ function App() {
 		(bloomMode === "status" || bloomMode === "music");
 	const dueReminder = cardFits ? (reminders.due[0] ?? null) : null;
 	const shownCapture = cardFits && !dueReminder ? capture : null;
-	const shownGreeting = cardFits && !dueReminder && !shownCapture && greeting;
+	const shownAppNotice = cardFits && !dueReminder && !shownCapture ? appNotice : null;
+	const shownGreeting = cardFits && !dueReminder && !shownCapture && !shownAppNotice && greeting;
 	const card = dueReminder
 		? REMINDER_CARD
 		: shownCapture
 			? CAPTURE_CARD
-			: shownGreeting
-				? remindersEnabled
-					? DAY_REMINDERS_CARD
-					: DAY_CARD
-				: null;
+			: shownAppNotice
+				? APP_NOTICE_CARD
+				: shownGreeting
+					? remindersEnabled
+						? DAY_REMINDERS_CARD
+						: DAY_CARD
+					: null;
 	const cardOpen = card !== null;
 	// The pill keeps the size of the card that is leaving.
 	const cardSize = useRef(REMINDER_CARD);
@@ -3406,7 +3700,7 @@ function App() {
 		};
 		clean();
 		const unlisten = listen<Capture>("capture-added", ({ payload }) => {
-			if (!isOpenRef.current) setCapture(payload);
+			if (!isOpenRef.current && !turnedOffRef.current) setCapture(payload);
 			clean();
 		});
 		return () => {
@@ -3419,14 +3713,85 @@ function App() {
 		const timer = setTimeout(() => setCapture(null), CAPTURE_CARD_MS);
 		return () => clearTimeout(timer);
 	}, [capture, isNotchHovered]);
+	// Notifications of other programs. The backend forgets the setting: it is told at each start.
+	const appNoticesOn = useFlag("bloom-notch-notifications-enabled");
+	useEffect(() => {
+		if (windowLabel !== "main" || !appNoticesOn) return;
+		const unlisten = listen<AppNotification>("app-notification", ({ payload }) => {
+			if (!isOpenRef.current && !focusModeRef.current) setAppNotice(payload);
+		});
+		const ask = (enabled: boolean) =>
+			invoke("set_app_notifications_enabled", { enabled }).catch(console.error);
+		void ask(true);
+		return () => {
+			unlisten.then((f) => f());
+			setAppNotice(null);
+			void ask(false);
+		};
+	}, [windowLabel, appNoticesOn]);
+	useEffect(() => {
+		if (!appNotice || isNotchHovered) return;
+		const timer = setTimeout(() => setAppNotice(null), APP_NOTICE_MS);
+		return () => clearTimeout(timer);
+	}, [appNotice, isNotchHovered]);
+
+	// A call, by the program that has the microphone.
+	const callsShown = useFlag("bloom-call-indicator");
+	const [call, setCall] = useState<CallStatus | null>(null);
+	useEffect(() => {
+		if (windowLabel !== "main" || !callsShown) return;
+		const unlisten = listen<CallStatus>("call-status-changed", ({ payload }) =>
+			setCall(payload.active ? payload : null)
+		);
+		return () => {
+			unlisten.then((f) => f());
+			setCall(null);
+		};
+	}, [windowLabel, callsShown]);
+	const muteCall = async (muted: boolean) => {
+		const mark = (muted: boolean) => setCall((now) => now && { ...now, muted });
+		mark(muted);
+		try {
+			await invoke("set_mic_muted", { muted });
+		} catch (error) {
+			console.error("Muting the microphone failed:", error);
+			mark(!muted);
+			setNotice({ id: Date.now(), title: t("island5c.call.failed"), body: null, ms: 4000 });
+		}
+	};
+
+	// The volume and the brightness, when the overlay asks for them here (`island-unified`).
+	const [islandHud, setIslandHud] = useState<IslandHud | null>(null);
+	const canShowHud = useRef(false);
+	useEffect(() => {
+		if (!isNotch) return;
+		const unlisten = listen<IslandHud>(ISLAND_HUD_EVENT, ({ payload }) => {
+			// Without an answer, the overlay draws its own card.
+			if (!canShowHud.current) return;
+			setIslandHud(payload);
+			void emitTo(payload.from, ISLAND_HUD_SHOWN_EVENT, { hud: payload.hud }).catch(console.error);
+		});
+		return () => {
+			unlisten.then((f) => f());
+		};
+	}, [isNotch]);
+	useEffect(() => {
+		if (!islandHud || isNotchHovered) return;
+		const timer = setTimeout(() => setIslandHud(null), HUD_MS);
+		return () => clearTimeout(timer);
+	}, [islandHud, isNotchHovered]);
+
+	const [voiceOn, setVoiceOn] = useState(false);
+
 	// Once a day, as soon as somebody is at the computer and nothing covers the notch.
+	const day = useToday();
 	const greets =
 		windowLabel === "main" &&
 		greetingEnabled &&
 		isReady &&
 		!startupAnimating &&
 		isScreenFree &&
-		!focusMode &&
+		!quiet &&
 		cardFits;
 	useEffect(() => {
 		const today = greetingDay(new Date());
@@ -3448,8 +3813,7 @@ function App() {
 			active = false;
 			clearTimeout(timer);
 		};
-		// The clock moving on is what notices a new day, also after a night asleep.
-	}, [greets, time]);
+	}, [greets, day]);
 	useEffect(() => {
 		if (!shownGreeting || isNotchHovered) return;
 		const timer = setTimeout(() => setGreeting(false), DAY_CARD_MS);
@@ -3497,6 +3861,39 @@ function App() {
 		setDeviceAlert(null);
 		setIsOpen(true);
 		setBloomMode(view);
+	};
+
+	// A file of the shelf looked at, or a screenshot to draw on: they fill the Island.
+	const [viewedPath, setViewedPath] = useState("");
+	const lookAt = (path: string) => {
+		clearShelfCollapse();
+		setViewedPath(path);
+		setIsHovered(true);
+		setIsOpen(true);
+		setBloomMode("look");
+	};
+	const annotate = (path: string) => {
+		setCapture(null);
+		setViewedPath(path);
+		setIsHovered(true);
+		setIsOpen(true);
+		setBloomMode("annotate");
+	};
+	const annotating = bloomMode === "annotate";
+	// What is drawn would be lost with the pointer passing outside.
+	useEffect(() => {
+		if (!annotating) return;
+		setNotchPinned(true);
+		return () => setNotchPinned(false);
+		// setNotchPinned never changes.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [annotating]);
+	/** To the shelf; full, the shelf itself says so. Whether there was room. */
+	const keepFile = (path: string) => {
+		const full = shelfItemsRef.current.length >= SHELF_MAX_ITEMS;
+		addShelfItems([path]);
+		if (full) openNotch("shelf");
+		return !full;
 	};
 
 	const [qr, setQr] = useState<QrRequest>({});
@@ -3823,6 +4220,7 @@ function App() {
 		mirrorEnabled,
 		ambientEnabled,
 		prompterEnabled,
+		voiceEnabled,
 		bloomMode,
 		isOpen
 	]);
@@ -4014,27 +4412,6 @@ function App() {
 		}
 	}, [collapsedMode, bloomMode, isOpen]);
 
-	// Update time
-	useEffect(() => {
-		const updateTime = () => {
-			const now = new Date();
-			setTime(
-				now.toLocaleTimeString(getFormatLocale(), {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: !timeFormat24h
-				})
-			);
-		};
-
-		updateTime();
-		const interval = setInterval(updateTime, 1000);
-
-		return () => {
-			clearInterval(interval);
-		};
-	}, [timeFormat24h]);
-
 	// Battery API
 	useEffect(() => {
 		let battery: any = null;
@@ -4205,38 +4582,14 @@ function App() {
 
 	// Poll system metrics for status widgets. Only the metrics a widget shows
 	// are read; with none of them placed (the default), nothing is polled.
-	const activeWidgetIds = [...statusWidgets.left, ...statusWidgets.right];
-	const pollCpu = activeWidgetIds.includes("cpu");
-	const pollRam = activeWidgetIds.includes("ram");
-	const pollDisk = activeWidgetIds.includes("disk");
-	const pollNet = activeWidgetIds.includes("net");
+	const polled = METRICS.filter((id) =>
+		[...statusWidgets.left, ...statusWidgets.right].includes(id)
+	).join();
+	const outOfSight = !isVisible || isHidden;
 	useEffect(() => {
-		if (!pollCpu && !pollRam && !pollDisk && !pollNet) return;
-		const fetchMetrics = () => {
-			if (pollCpu)
-				invoke<number>("get_cpu_usage")
-					.then(setCpuUsage)
-					.catch((e) => console.warn("CPU:", e));
-			if (pollRam)
-				invoke<number>("get_ram_usage")
-					.then(setRamUsage)
-					.catch((e) => console.warn("RAM:", e));
-			if (pollDisk)
-				invoke<number>("get_disk_space")
-					.then(setDiskSpace)
-					.catch((e) => console.warn("Disk:", e));
-			if (pollNet)
-				invoke<[number, number]>("get_network_speed")
-					.then(([up, down]) => {
-						setNetUpSpeed(up);
-						setNetDownSpeed(down);
-					})
-					.catch(() => {});
-		};
-		fetchMetrics();
-		const interval = setInterval(fetchMetrics, 3000);
-		return () => clearInterval(interval);
-	}, [pollCpu, pollRam, pollDisk, pollNet]);
+		if (!polled || outOfSight) return;
+		return pollMetrics(METRICS.filter((id) => polled.split(",").includes(id)));
+	}, [polled, outOfSight]);
 
 	// Listen for brightness changes
 	useEffect(() => {
@@ -4270,16 +4623,16 @@ function App() {
 		try {
 			await invoke("media_play_pause");
 			// Where the song is at this moment: the bar and the lyrics go on, or stop, there.
-			setMediaInfo((prev) => {
-				const now = Date.now();
-				const played = isPlaying && prev.position_updated_at ? now - prev.position_updated_at : 0;
-				const position = (prev.position_ms ?? 0) + Math.max(0, played);
-				return {
-					...prev,
-					position_ms: Math.min(position, prev.duration_ms || position),
-					position_updated_at: now
-				};
-			});
+			const prev = mediaRef.current;
+			const now = Date.now();
+			const played = isPlaying && prev.position_updated_at ? now - prev.position_updated_at : 0;
+			const position = (prev.position_ms ?? 0) + Math.max(0, played);
+			mediaRef.current = {
+				...prev,
+				position_ms: Math.min(position, prev.duration_ms || position),
+				position_updated_at: now
+			};
+			setMediaInfo(mediaRef.current);
 			setIsPlaying(!isPlaying);
 		} catch (e) {
 			console.error("Failed to toggle play/pause:", e);
@@ -4407,7 +4760,11 @@ function App() {
 				// Client rects are zoomed by the notch scale; offsets are not.
 				if (!pill) {
 					setStatusTooltip({ id, side: "below", offset: 8 });
-				} else if (!isOpen) {
+				} else if (
+					!isOpen ||
+					// Beside it there is no room for the card.
+					Math.min(pill.left, window.innerWidth - pill.right) < 200 * scale
+				) {
 					const gap = (pill.bottom - own.bottom) / scale;
 					setStatusTooltip({ id, side: "below", offset: Math.max(0, gap) + 8 });
 				} else if (own.left + own.width / 2 >= pill.left + pill.width / 2) {
@@ -4749,10 +5106,7 @@ function App() {
 				return statusWidget(
 					"cpu",
 					t("notch.status.cpuUsage"),
-					<>
-						<Cpu size={12} strokeWidth={2} />
-						<span className="label">{cpuUsage}%</span>
-					</>,
+					<StatusMetricsWidget id="cpu" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4760,10 +5114,7 @@ function App() {
 				return statusWidget(
 					"ram",
 					t("notch.status.ramUsage"),
-					<>
-						<MemoryStick size={12} strokeWidth={2} />
-						<span className="label">{Math.round(ramUsage)}%</span>
-					</>,
+					<StatusMetricsWidget id="ram" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4771,10 +5122,7 @@ function App() {
 				return statusWidget(
 					"disk",
 					t("notch.status.freeDiskSpace"),
-					<>
-						<HardDrive size={12} strokeWidth={2} />
-						<span className="label">{diskSpace}GB</span>
-					</>,
+					<StatusMetricsWidget id="disk" />,
 					undefined,
 					openSystemPanel
 				);
@@ -4782,24 +5130,13 @@ function App() {
 				return statusWidget(
 					"net",
 					t("notch.status.networkSpeed"),
-					<>
-						<ArrowUpDown size={12} strokeWidth={2} />
-						<span className="label">
-							↑{formatBytes(netUpSpeed)} ↓{formatBytes(netDownSpeed)}
-						</span>
-					</>,
+					<StatusMetricsWidget id="net" />,
 					undefined,
 					openSystemPanel
 				);
 			default:
 				return null;
 		}
-	};
-
-	const formatBytes = (bytes: number) => {
-		if (bytes < 1024) return `${bytes}B`;
-		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`;
-		return `${(bytes / (1024 * 1024)).toFixed(1)}M`;
 	};
 
 	// Music mode shows any time we have media info (playing or paused) and music mode setting is enabled
@@ -4830,8 +5167,14 @@ function App() {
 		!showPowerPulse &&
 		!showLowBatteryPulse &&
 		!showUpdatePulse;
+	const pillCall = pillFree && (bloomMode === "status" || bloomMode === "music") ? call : null;
 	const pillMeeting =
-		pillFree && bloomMode === "status" && (meetingSoon || !isHovered) ? meeting : null;
+		pillFree && bloomMode === "status" && (meetingSoon || (!isHovered && !pillCall))
+			? meeting
+			: null;
+	canShowHud.current = pillFree && !outOfSight && (bloomMode === "status" || bloomMode === "music");
+	const shownHud = canShowHud.current ? islandHud : null;
+	const showHud = shownHud !== null;
 	// The song, in a second line under the clock.
 	const [titleShown, setTitleShown] = useState(false);
 	const [verseShown, setVerseShown] = useState(false);
@@ -4844,16 +5187,71 @@ function App() {
 			setTitleShown(false);
 		};
 	}, [closedMedia, isPlaying, mediaInfo.title]);
-	const songLine = pillFree && isMusicMode && isPlaying && !isHovered && closedMedia !== "cover";
+	const songLine =
+		pillFree &&
+		!pillCall &&
+		!showHud &&
+		isMusicMode &&
+		isPlaying &&
+		!isHovered &&
+		closedMedia !== "cover";
 	const songLineShown = songLine && (closedMedia === "title" ? titleShown : verseShown);
 
-	// The 24-hour clock is ~16px narrower than the 12-hour one.
-	const clock24hTrim = timeFormat24h ? 16 : 0;
+	const timerTotal = pomodoro ? PHASE_SECONDS[pomodoro.phase] : lastDurationSeconds;
+	// One thing at a time around the rim, and nothing with the Island open: what is
+	// inside tells it better.
+	const rimShare: RimShare = outOfSight
+		? null
+		: isDragHovering
+			? { of: "fixed", share: 1 }
+			: isOpen
+				? null
+				: timerActive && !isTimerFinished
+					? { of: "timer", total: timerTotal }
+					: showTransfer && transfers[0]?.percent != null
+						? { of: "fixed", share: transfers[0].percent / 100 }
+						: isMusicMode && mediaInfo.duration_ms
+							? { of: "media", media: mediaInfo }
+							: null;
+
+	// On an OLED screen: it never stays in the same place, and dims when nothing happens.
+	const oledShift = useFlag("bloom-oled-shift");
+	useEffect(() => {
+		if (!isNotch || !oledShift || !bloomRef.current) return;
+		return oledPixelShift(bloomRef.current, { edge: floats ? undefined : "top" });
+	}, [isNotch, oledShift, floats]);
+	const oledDim = useFlag("bloom-oled-dim-idle");
+	const [idle, setIdle] = useState(false);
+	const resting =
+		oledDim &&
+		pillFree &&
+		bloomMode === "status" &&
+		!isAnyInteraction &&
+		!timerActive &&
+		!pillMeeting &&
+		!pillCall &&
+		!showHud;
+	useEffect(() => {
+		if (!resting) return;
+		const timer = setTimeout(() => setIdle(true), IDLE_MS);
+		return () => {
+			clearTimeout(timer);
+			setIdle(false);
+		};
+	}, [resting]);
+
+	// The 24-hour clock is ~16px narrower than the 12-hour one. The faces of the clock have
+	// their own width, and the timer is always written the same way.
+	const clock24hTrim =
+		(timeFormat24h && clockFace !== "analog" && clockFace !== "words" ? 16 : 0) -
+		(timerActive || voiceOn ? 0 : CLOCK_FACE_WIDTH[clockFace] - CLOCK_FACE_WIDTH.classic);
 
 	// Calculate width dynamically based on enabled features
 	const getDynamicWidth = () => {
 		const panel = (width: number) => Math.max(width, statusFitWidth);
 		if (bloomMode === "search") return SEARCH_WIDTH;
+		if (bloomMode === "look") return LOOK_SIZE.width;
+		if (bloomMode === "annotate") return ANNOTATE_SIZE.width;
 		if (cardOnScreen) return cardSize.current.width;
 		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
 			const width = agentActivityFitWidth + 24;
@@ -4874,7 +5272,9 @@ function App() {
 			return panel(PANEL_WIDTH);
 		if (asNotchPanel(bloomMode) && (isOpen || bloomMode !== "command-center"))
 			return panel(PANEL_WIDTH);
+		if (showHud) return 250;
 		if (pillMeeting) return Math.max(340, statusFitWidth);
+		if (pillCall) return isHovered ? 400 : 250;
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -4898,12 +5298,28 @@ function App() {
 		return w;
 	};
 
+	// What the classic player shares with the compact one (see CompactMediaPlayer).
+	const sleepSet = useSyncExternalStore(sleepTimer.subscribe, sleepTimer.get) !== null;
+	const [choosingSleep, setChoosingSleep] = useState(false);
+	// Where a jump went, until Windows tells it: the next one starts from there.
+	const [jump, setJump] = useState<Pick<MediaInfo, "position_ms" | "position_updated_at">>({});
+	useEffect(() => setJump({}), [mediaInfo.position_ms, mediaInfo.position_updated_at]);
+	const playerMedia = { ...mediaInfo, ...jump, is_playing: isPlaying };
+	const canSkip = isLong(playerMedia) && mediaInfo.seek_enabled;
+	const skipBy = (by: number) => {
+		const positionMs = skipTarget(playerMedia, by);
+		setJump({ position_ms: positionMs, position_updated_at: Date.now() });
+		invoke("media_seek", { positionMs }).catch(() => setJump({}));
+	};
+
 	const severalPlayers = (mediaInfo.players?.length ?? 0) > 1;
 	const getDynamicHeight = () => {
 		if (!isExpanded || !isVisible || isHidden) {
 			return isImpacted ? 28.9 : 44.2;
 		}
 		if (bloomMode === "search") return searchHeight;
+		if (bloomMode === "look") return LOOK_SIZE.height;
+		if (bloomMode === "annotate") return ANNOTATE_SIZE.height;
 		if (cardOnScreen) return cardSize.current.height;
 		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) {
 			return agentSessionsExpanded && agentSessionCount > 0 ? agentSessionsHeight : 36;
@@ -4933,6 +5349,7 @@ function App() {
 		}
 		if (bloomMode === "notes") return NOTES_HEIGHT;
 		if (bloomMode === "clipboard") return CLIPBOARD_HEIGHT;
+		if (bloomMode === "voice") return VOICE_HEIGHT;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
 		if (bloomMode === "ambient" && timerOn) return AMBIENT_HEIGHT;
 		if (
@@ -5013,8 +5430,6 @@ function App() {
 			: glowCss !== null && (glowAlways || (isMusicMode && !isCalendarMode)));
 	// Arrows switch between the two tool panels; wheel/swipe can also open one
 	// directly from the collapsed pill or a live activity.
-	// "11:46 a. m.": the figures lead, what follows them is smaller.
-	const clockPeriod = /^(\d[\d:.]*)\s+(\D+)$/.exec(time);
 	const panelsHere = isOpen && asNotchPanel(bloomMode) ? NOTCH_PANELS.filter(panelAvailable) : [];
 	const showPanelArrows = panelsHere.length > 1;
 	const showPanelTabs = panelsHere.length >= PANEL_TABS_FROM;
@@ -5060,7 +5475,7 @@ function App() {
 	// The pill's target geometry: the animation springs toward it, and the
 	// window region below is cut from it, so the region is already at the
 	// final size while the pill animates.
-	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : 0) : -150;
+	const pillTargetY = !isReady ? 250 : isVisible ? (isHidden ? -100 : restingY) : -150;
 	const pillTargetWidth = !isReady
 		? 34
 		: isExpanded && isVisible && !isHidden
@@ -5071,15 +5486,46 @@ function App() {
 	const pillTargetHeight = !isReady
 		? 34
 		: getDynamicHeight() + (showPanelTabs && isVisible && !isHidden ? PANEL_TABS_HEIGHT : 0);
+	const pillShift = islandShift(
+		windowWidth / scale,
+		pillTargetWidth,
+		{ position: islandPosition, offset: islandOffset },
+		{
+			left: showShelfBubble || agentBubbleVisible ? BUBBLES_LEFT : BESIDE,
+			right: showMusicBubble ? BUBBLE_RIGHT : BESIDE
+		}
+	);
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
-		window.innerWidth,
+		windowWidth,
 		scale,
 		pillTargetY,
 		pillTargetWidth,
 		pillTargetHeight,
-		24
+		24,
+		pillShift
 	);
+	pillRowsRef.current = () =>
+		roundedRows(
+			notchPillBox(
+				windowWidth,
+				scale,
+				pillTargetY,
+				pillTargetWidth,
+				pillTargetHeight,
+				0,
+				pillShift
+			),
+			(isOpen ? OPEN_RADIUS : CLOSED_RADIUS) * scale,
+			floats ? "round" : { flare: isImpacted ? FLARE * scale : 0 }
+		);
+
+	/** At the height of the pill, from its middle to that side of the window. */
+	const bubblePlace = (from: "left" | "right"): CSSProperties => ({
+		[from]: `calc(50% ${from === "left" ? "+" : "-"} ${pillShift}px)`,
+		marginTop: restingY
+	});
+	const topRadius = floats && isOpen ? OPEN_RADIUS : isImpacted && !floats ? 0 : CLOSED_RADIUS;
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
 	// these rectangles the window takes no clicks, whatever its click-through
@@ -5089,7 +5535,9 @@ function App() {
 	const pillTarget = pillTargetRef.current;
 	const bubblesOffset = getDynamicWidth();
 	useLayoutEffect(() => {
-		if (isNotch) updateNotchRegion();
+		if (!isNotch) return;
+		updateNotchRegion();
+		reportNotchRect.current(true);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		isNotch,
@@ -5137,7 +5585,7 @@ function App() {
 		</AnimatePresence>
 	);
 
-	return (
+	const screen = (
 		<div
 			className="screen"
 			// Nothing inside keeps moving while the notch is out of sight.
@@ -5180,11 +5628,11 @@ function App() {
 				)}
 				<m.div
 					ref={bloomRef}
-					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""}`}
+					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""} ${floats ? "floats" : ""} ${idle ? "is-idle" : ""}`}
 					// Open, it holds what it shows; a button can hold nothing.
 					role={isOpen ? "group" : "button"}
 					aria-expanded={isOpen ? undefined : false}
-					aria-label={t("notch.status.island", { time })}
+					aria-labelledby="island-name"
 					tabIndex={-1}
 					onKeyDown={onIslandKey}
 					onContextMenu={openMenu}
@@ -5198,6 +5646,7 @@ function App() {
 					onMouseLeave={() => setIsNotchHovered(false)}
 					onWheel={handleWheel}
 					initial={{
+						x: pillShift,
 						y: 250,
 						width: 30.6,
 						height: 44.2,
@@ -5210,14 +5659,15 @@ function App() {
 						opacity: 0
 					}}
 					animate={{
+						x: pillShift,
 						y: pillTargetY,
 						width: pillTargetWidth,
 						height: pillTargetHeight,
 						opacity: isVisible ? 1 : 0,
 						scaleX: 1,
 						scaleY: 1,
-						borderTopLeftRadius: isImpacted ? 0 : 18,
-						borderTopRightRadius: isImpacted ? 0 : 18,
+						borderTopLeftRadius: topRadius,
+						borderTopRightRadius: topRadius,
 						borderBottomLeftRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
 						borderBottomRightRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
 						pointerEvents: isVisible ? "auto" : "none"
@@ -5233,6 +5683,7 @@ function App() {
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
 					onHoverEnd={releaseNotchHover}
+					onAnimationComplete={() => reportNotchRect.current()}
 					style={
 						{
 							originY: 0,
@@ -5250,9 +5701,12 @@ function App() {
 						borderBottomRightRadius: springs.radius
 					}}
 				>
-					<EdgeSurface
-						edge="top"
-						flares={isImpacted}
+					<IslandName id="island-name" hour24={timeFormat24h} />
+					<IslandSurface
+						share={rimShare}
+						followPointer
+						flares={isImpacted && !floats}
+						closedBottom={floats}
 						reflective={edgeShineEnabled}
 						resolutionScale={scale}
 					/>
@@ -5415,14 +5869,36 @@ function App() {
 																}}
 															>
 																<TitleMarquee title={mediaInfo.title} />
-																<span className="premium-artist">{mediaInfo.artist}</span>
+																<span className="cmp-byline">
+																	<span className="premium-artist">{mediaInfo.artist}</span>
+																	{isLong(playerMedia) && <TimeLeft media={playerMedia} />}
+																</span>
 																{lyrics}
 																<span className="sr-only">{t("notch.music.openSourceApp")}</span>
 															</button>
+															<m.button
+																type="button"
+																className="cmp-btn cmp-btn-side cmp-sleep-button classic-sleep"
+																onClick={(e) => {
+																	e.stopPropagation();
+																	setChoosingSleep(!choosingSleep);
+																}}
+																whileTap={{ scale: 0.9 }}
+																aria-label={t("surfaces4c.media.sleep.title")}
+																aria-pressed={sleepSet}
+																aria-expanded={choosingSleep}
+																title={t("surfaces4c.media.sleep.title")}
+															>
+																<Moon size={15} aria-hidden="true" />
+															</m.button>
 															<div className="header-visualizer-wrap">
 																{settingsVisualizerEnabled && (
 																	<div className="header-visualizer">
-																		<Visualizer isPlaying={isPlaying} bars={5} height={18} />
+																		<Visualizer
+																			isPlaying={isPlaying && !outOfSight}
+																			bars={5}
+																			height={18}
+																		/>
 																	</div>
 																)}
 																<m.button
@@ -5439,127 +5915,136 @@ function App() {
 															</div>
 														</div>
 
-														<div className="controls-row-sleek">
-															<m.button
-																className="sleek-btn previous-btn"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	animatePrev();
-																}}
-																whileHover={{ scale: 1.2 }}
-																whileTap={{ scale: 0.9 }}
-																transition={{ type: "spring", stiffness: 400, damping: 25 }}
-															>
-																<div
-																	style={{
-																		position: "relative",
-																		width: 32,
-																		height: 16,
-																		overflow: "hidden"
+														{choosingSleep ? (
+															<SleepRow
+																media={playerMedia}
+																onChosen={() => setChoosingSleep(false)}
+															/>
+														) : (
+															<div className={`controls-row-sleek${canSkip ? " has-skips" : ""}`}>
+																{canSkip && <SkipButton by={SKIP_BACK_MS} onSkip={skipBy} />}
+																<m.button
+																	className="sleek-btn previous-btn"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		animatePrev();
 																	}}
+																	whileHover={{ scale: 1.2 }}
+																	whileTap={{ scale: 0.9 }}
+																	transition={{ type: "spring", stiffness: 400, damping: 25 }}
 																>
-																	<m.div
-																		animate={prevBack}
+																	<div
 																		style={{
-																			position: "absolute",
-																			inset: 0,
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center"
+																			position: "relative",
+																			width: 32,
+																			height: 16,
+																			overflow: "hidden"
 																		}}
 																	>
-																		<SkipBackIcon size={32} />
-																	</m.div>
-																	<m.div
-																		animate={prevFront}
-																		style={{
-																			position: "absolute",
-																			inset: 0,
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center"
-																		}}
-																	>
-																		<SkipBackIcon size={32} />
-																	</m.div>
-																</div>
-															</m.button>
+																		<m.div
+																			animate={prevBack}
+																			style={{
+																				position: "absolute",
+																				inset: 0,
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center"
+																			}}
+																		>
+																			<SkipBackIcon size={32} />
+																		</m.div>
+																		<m.div
+																			animate={prevFront}
+																			style={{
+																				position: "absolute",
+																				inset: 0,
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center"
+																			}}
+																		>
+																			<SkipBackIcon size={32} />
+																		</m.div>
+																	</div>
+																</m.button>
 
-															<m.button
-																className="sleek-btn play-pause-btn-floating"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	togglePlayPause();
-																}}
-																whileHover={{ scale: 1.2 }}
-																whileTap={{ scale: 0.95 }}
-																transition={{ type: "spring", stiffness: 400, damping: 25 }}
-															>
-																<AnimatePresence mode="wait" initial={false}>
-																	<m.div
-																		key={isPlaying ? "pause" : "play"}
-																		initial={{ opacity: 0, scale: 0.8 }}
-																		animate={{ opacity: 1, scale: 1 }}
-																		exit={{ opacity: 0, scale: 0.8 }}
-																		transition={{ duration: 0.15 }}
-																		style={{
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center"
-																		}}
-																	>
-																		{isPlaying ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
-																	</m.div>
-																</AnimatePresence>
-															</m.button>
-
-															<m.button
-																className="sleek-btn next-btn"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	animateNext();
-																}}
-																whileHover={{ scale: 1.2 }}
-																whileTap={{ scale: 0.9 }}
-																transition={{ type: "spring", stiffness: 400, damping: 25 }}
-															>
-																<div
-																	style={{
-																		position: "relative",
-																		width: 32,
-																		height: 16,
-																		overflow: "hidden"
+																<m.button
+																	className="sleek-btn play-pause-btn-floating"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		togglePlayPause();
 																	}}
+																	whileHover={{ scale: 1.2 }}
+																	whileTap={{ scale: 0.95 }}
+																	transition={{ type: "spring", stiffness: 400, damping: 25 }}
 																>
-																	<m.div
-																		animate={nextBack}
-																		style={{
-																			position: "absolute",
-																			inset: 0,
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center"
-																		}}
-																	>
-																		<SkipForwardIcon size={32} />
-																	</m.div>
-																	<m.div
-																		animate={nextFront}
-																		style={{
-																			position: "absolute",
-																			inset: 0,
-																			display: "flex",
-																			alignItems: "center",
-																			justifyContent: "center"
-																		}}
-																	>
-																		<SkipForwardIcon size={32} />
-																	</m.div>
-																</div>
-															</m.button>
-														</div>
+																	<AnimatePresence mode="wait" initial={false}>
+																		<m.div
+																			key={isPlaying ? "pause" : "play"}
+																			initial={{ opacity: 0, scale: 0.8 }}
+																			animate={{ opacity: 1, scale: 1 }}
+																			exit={{ opacity: 0, scale: 0.8 }}
+																			transition={{ duration: 0.15 }}
+																			style={{
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center"
+																			}}
+																		>
+																			{isPlaying ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
+																		</m.div>
+																	</AnimatePresence>
+																</m.button>
 
-														<MediaSeekBar mediaInfo={mediaInfo} isPlaying={isPlaying} />
+																<m.button
+																	className="sleek-btn next-btn"
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		animateNext();
+																	}}
+																	whileHover={{ scale: 1.2 }}
+																	whileTap={{ scale: 0.9 }}
+																	transition={{ type: "spring", stiffness: 400, damping: 25 }}
+																>
+																	<div
+																		style={{
+																			position: "relative",
+																			width: 32,
+																			height: 16,
+																			overflow: "hidden"
+																		}}
+																	>
+																		<m.div
+																			animate={nextBack}
+																			style={{
+																				position: "absolute",
+																				inset: 0,
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center"
+																			}}
+																		>
+																			<SkipForwardIcon size={32} />
+																		</m.div>
+																		<m.div
+																			animate={nextFront}
+																			style={{
+																				position: "absolute",
+																				inset: 0,
+																				display: "flex",
+																				alignItems: "center",
+																				justifyContent: "center"
+																			}}
+																		>
+																			<SkipForwardIcon size={32} />
+																		</m.div>
+																	</div>
+																</m.button>
+																{canSkip && <SkipButton by={SKIP_FORWARD_MS} onSkip={skipBy} />}
+															</div>
+														)}
+
+														<MediaSeekBar mediaInfo={playerMedia} isPlaying={isPlaying} />
 
 														<div className="volume-slider-container">
 															<VolumeLowIcon size={12} style={{ opacity: 0.5 }} />
@@ -5622,8 +6107,11 @@ function App() {
 													deviceAlertOnScreen ||
 													cardOnScreen ||
 													bloomMode === "search" ||
+													bloomMode === "look" ||
+													bloomMode === "annotate" ||
 													showNotice ||
-													showTransfer
+													showTransfer ||
+													showHud
 														? { visibility: "hidden" }
 														: undefined
 												}
@@ -5717,6 +6205,23 @@ function App() {
 																	<span className="meeting-title" title={pillMeeting.event.title}>
 																		{pillMeeting.event.title}
 																	</span>
+																) : pillCall ? (
+																	<span
+																		className="call-time"
+																		title={
+																			pillCall.app_name
+																				? t("island5c.call.withApp", { app: pillCall.app_name })
+																				: t("island5c.call.plain")
+																		}
+																	>
+																		<Phone size={12} strokeWidth={2.4} aria-hidden="true" />
+																		<span className="sr-only">
+																			{pillCall.app_name
+																				? t("island5c.call.withApp", { app: pillCall.app_name })
+																				: t("island5c.call.plain")}
+																		</span>
+																		<ElapsedTime since={pillCall.started_at_ms} />
+																	</span>
 																) : showCompactMusicIcons && settingsVisualizerEnabled ? (
 																	<AnimatePresence>
 																		{settingsVisualizerEnabled && (
@@ -5726,7 +6231,7 @@ function App() {
 																				animate={{ scale: 1, opacity: 1 }}
 																				exit={{ scale: 0.8, opacity: 0 }}
 																			>
-																				<Visualizer isPlaying={isPlaying} />
+																				<Visualizer isPlaying={isPlaying && !outOfSight} />
 																			</m.div>
 																		)}
 																	</AnimatePresence>
@@ -5778,24 +6283,45 @@ function App() {
 																	!pillMeeting && (
 																		<span className="timer-flower">
 																			<Suspense>
-																				<GrowingFlower
-																					progress={flowerProgress}
-																					seed={flowerSeed()}
-																					size={14}
-																				/>
+																				{growing((progress) => (
+																					<GrowingFlower
+																						progress={progress}
+																						seed={flowerSeed()}
+																						size={14}
+																					/>
+																				))}
 																			</Suspense>
 																		</span>
 																	)}
 																<div className="time-flip-container" onClick={toggleCalendarMode}>
 																	<AnimatePresence initial={false}>
-																		{timerActive ? (
+																		{voiceOn ? (
+																			<m.span
+																				key="voice"
+																				className="time compact-timer voice-on"
+																				initial={{ rotateX: -90, opacity: 0 }}
+																				animate={{ rotateX: 0, opacity: 1 }}
+																				exit={{ rotateX: 90, opacity: 0 }}
+																				transition={{
+																					type: "spring",
+																					stiffness: 600,
+																					damping: 30
+																				}}
+																			>
+																				<VoiceTime />
+																			</m.span>
+																		) : timerActive ? (
 																			<m.span
 																				key="timer"
 																				className={`time compact-timer ${isTimerFinished ? "timer-finished" : ""}`}
 																				initial={{ rotateX: -90, opacity: 0 }}
 																				animate={{ rotateX: 0, opacity: 1 }}
 																				exit={{ rotateX: 90, opacity: 0 }}
-																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
+																				transition={{
+																					type: "spring",
+																					stiffness: 600,
+																					damping: 30
+																				}}
 																			>
 																				{isTimerFinished && (
 																					<BellRing
@@ -5804,7 +6330,7 @@ function App() {
 																						className="timer-bell"
 																					/>
 																				)}
-																				{formatTimerTime(timerSeconds)}
+																				<TimerDisplay />
 																			</m.span>
 																		) : (
 																			<m.span
@@ -5813,10 +6339,13 @@ function App() {
 																				initial={{ rotateX: -90, opacity: 0 }}
 																				animate={{ rotateX: 0, opacity: 1 }}
 																				exit={{ rotateX: 90, opacity: 0 }}
-																				transition={{ type: "spring", stiffness: 600, damping: 30 }}
+																				transition={{
+																					type: "spring",
+																					stiffness: 600,
+																					damping: 30
+																				}}
 																			>
-																				{clockPeriod ? clockPeriod[1] : time}
-																				{clockPeriod && <small>{clockPeriod[2]}</small>}
+																				<NotchClock face={clockFace} hour24={timeFormat24h} />
 																			</m.span>
 																		)}
 																	</AnimatePresence>
@@ -5896,6 +6425,35 @@ function App() {
 																				: t("wire3c.island.now")}
 																		</span>
 																	)
+																) : pillCall ? (
+																	<button
+																		type="button"
+																		className="call-mic"
+																		aria-pressed={pillCall.muted}
+																		aria-label={t("island5c.call.mute")}
+																		title={t(
+																			pillCall.muted ? "island5c.call.unmute" : "island5c.call.mute"
+																		)}
+																		onClick={(e) => {
+																			e.stopPropagation();
+																			void muteCall(!pillCall.muted);
+																		}}
+																	>
+																		{isHovered && (
+																			<span>
+																				{t(
+																					pillCall.muted
+																						? "island5c.call.pcMicOff"
+																						: "island5c.call.pcMic"
+																				)}
+																			</span>
+																		)}
+																		{pillCall.muted ? (
+																			<MicOff size={13} strokeWidth={2.4} />
+																		) : (
+																			<Mic size={13} strokeWidth={2.4} />
+																		)}
+																	</button>
 																) : showCompactMusicIcons &&
 																  (settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
 																	<AnimatePresence mode="wait">
@@ -6076,6 +6634,7 @@ function App() {
 										items={clipboardItems}
 										onChange={setClipboardItems}
 										onPaste={pasteClipboardEntry}
+										onCopyImage={(path) => invoke("copy_clipboard_image", { path })}
 										onShowQr={(text) => showQr({ text, back: "clipboard" })}
 										onPinChange={setNotchPinned}
 									/>
@@ -6113,6 +6672,34 @@ function App() {
 										onPinChange={setNotchPinned}
 									/>
 								)}
+								{panel(
+									"voice",
+									<VoiceRecorder
+										active={isOpen && isVisible && !isHidden}
+										onSaved={keepFile}
+										onPinChange={setNotchPinned}
+										onElapsed={(seconds) => {
+											voiceClock.set(seconds ?? 0);
+											setVoiceOn(seconds !== null);
+										}}
+									/>
+								)}
+								{/* Opened from the shelf and from a screenshot. */}
+								{panel(
+									"look",
+									<QuickLookModal path={viewedPath} onClose={() => setBloomMode("shelf")} />
+								)}
+								{panel(
+									"annotate",
+									<AnnotateCaptureModal
+										path={viewedPath}
+										onClose={foldNotch}
+										onSaved={(path) => {
+											keepFile(path);
+											setBloomMode("shelf");
+										}}
+									/>
+								)}
 								{panel("system", <SystemPanel />)}
 								{panel(
 									"weather",
@@ -6134,7 +6721,7 @@ function App() {
 										}}
 										onAddReminder={addReminder}
 										onOpenPanel={(id) => openNotch(id === "reminders" ? "calendar" : id)}
-										clipboard={clipboardItems}
+										clipboard={textsOf(clipboardItems)}
 									/>
 								)}
 
@@ -6163,11 +6750,20 @@ function App() {
 									</div>
 								)}
 
-								{/* A due reminder, a new screenshot or the greeting, in the collapsed pill. */}
+								{/* A due reminder, a new screenshot, a notification or the greeting, in the
+								    collapsed pill. */}
 								<AnimatePresence onExitComplete={() => setCardOnScreen(cardOpenRef.current)}>
 									{cardOpen && (
 										<m.div
-											key={dueReminder ? dueReminder.id : shownCapture ? "capture" : "day"}
+											key={
+												dueReminder
+													? dueReminder.id
+													: shownCapture
+														? "capture"
+														: shownAppNotice
+															? "app-notice"
+															: "day"
+											}
 											className="panel-frame"
 											onClick={(e) => e.stopPropagation()}
 											initial={{ opacity: 0, y: 6 }}
@@ -6188,16 +6784,20 @@ function App() {
 															key={shownCapture.path}
 															capture={shownCapture}
 															onKeep={() => {
-																addShelfItems([shownCapture.path]);
-																// Full, the shelf says so and the card waits.
-																if (shelfItemsRef.current.length >= SHELF_MAX_ITEMS)
-																	openNotch("shelf");
-																else setCapture(null);
+																// Full, the card waits.
+																if (keepFile(shownCapture.path)) setCapture(null);
 															}}
 															onClose={() => setCapture(null)}
+															onAnnotate={() => annotate(shownCapture.path)}
 															onDragChange={(dragging) => {
 																shelfSelfDragRef.current = dragging;
 															}}
+														/>
+													) : shownAppNotice ? (
+														<AppNoticeCard
+															key={shownAppNotice.id}
+															notice={shownAppNotice}
+															onClose={() => setAppNotice(null)}
 														/>
 													) : (
 														<DayCard
@@ -6237,6 +6837,22 @@ function App() {
 											transfer={transfers[0] ?? null}
 											notice={transferNotice}
 										/>
+									)}
+								</AnimatePresence>
+
+								{/* A level changed with the keys. */}
+								<AnimatePresence>
+									{shownHud && (
+										<m.div
+											key="hud"
+											className="island-hud"
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0 }}
+											transition={springs.fade}
+										>
+											<HudRow hud={shownHud} onMixer={() => setIslandHud(null)} />
+										</m.div>
 									)}
 								</AnimatePresence>
 
@@ -6436,12 +7052,14 @@ function App() {
 													)}
 													{sideView === "garden" ? (
 														<Suspense fallback={null}>
-															<FocusGarden
-																progress={flowerProgress}
-																active={working && timerSeconds > 0}
-																mondayFirst={calendarMondayFirst}
-																log={gardenLog}
-															/>
+															{growing((progress) => (
+																<FocusGarden
+																	progress={progress}
+																	active={working && timerSet}
+																	mondayFirst={calendarMondayFirst}
+																	log={gardenLog}
+																/>
+															))}
 														</Suspense>
 													) : sideView === "reminders" ? (
 														<RemindersList
@@ -6458,26 +7076,25 @@ function App() {
 														<div className={`timer-section-new state-${timerState}`}>
 															<div className="timer-main">
 																<div className="timer-status">
-																	{isEditingTimer
-																		? t("ui.app.typeToSetDuration")
-																		: pomodoro
-																			? `${t(
-																					pomodoro.phase === "work"
-																						? "notch.pomodoro.work"
-																						: pomodoro.phase === "short-break"
-																							? "notch.pomodoro.shortBreak"
-																							: "notch.pomodoro.longBreak"
-																				)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
-																			: isTimerFinished
-																				? t("notch.calendar.timesUp")
-																				: timerEndTime
-																					? t(
-																							timerState === "paused"
-																								? "notch.calendar.pausedEndsAt"
-																								: "notch.calendar.endsAt",
-																							{ time: timerEndTime }
-																						)
-																					: t("notch.calendar.clickToEdit")}
+																	{isEditingTimer ? (
+																		t("ui.app.typeToSetDuration")
+																	) : pomodoro ? (
+																		`${t(
+																			pomodoro.phase === "work"
+																				? "notch.pomodoro.work"
+																				: pomodoro.phase === "short-break"
+																					? "notch.pomodoro.shortBreak"
+																					: "notch.pomodoro.longBreak"
+																		)} · ${t("notch.pomodoro.round", { n: pomodoro.round, total: POMODORO_ROUNDS })}`
+																	) : isTimerFinished ? (
+																		t("notch.calendar.timesUp")
+																	) : (
+																		<TimerEnd
+																			paused={timerState === "paused"}
+																			hour24={timeFormat24h}
+																			idle={t("notch.calendar.clickToEdit")}
+																		/>
+																	)}
 																</div>
 
 																<div
@@ -6492,13 +7109,12 @@ function App() {
 																				: t("notch.calendar.clickToSetDuration")
 																		}
 																	>
-																		{minuteDigitItems.map(({ digit, key }) => (
-																			<RollDigit key={key} value={digit} compact={clockCompact} />
-																		))}
-																		<span className="timer-colon">:</span>
-																		{secondDigitItems.map(({ digit, key }) => (
-																			<RollDigit key={key} value={digit} compact={clockCompact} />
-																		))}
+																		<TimerDigits
+																			typed={
+																				isEditingTimer ? formatTimerDigits(timerEditDigits) : null
+																			}
+																			idle={isTimerFinished ? 0 : lastDurationSeconds}
+																		/>
 																	</div>
 																	<span className="timer-edit-underline" aria-hidden="true" />
 																	{isEditingTimer && (
@@ -6565,7 +7181,7 @@ function App() {
 																<button
 																	onClick={resetTimer}
 																	className="timer-btn-reset"
-																	disabled={timerSeconds === 0 && !isTimerFinished}
+																	disabled={!timerSet && !isTimerFinished}
 																	title={t("notch.calendar.reset")}
 																>
 																	<RotateCcw size={14} strokeWidth={2.5} />
@@ -6638,6 +7254,15 @@ function App() {
 																		damping: 38,
 																		mass: 0.7
 																	}}
+																	tabIndex={0}
+																	onKeyDown={(e) => {
+																		if (e.target !== e.currentTarget) return;
+																		if (e.key === " " && item.path) lookAt(item.path);
+																		else if (e.key === "Enter") openShelfItem(item);
+																		else return;
+																		e.preventDefault();
+																		e.stopPropagation();
+																	}}
 																	className={`shelf-tile ${item.type === "text" || (!thumb && preview?.text) ? "is-text" : ""} ${shelfBarShown && shelfPicked.includes(item.id) ? "is-picked" : ""}`}
 																	title={
 																		item.type === "text" ? item.text?.slice(0, 1000) : item.path
@@ -6691,6 +7316,20 @@ function App() {
 																				})
 																			: item.name}
 																	</span>
+																	{item.path && (
+																		<button
+																			type="button"
+																			className="shelf-tile-look"
+																			aria-label={t("island5c.shelf.look", { name: item.name })}
+																			title={t("island5c.look.title")}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				lookAt(item.path!);
+																			}}
+																		>
+																			<Eye size={11} strokeWidth={2.4} />
+																		</button>
+																	)}
 																	<button
 																		className="shelf-tile-remove"
 																		title={t("ui.app.removeFromShelf")}
@@ -6807,7 +7446,7 @@ function App() {
 							type="button"
 							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
 							style={{
-								right: "50%",
+								...bubblePlace("right"),
 								marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
 							}}
 							initial={{ opacity: 0 }}
@@ -6836,7 +7475,7 @@ function App() {
 							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
 							aria-label={tCount("ui.app.openShelfCount", shelfShown.length)}
 							// Anchored at the pill's centre, offset past its left edge.
-							style={{ right: "50%" }}
+							style={bubblePlace("right")}
 							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
 							animate={
 								shelfBubbleRevealed
@@ -6871,7 +7510,7 @@ function App() {
 									: t("ui.app.openMusic")
 							}
 							// Anchored at the pill's centre, offset past its right edge.
-							style={{ left: "50%" }}
+							style={bubblePlace("left")}
 							initial={{ opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }}
 							animate={
 								musicBubbleRevealed
@@ -6922,6 +7561,9 @@ function App() {
 				)}
 			</AnimatePresence>
 		</div>
+	);
+	return (
+		<ArtworkContext.Provider value={albumArtUrl ?? undefined}>{screen}</ArtworkContext.Provider>
 	);
 }
 

@@ -1,9 +1,9 @@
-import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Archive, Check, ScanText, X } from "lucide-react";
-import { useRef, useState, type PointerEvent } from "react";
+import { Archive, Check, Pencil, Pin, ScanText, X } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { t, useTranslation } from "../i18n";
+import { dragOut } from "./ShelfDrag";
 import "./CaptureCard.css";
 
 /** Payload of `capture-added`. */
@@ -22,19 +22,47 @@ export interface CaptureCardProps {
 	onClose: () => void;
 	/** True while the screenshot is being dragged out to another program. */
 	onDragChange?: (dragging: boolean) => void;
+	/** Opens the editor; without it there is no button. */
+	onAnnotate?: () => void;
+	/** Told once the screenshot is pinned to the screen. */
+	onPin?: () => void;
 }
 
 /** Height of the preview. Its width follows the screenshot, from square to 16:9. */
 const PREVIEW = 96;
 
 /** A screenshot that was just taken: preview, copy its text, keep it or drag it out. */
-export function CaptureCard({ capture, onKeep, onClose, onDragChange }: CaptureCardProps) {
+export function CaptureCard({
+	capture,
+	onKeep,
+	onClose,
+	onDragChange,
+	onAnnotate,
+	onPin
+}: CaptureCardProps) {
 	useTranslation();
 	const { path, width, height, thumbnail } = capture;
 	const [reading, setReading] = useState<"no" | "now" | "copied" | "empty" | "failed">("no");
 	const [words, setWords] = useState("");
 	const [dragging, setDragging] = useState(false);
 	const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+	const [pinning, setPinning] = useState<"no" | "done" | "failed">("no");
+	const pinTimer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(pinTimer.current), []);
+
+	const pin = async () => {
+		window.clearTimeout(pinTimer.current);
+		setPinning("no");
+		try {
+			await invoke("open_pinned_capture", { path });
+			setPinning("done");
+			pinTimer.current = window.setTimeout(() => setPinning("no"), 1200);
+			onPin?.();
+		} catch (error) {
+			console.error("Pinning the screenshot failed:", error);
+			setPinning("failed");
+		}
+	};
 
 	const copyText = async () => {
 		if (reading === "now") return;
@@ -60,12 +88,13 @@ export function CaptureCard({ capture, onKeep, onClose, onDragChange }: CaptureC
 			onDragChange?.(on);
 		};
 		change(true);
-		startDrag({ item: [path], icon: thumbnail })
+		dragOut(path, thumbnail)
 			.catch((error) => console.error("Dragging the screenshot failed:", error))
 			.finally(() => change(false));
 	};
 
 	const ratio = width / height;
+	const pinLabel = t(pinning === "done" ? "island5c.capture.pinned" : "island5c.capture.pin");
 	return (
 		<section className="cap" aria-label={t("notch.capture.title")}>
 			<button
@@ -95,7 +124,11 @@ export function CaptureCard({ capture, onKeep, onClose, onDragChange }: CaptureC
 			</button>
 			<div className="cap-side">
 				<h2>{t("notch.capture.title")}</h2>
-				<p title={words || undefined}>{words || t("notch.capture.hint")}</p>
+				<p title={words || undefined} aria-live="polite">
+					{pinning === "failed"
+						? t("island5c.capture.pinFailed")
+						: words || t("notch.capture.hint")}
+				</p>
 				<button
 					type="button"
 					className="cap-action"
@@ -110,10 +143,32 @@ export function CaptureCard({ capture, onKeep, onClose, onDragChange }: CaptureC
 					{reading === "empty" && t("notch.capture.noText")}
 					{reading === "failed" && t("notch.capture.failed")}
 				</button>
-				<button type="button" className="cap-action" onClick={onKeep}>
-					<Archive size={14} />
-					{t("notch.capture.keep")}
-				</button>
+				<div className="cap-row">
+					<button type="button" className="cap-action cap-keep" onClick={onKeep}>
+						<Archive size={14} />
+						<span>{t("notch.capture.keep")}</span>
+					</button>
+					<button
+						type="button"
+						className="cap-action cap-icon"
+						aria-label={pinLabel}
+						title={pinLabel}
+						onClick={pin}
+					>
+						{pinning === "done" ? <Check size={14} /> : <Pin size={14} />}
+					</button>
+					{onAnnotate && (
+						<button
+							type="button"
+							className="cap-action cap-icon"
+							aria-label={t("island5c.capture.annotate")}
+							title={t("island5c.capture.annotate")}
+							onClick={onAnnotate}
+						>
+							<Pencil size={14} />
+						</button>
+					)}
+				</div>
 			</div>
 			<button
 				type="button"

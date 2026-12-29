@@ -33,7 +33,11 @@ export interface ConnectedDevicesState {
 
 /** Keep the device snapshot alive across panel switches, while the feature is enabled. */
 export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
-	const [snapshot, setSnapshot] = useState<ConnectedDevicesState>({ devices: null, wired: [], pc: null });
+	const [snapshot, setSnapshot] = useState<ConnectedDevicesState>({
+		devices: null,
+		wired: [],
+		pc: null
+	});
 
 	useEffect(() => {
 		if (!enabled) return;
@@ -57,14 +61,18 @@ export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
 			]);
 			if (!disposed) {
 				// Publish one complete snapshot; transient errors keep the last good data.
-				setSnapshot((previous) => ({
-					devices: devices ?? previous.devices ?? [],
-					wired: [
-						...(jack ?? previous.wired.filter((device) => device.class.startsWith("jack-"))),
-						...(usb ?? previous.wired.filter((device) => !device.class.startsWith("jack-")))
-					],
-					pc: pc ?? previous.pc
-				}));
+				setSnapshot((previous) => {
+					const next = {
+						devices: devices ?? previous.devices ?? [],
+						wired: [
+							...(jack ?? previous.wired.filter((device) => device.class.startsWith("jack-"))),
+							...(usb ?? previous.wired.filter((device) => !device.class.startsWith("jack-")))
+						],
+						pc: pc ?? previous.pc
+					};
+					// Most readings bring nothing new: the same object draws nothing again.
+					return JSON.stringify(next) === JSON.stringify(previous) ? previous : next;
+				});
 			}
 			refreshing = false;
 			if (refreshAgain && !disposed) {
@@ -80,9 +88,12 @@ export function useConnectedDevices(enabled: boolean): ConnectedDevicesState {
 				void refresh();
 			}, 300);
 		};
-		const unlisteners = ["bluetooth-changed", "bluetooth-battery", "usb-connection", "wired-audio-connection"].map(
-			(event) => listen(event, later)
-		);
+		const unlisteners = [
+			"bluetooth-changed",
+			"bluetooth-battery",
+			"usb-connection",
+			"wired-audio-connection"
+		].map((event) => listen(event, later));
 		void refresh();
 		// Keep the PC's time remaining fresh even between visits.
 		const tick = window.setInterval(() => void refresh(), 60_000);

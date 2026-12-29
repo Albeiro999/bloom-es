@@ -2,10 +2,15 @@ import { describe, expect, test } from "bun:test";
 import {
 	clipToWindow,
 	createRegionSender,
+	islandShift,
 	measureLayoutElements,
 	nextRegion,
 	notchPillBox,
 	padRect,
+	parseIslandOffset,
+	parseIslandPosition,
+	roundedRows,
+	unionRect,
 	type RegionState
 } from "../src/windowRegion";
 
@@ -29,6 +34,19 @@ describe("window region", () => {
 		expect(clipToWindow({ x: 10, y: -100, width: 50, height: 60 }, 100, 100)).toBeNull();
 	});
 
+	test("one box holds where the pill is and where it goes", () => {
+		const closed = { x: 650, y: 0, width: 140, height: 36 };
+		const open = { x: 530, y: 0, width: 380, height: 288 };
+		expect(unionRect([closed, open])).toEqual(open);
+		// Beside it, a bubble; above the window, a pill on its way out.
+		expect(unionRect([closed, { x: 800, y: -100, width: 34, height: 34 }])).toEqual({
+			x: 650,
+			y: -100,
+			width: 184,
+			height: 136
+		});
+	});
+
 	test("centers the pill box and pads its sides and bottom", () => {
 		// 140x44 pill at scale 1 in a 1440px window, 24px padding.
 		expect(notchPillBox(1440, 1, 0, 140, 44, 24)).toEqual({
@@ -44,6 +62,51 @@ describe("window region", () => {
 			width: 376,
 			height: 136
 		});
+	});
+
+	test("the pill goes to a side, moved from there, and never out of the window", () => {
+		const beside = { left: 24, right: 24 };
+		const at = (position: "left" | "center" | "right", offset = 0, width = 140, beside_ = beside) =>
+			islandShift(1440, width, { position, offset }, beside_);
+		// The left edge of the pill, from its shift.
+		const left = (shift: number, width = 140) => 720 + shift - width / 2;
+		expect(at("center")).toBe(0);
+		expect(left(at("left"))).toBe(24);
+		expect(left(at("right"))).toBe(1440 - 24 - 140);
+		expect(left(at("left", 100))).toBe(124);
+		expect(at("center", -60)).toBe(-60);
+		// Open it is wider, and stays against the same side.
+		expect(left(at("left", 0, 520), 520)).toBe(24);
+		expect(left(at("left", -400))).toBe(24);
+		expect(left(at("right", 400))).toBe(1440 - 24 - 140);
+		// With the bubbles of its left side, there is room for them.
+		expect(left(at("left", 0, 140, { left: 128, right: 24 }))).toBe(128);
+		// Wider than what there is: in the middle.
+		expect(at("left", 0, 1420)).toBe(0);
+	});
+
+	test("the drawing and the region of a pill to a side agree at any scale", () => {
+		for (const scale of [0.8, 1, 1.25, 1.5]) {
+			const shift = islandShift(
+				1920 / scale,
+				380,
+				{ position: "right", offset: -30 },
+				{ left: 24, right: 24 }
+			);
+			// Drawn in the middle of the zoomed container, and moved inside of it.
+			const drawn = ((1920 / scale - 380) / 2 + shift) * scale;
+			const box = notchPillBox(1920, scale, 8, 380, 250, 24, shift);
+			expect(box.x + 24 * scale).toBeCloseTo(drawn);
+			expect(box.width - 48 * scale).toBeCloseTo(380 * scale);
+			// It floats: only its rim is over it, and the edge of the screen is left free.
+			expect(box.y).toBeCloseTo(6 * scale);
+			expect(box.y + box.height).toBeCloseTo((8 + 250 + 24) * scale);
+		}
+	});
+
+	test("what is saved wrong is the Island of always", () => {
+		expect([null, "middle", "left"].map(parseIslandPosition)).toEqual(["center", "center", "left"]);
+		expect([null, "x", "12.4", 900, "-900"].map(parseIslandOffset)).toEqual([0, 0, 12, 400, -400]);
 	});
 
 	test("grows at once, and holds the old region while shrinking", () => {
@@ -153,5 +216,35 @@ describe("window region", () => {
 		const b = nextRegion(a.state, rects, 50, 700, 1.5);
 		expect(b.changed).toBe(true);
 		expect(b.rects).toEqual(rects);
+	});
+});
+
+describe("the region as round as the Island", () => {
+	const box = { x: 100, y: 0, width: 200, height: 36 };
+	/** How much of a line of the screen the rows cover, and from where. */
+	const at = (rows: ReturnType<typeof roundedRows>, y: number) => {
+		const row = rows.filter((each) => y >= each.y && y < each.y + each.height);
+		const left = Math.min(...row.map((each) => each.x));
+		return { left, right: Math.max(...row.map((each) => each.x + each.width)) };
+	};
+
+	test("hanging from the edge, it opens at the top and closes at the bottom", () => {
+		const rows = roundedRows(box, 18, { flare: 13 });
+		// Almost the 13 px of the curve at the edge, and nothing below it.
+		expect(at(rows, 0).left).toBeLessThan(100 - 9);
+		expect(at(rows, 0).right).toBeGreaterThan(300 + 9);
+		expect(at(rows, 14)).toEqual({ left: 100, right: 300 });
+		expect(at(rows, 35).left).toBeGreaterThan(100 + 13);
+		// Nothing past its height.
+		expect(Math.max(...rows.map((row) => row.y + row.height))).toBe(36);
+	});
+
+	test("floating, its four corners are round and never cross", () => {
+		const rows = roundedRows({ ...box, y: 8 }, 24, "round");
+		expect(at(rows, 8)).toEqual(at(rows, 43));
+		expect(at(rows, 8).left).toBeGreaterThan(100);
+		// A radius over half its height: the rows still cover all of it, once.
+		for (let y = 8; y < 44; y++) expect(at(rows, y).left).toBeLessThan(200);
+		expect(rows.every((row) => row.width > 0 && row.height >= 0)).toBe(true);
 	});
 });

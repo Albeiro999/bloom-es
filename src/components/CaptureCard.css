@@ -1,4 +1,4 @@
-/* A new screenshot, filling the collapsed pill (380 x 116). */
+/* A new screenshot, filling the collapsed pill (424 x 116). */
 .cap {
 	position: absolute;
 	inset: 0;
@@ -127,8 +127,28 @@
 	flex-shrink: 0;
 }
 
-.cap .cap-action + .cap-action {
+.cap-row {
+	display: flex;
+	gap: 5px;
 	margin-top: 5px;
+}
+
+.cap .cap-keep {
+	flex: 1;
+	min-width: 0;
+}
+
+.cap-keep span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cap .cap-icon {
+	flex: none;
+	justify-content: center;
+	width: 28px;
+	padding: 0;
 }
 
 .cap .cap-action:hover {

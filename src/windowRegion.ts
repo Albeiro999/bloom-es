@@ -27,6 +27,45 @@ export function padRect(rect: RegionRect, pad: number): RegionRect {
 	};
 }
 
+/** The box that holds them all. */
+export function unionRect(rects: RegionRect[]): RegionRect {
+	const x = Math.min(...rects.map((r) => r.x));
+	const y = Math.min(...rects.map((r) => r.y));
+	return {
+		x,
+		y,
+		width: Math.max(...rects.map((r) => r.x + r.width)) - x,
+		height: Math.max(...rects.map((r) => r.y + r.height)) - y
+	};
+}
+
+/**
+ * A box as rows, with its lower corners rounded. Its upper ones too, or, if it hangs from
+ * the edge of the screen, the curve of `flare` px that goes out from each. Windows paints its
+ * glass (C-27) in the whole region: a plain box would show it past the corners.
+ */
+export function roundedRows(
+	rect: RegionRect,
+	radius: number,
+	top: "round" | { flare: number }
+): RegionRect[] {
+	const { x, y, width, height } = rect;
+	const round = top === "round";
+	const r = Math.floor(Math.min(radius, width / 2, round ? height / 2 : height));
+	const above = round ? r : 0;
+	const rows = [{ x, y: y + above, width, height: height - above - r }];
+	// What an arc of `size` leaves out of its square, from its edge inwards.
+	const outside = (size: number, i: number) => size - Math.sqrt(size ** 2 - (size - i - 0.5) ** 2);
+	const row = (at: number, inset: number) =>
+		rows.push({ x: x + inset, y: at, width: width - inset * 2, height: 1 });
+	for (let i = 0; i < r; i++) {
+		row(y + height - i - 1, outside(r, i));
+		if (round) row(y + i, outside(r, i));
+	}
+	if (!round) for (let i = 0; i < Math.floor(top.flare); i++) row(y + i, -outside(top.flare, i));
+	return rows;
+}
+
 /** Whole pixels, rounded outwards; null if nothing of it is inside the window. */
 export function clipToWindow(rect: RegionRect, width: number, height: number): RegionRect | null {
 	const left = Math.max(0, Math.floor(rect.x));
@@ -37,10 +76,42 @@ export function clipToWindow(rect: RegionRect, width: number, height: number): R
 	return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+export type IslandPosition = "left" | "center" | "right";
+export const parseIslandPosition = (raw: unknown): IslandPosition =>
+	raw === "left" || raw === "right" ? raw : "center";
+/** CSS px from its position, to the right when positive. */
+export const parseIslandOffset = (raw: unknown): number => {
+	const offset = Number(raw);
+	return Number.isFinite(offset) ? Math.min(400, Math.max(-400, Math.round(offset))) : 0;
+};
+
+/**
+ * How far from the middle of the window the middle of the pill is, in the Island's own px
+ * (before its zoom). The drawing, the bubbles and the region all come out of this number.
+ * `beside` is what has to fit between each side of the pill and that of the window; where
+ * not everything fits, it is in the middle.
+ */
+export function islandShift(
+	windowWidth: number,
+	pillWidth: number,
+	{ position, offset }: { position: IslandPosition; offset: number },
+	beside: { left: number; right: number }
+): number {
+	const free = (windowWidth - pillWidth) / 2;
+	const [least, most] = [beside.left - free, free - beside.right];
+	if (least > most) return 0;
+	const start = position === "left" ? least : position === "right" ? most : 0;
+	return Math.round(Math.min(most, Math.max(least, start + offset)));
+}
+
+/** What the rim of a pill that floats paints over its box. */
+const RIM = 2;
+
 /**
  * The notch pill's box in window CSS px, from the size and offset it is
- * animating toward. The pill is centered horizontally and hangs from the top
- * edge; `pad` covers its shadow and the edge flares beside it.
+ * animating toward. The pill hangs from the top edge, or floats below it, `shift` px
+ * away from the middle (see [`islandShift`]); `pad` covers its shadow and the edge
+ * flares beside it.
  */
 export function notchPillBox(
 	windowWidth: number,
@@ -48,14 +119,16 @@ export function notchPillBox(
 	targetY: number,
 	targetWidth: number,
 	targetHeight: number,
-	pad: number
+	pad: number,
+	shift = 0
 ): RegionRect {
 	const width = targetWidth * scale;
+	const above = targetY > 0 ? RIM : 0;
 	return {
-		x: (windowWidth - width) / 2 - pad * scale,
-		y: targetY * scale,
+		x: (windowWidth - width) / 2 + shift * scale - pad * scale,
+		y: (targetY - above) * scale,
 		width: width + pad * 2 * scale,
-		height: targetHeight * scale + pad * scale
+		height: (targetHeight + above + pad) * scale
 	};
 }
 

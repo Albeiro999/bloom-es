@@ -2804,5 +2804,92 @@
       "look-own": "save share code export my styles",
       "weather-landscape": "landscape mountains city andes"
     }
+  },
+  "island5c": {
+    "call": {
+      "withApp": "On a call: {{app}}",
+      "plain": "On a call",
+      "pcMic": "PC microphone",
+      "pcMicOff": "PC microphone muted",
+      "mute": "Mute the PC microphone",
+      "unmute": "Unmute the PC microphone",
+      "failed": "Couldn’t change the PC microphone"
+    },
+    "appNotice": {
+      "title": "Notification from {{app}}",
+      "open": "Open {{app}}",
+      "close": "Dismiss the notification"
+    },
+    "hud": {
+      "volume": "Volume {{percent}}%",
+      "brightness": "Brightness {{percent}}%",
+      "muted": "Muted",
+      "mixer": "Open the volume mixer"
+    },
+    "shelf": {
+      "look": "Quick look at {{name}}"
+    },
+    "look": {
+      "title": "Quick look",
+      "close": "Close quick look",
+      "loading": "Opening…",
+      "failed": "This file couldn’t be opened",
+      "unsupported": "There’s no quick look for this kind of file",
+      "open": "Open the file",
+      "pin": "Pin to screen",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {{page}} of {{total}}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Fit to window",
+      "zoom": "{{percent}}%",
+      "entries_one": "{{count}} item",
+      "entries_other": "{{count}} items",
+      "emptyZip": "This file is empty"
+    },
+    "annotate": {
+      "title": "Annotate the screenshot",
+      "close": "Close without saving",
+      "tools": "Tools",
+      "arrow": "Arrow",
+      "rectangle": "Rectangle",
+      "text": "Text",
+      "blur": "Blur",
+      "colors": "Color",
+      "red": "Red",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "white": "White",
+      "black": "Black",
+      "undo": "Undo",
+      "save": "Save",
+      "saving": "Saving…",
+      "failed": "The screenshot couldn’t be saved",
+      "loadFailed": "The screenshot couldn’t be opened",
+      "typeHere": "Type and press Enter",
+      "canvas": "Screenshot to draw on"
+    },
+    "capture": {
+      "pin": "Pin to screen",
+      "pinned": "Pinned",
+      "pinFailed": "Couldn’t pin it",
+      "annotate": "Annotate"
+    },
+    "clipboard": {
+      "filter": "Show",
+      "all": "All",
+      "texts": "Text",
+      "images": "Images",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "image": "Image, {{width}} × {{height}}",
+      "copyImage": "Copy the image",
+      "copyFailed": "Couldn’t copy the image",
+      "noTexts": "There’s no copied text",
+      "noImages": "There are no copied images",
+      "empty": "What you copy shows up here"
+    }
   }
 }
