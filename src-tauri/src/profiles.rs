@@ -156,6 +156,7 @@ fn is_profile_key(key: &str) -> bool {
         "bloom-weather-ip-allowed",
         "bloom-search-snippets",
         "bloom-search-extra-roots",
+        "bloom-privacy-ignored",
     ];
     key.starts_with("bloom-")
         && !key.starts_with("bloom-profile")
@@ -267,7 +268,10 @@ fn commit(
             );
         }
     }
-    if keys.iter().any(|key| key == "bloom-scale") {
+    if keys
+        .iter()
+        .any(|key| crate::commands::is_monitor_setting_key(key))
+    {
         crate::commands::re_register_appbars(app, &settings);
     }
     Ok(())
@@ -505,11 +509,33 @@ fn id_by_name(profiles: &[Profile], name: &str) -> Option<String> {
 /// Switches to the profile called `name`, and leaves it until the rules pick
 /// another one.
 pub(crate) fn apply_by_name(app: &AppHandle, name: &str) -> Result<(), String> {
+    hold(app, |profiles| {
+        id_by_name(profiles, name).ok_or("There is no profile with that name".into())
+    })
+}
+
+/// The same by id: a profile chosen by hand, or the one from before a rule changed
+/// it. It switches by itself; the page has nothing to write first.
+#[tauri::command(async)]
+pub fn hold_profile(app: AppHandle, id: String) -> Result<(), String> {
+    hold(&app, |profiles| {
+        // "Normal" is only written down once there was another one.
+        let known = id == NORMAL_ID || profiles.iter().any(|p| p.id == id);
+        known
+            .then(|| id.clone())
+            .ok_or_else(|| crate::errors::coded(crate::errors::NOT_FOUND, &id))
+    })
+}
+
+fn hold(
+    app: &AppHandle,
+    find: impl FnOnce(&[Profile]) -> Result<String, String>,
+) -> Result<(), String> {
     if !is_on() {
         return Err("Profiles are off in Settings".into());
     }
     let profiles = read_profiles();
-    let next = id_by_name(&profiles, name).ok_or("There is no profile with that name")?;
+    let next = find(&profiles)?;
     // Held while it changes, so the worker doesn't change it back halfway.
     let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
     let active = setting_string(ACTIVE_KEY).unwrap_or_else(|| NORMAL_ID.into());

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod alt_tab;
+mod assets;
 mod audio_pro;
 mod backdrop;
 mod backup;
@@ -21,6 +23,7 @@ mod dock_drop;
 mod dock_extras;
 mod dwm_thumb;
 mod errors;
+mod geometry;
 mod i18n;
 mod icon_packs;
 mod jack;
@@ -28,6 +31,7 @@ mod jump_list;
 mod keyboard_layout;
 mod launcher;
 mod media_session;
+mod minimize;
 mod monitors;
 mod network;
 mod night_light;
@@ -54,12 +58,14 @@ mod types;
 mod updater;
 mod usb;
 mod utils;
+mod virtual_desktops;
 mod voice_memo;
 mod wallpaper;
 mod weather;
 mod wifi;
 mod window_region;
 mod window_snap;
+mod workspaces;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -178,6 +184,9 @@ fn main() {
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(startup::Startup::new())
+        .register_asynchronous_uri_scheme_protocol(assets::SCHEME, |context, request, responder| {
+            assets::serve(context.app_handle(), request, responder)
+        })
         .invoke_handler(tauri::generate_handler![
             agent_alerts::agent_alert_status,
             agent_alerts::configure_agent_alert,
@@ -253,6 +262,7 @@ fn main() {
             dock_drop::open_files_with_app,
             refresh_pinned_apps,
             clear_icon_cache,
+            assets::asset_data_url,
             set_custom_icon,
             remove_custom_icon,
             get_custom_icons,
@@ -264,6 +274,13 @@ fn main() {
             window_snap::snap_window,
             window_snap::toggle_always_on_top,
             window_snap::set_window_opacity,
+            minimize::minimize_window_with_capture,
+            workspaces::list_workspaces,
+            workspaces::capture_workspace,
+            workspaces::launch_workspace,
+            workspaces::delete_workspace,
+            virtual_desktops::get_virtual_desktops,
+            virtual_desktops::switch_virtual_desktop,
             color_picker::capture_pixel_grid,
             processes::get_top_processes,
             processes::kill_process_tree,
@@ -323,11 +340,13 @@ fn main() {
             dock_extras::eject_dock_extra,
             dock_extras::empty_recycle_bin,
             clipboard_history::paste_text,
+            clipboard_history::copy_clipboard_image,
             clipboard_history::load_clipboard_history,
             clipboard_history::save_clipboard_history,
             clipboard_history::load_clipboard_rich_history,
             clipboard_history::save_clipboard_rich_history,
             profiles::save_profile_from_current,
+            profiles::hold_profile,
             dock_extras::get_dock_drives,
             dock_extras::list_folder_entries,
             wifi::wifi_list_networks,
@@ -362,6 +381,7 @@ fn main() {
             quick_actions::lock_windows,
             quick_actions::get_audio_outputs,
             quick_actions::set_audio_output,
+            quick_actions::set_audio_input,
             quick_actions::user_is_here,
             quick_actions::power_action,
             quick_actions::hung_window,

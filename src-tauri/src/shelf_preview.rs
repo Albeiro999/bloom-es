@@ -5,14 +5,15 @@
 use std::io::{Read, Seek};
 use std::path::Path;
 
-use base64::Engine;
 use image::ImageDecoder;
 use windows::core::HSTRING;
+
+use crate::assets::{keep, keep_png, Kind};
 
 /// What a shelf tile shows for a file or folder.
 #[derive(Clone, serde::Serialize)]
 pub struct ShelfPreview {
-    /// A PNG preview as a data URI.
+    /// The address of a PNG preview.
     pub thumb: Option<String>,
     /// The opening text of a document or text file, when there's no picture.
     pub text: Option<String>,
@@ -56,7 +57,7 @@ pub fn preview(path: &str) -> ShelfPreview {
     let folder = p.is_dir();
     if folder {
         return ShelfPreview {
-            thumb: shell_thumbnail(path),
+            thumb: shell_thumbnail(path).map(|png| keep_png(Kind::Shelf, path, png)),
             text: None,
             folder,
         };
@@ -95,7 +96,7 @@ pub fn preview(path: &str) -> ShelfPreview {
         text = plain_text(p);
     }
     ShelfPreview {
-        thumb,
+        thumb: thumb.map(|png| keep_png(Kind::Shelf, path, png)),
         text,
         folder,
     }
@@ -168,11 +169,13 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
     let ext = ext.as_str();
+    let show = |mime, bytes| keep(Kind::Preview, (path, page), mime, bytes);
+    let show_png = |png| show("image/png", png);
 
     Ok(if IMAGE_EXTS.contains(&ext) {
         QuickLookPayload {
             kind: "image",
-            data_url: quick_image(path, ext, meta.len()),
+            data_url: quick_image(path, ext, meta.len()).map(|(mime, bytes)| show(mime, bytes)),
             ..base
         }
     } else if ext == "pdf" {
@@ -181,7 +184,7 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
             .map_err(|e| crate::errors::from_hresult(e.code(), &e))?;
         QuickLookPayload {
             kind: "pdf",
-            data_url: Some(data_uri("image/png", &png)),
+            data_url: Some(show_png(png)),
             page: Some(asked.min(total)),
             total_pages: Some(total),
             ..base
@@ -205,7 +208,7 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
         } else if let Some(thumb) = office_thumbnail(p) {
             QuickLookPayload {
                 kind: "image",
-                data_url: Some(thumb),
+                data_url: Some(show_png(thumb)),
                 ..base
             }
         } else {
@@ -214,7 +217,7 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
     } else if MEDIA_EXTS.contains(&ext) {
         QuickLookPayload {
             kind: "media",
-            data_url: shell_thumbnail(path),
+            data_url: shell_thumbnail(path).map(show_png),
             ..base
         }
     } else if let Some(text) = (TEXT_EXTS.contains(&ext) || looks_like_text(p))
@@ -228,7 +231,7 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
         }
     } else {
         QuickLookPayload {
-            data_url: shell_thumbnail(path),
+            data_url: shell_thumbnail(path).map(show_png),
             ..base
         }
     })
@@ -237,7 +240,7 @@ fn quick_look(path: &str, page: Option<u32>) -> Result<QuickLookPayload, String>
 /// A picture as the webview gets it: the file itself when the browser can show
 /// it and it is small (GIFs move, EXIF orientation is honored), otherwise a
 /// smaller copy.
-fn quick_image(path: &str, ext: &str, size: u64) -> Option<String> {
+fn quick_image(path: &str, ext: &str, size: u64) -> Option<(&'static str, Vec<u8>)> {
     let mime = match ext {
         "png" => Some("image/png"),
         "jpg" | "jpeg" => Some("image/jpeg"),
@@ -249,17 +252,17 @@ fn quick_image(path: &str, ext: &str, size: u64) -> Option<String> {
     };
     let picture = match mime {
         Some(mime) if size <= 8 * 1024 * 1024 => {
-            std::fs::read(path).ok().map(|b| data_uri(mime, &b))
+            std::fs::read(path).ok().map(|bytes| (mime, bytes))
         }
         _ if size <= 100 * 1024 * 1024 => downscaled(Path::new(path)),
         _ => None,
     };
-    picture.or_else(|| shell_thumbnail(path))
+    picture.or_else(|| Some(("image/png", shell_thumbnail(path)?)))
 }
 
 /// At most 1920x1920, turned the way up its EXIF says: JPEG, or PNG when it
 /// has transparency.
-fn downscaled(p: &Path) -> Option<String> {
+fn downscaled(p: &Path) -> Option<(&'static str, Vec<u8>)> {
     let mut decoder = limited_decoder(image::ImageReader::open(p).ok()?, 16384)?;
     let orientation = decoder.orientation().ok();
     let mut picture = image::DynamicImage::from_decoder(decoder).ok()?;
@@ -278,7 +281,7 @@ fn downscaled(p: &Path) -> Option<String> {
         picture.to_rgb8().write_with_encoder(encoder).ok()?;
         "image/jpeg"
     };
-    Some(data_uri(mime, &out))
+    Some((mime, out))
 }
 
 /// Names and sizes from the archive's central directory; nothing is unpacked.
@@ -351,13 +354,6 @@ fn decode_text(bytes: &[u8], cut: bool) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
-fn data_uri(mime: &str, bytes: &[u8]) -> String {
-    format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    )
-}
-
 /// An image decoder with dimension and allocation caps: a small, highly
 /// compressed file can still expand into a huge bitmap.
 fn limited_decoder<'a, R: std::io::BufRead + Seek + 'a>(
@@ -378,7 +374,7 @@ fn limited_decoder<'a, R: std::io::BufRead + Seek + 'a>(
 }
 
 /// Decodes an image (from a file or memory) into a small PNG preview.
-fn decode_thumbnail<R: std::io::BufRead + Seek>(reader: image::ImageReader<R>) -> Option<String> {
+fn decode_thumbnail<R: std::io::BufRead + Seek>(reader: image::ImageReader<R>) -> Option<Vec<u8>> {
     let decoder = limited_decoder(reader, 8192)?;
     let thumb = image::DynamicImage::from_decoder(decoder)
         .ok()?
@@ -387,10 +383,10 @@ fn decode_thumbnail<R: std::io::BufRead + Seek>(reader: image::ImageReader<R>) -
     thumb
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .ok()?;
-    Some(data_uri("image/png", &png))
+    Some(png)
 }
 
-fn image_thumbnail(p: &Path) -> Option<String> {
+fn image_thumbnail(p: &Path) -> Option<Vec<u8>> {
     let meta = std::fs::metadata(p).ok()?;
     if !meta.is_file() || meta.len() > 32 * 1024 * 1024 {
         return None;
@@ -400,9 +396,9 @@ fn image_thumbnail(p: &Path) -> Option<String> {
 
 /// Page one of a PDF. Fails for password-protected files, which then show the
 /// PDF icon.
-fn pdf_thumbnail(path: &str) -> Option<String> {
+fn pdf_thumbnail(path: &str) -> Option<Vec<u8>> {
     let (png, _) = render_pdf(path, 0, 256).ok()?;
-    Some(data_uri("image/png", &png))
+    Some(png)
 }
 
 /// One page as a PNG, rendered by Windows' built-in PDF engine, and the page
@@ -452,7 +448,7 @@ fn open_archive(p: &Path) -> Option<zip::ZipArchive<std::fs::File>> {
 }
 
 /// The thumbnail Office or LibreOffice saved inside the file, if any.
-fn office_thumbnail(p: &Path) -> Option<String> {
+fn office_thumbnail(p: &Path) -> Option<Vec<u8>> {
     let mut archive = open_archive(p)?;
     [
         "docProps/thumbnail.jpeg",
@@ -541,7 +537,7 @@ fn snippet(text: &str) -> Option<String> {
 
 /// Explorer's thumbnail for a file or folder. Asks for thumbnails only, so a
 /// file Windows can't preview returns nothing rather than its generic icon.
-fn shell_thumbnail(path: &str) -> Option<String> {
+fn shell_thumbnail(path: &str) -> Option<Vec<u8>> {
     use windows::Win32::Foundation::SIZE;
     use windows::Win32::UI::Shell::{
         IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK,
@@ -561,7 +557,7 @@ fn shell_thumbnail(path: &str) -> Option<String> {
         if hbitmap.0.is_null() {
             return None;
         }
-        let result = crate::utils::hbitmap_to_base64(hbitmap);
+        let result = crate::utils::hbitmap_to_png(hbitmap);
         let _ = windows::Win32::Graphics::Gdi::DeleteObject(hbitmap.into());
         result
     }
@@ -728,9 +724,13 @@ mod tests {
     #[test]
     fn small_pictures_keep_their_bytes_and_type() {
         let png = tiny_png();
-        let payload = TempFile::new("tiny.png", &png).look();
+        let file = TempFile::new("tiny.png", &png);
+        let payload = file.look();
         assert_eq!(payload.kind, "image");
-        assert_eq!(payload.data_url, Some(data_uri("image/png", &png)));
+        // The address changes with the bytes.
+        let page: Option<u32> = None;
+        let same = keep_png(Kind::Preview, (file.0.to_str().unwrap(), page), png);
+        assert_eq!(payload.data_url, Some(same));
     }
 
     #[test]

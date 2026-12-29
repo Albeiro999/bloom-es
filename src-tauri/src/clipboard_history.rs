@@ -28,7 +28,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
-use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
@@ -276,6 +276,13 @@ pub fn start(app: AppHandle) {
 
 /// Puts `text` on the clipboard as Unicode text.
 unsafe fn write_text(text: &str) -> Result<(), String> {
+    let units = text.encode_utf16().chain(std::iter::once(0));
+    let bytes: Vec<u8> = units.flat_map(u16::to_ne_bytes).collect();
+    write_formats(&[(CF_UNICODETEXT.0 as u32, bytes)])
+}
+
+/// Puts the same thing on the clipboard in every format given, best first.
+unsafe fn write_formats(formats: &[(u32, Vec<u8>)]) -> Result<(), String> {
     let owner = match LISTENER_HWND.load(Ordering::SeqCst) {
         0 => None,
         raw => Some(HWND(raw as *mut _)),
@@ -285,20 +292,20 @@ unsafe fn write_text(text: &str) -> Result<(), String> {
     }
     let result = (|| {
         EmptyClipboard().map_err(|e| e.to_string())?;
-        let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-        let bytes = units.len() * 2;
-        let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes).map_err(|e| e.to_string())?;
-        let ptr = GlobalLock(hmem) as *mut u16;
-        if ptr.is_null() {
-            let _ = GlobalFree(Some(hmem));
-            return Err("could not lock clipboard memory".to_string());
-        }
-        std::ptr::copy_nonoverlapping(units.as_ptr(), ptr, units.len());
-        let _ = GlobalUnlock(hmem);
-        // On success the system owns the memory; only free it if the call failed.
-        if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(hmem.0))) {
-            let _ = GlobalFree(Some(hmem));
-            return Err(e.to_string());
+        for (format, bytes) in formats {
+            let hmem = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).map_err(|e| e.to_string())?;
+            let ptr = GlobalLock(hmem) as *mut u8;
+            if ptr.is_null() {
+                let _ = GlobalFree(Some(hmem));
+                return Err("could not lock clipboard memory".to_string());
+            }
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let _ = GlobalUnlock(hmem);
+            // On success the system owns the memory; only free it if the call failed.
+            if let Err(e) = SetClipboardData(*format, Some(HANDLE(hmem.0))) {
+                let _ = GlobalFree(Some(hmem));
+                return Err(e.to_string());
+            }
         }
         Ok(())
     })();
@@ -383,6 +390,15 @@ fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     }
 }
 
+/// Runs `write`, so that what it puts on the clipboard isn't taken for a copy.
+fn as_own<T>(write: impl FnOnce() -> T) -> T {
+    SELF_WRITING.store(true, Ordering::SeqCst);
+    let written = write();
+    SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
+    SELF_WRITING.store(false, Ordering::SeqCst);
+    written
+}
+
 /// Copies `text` to the clipboard, gives focus back to the app the user was
 /// in and presses Ctrl+V there. When `back` is set (for snippet `{cursor}`),
 /// moves the caret left that many steps after pasting.
@@ -392,15 +408,9 @@ pub async fn paste_text(text: String, back: Option<u32>) -> Result<(), String> {
         return Ok(());
     }
     // Another program can hold the clipboard for a while.
-    tauri::async_runtime::spawn_blocking(move || {
-        SELF_WRITING.store(true, Ordering::SeqCst);
-        let written = unsafe { write_text(&text) };
-        SELF_SEQUENCE.store(unsafe { GetClipboardSequenceNumber() }, Ordering::SeqCst);
-        SELF_WRITING.store(false, Ordering::SeqCst);
-        written
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    tauri::async_runtime::spawn_blocking(move || as_own(|| unsafe { write_text(&text) }))
+        .await
+        .map_err(|e| e.to_string())??;
 
     if unsafe { restore_focus() } {
         tokio::time::sleep(Duration::from_millis(80)).await;
@@ -576,8 +586,10 @@ pub fn load_clipboard_rich_history(app: AppHandle) -> Result<Vec<ClipboardStored
     let mut items = read_items(&history_path(&app)?)?;
     let folder = images_folder(&app)?;
     items.retain(|item| is_whole(item, &folder));
-    for image in items.iter().filter_map(|item| item.image.as_ref()) {
+    for image in items.iter_mut().filter_map(|item| item.image.as_mut()) {
         crate::shelf::note(std::slice::from_ref(&image.path));
+        // Up to 4.0 the whole preview was saved here.
+        image.thumbnail = crate::assets::capture(&image.path);
     }
     Ok(items)
 }
@@ -628,6 +640,55 @@ fn is_whole(item: &ClipboardStoredItem, folder: &Path) -> bool {
 fn image_paths(items: &[ClipboardStoredItem]) -> Vec<PathBuf> {
     let images = items.iter().filter_map(|item| item.image.as_ref());
     images.map(|image| PathBuf::from(&image.path)).collect()
+}
+
+/// Copies a picture of the history again.
+#[tauri::command]
+pub async fn copy_clipboard_image(app: AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = own_image(&images_folder(&app)?, &path)?;
+        let formats = picture_formats(&crate::captures::open_image(&path)?)?;
+        as_own(|| unsafe { write_formats(&formats) })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A page only names pictures of Bloom's own folder.
+fn own_image(folder: &Path, path: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    if path.parent() != Some(folder) {
+        return Err(crate::errors::coded(
+            crate::errors::ACCESS_DENIED,
+            "not a picture of the history",
+        ));
+    }
+    if !path.is_file() {
+        return Err(crate::errors::coded(crate::errors::NOT_FOUND, "picture"));
+    }
+    Ok(path)
+}
+
+/// A PNG, which keeps the transparency, and the bitmap every program reads.
+fn picture_formats(image: &image::DynamicImage) -> Result<[(u32, Vec<u8>); 2], String> {
+    // What a BMP file has before the bitmap itself, which the clipboard goes without.
+    const FILE_HEADER: usize = 14;
+    let encoded = |image: &image::DynamicImage, format| {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut bytes, format)
+            .map_err(|e| e.to_string())?;
+        Ok::<_, String>(bytes.into_inner())
+    };
+    let solid = image::DynamicImage::ImageRgb8(image.to_rgb8());
+    let bitmap = encoded(&solid, image::ImageFormat::Bmp)?.split_off(FILE_HEADER);
+    Ok([
+        (
+            clipboard_format(w!("PNG")),
+            encoded(image, image::ImageFormat::Png)?,
+        ),
+        (CF_DIB.0 as u32, bitmap),
+    ])
 }
 
 /// The pictures of the saved history.
@@ -741,6 +802,36 @@ mod tests {
         write_private(&path, &items).unwrap();
         assert_eq!(read_items(&path).unwrap(), items);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_picture_is_copied_as_every_program_reads_it() {
+        let picture = image::DynamicImage::new_rgba8(3, 2);
+        let [(png_format, png), (dib_format, dib)] = picture_formats(&picture).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_ne!(png_format, 0);
+        assert_eq!(dib_format, 8);
+        // The header with its own size, the width, the height and 24 bits.
+        assert_eq!(dib[..12], [40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0]);
+        assert_eq!(dib[14], 24);
+        assert_eq!(dib.len(), 40 + 2 * 12);
+    }
+
+    #[test]
+    fn only_pictures_of_the_history_can_be_copied() {
+        let folder = std::env::temp_dir().join(format!("bloom-own-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let inside = folder.join("a.png");
+        std::fs::write(&inside, "x").unwrap();
+        let own = |path: &Path| own_image(&folder, &path.to_string_lossy());
+        assert_eq!(own(&inside), Ok(inside.clone()));
+        assert!(own(&folder.join("gone.png"))
+            .unwrap_err()
+            .starts_with("ERR_NOT_FOUND"));
+        for outside in [folder.join("..\\a.png"), "C:\\Windows\\win.ini".into()] {
+            assert!(own(&outside).unwrap_err().starts_with("ERR_ACCESS_DENIED"));
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

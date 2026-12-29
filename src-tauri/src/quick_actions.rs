@@ -7,13 +7,18 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
 use tauri::AppHandle;
 use windows::core::{interface, w, IUnknown, IUnknown_Vtbl, GUID, HRESULT, HSTRING, PCWSTR};
-use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+use windows::Win32::Devices::FunctionDiscovery::{
+    PKEY_Device_EnumeratorName, PKEY_Device_FriendlyName,
+};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    eCapture, eCommunications, eConsole, eMultimedia, eRender, EDataFlow, ERole, IMMDevice,
-    IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, DigitalAudioDisplayDevice,
+    EDataFlow, ERole, EndpointFormFactor, Handset, Headphones, Headset, IMMDevice,
+    IMMDeviceEnumerator, LineLevel, MMDeviceEnumerator, PKEY_AudioEndpoint_FormFactor, Speakers,
+    UnknownFormFactor, DEVICE_STATE_ACTIVE,
 };
+use windows::Win32::System::Com::StructuredStorage::PropVariantToUInt32;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_MULTITHREADED, STGM_READ,
@@ -51,6 +56,37 @@ pub struct AudioOutput {
     pub id: String,
     pub name: String,
     pub is_default: bool,
+    pub kind: OutputKind,
+}
+
+/// What an output is, for its icon and for telling apart the ones nobody uses.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputKind {
+    Headphones,
+    Speaker,
+    /// A monitor or a TV.
+    Hdmi,
+    /// The call quality twin of Bluetooth headphones.
+    Handsfree,
+    Other,
+}
+
+/// `bus` is what enumerated the device; Bluetooth's calls have one of their own.
+fn output_kind(form_factor: EndpointFormFactor, bus: &str) -> OutputKind {
+    if form_factor == Handset || bus.eq_ignore_ascii_case("BTHHFENUM") {
+        return OutputKind::Handsfree;
+    }
+    [
+        (Headphones, OutputKind::Headphones),
+        (Headset, OutputKind::Headphones),
+        (Speakers, OutputKind::Speaker),
+        (LineLevel, OutputKind::Speaker),
+        (DigitalAudioDisplayDevice, OutputKind::Hdmi),
+    ]
+    .into_iter()
+    .find(|(known, _)| *known == form_factor)
+    .map_or(OutputKind::Other, |(_, kind)| kind)
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -155,6 +191,19 @@ pub async fn set_mic_muted(muted: bool) -> Result<(), String> {
     .await
 }
 
+unsafe fn kind_of(device: &IMMDevice) -> windows::core::Result<OutputKind> {
+    let properties = device.OpenPropertyStore(STGM_READ)?;
+    let form_factor = properties
+        .GetValue(&PKEY_AudioEndpoint_FormFactor)
+        .and_then(|value| PropVariantToUInt32(&value))
+        .map_or(UnknownFormFactor, |value| EndpointFormFactor(value as i32));
+    let bus = properties
+        .GetValue(&PKEY_Device_EnumeratorName)
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    Ok(output_kind(form_factor, &bus))
+}
+
 unsafe fn device_name(device: &IMMDevice) -> windows::core::Result<String> {
     let properties = device.OpenPropertyStore(STGM_READ)?;
     Ok(properties.GetValue(&PKEY_Device_FriendlyName)?.to_string())
@@ -221,6 +270,7 @@ unsafe fn outputs() -> windows::core::Result<Vec<AudioOutput>> {
         Ok(AudioOutput {
             is_default: default.as_ref() == Some(&id),
             name: device_name(&device)?,
+            kind: kind_of(&device).unwrap_or(OutputKind::Other),
             id,
         })
     };
@@ -234,7 +284,7 @@ pub async fn get_audio_outputs() -> Result<Vec<AudioOutput>, String> {
     with_com(|| unsafe { outputs() }.map_err(|e| e.to_string())).await
 }
 
-/// Windows has no public way to change the default output. This is the interface
+/// Windows has no public way to change the default device. This is the interface
 /// its own Settings uses, the same since Windows 7. Only the last method is
 /// called: the ones before it are there to give it its place in the table, so
 /// their parameters are left out.
@@ -261,15 +311,15 @@ mod policy_config {
 }
 
 /// `id` must be one Windows gave: the interface doesn't check it.
-unsafe fn set_default_output(id: &str, role: ERole) -> Result<(), String> {
+unsafe fn set_default_device(id: &str, role: ERole) -> Result<(), String> {
     let id = HSTRING::from(id);
     let config: policy_config::IPolicyConfig =
         CoCreateInstance(&policy_config::CLIENT, None, CLSCTX_ALL)
-            .map_err(|e| format!("Windows can't change the sound output: {e}"))?;
+            .map_err(|e| format!("Windows can't change the sound device: {e}"))?;
     config
         .SetDefaultEndpoint(PCWSTR(id.as_ptr()), role)
         .ok()
-        .map_err(|e| format!("Windows didn't change the sound output: {e}"))
+        .map_err(|e| format!("Windows didn't change the sound device: {e}"))
 }
 
 #[tauri::command]
@@ -280,7 +330,23 @@ pub async fn set_audio_output(id: String) -> Result<(), String> {
             return Err("That sound output is no longer connected".into());
         }
         for role in [eConsole, eMultimedia, eCommunications] {
-            set_default_output(&id, role)?;
+            set_default_device(&id, role)?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// The microphone every program gets, calls included.
+#[tauri::command]
+pub async fn set_audio_input(id: String) -> Result<(), String> {
+    with_com(move || unsafe {
+        let inputs = inputs().map_err(|e| e.to_string())?;
+        if !inputs.iter().any(|input| input.id == id) {
+            return Err(crate::errors::coded(crate::errors::NOT_FOUND, "microphone"));
+        }
+        for role in [eConsole, eMultimedia, eCommunications] {
+            set_default_device(&id, role)?;
         }
         Ok(())
     })
@@ -513,9 +579,11 @@ unsafe fn endable_process(window: HWND) -> Option<u32> {
         .then_some(process)
 }
 
-unsafe fn end_process(process_id: u32) -> Result<(), String> {
-    let process = OpenProcess(PROCESS_TERMINATE, false, process_id).map_err(|e| e.to_string())?;
-    let ended = TerminateProcess(process, 1).map_err(|e| e.to_string());
+/// `window`: one of the process, to tell why Windows refuses.
+unsafe fn end_process(process_id: u32, window: HWND) -> Result<(), String> {
+    let failed = |error| crate::errors::on_window(error, window);
+    let process = OpenProcess(PROCESS_TERMINATE, false, process_id).map_err(failed)?;
+    let ended = TerminateProcess(process, 1).map_err(failed);
     let _ = CloseHandle(process);
     ended
 }
@@ -531,22 +599,22 @@ pub async fn terminate_app_windows(hwnds: Vec<u64>) -> Result<(), String> {
         .filter(|listed| !hwnds.contains(&(*listed as u64)))
         .filter_map(|listed| unsafe { endable_process(HWND(listed as *mut _)) })
         .collect();
-    let mut processes = std::collections::BTreeSet::new();
+    let mut processes = std::collections::BTreeMap::new();
     let mut result = Ok(());
     for hwnd in hwnds {
         let window = HWND(hwnd as *mut _);
         unsafe {
             if let Some(process) = endable_process(window).filter(|p| !shared.contains(p)) {
-                processes.insert(process);
+                processes.insert(process, hwnd);
             } else if window_process(window) != 0 {
                 result = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| crate::errors::on_window(e, window))
                     .and(result);
             }
         }
     }
-    for process in processes {
-        result = unsafe { end_process(process) }.and(result);
+    for (process, hwnd) in processes {
+        result = unsafe { end_process(process, HWND(hwnd as *mut _)) }.and(result);
     }
     result
 }
@@ -563,8 +631,9 @@ pub async fn hung_window(hwnds: Vec<isize>) -> Option<isize> {
 #[tauri::command]
 pub async fn end_hung_program(hwnd: isize) -> Result<(), String> {
     unsafe {
-        let hung = hung_process(HWND(hwnd as *mut _)).ok_or("The program is answering again")?;
-        end_process(hung)
+        let window = HWND(hwnd as *mut _);
+        let hung = hung_process(window).ok_or("The program is answering again")?;
+        end_process(hung, window)
     }
 }
 
@@ -593,6 +662,22 @@ mod tests {
             assert!(!shutdown_args(action).unwrap().contains(&"/f"));
         }
         assert_eq!(shutdown_args("format"), None);
+    }
+
+    #[test]
+    fn tells_what_an_output_is() {
+        assert_eq!(output_kind(Headphones, "BTHENUM"), OutputKind::Headphones);
+        // The same headphones, for calls.
+        assert_eq!(output_kind(Headset, "BTHHFENUM"), OutputKind::Handsfree);
+        assert_eq!(output_kind(Headset, "USB"), OutputKind::Headphones);
+        assert_eq!(output_kind(Speakers, "HDAUDIO"), OutputKind::Speaker);
+        assert_eq!(
+            output_kind(DigitalAudioDisplayDevice, "HDAUDIO"),
+            OutputKind::Hdmi
+        );
+        assert_eq!(output_kind(UnknownFormFactor, "ROOT"), OutputKind::Other);
+        let kind = serde_json::to_string(&OutputKind::Handsfree).unwrap();
+        assert_eq!(kind, "\"handsfree\"");
     }
 
     #[test]
@@ -628,7 +713,7 @@ mod tests {
                 let Some(id) = default_id(&enumerator, eRender, role) else {
                     continue;
                 };
-                set_default_output(&id, role).unwrap();
+                set_default_device(&id, role).unwrap();
                 assert_eq!(default_id(&enumerator, eRender, role), Some(id));
             }
         }

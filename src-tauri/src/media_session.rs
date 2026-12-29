@@ -420,7 +420,6 @@ mod win {
         cached_art: Option<String>,
         clock: &mut super::TrackClock,
     ) -> MediaInfo {
-        use base64::{engine::general_purpose, Engine as _};
         use windows::Storage::Streams::DataReader;
 
         let artist = props.Artist().unwrap_or_default().to_string();
@@ -454,10 +453,14 @@ mod win {
                 if all_bytes.is_empty() {
                     return None;
                 }
-                Some(vec![format!(
-                    "data:{};base64,{}",
-                    content_type,
-                    general_purpose::STANDARD.encode(all_bytes)
+                // The same cover has the same address, so nothing blinks.
+                let content = all_bytes.clone();
+                let cover = crate::assets::Kind::Cover;
+                Some(vec![crate::assets::keep(
+                    cover,
+                    content,
+                    &content_type,
+                    all_bytes,
                 )])
             })(),
         };

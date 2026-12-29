@@ -57,7 +57,7 @@ pub struct Capture {
     pub path: String,
     pub width: u32,
     pub height: u32,
-    /// Small PNG preview as a data URL.
+    /// The address of a small PNG preview.
     pub thumbnail: String,
 }
 
@@ -288,21 +288,25 @@ fn png(image: &DynamicImage) -> Result<Vec<u8>, String> {
     Ok(bytes.into_inner())
 }
 
-/// The preview as a data URL. The same picture always gives the same one.
-fn thumbnail(image: &DynamicImage) -> Result<String, String> {
+/// The preview, a PNG. The same picture always gives the same one.
+fn thumbnail(image: &DynamicImage) -> Result<Vec<u8>, String> {
     let (width, height) = THUMBNAIL;
     let small = if image.width() <= width && image.height() <= height {
         image.to_rgba8()
     } else {
         image.resize(width, height, FilterType::Triangle).to_rgba8()
     };
-    let bytes = png(&small.into())?;
-    Ok(format!("data:image/png;base64,{}", STANDARD.encode(bytes)))
+    png(&small.into())
+}
+
+/// The preview of a capture saved before.
+pub(crate) fn preview_of(path: &Path) -> Result<Vec<u8>, String> {
+    thumbnail(&open_image(path)?)
 }
 
 /// Whether this picture is the last one again, just copied. If not, it becomes
 /// the last one.
-fn is_repeat(last: &mut Option<(Instant, u64)>, now: Instant, thumbnail: &str) -> bool {
+fn is_repeat(last: &mut Option<(Instant, u64)>, now: Instant, thumbnail: &[u8]) -> bool {
     let mut hasher = DefaultHasher::new();
     thumbnail.hash(&mut hasher);
     let picture = hasher.finish();
@@ -358,11 +362,12 @@ fn save_in(
         None => std::fs::write(&path, png(&image)?),
     }
     .map_err(|e| e.to_string())?;
+    let path = path.to_string_lossy().into_owned();
     Ok(Some(Capture {
-        path: path.to_string_lossy().into_owned(),
+        thumbnail: crate::assets::keep_capture(&path, thumbnail),
+        path,
         width: image.width(),
         height: image.height(),
-        thumbnail,
     }))
 }
 
@@ -561,11 +566,7 @@ mod tests {
     fn previews_shrink_but_never_grow() {
         let size = |width, height| {
             let image = DynamicImage::new_rgb8(width, height);
-            let url = thumbnail(&image).unwrap();
-            let bytes = STANDARD
-                .decode(url.strip_prefix("data:image/png;base64,").unwrap())
-                .unwrap();
-            let preview = image::load_from_memory(&bytes).unwrap();
+            let preview = image::load_from_memory(&thumbnail(&image).unwrap()).unwrap();
             (preview.width(), preview.height())
         };
         assert_eq!(size(1920, 1080), (480, 270));
@@ -578,13 +579,13 @@ mod tests {
         let start = Instant::now();
         let after = |millis| start + Duration::from_millis(millis);
         let mut last = None;
-        assert!(!is_repeat(&mut last, start, "a"));
-        assert!(is_repeat(&mut last, after(400), "a"));
+        assert!(!is_repeat(&mut last, start, b"a"));
+        assert!(is_repeat(&mut last, after(400), b"a"));
         // Another picture, then the first one again: both are new.
-        assert!(!is_repeat(&mut last, after(500), "b"));
-        assert!(!is_repeat(&mut last, after(600), "a"));
+        assert!(!is_repeat(&mut last, after(500), b"b"));
+        assert!(!is_repeat(&mut last, after(600), b"a"));
         // Taken again later on purpose.
-        assert!(!is_repeat(&mut last, after(600) + REPEAT, "a"));
+        assert!(!is_repeat(&mut last, after(600) + REPEAT, b"a"));
     }
 
     #[test]

@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOWNORMAL, WS_EX_LAYERED, WS_EX_TOPMOST, WS_THICKFRAME,
 };
 
-use crate::errors::{coded, from_hresult, ACCESS_DENIED, BUSY};
+use crate::errors::{coded, on_window as failed, refused, ACCESS_DENIED, BUSY};
 
 /// A part of the work area, in 24ths of its width and height: left, top, right
 /// and bottom.
@@ -133,15 +133,11 @@ fn changeable(hwnd: isize) -> Result<HWND, String> {
     Ok(window)
 }
 
-fn failed(error: windows::core::Error) -> String {
-    from_hresult(error.code(), format!("window: {error}"))
-}
-
 /// The window as it is seen, and as Windows measures it: with the invisible
 /// borders it is resized from.
 unsafe fn bounds(window: HWND) -> Result<(RECT, RECT), String> {
     let mut whole = RECT::default();
-    GetWindowRect(window, &mut whole).map_err(failed)?;
+    GetWindowRect(window, &mut whole).map_err(|error| failed(error, window))?;
     let mut seen = RECT::default();
     let read = DwmGetWindowAttribute(
         window,
@@ -178,7 +174,7 @@ unsafe fn place(window: HWND, slot: &RECT, work: &RECT) -> Result<(), String> {
             height(slot) + top + bottom,
             flags,
         )
-        .map_err(failed)?;
+        .map_err(|error| failed(error, window))?;
     }
     let (seen, whole) = bounds(window)?;
     if width(&seen) == width(slot) && height(&seen) == height(slot) {
@@ -186,7 +182,8 @@ unsafe fn place(window: HWND, slot: &RECT, work: &RECT) -> Result<(), String> {
     }
     let (x, y) = settled(&seen, slot, work);
     let (x, y) = (x + whole.left - seen.left, y + whole.top - seen.top);
-    SetWindowPos(window, None, x, y, 0, 0, flags | SWP_NOSIZE).map_err(failed)
+    SetWindowPos(window, None, x, y, 0, 0, flags | SWP_NOSIZE)
+        .map_err(|error| failed(error, window))
 }
 
 unsafe fn maximize(window: HWND) -> Result<(), String> {
@@ -195,7 +192,7 @@ unsafe fn maximize(window: HWND) -> Result<(), String> {
     if IsZoomed(window).as_bool() {
         Ok(())
     } else {
-        Err(coded(ACCESS_DENIED, "maximize"))
+        Err(refused(window, "maximize"))
     }
 }
 
@@ -292,7 +289,7 @@ unsafe fn has_ex_style(window: HWND, style: u32) -> bool {
 unsafe fn set_topmost(window: HWND, on: bool, more: SET_WINDOW_POS_FLAGS) -> Result<(), String> {
     let place = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
     let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | more;
-    SetWindowPos(window, Some(place), 0, 0, 0, 0, flags).map_err(failed)
+    SetWindowPos(window, Some(place), 0, 0, 0, 0, flags).map_err(|error| failed(error, window))
 }
 
 /// Returns whether the window is now always on top.
@@ -302,7 +299,7 @@ pub async fn toggle_always_on_top(hwnd: isize) -> Result<bool, String> {
         let was = has_ex_style(window, WS_EX_TOPMOST.0);
         set_topmost(window, !was, SET_WINDOW_POS_FLAGS(0))?;
         if has_ex_style(window, WS_EX_TOPMOST.0) == was {
-            return Err(coded(ACCESS_DENIED, "always on top"));
+            return Err(refused(window, "always on top"));
         }
         with_original(window, |original| {
             // Back to how it was: nothing left to undo.
@@ -368,7 +365,7 @@ unsafe fn fade(window: HWND, percent: u8, original: &mut Original) -> Result<(),
         let style = GetWindowLongW(window, GWL_EXSTYLE) | WS_EX_LAYERED.0 as i32;
         SetWindowLongW(window, GWL_EXSTYLE, style);
         if !has_ex_style(window, WS_EX_LAYERED.0) {
-            return Err(coded(ACCESS_DENIED, "opacity"));
+            return Err(refused(window, "opacity"));
         }
     }
     let (key, _, flags) = look.unwrap_or_default();
@@ -376,7 +373,7 @@ unsafe fn fade(window: HWND, percent: u8, original: &mut Original) -> Result<(),
     if let Err(error) = SetLayeredWindowAttributes(window, key, alpha, flags | LWA_ALPHA) {
         restore_look(window, &look);
         original.look = None;
-        return Err(failed(error));
+        return Err(failed(error, window));
     }
     original.look = Some(look);
     Ok(())

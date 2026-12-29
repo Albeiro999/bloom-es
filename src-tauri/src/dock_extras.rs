@@ -12,7 +12,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, SW_SHOWNORMAL};
 
-use crate::utils::{get_setting_str, icon_to_base64};
+use crate::utils::{get_setting_str, icon_to_png};
 
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
@@ -57,7 +57,7 @@ fn icon_cache() -> &'static Mutex<HashMap<String, String>> {
     DOCK_EXTRA_ICONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-unsafe fn file_icon(path: &str) -> Option<String> {
+unsafe fn file_icon(path: &str) -> Option<Vec<u8>> {
     let wide = to_wide(path);
     let mut info = SHFILEINFOW::default();
     let res = SHGetFileInfoW(
@@ -70,7 +70,7 @@ unsafe fn file_icon(path: &str) -> Option<String> {
     if res == 0 || info.hIcon.is_invalid() {
         return None;
     }
-    let icon = icon_to_base64(info.hIcon);
+    let icon = icon_to_png(info.hIcon);
     let _ = DestroyIcon(info.hIcon);
     icon
 }
@@ -88,25 +88,25 @@ fn icon_for_path(path: &str) -> Option<String> {
     })
 }
 
-unsafe fn stock_icon(id: SHSTOCKICONID) -> Option<String> {
+unsafe fn stock_icon(id: SHSTOCKICONID) -> Option<Vec<u8>> {
     let mut info = SHSTOCKICONINFO {
         cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32,
         ..Default::default()
     };
     SHGetStockIconInfo(id, SHGSI_ICON | SHGSI_LARGEICON, &mut info).ok()?;
-    let icon = icon_to_base64(info.hIcon);
+    let icon = icon_to_png(info.hIcon);
     let _ = DestroyIcon(info.hIcon);
     icon
 }
 
-fn cached_icon(key: &str, extract: impl FnOnce() -> Option<String>) -> Option<String> {
+fn cached_icon(key: &str, extract: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
     let cache = icon_cache();
     if let Ok(guard) = cache.lock() {
         if let Some(icon) = guard.get(key) {
             return Some(icon.clone());
         }
     }
-    let icon = extract()?;
+    let icon = crate::assets::keep_png(crate::assets::Kind::Live, key, extract()?);
     if let Ok(mut guard) = cache.lock() {
         guard.insert(key.to_string(), icon.clone());
     }
@@ -626,7 +626,9 @@ pub async fn list_folder_entries(
         let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
         for entry in &mut entries {
             // Not cached: the folder's files change, and the cache has no limit.
-            entry.icon = unsafe { file_icon(&entry.path) };
+            // By what they look like, since most files of a folder share theirs.
+            entry.icon = unsafe { file_icon(&entry.path) }
+                .map(|png| crate::assets::keep_png(crate::assets::Kind::Live, png.clone(), png));
         }
         if com_initialized {
             unsafe { CoUninitialize() };

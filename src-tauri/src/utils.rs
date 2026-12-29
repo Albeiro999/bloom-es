@@ -1,4 +1,3 @@
-use base64::{engine::general_purpose, Engine as _};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
@@ -1416,30 +1415,22 @@ fn expand_env_vars(input: &str) -> String {
     result
 }
 
-/// Reads an image file (PNG/ICO/etc.) and returns it as a base64 PNG data URI.
-pub fn image_file_to_base64(path: &str) -> Option<String> {
+/// Reads an image file (PNG/ICO/etc.) and returns it as a PNG.
+pub fn image_file_to_png(path: &str) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() > 8 * 1024 * 1024 {
         return None;
     }
 
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
-        use base64::Engine;
-        return Some(format!(
-            "data:image/png;base64,{}",
-            general_purpose::STANDARD.encode(&bytes)
-        ));
+        return Some(bytes);
     }
 
     let img = image::load_from_memory(&bytes).ok()?;
     let mut png: Vec<u8> = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .ok()?;
-    use base64::Engine;
-    Some(format!(
-        "data:image/png;base64,{}",
-        general_purpose::STANDARD.encode(&png)
-    ))
+    Some(png)
 }
 
 /// True when the window's client area covers its monitor and it is not a
@@ -1750,10 +1741,10 @@ pub fn parse_icon_location(location: &str) -> Option<(String, i32)> {
     Some((path, index))
 }
 
-/// The icon at an icon location, as a base64 PNG, at up to 256 px. Icon and
+/// The icon at an icon location, as a PNG, at up to 256 px. Icon and
 /// image files are decoded directly; executables and libraries go through the
 /// shell's extractor, which handles both icon indexes and resource ids.
-pub fn icon_location_to_base64(location: &str) -> Option<String> {
+pub fn icon_location_to_png(location: &str) -> Option<Vec<u8>> {
     let (path, index) = parse_icon_location(location)?;
     if !std::path::Path::new(&path).is_file() {
         return None;
@@ -1764,7 +1755,7 @@ pub fn icon_location_to_base64(location: &str) -> Option<String> {
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
     if matches!(ext.as_str(), "ico" | "png") && index == 0 {
-        if let Some(icon) = image_file_to_base64(&path) {
+        if let Some(icon) = image_file_to_png(&path) {
             return Some(icon);
         }
     }
@@ -1790,7 +1781,7 @@ pub fn icon_location_to_base64(location: &str) -> Option<String> {
         if large.is_invalid() {
             return None;
         }
-        let result = icon_to_base64(large);
+        let result = icon_to_png(large);
         let _ = DestroyIcon(large);
         result
     }
@@ -1970,14 +1961,14 @@ unsafe fn wic_factory() -> Option<IWICImagingFactory> {
     })
 }
 
-pub unsafe fn icon_to_base64(hicon: HICON) -> Option<String> {
+pub unsafe fn icon_to_png(hicon: HICON) -> Option<Vec<u8>> {
     let factory = wic_factory()?;
     let bitmap = factory.CreateBitmapFromHICON(hicon).ok()?;
-    wic_bitmap_to_base64(&factory, &bitmap)
+    wic_bitmap_to_png(&factory, &bitmap)
 }
 
-/// Encodes an `HBITMAP` (as returned by `IShellItemImageFactory::GetImage`) to a base64 PNG.
-pub unsafe fn hbitmap_to_base64(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<String> {
+/// Encodes an `HBITMAP` (as returned by `IShellItemImageFactory::GetImage`) to a PNG.
+pub unsafe fn hbitmap_to_png(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<Vec<u8>> {
     let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
@@ -1986,18 +1977,18 @@ pub unsafe fn hbitmap_to_base64(hbitmap: windows::Win32::Graphics::Gdi::HBITMAP)
             windows::Win32::Graphics::Imaging::WICBitmapUsePremultipliedAlpha,
         )
         .ok()?;
-    wic_bitmap_to_base64(&factory, &bitmap)
+    wic_bitmap_to_png(&factory, &bitmap)
 }
 
-/// Like `hbitmap_to_base64`, but keeps only the `width` x `height` area at
+/// Like `hbitmap_to_png`, but keeps only the `width` x `height` area at
 /// (`x`, `y`).
-pub unsafe fn hbitmap_region_to_base64(
+pub unsafe fn hbitmap_region_to_png(
     hbitmap: windows::Win32::Graphics::Gdi::HBITMAP,
     x: i32,
     y: i32,
     width: i32,
     height: i32,
-) -> Option<String> {
+) -> Option<Vec<u8>> {
     let factory = wic_factory()?;
     let bitmap = factory
         .CreateBitmapFromHBITMAP(
@@ -2015,13 +2006,13 @@ pub unsafe fn hbitmap_region_to_base64(
     };
     clipper.Initialize(&bitmap, &rect).ok()?;
     let source: windows::Win32::Graphics::Imaging::IWICBitmapSource = clipper.cast().ok()?;
-    wic_bitmap_to_base64(&factory, &source)
+    wic_bitmap_to_png(&factory, &source)
 }
 
-unsafe fn wic_bitmap_to_base64(
+unsafe fn wic_bitmap_to_png(
     factory: &IWICImagingFactory,
     bitmap: &windows::Win32::Graphics::Imaging::IWICBitmapSource,
-) -> Option<String> {
+) -> Option<Vec<u8>> {
     let stream = CreateStreamOnHGlobal(HGLOBAL(std::ptr::null_mut()), true).ok()?;
     let encoder = factory
         .CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())
@@ -2066,10 +2057,7 @@ unsafe fn wic_bitmap_to_base64(
     if size == 0 {
         return None;
     }
-    let data = std::slice::from_raw_parts(ptr, size);
-    let base64_str = general_purpose::STANDARD.encode(data);
-
-    Some(format!("data:image/png;base64,{}", base64_str))
+    Some(std::slice::from_raw_parts(ptr, size).to_vec())
 }
 
 pub fn get_now_ms() -> i64 {
@@ -2758,8 +2746,8 @@ fn thumbnail_size(size: (i32, i32), max: (u32, u32)) -> (i32, i32) {
     (side(width), side(height))
 }
 
-/// Captures a window to a base64 JPEG thumbnail of at most `max_width` x `max_height`.
-pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Option<String> {
+/// Captures a window to a JPEG thumbnail of at most `max_width` x `max_height`.
+pub fn capture_hwnd_to_jpeg(hwnd: HWND, max_width: u32, max_height: u32) -> Option<Vec<u8>> {
     unsafe {
         use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
         use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
@@ -2894,9 +2882,7 @@ pub fn capture_hwnd_to_base64(hwnd: HWND, max_width: u32, max_height: u32) -> Op
                 image::ExtendedColorType::Rgb8,
             )
             .ok()?;
-        use base64::Engine;
-        let jpeg = base64::engine::general_purpose::STANDARD.encode(jpeg);
-        Some(format!("data:image/jpeg;base64,{jpeg}"))
+        Some(jpeg)
     }
 }
 
@@ -2929,7 +2915,7 @@ impl Drop for ComGuard {
 #[cfg(test)]
 mod tests {
     use super::{
-        capture_hwnd_to_base64, click_through_style, expand_env_vars, is_placed_rect,
+        capture_hwnd_to_jpeg, click_through_style, expand_env_vars, is_placed_rect,
         marker_contents, marker_owned_elsewhere, moved_squirrel_exe, newest_squirrel_folder,
         parse_marker_hwnds, parse_marker_pid, parse_marker_rect, parse_marker_secondaries,
         parse_marker_state, relaunch_executable, saved_rect_still_on_screen,
@@ -2955,18 +2941,14 @@ mod tests {
 
     #[test]
     fn an_encoded_icon_ends_where_its_png_does() {
-        use base64::Engine as _;
         use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
         let _com = crate::com::ComGuard::mta();
         let pixels = [0xff20_4080u32; 16 * 16];
         let png = unsafe {
             let bitmap = CreateBitmap(16, 16, 1, 32, Some(pixels.as_ptr().cast()));
-            let uri = super::hbitmap_to_base64(bitmap).unwrap();
+            let png = super::hbitmap_to_png(bitmap).unwrap();
             let _ = DeleteObject(bitmap.into());
-            let encoded = uri.strip_prefix("data:image/png;base64,").unwrap();
-            base64::engine::general_purpose::STANDARD
-                .decode(encoded)
-                .unwrap()
+            png
         };
         assert!(png.ends_with(b"IEND\xAE\x42\x60\x82"));
         assert_eq!(image::load_from_memory(&png).unwrap().width(), 16);
@@ -2994,12 +2976,11 @@ mod tests {
 
     #[test]
     fn a_window_is_captured_as_a_small_jpeg() {
-        use base64::Engine;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
             WS_VISIBLE,
         };
-        let uri = unsafe {
+        let jpeg = unsafe {
             let hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 windows::core::w!("STATIC"),
@@ -3015,13 +2996,10 @@ mod tests {
                 None,
             )
             .unwrap();
-            let uri = capture_hwnd_to_base64(hwnd, 320, 200);
+            let jpeg = capture_hwnd_to_jpeg(hwnd, 320, 200);
             let _ = DestroyWindow(hwnd);
-            uri.unwrap()
+            jpeg.unwrap()
         };
-        let jpeg = base64::engine::general_purpose::STANDARD
-            .decode(uri.strip_prefix("data:image/jpeg;base64,").unwrap())
-            .unwrap();
         let picture = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((picture.width(), picture.height()), (267, 200));
     }
@@ -3059,7 +3037,7 @@ mod tests {
         let hwnd = created.recv().unwrap();
         let (capture, captured) = channel();
         std::thread::spawn(move || {
-            capture.send(capture_hwnd_to_base64(HWND(hwnd as *mut _), 320, 200))
+            capture.send(capture_hwnd_to_jpeg(HWND(hwnd as *mut _), 320, 200))
         });
         assert_eq!(
             captured.recv_timeout(std::time::Duration::from_secs(5)),
