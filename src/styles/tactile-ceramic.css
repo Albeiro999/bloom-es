@@ -1,0 +1,27 @@
+/* Ceramic: matte porcelain, or basalt with a dark color, that is made out only by its relief.
+   Under the pointer a key goes in, and does not rise. */
+[data-style="tactile-ceramic"] {
+	--up: var(--rim-specular);
+	--down: var(--rim-shade);
+	--look-light: var(--up);
+	--look-line: color-mix(in srgb, var(--down) 60%, transparent);
+	--look-glow: color-mix(in srgb, var(--up) 60%, transparent);
+	--look-tile: linear-gradient(
+		165deg,
+		color-mix(in srgb, var(--up) 55%, transparent),
+		color-mix(in srgb, var(--down) 28%, transparent)
+	);
+	--look-tile-shadow:
+		inset 0 1px 0.5px var(--up), inset 0 -1px 1px var(--down), 0 1px 2px var(--down),
+		0 3px 6px -2px var(--down);
+	--look-tile-hover: linear-gradient(
+		165deg,
+		color-mix(in srgb, var(--down) 60%, transparent),
+		color-mix(in srgb, var(--up) 30%, transparent)
+	);
+	--look-focus: inset 0 1px 3px var(--down), inset 0 -1px 0.5px var(--up);
+	--look-mark: var(--accent, #d9480f);
+	--look-mark-shadow: 0 0 5px color-mix(in srgb, var(--accent, #d9480f) 70%, transparent);
+	--look-pop-line: color-mix(in srgb, var(--down) 80%, transparent);
+	--look-pop-light: color-mix(in srgb, var(--up) 40%, transparent);
+}

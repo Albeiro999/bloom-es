@@ -1,0 +1,17 @@
+/* OLED: pixels that are off, and one hairline. With nobody on it, the Dock dims. */
+[data-style="oled-stealth"] {
+	--look-light: var(--border-subtle);
+	--look-line: var(--border-subtle);
+	--look-tile: transparent;
+	--look-tile-hover: color-mix(in srgb, var(--bloom-text, #fff) 10%, transparent);
+	--look-tile-shadow: none;
+	--look-idle: 0.58;
+	--look-mark: color-mix(in srgb, var(--bloom-text, #fff) 62%, transparent);
+	--look-pop-line: var(--border-subtle);
+}
+
+[data-style="oled-stealth"] .dock-icon {
+	transition:
+		opacity 0.35s ease,
+		transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}

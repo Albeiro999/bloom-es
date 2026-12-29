@@ -2118,6 +2118,67 @@
 			"desert": "Desert",
 			"forest": "Forest",
 			"plains": "Plains"
+		},
+		"studio": {
+			"title": "Styles",
+			"desc": "One click dresses all of Bloom: its material, its shape, its colors, its font, its flowers and how it moves.",
+			"mix": "Mix your own",
+			"materialDesc": "What the Island and the Dock are made of",
+			"geometryDesc": "The outline of the Island, the Dock and their windows",
+			"fontDesc": "The one of the clock, the menus and the panels",
+			"fontName": "Name of the font",
+			"fontNameDesc": "As Windows shows it. If it is not installed, Bloom uses its own",
+			"motionDesc": "How fast and how much everything bounces",
+			"wallpaper": "From your wallpaper",
+			"flowers": "Flowers and icons",
+			"shape": "Shape of the flowers",
+			"depth": "Depth of the petals",
+			"depthDesc": "How far each petal is cut",
+			"living": "Living petals",
+			"livingDesc": "Under the pointer, the flower leans towards it",
+			"useFlowers": "Use the flowers in the Dock",
+			"useFlowersDesc": "Right now the Dock shows the icons of Windows",
+			"mask": "Outline of the Windows icons",
+			"maskDesc": "All with the same shape, each one over its own color",
+			"own": "Your styles",
+			"name": "Name of this style",
+			"keep": "Save",
+			"badName": "Use letters, numbers and spaces, starting with a letter or a number",
+			"copy": "Copy code",
+			"copied": "Code copied. Paste it wherever you want to share it",
+			"notCopied": "The code could not be copied",
+			"paste": "Paste here the code of a style, or a base16 palette",
+			"open": "Open file…",
+			"wear": "Use it",
+			"forget": "Delete {{name}}",
+			"modeWallpaper": "From the wallpaper"
+		},
+		"finish": {
+			"liquid-glass": "Glass",
+			"neon": "Neon",
+			"duotone": "Two inks",
+			"ceramic": "Ceramic",
+			"adaptive": "Accent",
+			"mono-dot": "Dots"
+		},
+		"shape": {
+			"natural": "Each its own",
+			"flower": "Flower",
+			"squircle": "Soft square",
+			"hex": "Hexagon",
+			"circle": "Circle"
+		},
+		"depth": {
+			"low": "Subtle",
+			"normal": "Normal",
+			"high": "Deep"
+		},
+		"mask": {
+			"off": "As they come",
+			"circle": "Circle",
+			"squircle": "Soft square",
+			"flower": "Flower",
+			"natural": "A flower each"
 		}
 	}
 }

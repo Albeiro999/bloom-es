@@ -1,0 +1,54 @@
+/* Stickers: cream paper, and everything on it cut out with its white margin. */
+[data-style="calcomanias"] {
+	--cut: rgb(74 46 18 / 0.3);
+	--look-line: #fffefb;
+	--look-light: #fffefb;
+	--look-glow: rgb(74 46 18 / 0.14);
+	--look-pattern: radial-gradient(circle, rgb(120 82 40 / 0.16) 0.8px, transparent 1.2px) 3px 5px /
+		10px 10px;
+	--look-shadow: 0 -1px 1px rgb(74 46 18 / 0.18), 0 -3px 9px rgb(74 46 18 / 0.24);
+	--look-tile: #fffefb;
+	--look-tile-hover: #fff;
+	--look-tile-shadow: 0 0 0 0.5px rgb(74 46 18 / 0.14), 0 2px 4px var(--cut);
+	--look-tilt: 2.5deg;
+	--look-mark: var(--accent, #d6432a);
+	--look-pop-line: #fffefb;
+}
+
+[data-style="calcomanias"] .dock-icon {
+	transition:
+		opacity 0.2s ease,
+		rotate 0.32s cubic-bezier(0.34, 1.56, 0.64, 1),
+		transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* It is straightened to be peeled off. */
+[data-style="calcomanias"] .dock-icon-wrapper:is(:hover, .is-raised) > .dock-icon {
+	rotate: 0deg;
+}
+
+[data-style="calcomanias"]
+	:is(.menu-panel, .add-app-popup, .dock-preview-panel, .folder-stack-grid) {
+	border-width: 3px;
+}
+
+/* The margin of a flower is its own contour, thick and white, and its shadow goes around it. */
+[data-style="calcomanias"]
+	.bloom-badge
+	> svg:not(.bloom-badge-symbol, .bloom-badge-shadow)
+	> .bloom-badge-petals:last-child {
+	stroke: #fffefb;
+	stroke-opacity: 1;
+	stroke-width: 8;
+	stroke-linejoin: round;
+}
+
+[data-style="calcomanias"] .bloom-badge > .bloom-badge-shadow {
+	display: block;
+	fill: var(--cut);
+}
+
+[data-style="calcomanias"] .bloom-badge-shadow path {
+	stroke: var(--cut);
+	stroke-width: 9;
+}

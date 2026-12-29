@@ -1,0 +1,18 @@
+/* Swiss: satin graphite, one accent, and numbers in columns. Each level is a little lighter
+   than the one under it. */
+[data-style="swiss-bento"] {
+	--look-light: rgb(255 255 255 / 0.16);
+	--look-line: rgb(255 255 255 / 0.075);
+	--look-pattern: linear-gradient(rgb(255 255 255 / 0.045), transparent 60px);
+	--look-shadow: 0 -10px 22px -10px rgb(0 0 0 / 0.55);
+	--look-tile: rgb(255 255 255 / 0.055);
+	--look-tile-hover: rgb(255 255 255 / 0.11);
+	--look-tile-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.05),
+		0 1px 2px rgb(0 0 0 / 0.4);
+	--look-mark: var(--accent, #7c85f5);
+	--look-pop-line: rgb(255 255 255 / 0.1);
+	--look-pop-light: rgb(255 255 255 / 0.03);
+	--look-tracking: -0.02em;
+	font-variant-numeric: tabular-nums;
+}

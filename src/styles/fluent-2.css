@@ -1,0 +1,42 @@
+/* Fluent: the taskbar of Windows 11, with its color. Nothing behind an icon until the pointer
+   comes, and a line of light on the upper edge. */
+[data-style="fluent-2"] {
+	--look-light: rgb(255 255 255 / 0.3);
+	--look-line: rgb(255 255 255 / 0.08);
+	--look-tile: transparent;
+	--look-tile-hover: rgb(255 255 255 / 0.09);
+	--look-tile-shadow: none;
+	--look-focus: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+	--look-mark: var(--accent, #4cc2ff);
+	--look-pop-line: rgb(255 255 255 / 0.1);
+}
+
+.light-mode[data-style="fluent-2"] {
+	--look-light: #fff;
+	--look-line: rgb(0 0 0 / 0.08);
+	--look-tile-hover: rgb(255 255 255 / 0.6);
+	--look-focus: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+	--look-pop-line: rgb(0 0 0 / 0.1);
+}
+
+/* 6px, and 16 for the program in front. */
+[data-style="fluent-2"] .window-dots .active-indicator {
+	height: 3px;
+	border-radius: 2px;
+}
+
+[data-style="fluent-2"] .window-dots .active-indicator:first-child {
+	width: 6px;
+	transition: width 0.16s ease;
+}
+
+[data-style="fluent-2"] .is-front .window-dots .active-indicator:first-child {
+	width: 16px;
+}
+
+[data-style="fluent-2"]
+	.dock:not(.dock-lens)
+	.dock-icon-wrapper:is(:hover, .is-raised)
+	> .dock-icon.dock-icon {
+	transform: none;
+}

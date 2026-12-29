@@ -1,0 +1,654 @@
+/* What a look changes besides its colors. The sheet of each style only gives values to the
+   variables of below, on whatever has its data-style, and this one is who spends them. As
+   variables go down by inheritance, a picture of a look (LookStudio.tsx) has its own marks
+   and shows its own, whatever the page around it wears. A window downloads this with the
+   first look that is not Bloom as it comes, and nothing here changes a size: the Dock is
+   still 52px tall, and what takes clicks is where it was.
+
+   Along the surfaces, "free" is the side away from the edge of the screen: the top of the
+   Dock, the bottom of the Island. */
+
+:where([data-style]) {
+	/* Layers over the glass: a strip along the free edge, a drawing, and the light. */
+	--look-band: none;
+	--look-band-size: 0px;
+	--look-pattern: none;
+	/* What covers the drawing. */
+	--look-veil: 0;
+	/* The rim: a hairline on the free edge, a contour, and the light and the shade inside. */
+	--look-light: transparent;
+	--look-line: transparent;
+	--look-line-width: 1px;
+	--look-glow: transparent;
+	--look-depth: transparent;
+	/* A second line, set in from the first. */
+	--look-inlay: transparent;
+	--look-shadow: none;
+	/* The place of each icon, and the same under the pointer. */
+	--look-tile: linear-gradient(135deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.05));
+	--look-tile-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+	--look-tile-hover: var(--look-tile);
+	--look-focus: 0 0 0 0 transparent;
+	--look-tilt: 0deg;
+	/* What says that a program is open. */
+	--look-mark: var(--bloom-text, #fff);
+	--look-mark-shadow: none;
+	/* How much of the Dock is seen while nobody is on it. */
+	--look-idle: 1;
+	--look-pop-line: var(--bloom-border);
+	--look-pop-light: transparent;
+	/* The clock. Without a font of its own, the one of the rest. */
+	--look-clock: initial;
+	--look-tracking: normal;
+}
+
+/* ── Materials ── */
+
+:where([data-material]) {
+	--mat-texture: none;
+	--mat-gloss: transparent;
+	--mat-gloss-end: 50%;
+	--mat-light: transparent;
+	--mat-line: transparent;
+	--mat-line-width: 1px;
+	--mat-glow: transparent;
+	--mat-depth: transparent;
+	/* A gray noise that is mixed as light: it does nothing to pure black nor to pure white. */
+	--grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.13 .13 .13 0 .305 .13 .13 .13 0 .305 .13 .13 .13 0 .305 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Thick and clear: the light bends at the rim and gathers on the far side. */
+[data-material="liquid"] {
+	--mat-gloss: rgb(255 255 255 / 0.2);
+	--mat-gloss-end: 62%;
+	--mat-light: rgb(255 255 255 / 0.72);
+	--mat-line: rgb(255 255 255 / 0.17);
+	--mat-glow: rgb(255 255 255 / 0.3);
+	--mat-depth: rgb(255 255 255 / 0.16);
+}
+
+[data-material="frosted"] {
+	--mat-texture: var(--grain);
+	--mat-gloss: rgb(255 255 255 / 0.13);
+	--mat-gloss-end: 100%;
+	--mat-light: rgb(255 255 255 / 0.46);
+	--mat-line: rgb(255 255 255 / 0.15);
+	--mat-glow: rgb(255 255 255 / 0.14);
+}
+
+[data-material="mica"] {
+	--mat-texture: var(--grain);
+	--mat-gloss: color-mix(in srgb, var(--accent, #007aff) 9%, transparent);
+	--mat-gloss-end: 100%;
+	--mat-light: color-mix(in srgb, var(--rim-specular, #fff) 44%, transparent);
+	--mat-line: var(--border-subtle);
+}
+
+[data-material="solid"] {
+	--mat-line: var(--border-subtle);
+}
+
+/* Opaque and fired: the light rests on the upper edge, and the lower one is in the shade. */
+[data-material="ceramic"] {
+	--mat-texture: var(--grain);
+	--mat-light: var(--rim-specular);
+	--mat-line: color-mix(in srgb, var(--rim-shade) 50%, transparent);
+	--mat-glow: color-mix(in srgb, var(--rim-specular) 45%, transparent);
+	--mat-depth: var(--rim-shade);
+}
+
+/* Fibers that go along the sheet. */
+[data-material="paper"] {
+	--mat-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045 .7' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.2 .2 .2 0 .2 .2 .2 .2 0 .2 .2 .2 .2 0 .2 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='220' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+	--mat-line: var(--border-subtle);
+}
+
+/* Cut out with its white margin. */
+[data-material="sticker"] {
+	--mat-line: #fff;
+	--mat-line-width: 3px;
+	--mat-light: #fff;
+}
+
+/* A plain weave, thread over thread. */
+[data-material="woven"] {
+	--mat-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath fill='%23808080' d='M0 0h6v6H0z'/%3E%3Cpath fill='%23949494' d='M0 0h3v1H0zM3 3h3v1H3z'/%3E%3Cpath fill='%236a6a6a' d='M0 2h3v1H0zM3 5h3v1H3z'/%3E%3Cpath fill='%238b8b8b' d='M4 0h1v3H4zM1 3h1v3H1z'/%3E%3C/svg%3E");
+	--mat-line: var(--border-subtle);
+}
+
+/* ── Shapes ── */
+
+/* As it comes: 18px, hung from the edge by its two curves, and the rim that EdgeSurface draws. */
+:where([data-geometry]) {
+	--geo-shell: 18px;
+	--geo-panel: 14px;
+	--geo-item: 8px;
+	--geo-corner: round;
+	/* 1 when the contour is drawn here, and not on the canvas. */
+	--geo-line: 0;
+	--geo-flares: visible;
+	--geo-canvas: visible;
+	--geo-clip-dock: border-box;
+	--geo-clip-island: border-box;
+	--geo-ring-dock: none;
+	--geo-ring-island: none;
+	--geo-ring-fill: transparent;
+	--geo-mask-dock: none;
+	--geo-mask-island: none;
+	--geo-edge-dock: none;
+	--geo-edge-island: none;
+}
+
+:is(
+	[data-geometry="soft"],
+	[data-geometry="capsule"],
+	[data-geometry="sharp"],
+	[data-geometry="bevel"],
+	[data-geometry="pixel"],
+	[data-geometry="scallop"]
+) {
+	--geo-line: 1;
+	--geo-flares: hidden;
+	/* Said with its radius: a clip by the border box, as EdgeSurface has it, goes on with the
+	   corners of before when they change. */
+	--geo-clip-dock: inset(0 round var(--geo-shell) var(--geo-shell) 0 0);
+	--geo-clip-island: inset(0 round 0 0 var(--geo-shell) var(--geo-shell));
+}
+
+[data-geometry="soft"] {
+	--geo-shell: 16px;
+	--geo-panel: 16px;
+	--geo-item: 9px;
+}
+
+[data-geometry="capsule"] {
+	--geo-shell: 26px;
+	--geo-panel: 22px;
+	--geo-item: 15px;
+}
+
+[data-geometry="sharp"] {
+	--geo-shell: 8px;
+	--geo-panel: 8px;
+	--geo-item: 4px;
+}
+
+:is([data-geometry="bevel"], [data-geometry="pixel"], [data-geometry="scallop"]) {
+	/* Its contour is a rounded one, and does not fit these. */
+	--geo-canvas: hidden;
+}
+
+[data-geometry="bevel"] {
+	--geo-shell: 11px;
+	--geo-panel: 9px;
+	--geo-item: 5px;
+	--geo-corner: bevel;
+	--geo-clip-dock: polygon(0 100%, 0 11px, 11px 0, calc(100% - 11px) 0, 100% 11px, 100% 100%);
+	--geo-clip-island: polygon(
+		0 0,
+		0 calc(100% - 11px),
+		11px 100%,
+		calc(100% - 11px) 100%,
+		100% calc(100% - 11px),
+		100% 0
+	);
+}
+
+/* Two steps of 4px in each corner, and a line of 2: drawn as a ring, since no shadow follows it. */
+[data-geometry="pixel"] {
+	--geo-shell: 8px;
+	--geo-panel: 6px;
+	--geo-item: 4px;
+	--geo-corner: notch;
+	--geo-line: 0;
+	--geo-clip-dock: polygon(
+		0 100%,
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% 100%
+	);
+	--geo-clip-island: polygon(
+		0 0,
+		0 calc(100% - 8px),
+		4px calc(100% - 8px),
+		4px calc(100% - 4px),
+		8px calc(100% - 4px),
+		8px 100%,
+		calc(100% - 8px) 100%,
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 8px),
+		100% calc(100% - 8px),
+		100% 0
+	);
+	--geo-ring-fill: var(--look-line);
+	--geo-ring-dock: polygon(
+		evenodd,
+		0 100%,
+		0 8px,
+		4px 8px,
+		4px 4px,
+		8px 4px,
+		8px 0,
+		calc(100% - 8px) 0,
+		calc(100% - 8px) 4px,
+		calc(100% - 4px) 4px,
+		calc(100% - 4px) 8px,
+		100% 8px,
+		100% 100%,
+		0 100%,
+		2px 100%,
+		2px 10px,
+		6px 10px,
+		6px 6px,
+		10px 6px,
+		10px 2px,
+		calc(100% - 10px) 2px,
+		calc(100% - 10px) 6px,
+		calc(100% - 6px) 6px,
+		calc(100% - 6px) 10px,
+		calc(100% - 2px) 10px,
+		calc(100% - 2px) 100%,
+		2px 100%
+	);
+	--geo-ring-island: polygon(
+		evenodd,
+		0 0,
+		0 calc(100% - 8px),
+		4px calc(100% - 8px),
+		4px calc(100% - 4px),
+		8px calc(100% - 4px),
+		8px 100%,
+		calc(100% - 8px) 100%,
+		calc(100% - 8px) calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 4px),
+		calc(100% - 4px) calc(100% - 8px),
+		100% calc(100% - 8px),
+		100% 0,
+		0 0,
+		2px 0,
+		2px calc(100% - 10px),
+		6px calc(100% - 10px),
+		6px calc(100% - 6px),
+		10px calc(100% - 6px),
+		10px calc(100% - 2px),
+		calc(100% - 10px) calc(100% - 2px),
+		calc(100% - 10px) calc(100% - 6px),
+		calc(100% - 6px) calc(100% - 6px),
+		calc(100% - 6px) calc(100% - 10px),
+		calc(100% - 2px) calc(100% - 10px),
+		calc(100% - 2px) 0,
+		2px 0
+	);
+}
+
+/* A row of petals along the free edge, as deep as the margin around the icons lets it. */
+[data-geometry="scallop"] {
+	--geo-shell: 5px;
+	--geo-panel: 18px;
+	--geo-item: 12px;
+	--geo-line: 0;
+	--geo-mask-dock:
+		radial-gradient(9px 5px at 50% 5px, #000 96%, transparent) 0 0 / 18px 5px round no-repeat,
+		linear-gradient(#000 0 0) 0 4px / 100% 100% no-repeat;
+	--geo-mask-island:
+		radial-gradient(9px 5px at 50% 0, #000 96%, transparent) 0 100% / 18px 5px round no-repeat,
+		linear-gradient(#000 0 0) 0 -4px / 100% 100% no-repeat;
+	--geo-edge-dock: radial-gradient(
+			9px 5px at 50% 5px,
+			transparent 78%,
+			var(--look-line) 86%,
+			var(--look-line) 93%,
+			transparent
+		)
+		0 0 / 18px 5px round no-repeat;
+	--geo-edge-island: radial-gradient(
+			9px 5px at 50% 0,
+			transparent 78%,
+			var(--look-line) 86%,
+			var(--look-line) 93%,
+			transparent
+		)
+		0 100% / 18px 5px round no-repeat;
+}
+
+/* Without a word from the style, the rim is the one of the material. */
+:where([data-material]) {
+	--look-light: var(--mat-light);
+	--look-line: var(--mat-line);
+	--look-line-width: var(--mat-line-width);
+	--look-glow: var(--mat-glow);
+	--look-depth: var(--mat-depth);
+}
+
+/* ── The Island, the Dock and the bars of volume and brightness ── */
+
+:is([data-style]:not([data-style="bloom"]), [data-material]:not([data-material="glass"]))
+	.edge-surface.edge-surface {
+	/* The reflection of the canvas, where it is the one that draws the contour. */
+	--drawn: calc(1 - var(--geo-line));
+	--surface-line: rgb(from var(--look-line) r g b / calc(alpha * var(--drawn)));
+	--surface-side-light: var(--surface-line);
+	--surface-highlight: rgb(from var(--look-light) r g b / calc(alpha * var(--drawn)));
+}
+
+.edge-surface--bottom {
+	--free-x: 0;
+	--free-y: 1;
+	--inwards: to bottom;
+	--band-at: 0;
+	--clip: var(--geo-clip-dock);
+	--ring: var(--geo-ring-dock);
+	--petals: var(--geo-mask-dock);
+	--petal-line: var(--geo-edge-dock);
+}
+
+.edge-surface--top {
+	--free-x: 0;
+	--free-y: -1;
+	--inwards: to top;
+	--band-at: 100%;
+	--clip: var(--geo-clip-island);
+	--ring: var(--geo-ring-island);
+	--petals: var(--geo-mask-island);
+	--petal-line: var(--geo-edge-island);
+}
+
+.edge-surface:is(.edge-surface--left, .edge-surface--right) {
+	--free-y: 0;
+	--look-band: none;
+	--band-at: 0;
+}
+
+.edge-surface--left {
+	--free-x: -1;
+	--inwards: to left;
+	--clip: inset(0 round 0 var(--geo-shell) var(--geo-shell) 0);
+}
+
+.edge-surface--right {
+	--free-x: 1;
+	--inwards: to right;
+	--clip: inset(0 round var(--geo-shell) 0 0 var(--geo-shell));
+}
+
+:is([data-style]:not([data-style="bloom"]), [data-material]:not([data-material="glass"]))
+	.edge-surface.edge-surface::before {
+	background:
+		var(--look-band) 50% var(--band-at) / auto var(--look-band-size) repeat-x,
+		var(--mat-texture),
+		linear-gradient(var(--inwards), var(--mat-gloss), transparent var(--mat-gloss-end)),
+		linear-gradient(rgb(from var(--surface-solid) r g b / var(--look-veil)) 0 0),
+		var(--look-pattern),
+		var(--surface-solid);
+	/* The noise is light over what is under it. The others are paint, however many the drawing has. */
+	background-blend-mode: normal, soft-light, normal, normal, normal, normal, normal, normal, normal;
+}
+
+:is([data-style]:not([data-style="bloom"]), [data-material]:not([data-material="glass"]))
+	.edge-surface.edge-surface::after {
+	content: "";
+	position: absolute;
+	border-radius: inherit;
+	corner-shape: inherit;
+	pointer-events: none;
+	box-shadow:
+		inset calc(var(--free-x) * var(--geo-line) * var(--look-line-width))
+			calc(var(--free-y) * var(--geo-line) * var(--look-line-width)) 0 0 var(--look-light),
+		inset 0 0 0 calc(var(--geo-line) * var(--look-line-width)) var(--look-line),
+		inset calc(var(--free-x) * 6px) calc(var(--free-y) * 6px) 10px -7px var(--look-glow),
+		inset calc(var(--free-x) * -7px) calc(var(--free-y) * -7px) 12px -9px var(--look-depth);
+	outline: 1px solid var(--look-inlay);
+	outline-offset: -4px;
+}
+
+/* Open, the Island is to be read: its drawing is left as a watermark. */
+.bloom.expanded > .edge-surface {
+	--look-veil: 0.76;
+}
+
+.edge-surface.show-flares::after {
+	background: var(--petal-line, none);
+}
+
+.edge-surface:is(.edge-surface--top, .edge-surface--bottom)::after {
+	inset: 0 13px;
+}
+
+.edge-surface:is(.edge-surface--left, .edge-surface--right)::after {
+	inset: 13px 0;
+}
+
+/* Hung from the edge (without flares it floats), it goes on past it: the contour would be a
+   line across the glass. */
+.edge-surface--bottom.show-flares::after {
+	bottom: -5px;
+}
+
+.edge-surface--top.show-flares::after {
+	top: -5px;
+}
+
+.edge-surface--left.show-flares::after {
+	left: -5px;
+}
+
+.edge-surface--right.show-flares::after {
+	right: -5px;
+}
+
+/* ── Its shape ── */
+
+[data-geometry]:not([data-geometry="flare"]) .edge-surface-flare.edge-surface-flare {
+	visibility: var(--geo-flares);
+}
+
+[data-geometry]:not([data-geometry="flare"]) .edge-surface-rim {
+	visibility: var(--geo-canvas);
+}
+
+/* The canvas also draws the curves that are not there: they are left out. */
+[data-geometry]:not([data-geometry="flare"])
+	:is(.edge-surface--top, .edge-surface--bottom)
+	> .edge-surface-rim {
+	clip-path: inset(0 13px);
+}
+
+[data-geometry]:not([data-geometry="flare"])
+	:is(.edge-surface--left, .edge-surface--right)
+	> .edge-surface-rim {
+	clip-path: inset(13px 0);
+}
+
+/* Motion writes the corners on the element, and only what is important goes over that. Folded,
+   the Dock is a dot, and stays one. */
+[data-geometry]:not([data-geometry="flare"]) .dock:is(.dock-expanded, .dock-impacted) {
+	--radius-shell: var(--geo-shell);
+	border-top-left-radius: var(--geo-shell) !important;
+	border-top-right-radius: var(--geo-shell) !important;
+}
+
+[data-geometry]:not([data-geometry="flare"]) .bloom {
+	--radius-shell: var(--geo-shell);
+	border-bottom-left-radius: var(--geo-shell) !important;
+	border-bottom-right-radius: var(--geo-shell) !important;
+}
+
+[data-geometry]:not([data-geometry="flare"]) .hud-card {
+	border-radius: 0 var(--geo-shell) var(--geo-shell) 0;
+}
+
+[data-geometry]:not([data-geometry="flare"]) .hud-card--right {
+	border-radius: var(--geo-shell) 0 0 var(--geo-shell);
+}
+
+[data-geometry]:not([data-geometry="flare"])
+	:is(.dock-expanded, .dock-impacted, .bloom, .hud-card, .hud-shell, .dock-icon) {
+	corner-shape: var(--geo-corner);
+}
+
+[data-geometry]:not([data-geometry="flare"])
+	:is(.dock-expanded, .dock-impacted, .bloom, .hud-card)
+	> .edge-surface,
+[data-geometry]:not([data-geometry="flare"])
+	:is(.dock-expanded, .dock-impacted, .bloom, .hud-card)
+	> .edge-surface::before {
+	corner-shape: inherit;
+}
+
+[data-geometry]:not([data-geometry="flare"]) .edge-surface.show-flares::before {
+	clip-path: var(--clip, border-box);
+	mask: var(--petals, none);
+}
+
+[data-geometry="pixel"]
+	.edge-surface.edge-surface.show-flares:is(.edge-surface--top, .edge-surface--bottom)::after {
+	background: linear-gradient(var(--geo-ring-fill) 0 0);
+	clip-path: var(--ring);
+}
+
+/* The steps are of those two: a corner cut before would leave them without the middle one. */
+[data-geometry="pixel"] .edge-surface.show-flares:is(.edge-surface--top, .edge-surface--bottom) {
+	border-radius: 0;
+}
+
+/* The bars at the sides have the corners, and a plain line. */
+:is([data-geometry="pixel"], [data-geometry="scallop"])
+	.edge-surface:is(.edge-surface--left, .edge-surface--right) {
+	--geo-line: 1;
+}
+
+/* ── What opens over the Dock ── */
+
+[data-geometry]:not([data-geometry="flare"])
+	:is(
+		.menu-panel,
+		.dock-preview-panel,
+		.add-app-popup,
+		.folder-stack-grid,
+		.flower-panel,
+		.dock-toast
+	) {
+	border-radius: var(--geo-panel);
+	corner-shape: var(--geo-corner);
+}
+
+[data-geometry]:not([data-geometry="flare"])
+	:is(
+		.menu-item,
+		.tooltip,
+		.dock-preview-card,
+		.popup-app-row,
+		.popup-search-row,
+		.tray-popup-icon,
+		.folder-stack-fan .folder-stack-item
+	) {
+	border-radius: var(--geo-item);
+	corner-shape: var(--geo-corner);
+}
+
+:is([data-style]:not([data-style="bloom"]), [data-material]:not([data-material="glass"]))
+	:is(
+		.menu-panel,
+		.tooltip,
+		.dock-preview-panel,
+		.add-app-popup,
+		.folder-stack-grid,
+		.flower-panel,
+		.dock-toast
+	) {
+	border-color: var(--look-pop-line);
+	background-image: linear-gradient(var(--look-pop-light), transparent 40%), var(--mat-texture);
+	background-blend-mode: normal, soft-light;
+}
+
+/* ── The icons ── */
+
+:is([data-style]:not([data-style="bloom"])) .dock {
+	box-shadow: var(--look-shadow);
+}
+
+:is([data-style]:not([data-style="bloom"]))
+	.dock:not(.dock-icon-only)
+	.dock-icon:not(:has(> .bloom-badge)) {
+	background: var(--look-tile);
+	box-shadow: var(--look-tile-shadow);
+}
+
+:is([data-style]:not([data-style="bloom"]))
+	.dock:not(.dock-icon-only)
+	.dock-icon-wrapper:is(:hover, .is-raised)
+	> .dock-icon:not(:has(> .bloom-badge)) {
+	background: var(--look-tile-hover);
+}
+
+:is([data-style]:not([data-style="bloom"])) .dock .dock-icon-wrapper:hover > .dock-icon.dock-icon {
+	box-shadow: var(--look-focus);
+}
+
+:is([data-style]:not([data-style="bloom"])) .dock-icon-wrapper:nth-child(odd) > .dock-icon {
+	rotate: calc(var(--look-tilt) * -1);
+}
+
+:is([data-style]:not([data-style="bloom"])) .dock-icon-wrapper:nth-child(even) > .dock-icon {
+	rotate: var(--look-tilt);
+}
+
+:is([data-style]:not([data-style="bloom"])) .active-indicator:not(.background-indicator) {
+	background: var(--look-mark);
+	box-shadow: var(--look-mark-shadow);
+}
+
+/* At rest the Dock dims, but for the program in front and for the one that calls. */
+:is([data-style]:not([data-style="bloom"]))
+	.dock:not(:hover, :focus-within, .dock-keyboard)
+	.dock-icon-wrapper:not(.is-front, .is-calling, .is-raised, [data-dragged])
+	> .dock-icon {
+	opacity: var(--look-idle);
+}
+
+/* ── The letters ── */
+
+[data-font]:not([data-font="bloom"])
+	:is(.dock-container, .bloom, .hud-card, .settings-container, .wx) {
+	font-family: var(--bloom-font);
+}
+
+:is([data-style]:not([data-style="bloom"])) .time {
+	font-family: var(--look-clock, inherit);
+	letter-spacing: var(--look-tracking);
+}
+
+/* ── The window of Settings ── */
+
+:root[data-geometry]:not([data-geometry="flare"]) {
+	--radius-window: min(var(--geo-panel), 16px);
+}
+
+:is([data-style]:not([data-style="bloom"]), [data-material]:not([data-material="glass"]))
+	.settings-container {
+	background-image: var(--mat-texture);
+	background-blend-mode: soft-light;
+}
+
+/* With a contrast theme of Windows the colors and the edges are the ones of the system, and
+   without transparency there is no light that comes through. */
+@media (forced-colors: active) {
+	[data-style] .edge-surface.edge-surface::after {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	[data-style] {
+		--mat-gloss: transparent;
+	}
+}

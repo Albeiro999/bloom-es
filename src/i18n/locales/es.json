@@ -2119,6 +2119,67 @@
 			"desert": "Desierto",
 			"forest": "Bosque",
 			"plains": "Llanura"
+		},
+		"studio": {
+			"title": "Estilos",
+			"desc": "Un clic viste todo Bloom: el material, la forma, los colores, la letra, las flores y el movimiento.",
+			"mix": "A tu medida",
+			"materialDesc": "De qué están hechos la Isla y el Dock",
+			"geometryDesc": "El contorno de la Isla, el Dock y sus ventanas",
+			"fontDesc": "La del reloj, los menús y los paneles",
+			"fontName": "Nombre de la letra",
+			"fontNameDesc": "Como aparece en Windows. Si no está instalada, Bloom usa la suya",
+			"motionDesc": "Qué tan rápido va todo y cuánto rebota",
+			"wallpaper": "Los de tu fondo de pantalla",
+			"flowers": "Flores e íconos",
+			"shape": "Forma de las flores",
+			"depth": "Profundidad de los pétalos",
+			"depthDesc": "Qué tan hondo es el corte de cada pétalo",
+			"living": "Pétalos vivos",
+			"livingDesc": "Bajo el puntero, la flor se inclina hacia él",
+			"useFlowers": "Usar las flores en el Dock",
+			"useFlowersDesc": "Ahora el Dock muestra los íconos de Windows",
+			"mask": "Silueta de los íconos de Windows",
+			"maskDesc": "Todos con la misma forma, cada uno sobre su color",
+			"own": "Tus estilos",
+			"name": "Nombre de este estilo",
+			"keep": "Guardar",
+			"badName": "Usa letras, números y espacios, y empieza con una letra o un número",
+			"copy": "Copiar código",
+			"copied": "Código copiado. Pégalo donde quieras compartirlo",
+			"notCopied": "No se pudo copiar el código",
+			"paste": "Pega aquí el código de un estilo o una paleta base16",
+			"open": "Abrir archivo…",
+			"wear": "Usarlo",
+			"forget": "Eliminar {{name}}",
+			"modeWallpaper": "Según el fondo de pantalla"
+		},
+		"finish": {
+			"liquid-glass": "Vidrio",
+			"neon": "Neón",
+			"duotone": "Dos tintas",
+			"ceramic": "Cerámica",
+			"adaptive": "Acento",
+			"mono-dot": "Puntos"
+		},
+		"shape": {
+			"natural": "Cada una la suya",
+			"flower": "Flor",
+			"squircle": "Cuadrado suave",
+			"hex": "Hexágono",
+			"circle": "Círculo"
+		},
+		"depth": {
+			"low": "Sutil",
+			"normal": "Normal",
+			"high": "Honda"
+		},
+		"mask": {
+			"off": "Como vienen",
+			"circle": "Círculo",
+			"squircle": "Cuadrado suave",
+			"flower": "Flor",
+			"natural": "Una flor cada uno"
 		}
 	}
 }
