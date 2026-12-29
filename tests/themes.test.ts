@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import en from "../src/i18n/locales/en.json";
 import es from "../src/i18n/locales/es.json";
+import { apcaContrast, hexToHsl, hexToRgb, hslToHex, semanticPalette } from "../src/colorEngine";
+import { ThemeScene } from "../src/settings/ThemeScene";
 import { applyLook, isActive, THEMES, type Look } from "../src/settings/themes";
 
 const saved: string[] = [];
@@ -34,10 +37,48 @@ const FACTORY: Look = {
 };
 
 describe("THEMES", () => {
+	test("Bloom, six places of Bolivia and six of the world, each one once", () => {
+		expect(THEMES.length).toBe(13);
+		expect(new Set(THEMES.map(({ id }) => id)).size).toBe(13);
+		expect(THEMES.filter(({ world }) => world).map(({ id }) => id)).toEqual([
+			"fuji",
+			"serengeti",
+			"santorini",
+			"uluru",
+			"moraine",
+			"antarctica"
+		]);
+	});
 	test("each one has its line in both languages", () => {
-		for (const { id } of THEMES)
-			for (const { settings } of [en, es])
-				expect(settings.themes).toHaveProperty(`${id}Mood`, expect.any(String));
+		for (const { id, world } of THEMES)
+			for (const { settings, styles16 } of [en, es])
+				expect(world ? styles16.places : settings.themes).toHaveProperty(
+					`${id}Mood`,
+					expect.any(String)
+				);
+	});
+	test("each one has its picture", () => {
+		const own = renderToStaticMarkup(ThemeScene({ id: "own" }));
+		for (const { id } of THEMES) expect(renderToStaticMarkup(ThemeScene({ id }))).not.toBe(own);
+	});
+	test("text and accent read on the glass of each place", () => {
+		for (const { id, look } of THEMES.filter(({ look }) => look.mode === "custom")) {
+			const [color, light] = [look.color!, look.brightness! > 0.55];
+			const glass = hslToHex(hexToHsl(color).h, look.saturation! * 100, look.brightness! * 100);
+			const { tokens, ...palette } = semanticPalette(hexToRgb(glass), hexToRgb(color), light);
+			// Dark text stays on light glass, and light text on dark glass.
+			expect([id, palette.light]).toEqual([id, light]);
+			for (const level of [0, 1, 2, 3]) {
+				const on = (ink: string) =>
+					Math.abs(apcaContrast(hexToRgb(tokens[ink]), hexToRgb(tokens[`--surface-${level}`])));
+				expect(on("--ink-primary")).toBeGreaterThanOrEqual(60);
+				expect(on("--focus-ring")).toBeGreaterThanOrEqual(45);
+			}
+		}
+	});
+	test("at least two of the new places are light", () => {
+		const light = THEMES.filter(({ world, look }) => world && look.brightness! > 0.55);
+		expect(light.length).toBeGreaterThanOrEqual(2);
 	});
 	test("Bloom is how the app comes", () => {
 		expect(THEMES.filter((one) => isActive(one, FACTORY))).toEqual([theme("bloom")]);

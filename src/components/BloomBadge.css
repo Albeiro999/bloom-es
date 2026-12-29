@@ -41,11 +41,11 @@
 }
 
 /* An outline: a black icon would sink into the dark petals, and a white one into the light ones. */
-.bloom-badge--night > img.bloom-badge-real {
+:is(.bloom-badge--night, .bloom-badge--neon) > img.bloom-badge-real {
 	filter: drop-shadow(0 0 0.5px rgb(255 255 255 / 0.8)) drop-shadow(0 0 1px rgb(255 255 255 / 0.35));
 }
 
-.bloom-badge--porcelain > img.bloom-badge-real {
+:is(.bloom-badge--porcelain, .bloom-badge--duotone, .bloom-badge--ceramic) > img.bloom-badge-real {
 	filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55));
 }
 
@@ -56,6 +56,39 @@
 /* The few symbols with colors of their own, such as Chrome's ring. */
 .bloom-badge--silver > .bloom-badge-symbol {
 	filter: grayscale(1) brightness(0.72);
+}
+
+.bloom-badge--mono-dot > :is(.bloom-badge-symbol, .bloom-badge-real) {
+	filter: grayscale(1) contrast(1.15);
+}
+
+/* Each material throws the shadow of what it is: clear glass almost none, and ink none. */
+.bloom-badge--liquid-glass > .bloom-badge-shadow {
+	fill: rgb(0 0 0 / 0.1);
+}
+
+.bloom-badge--duotone > .bloom-badge-shadow {
+	display: none;
+}
+
+/* Under the pointer the flower leans towards it (leanToPointer): the symbol comes, the
+   petals go back, and the light slides. All of it by `translate`, which adds to the turn. */
+.bloom-badge > :is(svg, img) {
+	transition: translate 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bloom-badge[data-living] > svg {
+	translate: calc(var(--lean-x) * -1.6%) calc(var(--lean-y) * -1.6%);
+}
+
+.bloom-badge[data-living] > :is(.bloom-badge-symbol, .bloom-badge-real) {
+	translate: calc(var(--lean-x) * 5%) calc(var(--lean-y) * 5%);
+}
+
+.bloom-badge[data-living] g[clip-path] > rect:last-child {
+	transform-origin: 30px 18px;
+	scale: 1.35;
+	translate: calc(var(--lean-x) * 14px) calc(var(--lean-y) * 14px);
 }
 
 .bloom-badge-dot {

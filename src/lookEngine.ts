@@ -7,7 +7,16 @@
  * options: never CSS nor addresses.
  */
 import { hexToHsl } from "./colorEngine";
-import type { BloomIconTone } from "./dockIconStyle";
+import {
+	FLOWER_FINISHES,
+	FLOWER_SHAPES,
+	MAX_DEPTH,
+	MIN_DEPTH,
+	toneOf,
+	type BloomIconFinish,
+	type FlowerForm,
+	type FlowerShape
+} from "./dockIconStyle";
 import { getBootSettings } from "./hooks/settingsBus";
 import {
 	MOTION_KEY,
@@ -16,6 +25,9 @@ import {
 	parseMotionProfile,
 	type MotionProfile
 } from "./motion";
+import { loadStyle } from "./styles/loadStyle";
+
+export { FLOWER_FINISHES, FLOWER_SHAPES } from "./dockIconStyle";
 
 /** The complete styles. Each one is a recipe plus its sheet of CSS over `html[data-style]`. */
 export const LOOK_STYLES = [
@@ -60,13 +72,7 @@ export const GEOMETRIES = [
 	"scallop"
 ] as const;
 export const FONTS = ["bloom", "system", "condensed"] as const;
-export const FLOWER_FINISHES = [
-	"color",
-	"porcelain",
-	"night",
-	"silver"
-] as const satisfies readonly BloomIconTone[];
-const MODES = ["dark", "light", "system", "custom", "adaptive"] as const;
+const MODES = ["dark", "light", "system", "custom", "adaptive", "wallpaper"] as const;
 const ANIMATED = ["off", "aurora", "pulse"] as const;
 
 export type LookStyle = (typeof LOOK_STYLES)[number];
@@ -98,7 +104,10 @@ export interface BloomLookRecipe {
 	geometry: Geometry;
 	palette: LookPalette;
 	font: LookFont;
-	flowerFinish: BloomIconTone;
+	flowerFinish: BloomIconFinish;
+	/** Unsaid, `natural` and 1: each program with its own flower. */
+	flowerShape?: FlowerShape;
+	flowerDepth?: number;
 	motion: MotionProfile;
 }
 
@@ -199,9 +208,11 @@ const RECIPE_CHECKS: Record<Exclude<keyof BloomLookRecipe, "palette">, Check> = 
 	geometry: oneOf(GEOMETRIES),
 	font: isFont,
 	flowerFinish: oneOf(FLOWER_FINISHES),
+	flowerShape: oneOf(FLOWER_SHAPES),
+	flowerDepth: between(MIN_DEPTH, MAX_DEPTH),
 	motion: oneOf(MOTION_PROFILES)
 };
-const OPTIONAL = new Set(["name", "surface"]);
+const OPTIONAL = new Set(["name", "surface", "flowerShape", "flowerDepth"]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -295,22 +306,20 @@ export function parseBase16(text: string): Record<string, string> | null {
 	return complete();
 }
 
-/** A base16 scheme as the palette of a look: its background is the glass, and its blue the accent.
- * The texts come out of them, with the contrast they need. */
-export function base16Palette(
-	colors: Record<string, string>,
+/** A palette from the color of its glass and its accent. The texts come out of them, with the
+ * contrast they need. */
+export function twoColors(
+	surface: string,
+	color: string,
 	over: LookPalette = DEFAULT_RECIPE.palette
 ): LookPalette {
-	const { s, l } = hexToHsl(colors.base00);
-	return {
-		...over,
-		mode: "custom",
-		color: colors.base0D,
-		surface: colors.base00,
-		saturation: s / 100,
-		brightness: l / 100
-	};
+	const { s, l } = hexToHsl(surface);
+	return { ...over, mode: "custom", color, surface, saturation: s / 100, brightness: l / 100 };
 }
+
+/** A base16 scheme as the palette of a look: its background is the glass, and its blue the accent. */
+export const base16Palette = (colors: Record<string, string>, over?: LookPalette) =>
+	twoColors(colors.base00, colors.base0D, over);
 
 // --- From the settings: whatever is there, Bloom draws ---
 
@@ -367,16 +376,31 @@ export function readRecipe(
 	if (same && palette.surface) now.surface = palette.surface;
 
 	const font = saved(FONT_KEY);
-	const finish = saved(FINISH_KEY);
+	// The tone only knows four finishes: while it is the closest one to the recipe's, that one is on.
+	const tone = saved(FINISH_KEY);
 	const motion = saved(MOTION_KEY);
 	return {
 		...recipe,
 		palette: now,
 		font: isFont(font) ? (font as LookFont) : recipe.font,
-		flowerFinish: FLOWER_FINISHES.find((one) => one === finish) ?? recipe.flowerFinish,
+		flowerFinish:
+			tone === toneOf(recipe.flowerFinish)
+				? recipe.flowerFinish
+				: (FLOWER_FINISHES.find((one) => one === tone) ?? recipe.flowerFinish),
 		motion: motion == null ? recipe.motion : parseMotionProfile(motion)
 	};
 }
+
+/** How a look draws its flowers. */
+export const formOfLook = ({
+	flowerFinish,
+	flowerShape = "natural",
+	flowerDepth = 1
+}: BloomLookRecipe): FlowerForm => ({
+	finish: flowerFinish,
+	shape: flowerShape,
+	depth: flowerDepth
+});
 
 /** What to save to put a look on, all together (`saveSettings`): the recipe, and the settings
  * of each axis, so that the controls that already exist show it and can change it. */
@@ -386,7 +410,7 @@ export function recipeSettings(recipe: BloomLookRecipe): Record<string, string> 
 			PALETTE_KEYS.map((name) => [paletteKey(name), String(recipe.palette[name])])
 		),
 		[FONT_KEY]: recipe.font,
-		[FINISH_KEY]: recipe.flowerFinish,
+		[FINISH_KEY]: toneOf(recipe.flowerFinish),
 		[MOTION_KEY]: recipe.motion,
 		// The last one: by then the rest is in place.
 		[RECIPE_KEY]: JSON.stringify(recipe)
@@ -405,8 +429,11 @@ export function fontStack(font: LookFont): string {
 	return font !== "bloom" && isFont(font) ? `"${font.slice(7)}", ${inter}` : inter;
 }
 
+let worn: BloomLookRecipe;
+
 /** Marks the page with the look, for CSS: `data-style`, `data-material`, `data-geometry`,
- * `data-motion`, `--bloom-font` and `--motion-*`. theme.ts paints the palette. */
+ * `data-font`, `data-motion`, `--bloom-font` and `--motion-*`, and brings the sheets it needs.
+ * theme.ts paints the palette. */
 export function hydrateLook(
 	recipe: BloomLookRecipe = readRecipe(),
 	root = document.documentElement
@@ -414,6 +441,13 @@ export function hydrateLook(
 	root.setAttribute("data-style", recipe.style);
 	root.setAttribute("data-material", recipe.material);
 	root.setAttribute("data-geometry", recipe.geometry);
+	root.setAttribute("data-font", recipe.font.split(":")[0]);
 	root.style.setProperty("--bloom-font", fontStack(recipe.font));
 	applyMotionProfile(recipe.motion, root);
+	// Marked again once its sheets are in: the rim of the Island and the Dock draws itself anew
+	// when the mark changes (EdgeSurface.tsx), and until then it measured the corners from before.
+	worn = recipe;
+	void loadStyle(recipe).then((came) => {
+		if (came && worn === recipe) root.setAttribute("data-style", recipe.style);
+	});
 }

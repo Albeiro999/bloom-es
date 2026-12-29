@@ -111,7 +111,7 @@ export function ThemeGallery({
 			key={theme.id}
 			id={theme.id}
 			name={theme.name}
-			mood={t(`settings.themes.${theme.id}Mood`)}
+			mood={t(theme.world ? `styles16.places.${theme.id}Mood` : `settings.themes.${theme.id}Mood`)}
 			paint={paintOf(theme)}
 			active={theme === current}
 			onChoose={() => choose(theme)}
@@ -119,6 +119,7 @@ export function ThemeGallery({
 	);
 
 	const [bloom, ...places] = THEMES;
+	const world = places.filter((theme) => theme.world);
 	return (
 		<div
 			className="theme-gallery"
@@ -137,7 +138,13 @@ export function ThemeGallery({
 					onChoose={() => wear(kept!)}
 				/>
 			)}
-			{places.map(card)}
+			{places.filter((theme) => !theme.world).map(card)}
+			<div className="theme-world" role="group" aria-labelledby="theme-world-title">
+				<div className="theme-world-title" id="theme-world-title">
+					{t("styles16.places.title")}
+				</div>
+				{world.map(card)}
+			</div>
 		</div>
 	);
 }

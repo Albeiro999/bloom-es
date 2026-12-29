@@ -14,9 +14,31 @@
 	cursor: pointer;
 }
 
-/* The eight places are always taken: without a look of the user's own, Bloom is twice as wide. */
-.theme-card:first-child:nth-last-child(7) {
+/* The two rows are always full: without a look of the user's own, Bloom is twice as wide.
+   The eighth is the rest of the world. */
+.theme-card:first-child:nth-last-child(8) {
 	grid-column: span 2;
+}
+
+.theme-world {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px 10px;
+}
+
+.theme-world-title {
+	grid-column: 1 / -1;
+	margin: 4px 2px -6px;
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.theme-world .theme-card-picture {
+	height: auto;
+	aspect-ratio: 5 / 3;
 }
 
 .theme-card input {

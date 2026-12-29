@@ -13,6 +13,7 @@ import {
 import { t, useTranslation } from "../i18n";
 import { formatPercent } from "../regional";
 import { Range, Segments, Switch } from "./controls";
+import { LookStudio } from "./LookStudio";
 import { SettingRow } from "./SettingRow";
 import { ThemeGallery } from "./ThemeGallery";
 
@@ -86,6 +87,8 @@ export function AppearanceTab({
 				}}
 			/>
 
+			<LookStudio onSave={saveLook} />
+
 			<div className="setting-group-label">{t("settings.plus.look.colorGroup")}</div>
 			<div className="setting-group">
 				<SettingRow
@@ -93,7 +96,7 @@ export function AppearanceTab({
 					icon={Palette}
 					label={t("settings.plus.look.mode")}
 					desc={t("settings.plus.look.modeDesc")}
-					on={themeMode === "custom" || themeMode === "adaptive"}
+					on={["custom", "adaptive", "wallpaper"].includes(themeMode)}
 					more={
 						<>
 							{themeMode === "custom" && (
@@ -158,6 +161,7 @@ export function AppearanceTab({
 								{t(`settings.plus.look.modes.${mode}`)}
 							</option>
 						))}
+						<option value="wallpaper">{t("styles16.studio.modeWallpaper")}</option>
 					</select>
 				</SettingRow>
 				<SettingRow

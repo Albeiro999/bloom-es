@@ -1,0 +1,32 @@
+/* Botanical: the green of a greenhouse at night, two lines of champagne gold, and a fern. */
+[data-style="botanical-luxury"] {
+	--gold: var(--accent, #d8b98a);
+	--look-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='60' fill='none' stroke='%23d8b98a' stroke-opacity='.2' stroke-width='.9' stroke-linecap='round'%3E%3Cpath d='M12 64C18 42 30 24 52 8M17 49c-7-1-11-5-12-11 7 1 11 4 12 11zM17 49c6 2 12 1 16-4-6-2-12-1-16 4zM25 34c-6-3-9-8-8-14 6 3 9 7 8 14zM25 34c6 1 12-1 15-7-6-1-12 1-15 7zM37 20c-4-4-6-9-3-15 5 4 6 9 3 15zM37 20c6 0 11-3 13-9-6 0-11 3-13 9z'/%3E%3Cpath d='M120-4c-4 20-14 36-34 48M116 12c6 3 8 8 7 14-6-3-8-8-7-14zM116 12c-6 0-11 3-13 9 6 0 11-3 13-9zM107 27c5 4 6 9 4 15-6-4-7-9-4-15zM107 27c-6-1-12 1-15 7 6 1 12-1 15-7z'/%3E%3C/svg%3E");
+	--look-light: var(--gold);
+	--look-line: rgb(from var(--gold) r g b / 0.7);
+	--look-inlay: rgb(from var(--gold) r g b / 0.28);
+	--look-tile: linear-gradient(
+		160deg,
+		rgb(from var(--gold) r g b / 0.2),
+		rgb(from var(--gold) r g b / 0.05)
+	);
+	--look-tile-hover: linear-gradient(
+		160deg,
+		rgb(from var(--gold) r g b / 0.36),
+		rgb(from var(--gold) r g b / 0.1)
+	);
+	--look-tile-shadow: inset 0 0 0 1px rgb(from var(--gold) r g b / 0.36);
+	--look-mark: var(--gold);
+	--look-pop-line: rgb(from var(--gold) r g b / 0.5);
+	--look-clock: "Sitka Display", Georgia, serif;
+	--look-tracking: 0.02em;
+}
+
+[data-style="botanical-luxury"] .time {
+	font-size: 15px;
+}
+
+[data-style="botanical-luxury"] .active-indicator {
+	border-radius: 0;
+	rotate: 45deg;
+}

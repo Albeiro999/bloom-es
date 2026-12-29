@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { apcaContrast, hexToRgb, semanticPalette } from "../src/colorEngine";
+import { ICON_MASKS, toneOf } from "../src/dockIconStyle";
 import en from "../src/i18n/locales/en.json";
 import es from "../src/i18n/locales/es.json";
 import {
 	DEFAULT_RECIPE,
 	FLOWER_FINISHES,
+	FLOWER_SHAPES,
 	FONTS,
 	FONT_KEY,
 	GEOMETRIES,
@@ -16,6 +18,7 @@ import {
 	decodeLook,
 	encodeLook,
 	fontStack,
+	formOfLook,
 	hydrateLook,
 	parseBase16,
 	readRecipe,
@@ -183,6 +186,35 @@ describe("the look in use", () => {
 		expect(from({ [RECIPE_KEY]: settings[RECIPE_KEY] })).toEqual(RECIPE);
 	});
 
+	test("a finish that the windows do not know goes with its closest tone", () => {
+		for (const flowerFinish of FLOWER_FINISHES) {
+			const look: BloomLookRecipe = {
+				...RECIPE,
+				flowerFinish,
+				flowerShape: "hex",
+				flowerDepth: 1.3
+			};
+			const settings = recipeSettings(look);
+			expect(["color", "porcelain", "night", "silver"]).toContain(settings["bloom-dock-icon-tone"]);
+			expect(from(settings)).toEqual(look);
+			// Another tone chosen in Settings is the one that counts.
+			const other = toneOf(flowerFinish) === "silver" ? "night" : "silver";
+			expect(from({ ...settings, "bloom-dock-icon-tone": other }).flowerFinish).toBe(other);
+		}
+	});
+
+	test("the shape and the depth of the flowers can be missing, but not be wrong", () => {
+		for (const part of [{ flowerShape: "star" }, { flowerDepth: 9 }, { flowerDepth: "1" }])
+			expect(validateRecipe({ ...RECIPE, ...part }).ok).toBeFalse();
+		expect(formOfLook(RECIPE)).toEqual({ finish: "porcelain", shape: "natural", depth: 1 });
+	});
+
+	test("it can take its colors from the wallpaper", () => {
+		const look: BloomLookRecipe = { ...RECIPE, palette: { ...RECIPE.palette, mode: "wallpaper" } };
+		expect(validateRecipe(look).ok).toBeTrue();
+		expect(from(recipeSettings(look)).palette.mode).toBe("wallpaper");
+	});
+
 	test("a control of Settings changes its part of the look, and only that one", () => {
 		const settings = recipeSettings(RECIPE);
 		expect(from({ ...settings, "bloom-theme-opacity": "0.5" })).toEqual({
@@ -215,6 +247,7 @@ describe("on the page", () => {
 			"data-style": "botanical-luxury",
 			"data-material": "ceramic",
 			"data-geometry": "capsule",
+			"data-font": "custom",
 			"data-motion": "silk-slow"
 		});
 		expect(root.variables["--bloom-font"]).toStartWith('"Cascadia Code", "Inter Variable"');
@@ -277,12 +310,16 @@ describe("base16", () => {
 });
 
 test("every option and every error has its name in both languages", () => {
-	for (const { lookEngine } of [en, es]) {
+	for (const { lookEngine, styles16 } of [en, es]) {
 		expect(Object.keys(lookEngine.style)).toEqual([...LOOK_STYLES]);
 		expect(Object.keys(lookEngine.material)).toEqual([...MATERIALS]);
 		expect(Object.keys(lookEngine.geometry)).toEqual([...GEOMETRIES]);
 		expect(Object.keys(lookEngine.font)).toEqual([...FONTS, "custom"]);
-		expect(Object.keys(lookEngine.flowerFinish)).toEqual([...FLOWER_FINISHES]);
+		expect([...Object.keys(lookEngine.flowerFinish), ...Object.keys(styles16.finish)]).toEqual([
+			...FLOWER_FINISHES
+		]);
+		expect(Object.keys(styles16.shape)).toEqual([...FLOWER_SHAPES]);
+		expect(Object.keys(styles16.mask)).toEqual([...ICON_MASKS]);
 		expect(Object.keys(lookEngine.motion)).toEqual([...MOTION_PROFILES]);
 		expect(Object.keys(lookEngine.error)).toEqual(["format", "version", "value"]);
 	}

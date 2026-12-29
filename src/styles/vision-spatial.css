@@ -1,0 +1,20 @@
+/* Spatial: neutral and luminous frosted glass, and what is looked at lights up. */
+[data-style="vision-spatial"] {
+	--look-light: rgb(255 255 255 / 0.55);
+	--look-line: rgb(255 255 255 / 0.2);
+	--look-glow: rgb(255 255 255 / 0.2);
+	--look-tile: rgb(255 255 255 / 0.14);
+	--look-tile-hover: rgb(255 255 255 / 0.34);
+	--look-tile-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+	--look-focus: 0 0 0 2px rgb(255 255 255 / 0.7), 0 0 18px 4px rgb(255 255 255 / 0.42);
+	--look-pop-line: rgb(255 255 255 / 0.24);
+	--look-pop-light: rgb(255 255 255 / 0.1);
+}
+
+[data-style="vision-spatial"] .dock-icon {
+	border-radius: 50%;
+	transition:
+		opacity 0.2s ease,
+		box-shadow 0.35s ease,
+		transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}

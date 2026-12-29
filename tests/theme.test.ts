@@ -19,6 +19,7 @@ const variables: Record<string, string> = {};
 const attributes: Record<string, string> = {};
 const classes = new Set<string>();
 let accent: () => Promise<string> = async () => "#0078d4";
+let wallpaper: () => Promise<unknown> = async () => null;
 const globals = globalThis as Record<string, unknown>;
 const before = { document: globals.document, window: globals.window };
 Object.assign(globals, {
@@ -36,7 +37,12 @@ Object.assign(globals, {
 		__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
 		__TAURI_INTERNALS__: {
 			transformCallback: (callback: unknown) => callback,
-			invoke: async (command: string) => (command === "get_system_accent_color" ? accent() : 1)
+			invoke: async (command: string) =>
+				command === "get_system_accent_color"
+					? accent()
+					: command === "get_wallpaper_palette"
+						? wallpaper()
+						: 1
 		}
 	}
 });
@@ -169,6 +175,52 @@ describe("applyTheme", () => {
 		await applyTheme("adaptive", "#ff0000", 0.8, 0.5, 0.15, 20, "off");
 		console.error = error;
 		expect([...classes].sort()).toEqual(["dark-mode", "theme-dark"]);
+	});
+});
+
+describe("the colors of the wallpaper", () => {
+	const wear = (light = false) =>
+		applyTheme("wallpaper", "#007aff", 0.5, 0.5, light ? 0.9 : 0.15, 20, "off");
+	/** How the text reads on the glass, with a color of the wallpaper behind it. */
+	const contrastOver = (behind: string) => {
+		const [r, g, b, alpha] = variables["--bloom-bg"].match(/[\d.]+/g)!.map(Number);
+		const under = hexToRgb(behind);
+		const seen = [r, g, b].map((channel, i) => channel * alpha + under[i] * (1 - alpha));
+		return Math.abs(apcaContrast(hexToRgb(variables["--bloom-text"]), seen as never));
+	};
+	const palette = (dominant: string, accentColor: string, ...colors: string[]) => ({
+		dominant,
+		surface: "#122031",
+		accent: accentColor,
+		colors: [dominant, ...colors]
+	});
+
+	test("dress Bloom, and the text reads over each one of them", async () => {
+		const found = palette("#f2d7a0", "#e2683c", "#ffffff", "#2a4a7f", "#0b0d12");
+		wallpaper = async () => found;
+		for (const light of [false, true]) {
+			await wear(light);
+			expect(variables["--bloom-accent"]).toBe("#e2683c");
+			for (const color of found.colors) expect(contrastOver(color)).toBeGreaterThanOrEqual(59.5);
+			expect(classes.has("light-mode")).toBe(light);
+		}
+	});
+
+	test("without color, or with an answer that is not one, it is the accent of Windows", async () => {
+		accent = async () => "#0078d4";
+		const wrong = [
+			async () => palette("#808080", "#8a8a8a"),
+			async () => palette("#f2d7a0", "url(x)"),
+			async () => null,
+			async () => {
+				throw new Error("no");
+			}
+		];
+		for (const answer of wrong) {
+			wallpaper = answer;
+			await wear();
+			expect(variables["--bloom-accent"]).toBe("#0078d4");
+		}
 	});
 });
 
