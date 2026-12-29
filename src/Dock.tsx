@@ -73,7 +73,7 @@ import "./Dock.css";
 import { DockMenu, type DockMenuItem } from "./components/DockMenu";
 import {
 	DockAppItem,
-	DockName,
+	DockItemName,
 	hear,
 	liftsOff,
 	parseDockScale,
@@ -93,7 +93,8 @@ import { getBootSettings } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
-import { dockOverlapSpan, layoutRect, rowFit } from "./dockGeometry";
+import { barBox, dockOverlapSpan, layoutRect, rowFit, unionRect } from "./dockGeometry";
+import { hoverDockItem, quietDockNames, useHoverEffect } from "./dockHoverStore";
 import { pressIcon, replaceDragged, type DragInfo } from "./iconDrag";
 import {
 	parseActiveStyle,
@@ -358,6 +359,15 @@ function resolveStartIcon(startIcon: string): string {
 	return "/bloom.png";
 }
 
+/** A setting kept as text. This window has them all by its first draw (dock-main.tsx). */
+function useText(key: string, fallback: string) {
+	const [value, setValue] = useState(() => localStorage.getItem(key) ?? fallback);
+	useSettingsSync({
+		[key]: { set: (next: unknown) => setValue(String(next)), defaultValue: fallback, raw: true }
+	});
+	return [value, setValue] as const;
+}
+
 /** Add App and the hidden tray icons come and go like the menus. */
 const POPUP_MOTION = {
 	initial: { opacity: 0, scale: 0.94, y: 4 },
@@ -568,7 +578,6 @@ const Dock = memo(function Dock() {
 	useEffect(() => lens.configure(lensOptions), [lensOptions]);
 	/** How far the icons under the lens stick out of the bar. */
 	const lensOver = lensOn ? lensOverflow(lensOptions) : 0;
-	const [hoveredApp, setHoveredApp] = useState<string | null>(null);
 	const [isReady, setIsReady] = useState(false);
 	const [isImpacted, setIsImpacted] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
@@ -752,12 +761,76 @@ const Dock = memo(function Dock() {
 		));
 	const pinnedCenters = () => pinnedBoxes().map((box) => box.centre);
 	const lensLift = isDockHovered ? lensOver : 0;
+
+	// While the bar grows, folds or slides away nothing is measured: what Rust hears at
+	// the start covers where it is and where it goes, and at the end, where it rests.
+	const barMoving = useRef(false);
+	const moveTimer = useRef(0);
+	const settleBar = () => {
+		barMoving.current = false;
+		clearTimeout(moveTimer.current);
+		updateDockRectRef.current();
+	};
+	const moveBar = () => {
+		barMoving.current = true;
+		clearTimeout(moveTimer.current);
+		// An animation that another one replaces may never say that it is over.
+		moveTimer.current = window.setTimeout(settleBar, 1200);
+	};
+	useLayoutEffect(moveBar, [isReady, isVisible, isHidden, isExpanded, isAdaptive]);
+
+	// Windows' own glass behind the bar (`bloom-backdrop-mode`). It fills the window's whole
+	// region, so what is dragged all over the window goes without it.
+	const [backdrop] = useText("bloom-backdrop-mode", "none");
+	const glassMode = isDragging ? "none" : backdrop;
+	const [glass, setGlass] = useState(false);
+	useEffect(() => {
+		let stale = false;
+		const { label } = getCurrentWebviewWindow();
+		invoke<boolean>("apply_window_backdrop", { label, mode: glassMode })
+			.catch((error) => {
+				console.warn("Could not change the glass of the Dock:", error);
+				return false;
+			})
+			.then((applied) => {
+				if (!stale) setGlass(!!applied && glassMode !== "none");
+			});
+		return () => {
+			stale = true;
+		};
+	}, [glassMode]);
+	/** Where the bar rests, and what cuts the window to it when it has glass. */
+	const restingBar = useRef<RegionRect | null>(null);
+	const sendRegionRef = useRef<() => void>(() => {});
+
 	useEffect(() => {
 		let lastGeometry = "";
 		const updateRect = () => {
 			pinnedBoxesRef.current = null;
 			if (dockRef.current) {
-				const rect = dockRef.current.getBoundingClientRect();
+				const box = dockRef.current.getBoundingClientRect();
+				const content = dockRef.current.querySelector<HTMLElement>(".dock-reorder-container");
+				const style = getComputedStyle(dockRef.current);
+				const overlap = content
+					? dockOverlapSpan(
+							window.innerWidth,
+							content.scrollWidth,
+							parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+						)
+					: null;
+				restingBar.current =
+					content && overlap && isExpanded && !isHidden && isVisible
+						? barBox(
+								{ width: window.innerWidth, height: window.innerHeight },
+								"bottom",
+								isAdaptive ? adaptiveWidth : overlap.width,
+								content.offsetHeight +
+									parseFloat(style.paddingTop) +
+									parseFloat(style.paddingBottom)
+							)
+						: null;
+				const rect =
+					barMoving.current && restingBar.current ? unionRect(box, restingBar.current) : box;
 				// Above the bar it takes clicks only where the preview of the windows
 				// or the icons under the lens reach.
 				const previews = previewData ? dockRef.current.querySelectorAll(".dock-preview") : [];
@@ -779,15 +852,6 @@ const Dock = memo(function Dock() {
 					Math.round(rect.x) + Math.round(rect.width) + (previewData ? 500 : 0),
 					...(toastBox ? [Math.round(toastBox.right)] : [])
 				);
-				const content = dockRef.current.querySelector<HTMLElement>(".dock-reorder-container");
-				const style = getComputedStyle(dockRef.current);
-				const overlap = content
-					? dockOverlapSpan(
-							window.innerWidth,
-							content.scrollWidth,
-							parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-						)
-					: null;
 				const geometry = {
 					// A dragged icon goes anywhere in the window.
 					rect: isDragging
@@ -796,7 +860,7 @@ const Dock = memo(function Dock() {
 								x: left,
 								y: top,
 								width: right - left,
-								height: Math.round(rect.bottom) - top
+								height: Math.round(rect.y + rect.height) - top
 							},
 					overlapRect: overlap
 						? { ...overlap, y: Math.round(rect.y), height: Math.round(rect.height) }
@@ -811,13 +875,16 @@ const Dock = memo(function Dock() {
 					});
 				}
 				lens.refresh();
+				if (glass) sendRegionRef.current();
 			}
 		};
 
 		updateDockRectRef.current = updateRect;
 		updateRect();
 		window.addEventListener("resize", updateRect);
-		const observer = new ResizeObserver(updateRect);
+		const observer = new ResizeObserver(() => {
+			if (!barMoving.current) updateRect();
+		});
 		if (dockRef.current) observer.observe(dockRef.current);
 		const content = dockRef.current?.querySelector(".dock-reorder-container");
 		if (content) observer.observe(content);
@@ -830,11 +897,14 @@ const Dock = memo(function Dock() {
 	}, [
 		pinnedApps,
 		activeApps,
+		isVisible,
 		isHidden,
 		isExpanded,
+		isAdaptive,
 		previewData,
 		toast,
 		lensLift,
+		glass,
 		isDragging,
 		monitorId,
 		viewportWidth,
@@ -2363,32 +2433,47 @@ const Dock = memo(function Dock() {
 	// the band clear unless the cursor is at the dock. The floating parts are
 	// measured, padded for their shadows. While an icon is dragged the whole
 	// window is included so the dragged icon isn't clipped.
-	useEffect(() => {
+	sendRegionRef.current = () => {
 		const bar = dockRef.current?.getBoundingClientRect();
 		if (bar && isExpanded && !isHidden && isVisible) {
 			dockBandHeightRef.current = Math.max(dockBandHeightRef.current, bar.height);
 		}
 		const band = (dockBandHeightRef.current || 72) + 64 + lensOver;
-		const wanted: RegionRect[] = [
-			{ x: 0, y: window.innerHeight - band, width: window.innerWidth, height: band }
-		];
+		const wanted: RegionRect[] = glass
+			? barRegion()
+			: [{ x: 0, y: window.innerHeight - band, width: window.innerWidth, height: band }];
 		if (isDragging) {
 			wanted.push({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight });
 		}
+		const floating: [string, number][] = [
+			[".dock-preview", 40],
+			[".context-menu", 34],
+			[".menu-flyout", 34],
+			[".folder-stack", 34],
+			[".flower-picker", 34],
+			[".add-app-popup", 34],
+			[".dock-toast", 20],
+			[".tray-icon-tooltip", 8]
+		];
+		if (glass) floating.push([".dock .tooltip", 0]);
 		wanted.push(
-			...measureElements([
-				[".dock-preview", 40],
-				[".context-menu", 34],
-				[".menu-flyout", 34],
-				[".folder-stack", 34],
-				[".flower-picker", 34],
-				[".add-app-popup", 34],
-				[".dock-toast", 20],
-				[".tray-icon-tooltip", 8]
-			])
+			// The glass would show around them, where their shadow is.
+			...measureElements(floating.map(([selector, pad]) => [selector, glass ? 0 : pad]))
 		);
 		sendDockRegion(wanted);
-	});
+	};
+	/** With glass the window ends where the bar does. */
+	const barRegion = (): RegionRect[] => {
+		const bar = restingBar.current;
+		return bar ? [{ ...bar, y: bar.y - lensLift, height: bar.height + lensLift }] : [];
+	};
+	useEffect(() => sendRegionRef.current());
+	// The name of an icon does not draw the Dock again.
+	useHoverEffect(() => {
+		if (!glass) return;
+		const frame = requestAnimationFrame(() => sendRegionRef.current());
+		return () => cancelAnimationFrame(frame);
+	}, [glass]);
 
 	// Reports the native menu/popup hit rectangle, where it will rest. In CSS
 	// pixels: Rust applies the webview DPR (#418), covering text scaling and
@@ -2669,11 +2754,10 @@ const Dock = memo(function Dock() {
 	// Only a deliberate icon hover dismisses Start. Once dismissed, the session
 	// belongs to the whole dock, including the gaps between icons and its popups.
 	const dockPopupRequested = !!over || popupOpen || nativeMenuOpen;
-	const dockHoverTarget =
-		hoveredApp !== null && (!startItem || hoveredApp !== itemKey(startItem)) ? hoveredApp : null;
 	const keepShellInteraction =
 		shellInteraction && (isDockHovered || !!previewData || dockPopupRequested);
-	useEffect(() => {
+	useHoverEffect((hovered) => {
+		const target = hovered !== null && (!startItem || hovered !== itemKey(startItem));
 		const report = (active: boolean) => {
 			void invoke("set_dock_popup_active", { active }).catch(console.error);
 		};
@@ -2683,9 +2767,9 @@ const Dock = memo(function Dock() {
 		}
 		// Cancel short pass-overs; restarting for a different icon requires a
 		// fresh dwell. A brief leave grace bridges the dock-to-popup handoff.
-		const timer = setTimeout(() => report(dockHoverTarget !== null), dockHoverTarget ? 350 : 250);
+		const timer = setTimeout(() => report(target), target ? 350 : 250);
 		return () => clearTimeout(timer);
-	}, [dockPopupRequested, dockHoverTarget, keepShellInteraction]);
+	}, [dockPopupRequested, keepShellInteraction]);
 	useEffect(() => {
 		let disposed = false;
 		const unlisten = listen<boolean>("dock-shell-interaction", ({ payload }) => {
@@ -3033,7 +3117,7 @@ const Dock = memo(function Dock() {
 		reorderingPins.current = true;
 		orderBefore.current = pinnedItems.map(itemKey).join();
 		setIsDragging(true);
-		setHoveredApp(null);
+		hoverDockItem(null);
 	};
 
 	// Dragging a running app into the pinned icons pins it there, as on the
@@ -3043,12 +3127,14 @@ const Dock = memo(function Dock() {
 		runningDragRef.current = true;
 		pinnedBoxesRef.current = null;
 		lens.leave();
-		setHoveredApp(null);
+		hoverDockItem(null);
+		quietDockNames(true);
 	};
 	const endRunningDrag = (app: AppInfo, info: DragInfo) => {
 		const index = runningDropIndex(info.x);
 		setPinInsertIndex(null);
 		runningDragRef.current = false;
+		quietDockNames(!!previewData || !!over);
 		if (index !== null) void pinRunningApp(app, storedPinIndex(index));
 		else if (!strayed.current && isTremble(info)) void handleAppClick(app);
 	};
@@ -3121,11 +3207,11 @@ const Dock = memo(function Dock() {
 				if (!reorderingPins.current && !runningDragRef.current) now.current.clickApp(app, e);
 			},
 			auxClick: (e, app) => now.current.handleMiddleClick(e, app),
-			menu: (e, app) => now.current.openMenu(e, itemKey(app), { kind: "app", app }),
-			hover: setHoveredApp,
+			menu: (e, app, id) => now.current.openMenu(e, id, { kind: "app", app }),
+			hover: hoverDockItem,
 			pickWindow: (hwnd) => {
 				invoke("focus_window", { hwnd }).catch(now.current.showActionError);
-				setHoveredApp(null);
+				hoverDockItem(null);
 				setPreviewData(null);
 			},
 			closeWindow: (hwnd) => void now.current.handleClosePreview(hwnd),
@@ -3158,7 +3244,7 @@ const Dock = memo(function Dock() {
 		const timer = setTimeout(() => {
 			if (dockRef.current?.matches(":hover")) return;
 			setIsDockHovered(false);
-			setHoveredApp(null);
+			hoverDockItem(null);
 		}, 200);
 		return () => clearTimeout(timer);
 	}, [dockItems]);
@@ -3173,7 +3259,7 @@ const Dock = memo(function Dock() {
 			};
 	}, [previewOpen]);
 
-	useEffect(() => {
+	useHoverEffect((hoveredApp) => {
 		if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
 
 		if (!hoveredApp || over) setSwiped(null);
@@ -3242,7 +3328,7 @@ const Dock = memo(function Dock() {
 		const warm = previewOpen || performance.now() - previewClosedAt.current < 500;
 		previewTimerRef.current = setTimeout(show, wanted ? 0 : warm ? 60 : 300);
 		return () => clearTimeout(previewTimerRef.current);
-	}, [hoveredApp, isDragging, dockItems, dockPreviewEnabled, over, swiped]);
+	}, [isDragging, dockItems, dockPreviewEnabled, over, swiped]);
 
 	// ── Keyboard ──
 	/** The icon the arrows are on, and the only one Tab reaches. */
@@ -3474,10 +3560,12 @@ const Dock = memo(function Dock() {
 	const raised = (key: string) => over?.key === key && !isDragging;
 	const raisedClass = (key: string) => (raised(key) ? " is-raised" : "");
 
-	/** Whether the name of the icon under the pointer shows: not with its windows or a menu. */
-	const named = (key: string) =>
-		hoveredApp === key && !previewData && !over && !isDragging && !runningDragRef.current;
-	const renderTooltip = (key: string, name: string) => named(key) && <DockName name={name} />;
+	// The name of the icon under the pointer does not show with its windows or a menu.
+	const isQuiet = !!previewData || !!over || isDragging;
+	useLayoutEffect(() => quietDockNames(isQuiet), [isQuiet]);
+	const renderTooltip = (key: string, name: string) => (
+		<DockItemName id={key} name={name} side="bottom" />
+	);
 
 	/** A program's image, and whether the user gave it to it. */
 	const imageOf = (app: AppInfo) => {
@@ -3541,7 +3629,10 @@ const Dock = memo(function Dock() {
 				front={windowsOf(app).includes(frontWindow)}
 				raised={raised(key)}
 				launching={isLaunching(key)}
-				named={named(key)}
+				launchAnim="spring-hop"
+				side="bottom"
+				movable
+				aura={false}
 				preview={previewData?.id === key ? previewData.previews : null}
 				dots={dots}
 				badge={badge}
@@ -3591,10 +3682,8 @@ const Dock = memo(function Dock() {
 			data-extra-id={extra.id}
 			{...navProps(extra.id, dockExtraDisplayName(extra))}
 			onContextMenu={(e) => openMenu(e, extra.id, { kind: "extra", extra })}
-			onMouseEnter={() => setHoveredApp(extra.id)}
-			onMouseLeave={() => {
-				setHoveredApp(null);
-			}}
+			onMouseEnter={() => hoverDockItem(extra.id)}
+			onMouseLeave={() => hoverDockItem(null)}
 			onMouseDown={(e) => {
 				if (e.button === 1) e.preventDefault();
 			}}
@@ -3660,10 +3749,8 @@ const Dock = memo(function Dock() {
 				data-group-id={group.id}
 				{...navProps(groupKey, group.name)}
 				onContextMenu={(e) => openMenu(e, groupKey, { kind: "group", group })}
-				onMouseEnter={() => setHoveredApp(groupKey)}
-				onMouseLeave={() => {
-					setHoveredApp(null);
-				}}
+				onMouseEnter={() => hoverDockItem(groupKey)}
+				onMouseLeave={() => hoverDockItem(null)}
 				onClick={(e) => {
 					e.stopPropagation();
 					handleGroupClick(group, e);
@@ -3696,8 +3783,7 @@ const Dock = memo(function Dock() {
 		dockShowHiddenIcons,
 		fit
 	].join("\n");
-	const settleRow = () => updateDockRectRef.current();
-	useFlip(dockRef, ".dock-icon-wrapper, .dock-app-divider", [row, isExpanded], settleRow);
+	useFlip(dockRef, ".dock-icon-wrapper, .dock-app-divider", [row, isExpanded], settleBar);
 	const barWidth = useRef({ row: "", width: 0 });
 	const glide = useRef<Animation | null>(null);
 	useLayoutEffect(() => {
@@ -3711,7 +3797,10 @@ const Dock = memo(function Dock() {
 		if (!isExpanded || isHidden || isAdaptive || !before.width || before.row === row) return;
 		const start = glide.current?.playState === "running" ? from : before.width;
 		if (Math.abs(start - width) < 1 || reducedMotion()) return;
+		moveBar();
 		glide.current = bar.animate({ width: [`${start}px`, `${width}px`] }, GLIDE);
+		glide.current.onfinish = settleBar;
+		requestAnimationFrame(() => updateDockRectRef.current());
 	}, [row, isExpanded, isHidden, isAdaptive]);
 	useLayoutEffect(replaceDragged);
 	const springs = useSprings();
@@ -3729,8 +3818,7 @@ const Dock = memo(function Dock() {
 			>
 				<m.div
 					ref={dockRef}
-					onUpdate={() => updateDockRectRef.current()}
-					onAnimationComplete={() => updateDockRectRef.current()}
+					onAnimationComplete={settleBar}
 					className={`dock ${isExpanded && !isHidden ? "dock-expanded" : ""} ${isImpacted && !isExpanded && !isHidden ? "dock-impacted" : ""} ${dockIconOnly ? "dock-icon-only" : ""} ${dockIconStyle === "mono" ? "dock-icons-mono" : ""} ${isAdaptive ? "dock-adaptive" : ""} ${lensOn ? "dock-lens" : ""} ${keyboard ? "dock-keyboard" : ""}`}
 					onKeyDown={handleKeyDown}
 					onFocus={(e) => {
@@ -3752,7 +3840,7 @@ const Dock = memo(function Dock() {
 					}
 					onMouseLeave={() => {
 						setIsDockHovered(false);
-						setHoveredApp(null);
+						hoverDockItem(null);
 					}}
 					initial={{
 						y: -800,
@@ -3799,6 +3887,7 @@ const Dock = memo(function Dock() {
 						edge="bottom"
 						flares={isExpanded && !isHidden}
 						reflective={edgeShineEnabled}
+						followPointer
 					/>
 					<AnimatePresence>
 						{isExpanded && (
@@ -3828,10 +3917,8 @@ const Dock = memo(function Dock() {
 											e.stopPropagation();
 											clickApp(startItem, e);
 										}}
-										onMouseEnter={() => setHoveredApp(itemKey(startItem))}
-										onMouseLeave={() => {
-											setHoveredApp(null);
-										}}
+										onMouseEnter={() => hoverDockItem(itemKey(startItem))}
+										onMouseLeave={() => hoverDockItem(null)}
 									>
 										{renderTooltip(itemKey(startItem), t("dock.tooltip.start"))}
 										<div className="dock-icon">
@@ -3860,10 +3947,8 @@ const Dock = memo(function Dock() {
 											e.stopPropagation();
 											openTaskView();
 										}}
-										onMouseEnter={() => setHoveredApp("task-view")}
-										onMouseLeave={() => {
-											setHoveredApp(null);
-										}}
+										onMouseEnter={() => hoverDockItem("task-view")}
+										onMouseLeave={() => hoverDockItem(null)}
 									>
 										{renderTooltip("task-view", t("ui.dock.taskView"))}
 										<div className="dock-icon">
@@ -3932,15 +4017,15 @@ const Dock = memo(function Dock() {
 										aria-expanded={showTrayPopup}
 										aria-haspopup="dialog"
 										aria-controls={showTrayPopup ? "dock-tray-popup" : undefined}
-										onMouseEnter={() => setHoveredApp("tray-overflow")}
-										onMouseLeave={() => setHoveredApp(null)}
+										onMouseEnter={() => hoverDockItem("tray-overflow")}
+										onMouseLeave={() => hoverDockItem(null)}
 										onClick={(event) => {
 											event.stopPropagation();
 											if (showTrayPopup) closePopup();
 											else {
 												closeMenu();
 												setShowAddPopup(false);
-												setHoveredApp(null);
+												hoverDockItem(null);
 												setPreviewData(null);
 												setShowTrayPopup(true);
 											}
@@ -3992,6 +4077,8 @@ const Dock = memo(function Dock() {
 						folderPath={over.extra.path}
 						anchorX={over.x}
 						bottom={over.bottom}
+						side="bottom"
+						anchorY={0}
 						mono={dockIconStyle === "mono"}
 						borrowKeyboard={borrowKeyboard}
 						onClose={closeMenu}
@@ -4015,6 +4102,8 @@ const Dock = memo(function Dock() {
 						}}
 						anchorX={over.x}
 						bottom={over.bottom}
+						side="bottom"
+						anchorY={0}
 						mono={dockIconStyle === "mono"}
 						borrowKeyboard={borrowKeyboard}
 						onClose={closeMenu}

@@ -2402,5 +2402,40 @@
       "maximize": "Maximize",
       "nextMonitor": "Move to the other display"
     }
+  },
+  "dock5d": {
+    "separator": {
+      "add": "Add separator",
+      "remove": "Remove separator"
+    },
+    "minimized": "minimized",
+    "progress": "{{percent}}% done",
+    "working": "in progress",
+    "clock": {
+      "label": "Time, battery and weather",
+      "battery": "Battery at {{percent}}%",
+      "charging": "Battery at {{percent}}%, charging"
+    },
+    "desktops": {
+      "label": "Virtual desktops",
+      "number": "Desktop {{number}}"
+    },
+    "workspaces": {
+      "title": "Workspaces",
+      "empty": "Arrange your windows and save them here to open them again just like that.",
+      "name": "Name of the workspace",
+      "placeholder": "Work, Study…",
+      "save": "Save what is open",
+      "windows_one": "{{count}} window",
+      "windows_other": "{{count}} windows",
+      "open": "Open {{name}}",
+      "delete": "Delete {{name}}",
+      "confirmDelete": "Delete?",
+      "missing": "Could not open: {{names}}"
+    },
+    "altTab": {
+      "label": "Open windows",
+      "minimized": "Minimized"
+    }
   }
 }

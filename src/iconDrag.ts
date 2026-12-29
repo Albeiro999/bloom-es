@@ -1,13 +1,20 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
+import type { DockSide } from "./dockGeometry";
 import { GLIDE, reducedMotion, restingPlace } from "./hooks/useFlip";
 
+/** As seen from the bar: with it at a side of the screen, `x` goes down along the
+ * column, and `y` is still negative away from the edge. */
 export interface DragInfo {
 	/** The pointer, in the window. */
 	x: number;
 	/** How far it is from the press. */
 	offset: { x: number; y: number };
 }
+
+/** A distance on the screen, as seen from the bar. */
+export const fromBar = (side: DockSide, x: number, y: number) =>
+	side === "bottom" ? { x, y } : { x: y, y: side === "left" ? -x : x };
 
 interface IconDrag {
 	onStart: () => void;
@@ -26,24 +33,31 @@ export const replaceDragged = () => place?.();
 
 /** Follows a press on an icon of the Dock. Dragged, it goes along the bar with the
  * pointer, and then slides back to its place, which may be another one by then. */
-export function pressIcon(e: ReactPointerEvent<HTMLElement>, drag: IconDrag) {
+export function pressIcon(
+	e: ReactPointerEvent<HTMLElement>,
+	drag: IconDrag,
+	side: DockSide = "bottom"
+) {
 	if (e.button !== 0 || !e.isPrimary) return;
 	const icon = e.currentTarget;
 	const { pointerId, clientX, clientY } = e;
-	const [start] = restingPlace(icon);
-	let info: DragInfo = { x: clientX, offset: { x: 0, y: 0 } };
+	const upright = side !== "bottom";
+	const placeOf = () => restingPlace(icon)[upright ? 1 : 0];
+	const start = placeOf();
+	let info: DragInfo = { x: upright ? clientY : clientX, offset: { x: 0, y: 0 } };
 	let dragging = false;
 	const listening = new AbortController();
 	const { signal } = listening;
 	const follow = () => {
-		icon.style.translate = `${info.offset.x + start - restingPlace(icon)[0]}px`;
+		const moved = `${info.offset.x + start - placeOf()}px`;
+		icon.style.translate = upright ? `0px ${moved}` : moved;
 	};
 
 	const move = (event: PointerEvent) => {
 		if (event.pointerId !== pointerId) return;
 		info = {
-			x: event.clientX,
-			offset: { x: event.clientX - clientX, y: event.clientY - clientY }
+			x: upright ? event.clientY : event.clientX,
+			offset: fromBar(side, event.clientX - clientX, event.clientY - clientY)
 		};
 		if (!dragging) {
 			if (Math.hypot(info.offset.x, info.offset.y) < THRESHOLD) return;

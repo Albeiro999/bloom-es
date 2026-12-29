@@ -1,7 +1,7 @@
 import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
-import { layoutRect, menuInputRect } from "../dockGeometry";
+import { layoutRect, menuInputRect, popupPlace, type DockSide } from "../dockGeometry";
 import { keptRow } from "../dockKeyboard";
 import { NOWHERE, menuStep, type MenuPlace } from "../dockMenuNav";
 import type { RegionRect } from "../windowRegion";
@@ -33,6 +33,9 @@ interface DockMenuProps {
 	bottom?: number;
 	/** Distance from the window's top, for a menu that hangs below its point instead. */
 	top?: number;
+	/** With the bar at a side of the screen it opens beside the icon (see PopupAnchor). */
+	side?: DockSide;
+	y?: number;
 	groups: DockMenuItem[][];
 	/** Brings the keyboard to the dock and calls back once it is there; returns what gives it back. */
 	borrowKeyboard: (focus: () => void) => () => void;
@@ -51,6 +54,8 @@ export function DockMenu({
 	x,
 	bottom,
 	top: hangsAt,
+	side = "bottom",
+	y = 0,
 	groups,
 	borrowKeyboard,
 	onClose,
@@ -62,15 +67,21 @@ export function DockMenu({
 	const [at, setAt] = useState<MenuPlace & { asked?: boolean }>(NOWHERE);
 	/** Moved with the keyboard last: the highlighted row also shows a focus ring. */
 	const [keys, setKeys] = useState(false);
-	const [width, setWidth] = useState(0);
+	const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
 	const [flyout, setFlyout] = useState({ top: 0, toLeft: false });
 	const rootRef = useRef<HTMLDivElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const flyoutRef = useRef<HTMLDivElement>(null);
 	const crossing = useRef(0);
 
-	// Over the icon and inside the window.
-	const left = Math.max(MARGIN, Math.min(x - width / 2, window.innerWidth - width - MARGIN));
+	// Over the icon, or beside it, and inside the window.
+	const beside = side !== "bottom";
+	const { left, bottom: from } = popupPlace(
+		{ x, bottom: bottom ?? 0, y },
+		side,
+		{ width, height },
+		{ width: window.innerWidth, height: window.innerHeight }
+	);
 	const rows = groups.flat();
 	// Its rows can change while it is open: a window closes, or a program turns out
 	// to have stopped answering. The highlight lets go rather than land on another,
@@ -81,7 +92,8 @@ export function DockMenu({
 		const before = shownIds.current;
 		const after = rows.map((row) => row.id);
 		shownIds.current = after;
-		setWidth(rootRef.current!.offsetWidth);
+		const { offsetWidth, offsetHeight } = rootRef.current!;
+		setSize({ width: offsetWidth, height: offsetHeight });
 		clearTimeout(crossing.current);
 		setAt((now) => {
 			const row = keptRow(before, after, now.row);
@@ -163,16 +175,18 @@ export function DockMenu({
 		const menu = layoutRect(root);
 		if (!hasFlyout || !sub) return onLayout(menuInputRect(menu, null));
 		const row = document.getElementById(idOf({ row: at.row, sub: null }))!;
-		const { width: subWidth, height } = layoutRect(sub);
+		const { width: subWidth, height: subHeight } = layoutRect(sub);
 		const wanted = row.offsetTop - scrollRef.current!.scrollTop - 6;
 		// Hanging from above, it has the window's height below; else it ends with the menu.
 		const floor = hangsAt === undefined ? menu.height : window.innerHeight - MARGIN - menu.y;
-		const top = Math.max(MARGIN - menu.y, Math.min(wanted, floor - height));
+		const top = Math.max(MARGIN - menu.y, Math.min(wanted, floor - subHeight));
 		const toLeft = menu.x + width + subWidth + MARGIN > window.innerWidth;
 		setFlyout({ top, toLeft });
 		const subX = toLeft ? menu.x - subWidth + 4 : menu.x + width - 4;
-		onLayout(menuInputRect(menu, { x: subX, y: menu.y + top, width: subWidth, height }));
-	}, [left, width, flyoutRow, rowIds]);
+		onLayout(
+			menuInputRect(menu, { x: subX, y: menu.y + top, width: subWidth, height: subHeight })
+		);
+	}, [left, from, width, flyoutRow, rowIds]);
 
 	useLayoutEffect(() => {
 		if (keys && at.row >= 0)
@@ -226,6 +240,14 @@ export function DockMenu({
 		));
 	};
 
+	/** Where it comes from: the icon. */
+	const origin = beside
+		? `${side === "left" ? `-${MARGIN}px` : `calc(100% + ${MARGIN}px)`} ${y - (window.innerHeight - from - height)}px`
+		: `${x - left}px ${hangsAt === undefined ? `calc(100% + ${MARGIN}px)` : `-${MARGIN}px`}`;
+	const start = beside
+		? { x: side === "left" ? -4 : 4 }
+		: { y: hangsAt === undefined ? 4 : -4 };
+
 	return (
 		<div
 			ref={rootRef}
@@ -236,7 +258,7 @@ export function DockMenu({
 			tabIndex={-1}
 			style={{
 				left,
-				bottom: hangsAt === undefined ? bottom : undefined,
+				bottom: hangsAt === undefined ? from : undefined,
 				top: hangsAt,
 				pointerEvents: present ? undefined : "none"
 			}}
@@ -248,18 +270,18 @@ export function DockMenu({
 		>
 			<m.div
 				className="menu-panel"
-				style={{
-					transformOrigin: `${x - left}px ${hangsAt === undefined ? `calc(100% + ${MARGIN}px)` : `-${MARGIN}px`}`
-				}}
-				initial={{ opacity: 0, scale: 0.94, y: hangsAt === undefined ? 4 : -4 }}
-				animate={{ opacity: 1, scale: 1, y: 0 }}
+				style={{ transformOrigin: origin }}
+				initial={{ opacity: 0, scale: 0.94, ...start }}
+				animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
 				exit={{ opacity: 0, transition: { duration: 0.11 } }}
 				transition={{ duration: 0.14, ease: EASE }}
 			>
 				<div
 					ref={scrollRef}
 					className="menu-scroll"
-					style={{ maxHeight: `calc(100vh - ${(hangsAt ?? bottom ?? 0) + MARGIN + 14}px)` }}
+					style={{
+						maxHeight: `calc(100vh - ${(beside ? MARGIN : (hangsAt ?? from)) + MARGIN + 14}px)`
+					}}
 				>
 					{list(groups, (row) => ({ row, sub: null }))}
 				</div>

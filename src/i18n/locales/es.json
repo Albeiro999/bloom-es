@@ -2403,5 +2403,40 @@
       "maximize": "Maximizar",
       "nextMonitor": "Pasar al otro monitor"
     }
+  },
+  "dock5d": {
+    "separator": {
+      "add": "Agregar separador",
+      "remove": "Quitar separador"
+    },
+    "minimized": "minimizado",
+    "progress": "{{percent}} % listo",
+    "working": "en curso",
+    "clock": {
+      "label": "Hora, batería y clima",
+      "battery": "Batería al {{percent}} %",
+      "charging": "Batería al {{percent}} %, cargando"
+    },
+    "desktops": {
+      "label": "Escritorios virtuales",
+      "number": "Escritorio {{number}}"
+    },
+    "workspaces": {
+      "title": "Espacios de trabajo",
+      "empty": "Acomoda tus ventanas y guárdalas aquí para volver a abrirlas tal como están.",
+      "name": "Nombre del espacio de trabajo",
+      "placeholder": "Trabajo, Estudio…",
+      "save": "Guardar lo que está abierto",
+      "windows_one": "{{count}} ventana",
+      "windows_other": "{{count}} ventanas",
+      "open": "Abrir {{name}}",
+      "delete": "Borrar {{name}}",
+      "confirmDelete": "¿Borrar?",
+      "missing": "No se pudo abrir: {{names}}"
+    },
+    "altTab": {
+      "label": "Ventanas abiertas",
+      "minimized": "Minimizada"
+    }
   }
 }

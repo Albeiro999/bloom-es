@@ -10,7 +10,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { AnimatePresence, m, useIsPresent } from "framer-motion";
 import { Copy, File, Folder, FolderSearch, LayoutGrid, SquareArrowOutUpRight } from "lucide-react";
-import { layoutRect, menuInputRect } from "../dockGeometry";
+import { layoutRect, menuInputRect, popupPlace, type DockSide } from "../dockGeometry";
 import { stepGrid, stepIndex } from "../dockMenuNav";
 import { t, useTranslation } from "../i18n";
 import type { RegionRect } from "../windowRegion";
@@ -56,6 +56,9 @@ interface FolderStackProps {
 	anchorX: number;
 	/** Distance from the window's bottom edge to the popup, in window pixels. */
 	bottom: number;
+	/** With the bar at a side of the screen it opens beside the icon (see PopupAnchor). */
+	side: DockSide;
+	anchorY: number;
 	mono: boolean;
 	/** Brings the keyboard to the dock and calls back once it is there; returns what gives it back. */
 	borrowKeyboard: (focus: () => void) => () => void;
@@ -71,7 +74,9 @@ export function FolderStack({
 	folderPath,
 	group,
 	anchorX,
-	bottom,
+	bottom: overBar,
+	side,
+	anchorY,
 	mono,
 	borrowKeyboard,
 	onClose,
@@ -83,7 +88,7 @@ export function FolderStack({
 	const rootRef = useRef<HTMLDivElement>(null);
 	const [entries, setEntries] = useState<FolderEntry[] | null>(null);
 	const [failed, setFailed] = useState(false);
-	const [width, setWidth] = useState(0);
+	const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
 	/** The menu of a file, at the pointer. */
 	const [menu, setMenu] = useState<{
 		entry: FolderEntry;
@@ -116,9 +121,11 @@ export function FolderStack({
 		};
 	}, [folderPath]);
 
-	const room = window.innerHeight - bottom - MARGIN;
+	const beside = side !== "bottom";
+	const room = window.innerHeight - (beside ? MARGIN : overBar) - MARGIN;
 	const count = group ? group.apps.length : (entries?.length ?? 0);
-	const grid = !!group || count > Math.min(FAN_MAX, Math.floor(room / FAN_STEP) - 1);
+	// The fan grows upwards from the bar: beside it, it is always the grid.
+	const grid = !!group || beside || count > Math.min(FAN_MAX, Math.floor(room / FAN_STEP) - 1);
 	// A fifth column when four would have to be scrolled.
 	const full = !group && count >= MAX_ITEMS;
 	const rest = GRID_REST + (group ? NAME_HEIGHT : 0) + (full ? NEWEST_HEIGHT : 0);
@@ -127,15 +134,20 @@ export function FolderStack({
 
 	// The fan starts with its first icon right over the folder's; the grid is
 	// centered on it. Both stay inside the window.
-	const left = Math.max(
-		MARGIN,
-		Math.min(anchorX - (grid ? width / 2 : 19), window.innerWidth - width - MARGIN)
+	const { left, bottom } = popupPlace(
+		{ x: grid ? anchorX : anchorX - 19 + width / 2, bottom: overBar, y: anchorY },
+		side,
+		{ width, height },
+		{ width: window.innerWidth, height: window.innerHeight }
 	);
-	useLayoutEffect(() => setWidth(rootRef.current!.offsetWidth), [entries, failed, count]);
+	useLayoutEffect(() => {
+		const { offsetWidth, offsetHeight } = rootRef.current!;
+		setSize({ width: offsetWidth, height: offsetHeight });
+	}, [entries, failed, count]);
 
 	useLayoutEffect(() => {
 		if (width) onLayout(layoutRect(rootRef.current!));
-	}, [entries, failed, left, width, count]);
+	}, [entries, failed, left, bottom, width, count]);
 
 	useEffect(() => {
 		if (present) return borrowKeyboard(() => rootRef.current?.focus());
