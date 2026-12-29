@@ -29,6 +29,7 @@ import { FLOWERS_KEY, parseFlowers } from "./bloomIcons/flowers";
 import { parseIconStyle, parseIconTone } from "./dockIconStyle";
 import type { IconLook } from "./search/ProgramIcon";
 import "./Overlay.css";
+import { isTouch, watchTouch } from "./touch";
 import { BrightnessHud, MIXER_MAX_WIDTH, VolumeHud } from "./components/HudCard";
 import { initTheme } from "./theme";
 import { useSettingBool } from "./hooks/useSettingStore";
@@ -439,6 +440,8 @@ const ISLAND_MS = 1900;
 /** A pointer that rests on the edge this long is not there for the bar: a mouse shared
  * between two PCs waits on it while it is on the other one. */
 const PARKED_MS = 6000;
+/** And one that a finger touched, which does not stay over it as the mouse does. */
+const TOUCHED_MS = 6000;
 
 /** The first start of a new version: Bloom's flower opens, and goes up to become the Island. */
 function Splash({ scale }: { scale: number }) {
@@ -660,14 +663,19 @@ function OverlayApp() {
 		applyHuds(NO_HUDS);
 	}, [applyHuds, clearHideTimer]);
 
+	const touchedAtRef = useRef(-Infinity);
 	const scheduleHide = useCallback(
 		(hud: Hud, delay: number) => {
 			clearHideTimer(hud);
 			if (heldHudRef.current === hud) return;
-			hideTimersRef.current[hud] = setTimeout(() => {
-				hideTimersRef.current[hud] = null;
-				if (!splashActiveRef.current) hideHudNow(hud);
-			}, delay);
+			const touched = touchedAtRef.current + TOUCHED_MS - performance.now();
+			hideTimersRef.current[hud] = setTimeout(
+				() => {
+					hideTimersRef.current[hud] = null;
+					if (!splashActiveRef.current) hideHudNow(hud);
+				},
+				Math.max(delay, touched)
+			);
 		},
 		[clearHideTimer, hideHudNow]
 	);
@@ -699,6 +707,24 @@ function OverlayApp() {
 		window.addEventListener("mousemove", moved);
 		return () => window.removeEventListener("mousemove", moved);
 	}, [keepHovered]);
+
+	useEffect(watchTouch, []);
+	useEffect(() => {
+		const touched = (e: PointerEvent) => {
+			if (!isTouch(e)) return;
+			touchedAtRef.current = performance.now();
+			// One about to go starts to count again.
+			for (const hud of HUDS)
+				if (hudsRef.current[hud] && hideTimersRef.current[hud] !== null)
+					scheduleHide(hud, TOUCHED_MS);
+		};
+		window.addEventListener("pointerdown", touched, true);
+		window.addEventListener("pointerup", touched, true);
+		return () => {
+			window.removeEventListener("pointerdown", touched, true);
+			window.removeEventListener("pointerup", touched, true);
+		};
+	}, [scheduleHide]);
 
 	const holdHud = useCallback(
 		(hud: Hud, held: boolean) => {

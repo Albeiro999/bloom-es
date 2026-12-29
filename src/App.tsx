@@ -25,15 +25,26 @@ import {
 	islandShift,
 	measureElements,
 	measureLayoutElements,
+	MICRO_LINE,
 	notchPillBox,
 	padRect,
 	roundedRows,
 	parseIslandOffset,
 	parseIslandPosition,
+	parseIslandShape,
+	parseWidgets,
+	SPLIT_GAP,
+	toggleWidget,
+	TOP_BAR,
 	unionRect,
-	type RegionRect
+	WIDGET_KINDS,
+	wingCorner,
+	type RegionRect,
+	type WidgetKind
 } from "./windowRegion";
+import { createTouchSwipe, watchTouch } from "./touch";
 import "./App.css";
+import "./styles/morph.css";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { initTheme } from "./theme";
 import { glowColor, parseGlow, reactiveIntensity, type NotchGlow } from "./notchGlow";
@@ -78,7 +89,15 @@ import {
 	type MonitorModeOverrides
 } from "./monitors";
 import { isNotchWindowLabel } from "./windowRole";
-import { t, tCount, resolveLanguage, setLocale, useTranslation, getFormatLocale } from "./i18n";
+import {
+	t,
+	tCount,
+	flow,
+	resolveLanguage,
+	setLocale,
+	useTranslation,
+	getFormatLocale
+} from "./i18n";
 import { freshDefaults, loadRegion } from "./regional";
 import { saveSettings } from "./saveSettings";
 import { FRESH_CONTROL_BUTTONS } from "./settings/types";
@@ -197,6 +216,8 @@ import {
 	Volume2,
 	VolumeX,
 	PanelTop,
+	Pin,
+	PinOff,
 	Settings,
 	WifiOff,
 	Binary,
@@ -646,6 +667,9 @@ function GreenDownArrowIcon() {
 		</div>
 	);
 }
+
+/** Where the card of a status widget goes: around the pill, or inwards under the bar. */
+type StatusTooltipSide = "below" | "left" | "right" | "under-left" | "under-right";
 
 /** What the rim tells: a part of it is lit in the accent. */
 type RimShare =
@@ -1149,6 +1173,14 @@ function useChoice<T extends string | number | null>(key: string, parse: (raw: u
 	return value;
 }
 
+const textOrNull = (raw: unknown) => (typeof raw === "string" ? raw : null);
+
+/** Today's, in the other pill of the two. */
+function ShortDate() {
+	const today = new Date(useToday());
+	return today.toLocaleDateString(getFormatLocale(), { day: "numeric", month: "short" });
+}
+
 /** What an Island that floats leaves above it (`FLOATING_MARGIN` in geometry.rs). */
 const FLOATING_GAP = 8;
 /** What there has to be beside the pill: its flares and its shadow. */
@@ -1156,6 +1188,17 @@ const BESIDE = 24;
 /** And with the bubbles of the shelf and of the agents, or with the one of the music. */
 const BUBBLES_LEFT = 128;
 const BUBBLE_RIGHT = 66;
+/** What each bubble takes, with its gap. */
+const MUSIC_SLOT = 38;
+const COUNT_SLOT = 54;
+/** What goes beside the pill of `split-pill`. */
+const SATELLITE_WIDTH = 72;
+/** The buttons of a maximized window, which is under the bar of `top-bar`. */
+const WINDOW_BUTTONS = 164;
+/** How long what the bar opened waits for the pointer to get there. */
+const BAR_LEAVE_MS = 900;
+/** How long the Island stays when a finger calls it from the edge. */
+const TOUCH_REVEAL_MS = 3000;
 
 function App() {
 	useTranslation();
@@ -1210,7 +1253,7 @@ function App() {
 	// from, and the distance from the widget to just past that edge.
 	const [statusTooltip, setStatusTooltip] = useState<{
 		id: string;
-		side: "below" | "left" | "right";
+		side: StatusTooltipSide;
 		offset: number;
 	} | null>(null);
 	const statusTooltipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1611,6 +1654,10 @@ function App() {
 		[]
 	);
 
+	/** What there is besides the pill in some shapes: a bar at the top, a satellite. */
+	const barRef = useRef<RegionRect | null>(null);
+	const satelliteRef = useRef<RegionRect | null>(null);
+
 	// Recomputes the notch window's region from the pill's target box and the
 	// floating parts drawn around it, and sends it if it changed. Reads only
 	// refs and the DOM, so it is safe to call from any callback.
@@ -1620,15 +1667,28 @@ function App() {
 				measureElements([[".status-tooltip", 0]])
 			);
 			if (menuRect.current) beside.push(menuRect.current);
+			if (barRef.current) beside.push(barRef.current);
 			sendNotchRegion([
 				...pillRowsRef.current(),
+				...(satelliteRef.current
+					? roundedRows(satelliteRef.current, CLOSED_RADIUS * scale, "round")
+					: []),
 				...beside.flatMap((rect) => roundedRows(rect, 12 * scale, "round")),
 				...measureElements([[".screen-corner", 0]])
 			]);
 			return;
 		}
 		const wanted: RegionRect[] = [];
-		if (pillTargetRef.current) wanted.push(pillTargetRef.current);
+		const [pill, satellite] = [pillTargetRef.current, satelliteRef.current];
+		if (barRef.current) wanted.push(barRef.current);
+		if (pill && satellite) {
+			// Nothing of theirs in the gap: a click there goes to what is under them.
+			const right = satellite.x - SPLIT_GAP * scale;
+			wanted.push(
+				{ ...pill, width: right - pill.x },
+				{ ...pill, x: satellite.x, width: satellite.width + BESIDE * scale }
+			);
+		} else if (pill) wanted.push(pill);
 		// Each floating part, padded to cover what it paints outside its box: a
 		// tooltip card's shadow reaches 20px out plus a 6px drop, a bubble's
 		// glow less, and the screen corners nothing. Bubbles animate in from a
@@ -1668,8 +1728,11 @@ function App() {
 	// Where it is and whether it hangs from the edge or floats under it.
 	const islandPosition = useChoice("bloom-notch-position", parseIslandPosition);
 	const islandOffset = useChoice("bloom-notch-offset-x", parseIslandOffset);
-	const floats =
-		useChoice("bloom-notch-shape", (raw) => (raw === "pill" ? "pill" : "notch")) === "pill";
+	const shape = useChoice("bloom-notch-shape", parseIslandShape);
+	const split = shape === "split-pill";
+	const bar = shape === "top-bar";
+	const wing = shape === "corner-wing" ? wingCorner(islandPosition) : null;
+	const floats = shape === "pill" || split;
 	const restingY = floats ? FLOATING_GAP : 0;
 	const [windowWidth, setWindowWidth] = useState(window.innerWidth);
 
@@ -1762,7 +1825,8 @@ function App() {
 			]
 				.filter((el): el is NonNullable<typeof el> => el !== null)
 				.map((el) => el.getBoundingClientRect());
-			if (menuRect.current) rects.push(menuRect.current);
+			rects.push(...measureElements([[".line-reach", 0]]));
+			for (const { current } of [menuRect, barRef, satelliteRef]) if (current) rects.push(current);
 			if (moving && pillTargetRef.current) rects.push(pillTargetRef.current);
 			const { x, y, width, height } = unionRect(rects);
 			const rect = {
@@ -2098,7 +2162,8 @@ function App() {
 		cityName,
 		tempUnit
 	} = useWeather(
-		settingsWeatherEnabled && [...statusWidgets.left, ...statusWidgets.right].includes("weather"),
+		settingsWeatherEnabled &&
+			(split || [...statusWidgets.left, ...statusWidgets.right].includes("weather")),
 		isHovered || isOpen
 	);
 
@@ -2252,6 +2317,18 @@ function App() {
 			setIsEdgeHovered(event.payload);
 		});
 
+		let touchTimer: ReturnType<typeof setTimeout> | undefined;
+		const unlistenTouchEdge = listen(
+			"touch-edge-trigger",
+			() => {
+				setIsEdgeHovered(true);
+				clearTimeout(touchTimer);
+				touchTimer = setTimeout(() => setIsEdgeHovered(false), TOUCH_REVEAL_MS);
+			},
+			// Without it, the edge of the Dock or of another display would open this one too.
+			{ target: getCurrentWebviewWindow().label }
+		);
+
 		// The backend emits this when the window flips to click-through while
 		// the webview still thinks the pointer is inside the notch (it cannot
 		// receive the mouseleave once the window is click-through).
@@ -2265,6 +2342,8 @@ function App() {
 			unlistenVisibility.then((f) => f());
 			unlistenNotchOverlap.then((f) => f());
 			unlistenNotchEdgeHover.then((f) => f());
+			clearTimeout(touchTimer);
+			unlistenTouchEdge.then((f) => f());
 			unlistenNotchPointerLeft.then((f) => f());
 			document.removeEventListener("contextmenu", preventContext);
 		};
@@ -3200,28 +3279,34 @@ function App() {
 		if (!isMuted) handleVolumeChange(Math.min(100, Math.max(0, level)) / 100);
 	};
 	const [swipe] = useState(() => createSwipe());
+	/** What is under the pointer has its own use for a wheel or a finger. */
+	const movesByItself = (target: HTMLElement) =>
+		bloomMode === "search" ||
+		bloomMode === "look" ||
+		bloomMode === "annotate" ||
+		cardOnScreen ||
+		target.closest(".calendar-container") ||
+		target.closest(".timer-column") ||
+		target.closest(".shelf-content") ||
+		target.closest(".prompter-view") ||
+		target.closest(".qp-list");
+	const goSideways = (step: 1 | -1) => {
+		if (!swipeMedia || !isMusicMode) cycleBloomMode((step * flow()) as 1 | -1);
+		else if (step > 0) animateNext();
+		else animatePrev();
+	};
+	const [touchSwipe] = useState(createTouchSwipe);
+	const onTouchMove = (e: React.PointerEvent) => {
+		const step = touchSwipe.move(e);
+		if (step) goSideways(step);
+	};
+	useEffect(watchTouch, []);
 	const handleWheel = (e: React.WheelEvent) => {
-		const target = e.target as HTMLElement;
-		if (
-			bloomMode === "search" ||
-			bloomMode === "look" ||
-			bloomMode === "annotate" ||
-			cardOnScreen ||
-			target.closest(".calendar-container") ||
-			target.closest(".timer-column") ||
-			target.closest(".shelf-content") ||
-			target.closest(".prompter-view") ||
-			target.closest(".qp-list")
-		) {
-			return;
-		}
+		if (movesByItself(e.target as HTMLElement)) return;
 		// Two fingers sideways, or a tilted wheel: one step per gesture, not one per event.
 		if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
 			const step = swipe(e.deltaX);
-			if (!step) return;
-			if (!swipeMedia || !isMusicMode) cycleBloomMode(step);
-			else if (step > 0) animateNext();
-			else animatePrev();
+			if (step) goSideways(step);
 			return;
 		}
 		if (wheelsVolume) return turnVolume(e.deltaY);
@@ -3528,8 +3613,10 @@ function App() {
 		if (soonId !== undefined && effectiveNotchMode === "peek") triggerEventPeek(6000);
 	}, [soonId, effectiveNotchMode, triggerEventPeek]);
 	const pillTaken = timerActive || !!agentAlert || meetingSoon;
-	const collapsedMode = musicActivity && !pillTaken ? "music" : "status";
-	const showMusicBubble = musicActivity && pillTaken && !isOpen && isVisible && !isHidden;
+	// In two pills, the music has its own.
+	const collapsedMode = musicActivity && !pillTaken && !split ? "music" : "status";
+	const showMusicBubble =
+		musicActivity && pillTaken && !split && !isOpen && isVisible && !isHidden;
 	const showShelfBubble =
 		shelfShown.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
 	const agentBubbleVisible =
@@ -3980,7 +4067,7 @@ function App() {
 		const turn = { ArrowRight: 1, ArrowLeft: -1 }[e.key] as 1 | -1 | undefined;
 		if (e.key === "Enter" || e.key === " ") {
 			if (!isOpen) openNotch(openingPanel());
-		} else if (turn && isOpen) cyclePanel(turn);
+		} else if (turn && isOpen) cyclePanel((turn * flow()) as 1 | -1);
 		else return;
 		e.preventDefault();
 	};
@@ -4758,7 +4845,12 @@ function App() {
 				const pill = bloomRef.current?.getBoundingClientRect();
 				const own = widget.getBoundingClientRect();
 				// Client rects are zoomed by the notch scale; offsets are not.
-				if (!pill) {
+				const strip = widget.closest(".island-bar")?.getBoundingClientRect();
+				if (strip) {
+					// At an end of the screen it grows inwards.
+					const side = own.left < window.innerWidth / 2 ? "under-left" : "under-right";
+					setStatusTooltip({ id, side, offset: (strip.bottom - own.bottom) / scale + 8 });
+				} else if (!pill) {
 					setStatusTooltip({ id, side: "below", offset: 8 });
 				} else if (
 					!isOpen ||
@@ -4864,7 +4956,14 @@ function App() {
 	};
 
 	// Where a status tooltip card sits and how it slides in, by placement.
-	const statusTooltipMotion = (side: "below" | "left" | "right", offset: number) => {
+	const statusTooltipMotion = (side: StatusTooltipSide, offset: number) => {
+		if (side === "under-left" || side === "under-right") {
+			return {
+				style: { top: `calc(100% + ${offset}px)`, [side === "under-left" ? "left" : "right"]: 0 },
+				hidden: { opacity: 0, y: -4 },
+				shown: { opacity: 1, y: 0 }
+			};
+		}
 		if (side === "below") {
 			return {
 				style: { top: `calc(100% + ${offset}px)`, left: "50%" },
@@ -5151,7 +5250,8 @@ function App() {
 		mediaInfo.has_media &&
 		(!musicActivityVisible || !settingsMusicCompactNotch);
 	const showCompactMusicIcons = isMusicMode || showMusicOnStatusHover;
-	const statusStripShown = bloomMode === "status" ? isHovered || statusAlways : isOpen;
+	// The bar has the widgets at its ends.
+	const statusStripShown = !bar && (bloomMode === "status" ? isHovered || statusAlways : isOpen);
 
 	// What the closed Island adds to the clock, when nothing else asks for the pill.
 	const pillFree =
@@ -5196,23 +5296,39 @@ function App() {
 		!isHovered &&
 		closedMedia !== "cover";
 	const songLineShown = songLine && (closedMedia === "title" ? titleShown : verseShown);
+	// Only a line of light, with nothing to tell and nobody near.
+	const asLine =
+		shape === "micro-line" &&
+		isExpanded &&
+		pillFree &&
+		!isHidden &&
+		interactionState === "none" &&
+		!isAnyInteraction &&
+		(bloomMode === "status" || bloomMode === "music") &&
+		!timerActive &&
+		!voiceOn &&
+		!pillMeeting?.soon &&
+		!pillCall &&
+		!showHud &&
+		!songLineShown;
 
 	const timerTotal = pomodoro ? PHASE_SECONDS[pomodoro.phase] : lastDurationSeconds;
 	// One thing at a time around the rim, and nothing with the Island open: what is
 	// inside tells it better.
-	const rimShare: RimShare = outOfSight
-		? null
-		: isDragHovering
-			? { of: "fixed", share: 1 }
-			: isOpen
-				? null
-				: timerActive && !isTimerFinished
-					? { of: "timer", total: timerTotal }
-					: showTransfer && transfers[0]?.percent != null
-						? { of: "fixed", share: transfers[0].percent / 100 }
-						: isMusicMode && mediaInfo.duration_ms
-							? { of: "media", media: mediaInfo }
-							: null;
+	const rimShare: RimShare =
+		outOfSight || asLine
+			? null
+			: isDragHovering
+				? { of: "fixed", share: 1 }
+				: isOpen
+					? null
+					: timerActive && !isTimerFinished
+						? { of: "timer", total: timerTotal }
+						: showTransfer && transfers[0]?.percent != null
+							? { of: "fixed", share: transfers[0].percent / 100 }
+							: isMusicMode && mediaInfo.duration_ms
+								? { of: "media", media: mediaInfo }
+								: null;
 
 	// On an OLED screen: it never stays in the same place, and dims when nothing happens.
 	const oledShift = useFlag("bloom-oled-shift");
@@ -5278,7 +5394,7 @@ function App() {
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
-		if (bloomMode === "status" && isHovered) {
+		if (bloomMode === "status" && isHovered && !bar) {
 			const totalWidgets = statusWidgets.left.length + statusWidgets.right.length;
 			return Math.max(Math.min(200 + totalWidgets * 50, 380) - clock24hTrim, statusFitWidth);
 		}
@@ -5433,6 +5549,8 @@ function App() {
 	const panelsHere = isOpen && asNotchPanel(bloomMode) ? NOTCH_PANELS.filter(panelAvailable) : [];
 	const showPanelArrows = panelsHere.length > 1;
 	const showPanelTabs = panelsHere.length >= PANEL_TABS_FROM;
+	/** What of the Island can also stay on the desktop, from its own panel. */
+	const pinnable = isOpen && WIDGET_KINDS.find((kind) => kind === bloomMode);
 
 	// Both sides of the status strip get equal width around the centered
 	// clock, so the notch must fit the clock plus twice the wider side. Widget
@@ -5452,7 +5570,7 @@ function App() {
 		const clock = timeCenterRef.current?.offsetWidth ?? 0;
 		// The pill's 12px padding on each side, and a 10px gap to the clock; or
 		// the arrows (4px away, 18px wide), and 6px to them.
-		const gap = showPanelArrows ? 28 : 10;
+		const gap = (showPanelArrows ? 28 : 10) + (pinnable ? 22 : 0);
 		const needed = Math.ceil(clock + 2 * (side + gap) + 24);
 		if (side > 0) setStatusFitWidth((width) => Math.max(width, needed));
 	};
@@ -5460,7 +5578,7 @@ function App() {
 		// The strip that is always there has less in it once the pointer leaves.
 		if (bloomMode === "status") setStatusFitWidth(0);
 		measureStatusFit.current();
-	}, [statusStripShown, showPanelArrows, isHovered]);
+	}, [statusStripShown, showPanelArrows, pinnable, isHovered]);
 
 	// Close compact media player expansions when notch is unhovered or mode changes
 	useEffect(() => {
@@ -5479,22 +5597,56 @@ function App() {
 	const pillTargetWidth = !isReady
 		? 34
 		: isExpanded && isVisible && !isHidden
-			? getDynamicWidth()
+			? asLine
+				? MICRO_LINE.width
+				: getDynamicWidth()
 			: isImpacted
 				? 39.1
 				: 30.6;
+	const pillHeight = getDynamicHeight();
 	const pillTargetHeight = !isReady
 		? 34
-		: getDynamicHeight() + (showPanelTabs && isVisible && !isHidden ? PANEL_TABS_HEIGHT : 0);
-	const pillShift = islandShift(
-		windowWidth / scale,
-		pillTargetWidth,
-		{ position: islandPosition, offset: islandOffset },
-		{
-			left: showShelfBubble || agentBubbleVisible ? BUBBLES_LEFT : BESIDE,
-			right: showMusicBubble ? BUBBLE_RIGHT : BESIDE
-		}
-	);
+		: asLine
+			? MICRO_LINE.height
+			: bar && isImpacted && pillHeight <= 36
+				? TOP_BAR
+				: pillHeight + (showPanelTabs && isVisible && !isHidden ? PANEL_TABS_HEIGHT : 0);
+	// Beside the pill: the music, or the time while something else has the pill, or the weather.
+	const satellite =
+		!split || !isExpanded || outOfSight || isOpen || pillHeight > 54
+			? null
+			: musicActivity
+				? "music"
+				: timerActive || voiceOn
+					? "clock"
+					: settingsWeatherEnabled && temperature !== null
+						? "weather"
+						: "date";
+	const pillShift = wing
+		? ((windowWidth / scale - pillTargetWidth) / 2) * (wing === "left" ? -1 : 1)
+		: islandShift(
+				windowWidth / scale,
+				pillTargetWidth,
+				{ position: islandPosition, offset: islandOffset },
+				{
+					left: showShelfBubble || agentBubbleVisible ? BUBBLES_LEFT : BESIDE,
+					right: satellite
+						? SPLIT_GAP + SATELLITE_WIDTH + BESIDE
+						: showMusicBubble
+							? BUBBLE_RIGHT
+							: bar && isOpen
+								? WINDOW_BUTTONS
+								: BESIDE
+				}
+			);
+	const barShown = bar && isImpacted && !outOfSight;
+	barRef.current = barShown ? { x: 0, y: 0, width: windowWidth, height: TOP_BAR * scale } : null;
+	satelliteRef.current = satellite && {
+		x: windowWidth / 2 + (pillShift + pillTargetWidth / 2 + SPLIT_GAP) * scale,
+		y: restingY * scale,
+		width: SATELLITE_WIDTH * scale,
+		height: CLOSED_RADIUS * 2 * scale
+	};
 	// Shadow and the edge flares beside the pill.
 	pillTargetRef.current = notchPillBox(
 		windowWidth,
@@ -5517,14 +5669,34 @@ function App() {
 				pillShift
 			),
 			(isOpen ? OPEN_RADIUS : CLOSED_RADIUS) * scale,
-			floats ? "round" : { flare: isImpacted ? FLARE * scale : 0 }
+			floats ? "round" : { flare: flares ? FLARE * scale : 0 },
+			wing ?? undefined
 		);
+
+	// In a corner of the screen, only the side away from it has a curve.
+	const flares =
+		isImpacted && !floats && !asLine && (!wing || (wing === "left" ? "end" : "start"));
+	const bottomRadius = isOpen ? OPEN_RADIUS : CLOSED_RADIUS;
 
 	/** At the height of the pill, from its middle to that side of the window. */
 	const bubblePlace = (from: "left" | "right"): CSSProperties => ({
 		[from]: `calc(50% ${from === "left" ? "+" : "-"} ${pillShift}px)`,
 		marginTop: restingY
 	});
+	// In a corner, the three of them are where there is room.
+	const besidePill = getDynamicWidth() / 2 + 8;
+	const countSide = wing === "left" ? "left" : "right";
+	const countAway = countSide === "left" ? -28 : 28;
+	const shelfGap = besidePill + (wing === "left" && showMusicBubble ? MUSIC_SLOT : 0);
+	const agentGap = shelfGap + (showShelfBubble ? COUNT_SLOT : 0);
+	const musicSide = wing === "right" ? "right" : "left";
+	const musicAway = musicSide === "left" ? -28 : 28;
+	const musicGap =
+		besidePill +
+		(wing === "right" ? COUNT_SLOT * (Number(showShelfBubble) + Number(agentBubbleVisible)) : 0);
+	/** Its margin from the middle of the pill, in the side it goes out to. */
+	const marginOf = (side: "left" | "right", gap: number) =>
+		side === "left" ? { marginLeft: gap } : { marginRight: gap };
 	const topRadius = floats && isOpen ? OPEN_RADIUS : isImpacted && !floats ? 0 : CLOSED_RADIUS;
 
 	// Clip the notch window to what it draws (see window_region.rs): outside
@@ -5549,6 +5721,9 @@ function App() {
 		showMusicBubble,
 		showShelfBubble,
 		agentBubbleVisible,
+		barShown,
+		satellite !== null,
+		flares,
 		shelfItems.length,
 		visibleUnread.length,
 		isHovered,
@@ -5585,6 +5760,65 @@ function App() {
 		</AnimatePresence>
 	);
 
+	const widgets = parseWidgets(useChoice("bloom-desktop-widgets", textOrNull));
+	const pinned = pinnable && widgets.some((each) => each.kind === pinnable);
+	const togglePin = (kind: WidgetKind) => {
+		const next = toggleWidget(widgets, kind, window.screen.availHeight);
+		saveSetting("bloom-desktop-widgets", JSON.stringify(next));
+		invoke("sync_desktop_widgets", { widgets: next }).catch((error) => {
+			console.error("Changing the widgets of the desktop failed:", error);
+			saveSetting("bloom-desktop-widgets", JSON.stringify(widgets));
+		});
+	};
+
+	const leftWidgets = (
+		<>
+			{focusWidget}
+			{statusWidgets.left.map(renderStatusWidget)}
+		</>
+	);
+	// What the bar opened closes by itself if the pointer never gets to it.
+	const barLeave = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const statusBar = bar && isImpacted && (
+		<m.div
+			className={`island-bar ${isOpen ? "is-open" : ""} ${islandPosition === "center" ? "" : `beside-${islandPosition}`}`}
+			dir="ltr"
+			style={
+				{
+					// What the pill takes of it.
+					"--pill-end": `${windowWidth / scale / 2 - Math.abs(pillShift) + pillTargetWidth / 2}px`
+				} as CSSProperties
+			}
+			initial={{ y: -TOP_BAR }}
+			animate={{ y: outOfSight ? -TOP_BAR - 2 : 0 }}
+			transition={springs.radius}
+			onMouseEnter={() => {
+				clearTimeout(barLeave.current);
+				setIsNotchHovered(true);
+			}}
+			onMouseLeave={() => {
+				setIsNotchHovered(false);
+				if (!isOpen) return;
+				barLeave.current = setTimeout(() => {
+					if (!document.querySelector(".island-bar:hover, .bloom:hover")) releaseNotchHover();
+				}, BAR_LEAVE_MS);
+			}}
+			onWheel={handleWheel}
+			onContextMenu={openMenu}
+		>
+			<div className="passive-features-group">
+				{searchWidget}
+				{leftWidgets}
+			</div>
+			<div className="passive-features-group">
+				{statusWidgets.right.map(renderStatusWidget)}
+				{offlineWidget}
+				{updateWidget}
+				{privacyWidget}
+			</div>
+		</m.div>
+	);
+
 	const screen = (
 		<div
 			className="screen"
@@ -5617,10 +5851,11 @@ function App() {
 					zoom: scale,
 					width: "100%",
 					display: "flex",
-					justifyContent: "center",
+					justifyContent: wing ?? "center",
 					position: "relative"
 				}}
 			>
+				{statusBar}
 				{drawsDevices.current && (
 					<Suspense>
 						<DeviceArtDefs />
@@ -5628,7 +5863,7 @@ function App() {
 				)}
 				<m.div
 					ref={bloomRef}
-					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""} ${floats ? "floats" : ""} ${idle ? "is-idle" : ""}`}
+					className={`bloom ${isHovered && !agentAlert ? "expanded" : ""} ${isImpacted ? "is-impacted" : ""} ${isDragHovering ? "drag-hover" : ""} ${showPanelTabs ? "has-tabs" : ""} ${floats ? "floats" : ""} ${idle ? "is-idle" : ""} ${wing ? `wing-${wing}` : ""} ${bar && isImpacted ? "in-bar" : ""} ${asLine ? "is-line" : ""}`}
 					// Open, it holds what it shows; a button can hold nothing.
 					role={isOpen ? "group" : "button"}
 					aria-expanded={isOpen ? undefined : false}
@@ -5645,8 +5880,16 @@ function App() {
 					onMouseEnter={() => setIsNotchHovered(true)}
 					onMouseLeave={() => setIsNotchHovered(false)}
 					onWheel={handleWheel}
+					onPointerDown={(e) => {
+						const target = e.target as HTMLElement;
+						if (!movesByItself(target) && !target.closest("input, textarea, [role='slider']"))
+							touchSwipe.down(e);
+					}}
+					onPointerMove={onTouchMove}
+					onPointerUp={touchSwipe.end}
+					onPointerCancel={touchSwipe.end}
 					initial={{
-						x: pillShift,
+						x: wing ? 0 : pillShift,
 						y: 250,
 						width: 30.6,
 						height: 44.2,
@@ -5659,7 +5902,7 @@ function App() {
 						opacity: 0
 					}}
 					animate={{
-						x: pillShift,
+						x: wing ? 0 : pillShift,
 						y: pillTargetY,
 						width: pillTargetWidth,
 						height: pillTargetHeight,
@@ -5668,8 +5911,8 @@ function App() {
 						scaleY: 1,
 						borderTopLeftRadius: topRadius,
 						borderTopRightRadius: topRadius,
-						borderBottomLeftRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
-						borderBottomRightRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
+						borderBottomLeftRadius: wing === "left" ? 0 : bottomRadius,
+						borderBottomRightRadius: wing === "right" ? 0 : bottomRadius,
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
 					onClick={(e) => {
@@ -5687,7 +5930,7 @@ function App() {
 					style={
 						{
 							originY: 0,
-							"--radius-shell": `${isOpen ? OPEN_RADIUS : CLOSED_RADIUS}px`
+							"--radius-shell": `${bottomRadius}px`
 						} as CSSProperties
 					}
 					transition={{
@@ -5705,11 +5948,12 @@ function App() {
 					<IslandSurface
 						share={rimShare}
 						followPointer
-						flares={isImpacted && !floats}
+						flares={flares}
 						closedBottom={floats}
-						reflective={edgeShineEnabled}
+						reflective={edgeShineEnabled && !asLine}
 						resolutionScale={scale}
 					/>
+					{asLine && <span className="line-reach" />}
 					<AnimatePresence>
 						{showGlow && (
 							<m.div
@@ -6100,6 +6344,8 @@ function App() {
 										>
 											<div
 												className="main-row"
+												// Whoever puts a widget at the left wants it there.
+												dir="ltr"
 												// Compact activities yield the entire normal row as soon as a panel opens.
 												style={
 													(!isOpen && (agentAlert || agentAlertOnScreen)) ||
@@ -6236,6 +6482,7 @@ function App() {
 																		)}
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
+																  !bar &&
 																  (isHovered || statusStripShown) &&
 																  (searchWidget || focusMode || statusWidgets.left.length > 0) ? (
 																	<m.div
@@ -6248,8 +6495,7 @@ function App() {
 																		transition={{ duration: 0.2 }}
 																	>
 																		{isHovered && searchWidget}
-																		{focusWidget}
-																		{statusWidgets.left.map(renderStatusWidget)}
+																		{leftWidgets}
 																	</m.div>
 																) : null}
 															</div>
@@ -6262,14 +6508,16 @@ function App() {
 																			key="panel-prev"
 																			type="button"
 																			className="panel-arrow prev"
-																			aria-label={t("ui.app.previousPanel")}
+																			aria-label={t(
+																				flow() === 1 ? "ui.app.previousPanel" : "ui.app.nextPanel"
+																			)}
 																			initial={{ opacity: 0, x: 4 }}
 																			animate={{ opacity: 1, x: 0 }}
 																			exit={{ opacity: 0, x: 4 }}
 																			transition={{ duration: 0.15 }}
 																			onClick={(e) => {
 																				e.stopPropagation();
-																				cyclePanel(-1);
+																				cyclePanel(-flow() as 1 | -1);
 																			}}
 																		>
 																			<ChevronLeft size={12} strokeWidth={2.5} />
@@ -6356,23 +6604,42 @@ function App() {
 																			key="panel-next"
 																			type="button"
 																			className="panel-arrow next"
-																			aria-label={t("ui.app.nextPanel")}
+																			aria-label={t(
+																				flow() === 1 ? "ui.app.nextPanel" : "ui.app.previousPanel"
+																			)}
 																			initial={{ opacity: 0, x: -4 }}
 																			animate={{ opacity: 1, x: 0 }}
 																			exit={{ opacity: 0, x: -4 }}
 																			transition={{ duration: 0.15 }}
 																			onClick={(e) => {
 																				e.stopPropagation();
-																				cyclePanel(1);
+																				cyclePanel(flow());
 																			}}
 																		>
 																			<ChevronRight size={12} strokeWidth={2.5} />
 																		</m.button>
 																	)}
 																</AnimatePresence>
-																{newRelease && !isHovered && <div className="update-dot" />}
-																{privacyKind && !isHovered && <PrivacyIcon kind={privacyKind} />}
-																{showOffline && (!statusStripShown || showCompactMusicIcons) && (
+																{pinnable && (
+																	<button
+																		type="button"
+																		className={`panel-arrow next pin-widget${showPanelArrows ? " after-arrow" : ""}`}
+																		aria-pressed={pinned}
+																		aria-label={t("morph6c.pin.add")}
+																		title={t(pinned ? "morph6c.pin.remove" : "morph6c.pin.add")}
+																		onClick={(e) => {
+																			e.stopPropagation();
+																			togglePin(pinnable);
+																		}}
+																	>
+																		{pinned ? <PinOff size={11} /> : <Pin size={11} />}
+																	</button>
+																)}
+																{newRelease && !isHovered && !bar && <div className="update-dot" />}
+																{privacyKind && !isHovered && !bar && (
+																	<PrivacyIcon kind={privacyKind} />
+																)}
+																{showOffline && !bar && (!statusStripShown || showCompactMusicIcons) && (
 																	<WifiOff
 																		className="offline-dot"
 																		size={11}
@@ -6383,6 +6650,7 @@ function App() {
 																)}
 																{focusMode &&
 																	!isOpen &&
+																	!bar &&
 																	(!statusStripShown || showCompactMusicIcons) && (
 																		<button
 																			type="button"
@@ -6533,6 +6801,7 @@ function App() {
 																		</m.div>
 																	</AnimatePresence>
 																) : !showCompactMusicIcons &&
+																  !bar &&
 																  (isHovered || statusStripShown) &&
 																  (privacyWidget ||
 																		updateWidget ||
@@ -7445,10 +7714,7 @@ function App() {
 							ref={agentBubbleRef}
 							type="button"
 							className={`activity-bubble agent-bubble kind-${visibleUnread[0].kind}`}
-							style={{
-								...bubblePlace("right"),
-								marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
-							}}
+							style={{ ...bubblePlace(countSide), ...marginOf(countSide, agentGap) }}
 							initial={{ opacity: 0 }}
 							animate={{ opacity: agentBubbleRevealed ? 1 : 0 }}
 							exit={{ opacity: 0 }}
@@ -7475,14 +7741,15 @@ function App() {
 							className={`activity-bubble shelf-bubble ${isHovered ? "expanded" : ""}`}
 							aria-label={tCount("ui.app.openShelfCount", shelfShown.length)}
 							// Anchored at the pill's centre, offset past its left edge.
-							style={bubblePlace("right")}
-							initial={{ opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }}
-							animate={
-								shelfBubbleRevealed
-									? { opacity: 1, scale: 1, x: 0, marginRight: getDynamicWidth() / 2 + 8 }
-									: { opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }
-							}
-							exit={{ opacity: 0, scale: 0.4, x: 28 }}
+							style={bubblePlace(countSide)}
+							initial={{ opacity: 0, scale: 0.4, x: countAway, ...marginOf(countSide, shelfGap) }}
+							animate={{
+								...(shelfBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0 }
+									: { opacity: 0, scale: 0.4, x: countAway }),
+								...marginOf(countSide, shelfGap)
+							}}
+							exit={{ opacity: 0, scale: 0.4, x: countAway }}
 							transition={{ default: springs.box, opacity: springs.fade }}
 							onAnimationComplete={() => reportNotchRect.current()}
 							onClick={(e) => {
@@ -7510,14 +7777,15 @@ function App() {
 									: t("ui.app.openMusic")
 							}
 							// Anchored at the pill's centre, offset past its right edge.
-							style={bubblePlace("left")}
-							initial={{ opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }}
-							animate={
-								musicBubbleRevealed
-									? { opacity: 1, scale: 1, x: 0, marginLeft: getDynamicWidth() / 2 + 8 }
-									: { opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }
-							}
-							exit={{ opacity: 0, scale: 0.4, x: -28 }}
+							style={bubblePlace(musicSide)}
+							initial={{ opacity: 0, scale: 0.4, x: musicAway, ...marginOf(musicSide, musicGap) }}
+							animate={{
+								...(musicBubbleRevealed
+									? { opacity: 1, scale: 1, x: 0 }
+									: { opacity: 0, scale: 0.4, x: musicAway }),
+								...marginOf(musicSide, musicGap)
+							}}
+							exit={{ opacity: 0, scale: 0.4, x: musicAway }}
 							transition={{ default: springs.box, opacity: springs.fade }}
 							onAnimationComplete={() => reportNotchRect.current()}
 							onClick={(e) => {
@@ -7532,6 +7800,72 @@ function App() {
 								<img src={sourceAppIcon} alt="" className="media-source-logo" draggable={false} />
 							) : (
 								<MusicNoteIcon size={16} />
+							)}
+						</m.button>
+					)}
+				</AnimatePresence>
+				{/* The other pill of the two: what it has is what the first one does not say. */}
+				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
+					{satellite && (
+						<m.button
+							key="satellite"
+							type="button"
+							className="island-satellite"
+							aria-label={
+								satellite === "music"
+									? t("ui.app.openMusic")
+									: satellite === "weather"
+										? `${weatherCondition}, ${temperature}°`
+										: undefined
+							}
+							style={{ ...bubblePlace("left"), width: SATELLITE_WIDTH }}
+							initial={{ opacity: 0, x: -SATELLITE_WIDTH / 2, marginLeft: besidePill }}
+							animate={{ opacity: 1, x: 0, marginLeft: besidePill }}
+							exit={{ opacity: 0, x: -SATELLITE_WIDTH / 2 }}
+							transition={{ default: springs.box, opacity: springs.fade }}
+							onAnimationComplete={() => reportNotchRect.current()}
+							onMouseEnter={() => setIsNotchHovered(true)}
+							onMouseLeave={() => setIsNotchHovered(false)}
+							onContextMenu={openMenu}
+							onClick={(e) => {
+								e.stopPropagation();
+								const to = satellite === "weather" ? "weather" : "calendar";
+								if (satellite === "music") openNotch("music");
+								else openNotch(panelAvailable(to) ? to : openingPanel());
+							}}
+						>
+							<EdgeSurface
+								edge="top"
+								closedBottom
+								followPointer
+								reflective={edgeShineEnabled}
+								resolutionScale={scale}
+							/>
+							{satellite === "music" ? (
+								<>
+									{settingsAlbumArtEnabled && albumArtUrl ? (
+										<img src={albumArtUrl} alt="" draggable={false} />
+									) : sourceAppIcon ? (
+										<img
+											src={sourceAppIcon}
+											alt=""
+											className="media-source-logo"
+											draggable={false}
+										/>
+									) : (
+										<MusicNoteIcon size={16} />
+									)}
+									{settingsVisualizerEnabled && <Visualizer isPlaying={isPlaying} />}
+								</>
+							) : satellite === "clock" ? (
+								<NotchClock face="classic" hour24={timeFormat24h} />
+							) : satellite === "weather" ? (
+								<>
+									<WeatherIcon size={13} strokeWidth={2.2} aria-hidden="true" />
+									{temperature}°
+								</>
+							) : (
+								<ShortDate />
 							)}
 						</m.button>
 					)}

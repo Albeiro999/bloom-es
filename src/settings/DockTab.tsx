@@ -49,6 +49,7 @@ import {
 } from "../dockExtras";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
+import { DOCK_SHAPES } from "../dockGeometry";
 import { ACTIVE_STYLES } from "../dockIconStyle";
 import { LENS_MODES } from "../dockLens";
 import { formatPercent } from "../regional";
@@ -544,8 +545,14 @@ export const DockTab = memo(function DockTab({ settings }: { settings: Settings 
 						>
 							<StoredSelect
 								name="bloom-dock-shape"
-								options={["docked", "floating", "full-width"]}
-								label={(shape) => t(`settings5b.choices.dock.${shape}`)}
+								options={DOCK_SHAPES}
+								label={(shape) =>
+									t(
+										shape === "split" || shape === "shelf-3d" || shape === "borderless"
+											? `morph6c.dock.${shape}`
+											: `settings5b.choices.dock.${shape}`
+									)
+								}
 							/>
 						</OwnRow>
 						<OwnRow previewId="dock-side" icon={PanelLeft}>
