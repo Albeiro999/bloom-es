@@ -41,15 +41,10 @@ import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
 import { IconTonePicker } from "./IconTonePicker";
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
+import { normalizeText } from "./types";
 import type { ExtraKey, useSettings } from "./useSettings";
 
 type Settings = ReturnType<typeof useSettings>;
-
-const normalizeText = (s: string) =>
-	s
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.toLowerCase();
 
 /** Name and apps of a group, picked from every app the user has. */
 function GroupForm({

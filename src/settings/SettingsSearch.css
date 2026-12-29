@@ -22,6 +22,16 @@
 	outline-offset: -1px;
 }
 
+/* With only icons beside it, the field opens over the page. */
+.is-narrow .settings-search:focus-within {
+	width: 240px;
+	background: var(--popup);
+}
+
+.is-narrow .settings-search:not(:focus-within) > :is(kbd, button) {
+	display: none;
+}
+
 .settings-search > svg {
 	flex: none;
 	pointer-events: none;
@@ -100,11 +110,41 @@
 
 .settings-search-found [role="option"] {
 	display: flex;
-	flex-direction: column;
-	gap: 1px;
+	align-items: center;
+	gap: 10px;
 	padding: 6px 10px 7px;
 	border-radius: 9px;
 	cursor: pointer;
+}
+
+.settings-search-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.settings-search-switch,
+.settings-search-switch > [aria-hidden] {
+	position: relative;
+	display: flex;
+	flex: none;
+}
+
+.settings-container .settings-search-all {
+	width: 100%;
+	margin-top: 4px;
+	padding: 8px 10px;
+	border-radius: 9px;
+	color: var(--text-muted);
+	font-size: 12px;
+	text-align: center;
+}
+
+.settings-container .settings-search-all:hover {
+	background: var(--fill);
+	color: var(--text-color);
 }
 
 .settings-search-found [aria-selected="true"] {

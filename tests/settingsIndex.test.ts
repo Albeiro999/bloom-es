@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import en from "../src/i18n/locales/en.json";
 import es from "../src/i18n/locales/es.json";
-import { findSettings, SETTINGS_INDEX } from "../src/settings/settingsIndex";
+import { findSettings, SETTINGS_INDEX, wordsKey } from "../src/settings/settingsIndex";
 import type { SettingsTab } from "../src/settings/types";
 
 const read = (catalog: unknown) => (key: string) =>
@@ -45,7 +45,24 @@ describe("the index of Settings", () => {
 		}
 	});
 	test("knows other words without accents, as the search reads them", () => {
-		for (const { words } of SETTINGS_INDEX) expect(words).toMatch(/^[a-z0-9 ]*$/);
+		for (const entry of SETTINGS_INDEX) {
+			// English has them all: it is what the languages without them use.
+			for (const catalog of [en, es]) {
+				expect(read(catalog)(wordsKey(entry))).toMatch(/^[a-z0-9 ]+$/);
+			}
+		}
+	});
+	test("no words are left of a row that is gone", () => {
+		const known = new Set([...SETTINGS_INDEX.map(wordsKey), "settings.words.around"]);
+		for (const catalog of [en, es]) {
+			for (const [tab, words] of Object.entries(catalog.settings.words)) {
+				const keys =
+					typeof words === "string"
+						? [`settings.words.${tab}`]
+						: Object.keys(words).map((id) => `settings.words.${tab}.${id}`);
+				expect(keys.filter((key) => !known.has(key))).toEqual([]);
+			}
+		}
 	});
 });
 
@@ -98,6 +115,26 @@ describe("findSettings", () => {
 		expect(find("tmprzdr")[0]?.hits[0]?.entry.previewId).toBe("notch-timer");
 		const labels = find("reloj").flatMap(({ hits }) => hits.map((hit) => hit.lit.length));
 		expect(Math.max(...labels)).toBeLessThanOrEqual(1);
+	});
+	test("a language without words of its own finds by the English ones", () => {
+		const untranslated = (key: string) => (key.startsWith("settings.words.") ? "" : inSpanish(key));
+		expect(findSettings("backup", untranslated)[0]?.hits[0]?.entry.previewId).toBe(
+			"export-settings"
+		);
+		// And in Spanish too, for who knows it by its English name.
+		expect(first("backup")).toBe("export-settings");
+	});
+	test("the AI agents are found by what they were called", () => {
+		const agents = ["integraciones", "claude"].map((query) =>
+			find(query).flatMap(({ hits }) => hits.map((hit) => hit.entry.previewId))
+		);
+		for (const found of agents) expect(found).toContain("agent-alerts");
+	});
+	test("the limit cuts the list, not what there is", () => {
+		const count = (limit: number) =>
+			findSettings("musica", inSpanish, limit).flatMap(({ hits }) => hits).length;
+		expect(count(8)).toBe(8);
+		expect(count(Infinity)).toBeGreaterThan(8);
 	});
 	test("nothing for nothing", () => {
 		expect(find("")).toEqual([]);

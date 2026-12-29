@@ -23,7 +23,7 @@ import {
 	X
 } from "lucide-react";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
-import { findMyCity } from "../hooks/useWeather";
+import { findMyCity, useIpCity } from "../hooks/useWeather";
 import { NOTICES, type NoticeId } from "../focusMode";
 import { WIND_LABELS } from "../regional";
 import { t, useTranslation } from "../i18n";
@@ -52,15 +52,20 @@ const GLOW_LABEL_KEYS = {
 
 /** City by name, with the matches below it. */
 function CityField({ settings }: { settings: Settings }) {
-	const { cityName, citySearchResults: cities } = settings;
+	const { cityName, citySearch, citySearchResults: cities } = settings;
+	const ipCity = useIpCity();
 	const listId = useId();
 	const [active, setActive] = useState(0);
 	useEffect(() => setActive(0), [cities]);
 	const open = settings.showCityDropdown && cities.length > 0;
 
 	const onKeyDown = (e: KeyboardEvent) => {
-		if (!open || isImeComposing(e)) return;
-		if (e.key === "ArrowDown") setActive((active + 1) % cities.length);
+		if (isImeComposing(e)) return;
+		if (!open) {
+			if (e.key === "ArrowDown") settings.setShowCityDropdown(true);
+			else if (e.key === "Escape" && citySearch !== "idle") settings.cancelCitySearch();
+			else return;
+		} else if (e.key === "ArrowDown") setActive((active + 1) % cities.length);
 		else if (e.key === "ArrowUp") setActive((active - 1 + cities.length) % cities.length);
 		else if (e.key === "Enter") void settings.selectCity(cities[active]);
 		else if (e.key === "Escape") settings.setShowCityDropdown(false);
@@ -68,55 +73,71 @@ function CityField({ settings }: { settings: Settings }) {
 		e.preventDefault();
 	};
 
+	const hint = {
+		idle: "",
+		searching: t("settings.plus.weather.searching"),
+		found: open ? "" : t("settings.plus.weather.pick"),
+		empty: t("settings.plus.weather.none"),
+		offline: t("settings.plus.weather.offline")
+	}[citySearch];
+
 	return (
 		<div className="city-field">
-			<input
-				type="text"
-				className="settings-input"
-				role="combobox"
-				aria-expanded={open}
-				aria-controls={listId}
-				aria-activedescendant={open ? `${listId}-${active}` : undefined}
-				autoComplete="off"
-				spellCheck={false}
-				placeholder={t("settings.plus.weather.type")}
-				value={cityName}
-				onChange={(e) => settings.setCityName(e.target.value)}
-				onKeyDown={onKeyDown}
-				onBlur={settings.cancelCitySearch}
-			/>
-			{cityName && (
-				<button
-					type="button"
-					className="city-clear-btn"
-					aria-label={t("settings.notch.cityClear")}
-					title={t("settings.notch.cityClear")}
-					onClick={() => void settings.handleCityClear()}
-				>
-					<X size={12} strokeWidth={2.25} aria-hidden="true" />
-				</button>
-			)}
-			{open && (
-				<ul className="city-dropdown" id={listId} role="listbox">
-					{cities.map((city, i) => (
-						<li
-							key={`${city.name}-${city.latitude}`}
-							id={`${listId}-${i}`}
-							role="option"
-							aria-selected={i === active}
-							onPointerMove={() => setActive(i)}
-							// Before the field loses focus, which would close the list.
-							onMouseDown={(e) => {
-								e.preventDefault();
-								void settings.selectCity(city);
-							}}
-						>
-							<span className="city-dropdown-name">{city.name}</span>
-							<span className="city-dropdown-country">{city.country}</span>
-						</li>
-					))}
-				</ul>
-			)}
+			<div className="city-box">
+				<input
+					type="text"
+					className="settings-input"
+					role="combobox"
+					aria-expanded={open}
+					aria-controls={listId}
+					aria-activedescendant={open ? `${listId}-${active}` : undefined}
+					autoComplete="off"
+					spellCheck={false}
+					placeholder={
+						ipCity
+							? t("settings.plus.weather.byConnection", { city: ipCity })
+							: t("settings.plus.weather.type")
+					}
+					value={cityName}
+					onChange={(e) => settings.setCityName(e.target.value)}
+					onKeyDown={onKeyDown}
+					onFocus={() => settings.setShowCityDropdown(true)}
+					onBlur={settings.leaveCityField}
+				/>
+				{cityName && (
+					<button
+						type="button"
+						className="city-clear-btn"
+						aria-label={t("settings.notch.cityClear")}
+						title={t("settings.notch.cityClear")}
+						onClick={() => void settings.handleCityClear()}
+					>
+						<X size={12} strokeWidth={2.25} aria-hidden="true" />
+					</button>
+				)}
+				{open && (
+					<ul className="city-dropdown" id={listId} role="listbox">
+						{cities.map((city, i) => (
+							<li
+								key={`${city.name}-${city.latitude}`}
+								id={`${listId}-${i}`}
+								role="option"
+								aria-selected={i === active}
+								onPointerMove={() => setActive(i)}
+								// Before the field loses focus, which would close the list.
+								onMouseDown={(e) => {
+									e.preventDefault();
+									void settings.selectCity(city);
+								}}
+							>
+								<span className="city-dropdown-name">{city.name}</span>
+								<span className="city-dropdown-country">{city.country}</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</div>
+			<small role="status">{hint}</small>
 		</div>
 	);
 }

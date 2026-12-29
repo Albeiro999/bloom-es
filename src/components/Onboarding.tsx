@@ -26,20 +26,24 @@ import {
 import type { OnboardingSurface } from "../hooks/useOnboardingReveal";
 import { t, useTranslation } from "../i18n";
 import { useKeyboardLayout } from "../hooks/useKeyboardLayout";
-import { findMyCity } from "../hooks/useWeather";
+import { findMyCity, useIpCity } from "../hooks/useWeather";
 import { LanguageOptions } from "../settings/LanguageOptions";
 import { MixerIcon } from "../icons";
 import { Motion } from "./Motion";
 import {
 	ONBOARDING_DEFAULTS,
 	onboardingValues,
-	styleChanges,
-	styleOf,
-	type OnboardingStyle
+	RECIPES,
+	setChanges,
+	setOf,
+	TOOL_LEVELS,
+	type Recipe,
+	type ToolLevel
 } from "../onboardingState";
 import { saveSettings } from "../saveSettings";
 import { claimSearchHotkey } from "../searchHotkey";
-import { ModeSegments } from "../settings/controls";
+import { ModeSegments, Segments } from "../settings/controls";
+import { HotkeyPicker } from "../settings/HotkeyPicker";
 import { hotkeyLabel } from "../settings/types";
 import { hexToHsl } from "../theme";
 import type { WidgetConfig } from "./StatusWidgetConfig";
@@ -89,10 +93,21 @@ const LOOK_KEYS = [
 
 const WIDTH = 560;
 const HEIGHT = 424;
+/** Low, to leave the real one its room; tall, for what has more to choose from. */
+const HEIGHTS: Partial<Record<Step, number>> = {
+	island: 360,
+	dock: 360,
+	style: 566,
+	preferences: 470
+};
 /** Left free beside the card for what the Island and the Dock open. */
 const ROOM = 320;
-/** What the Island or the Dock take at their edge, at the most. */
-const EDGE = 72;
+/** Between the card and the edge of the screen, at the least. */
+const EDGE = 16;
+/** What the tall ones leave for the Island and the Dock, closed. */
+const CLOSED = 200;
+/** One more row on the card. */
+const ROW = 48;
 const ARROW_HEIGHT = 88;
 const SHADOW = 40;
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
@@ -122,13 +137,15 @@ function Arrow({ down }: { down: boolean }) {
 
 /** The city of the weather: Bloom only looks for it when asked. */
 function CityRow() {
-	const [city, setCity] = useState(() => localStorage.getItem("bloom-weather-city"));
+	const ipCity = useIpCity();
+	const [found, setFound] = useState("");
+	const city = found || localStorage.getItem("bloom-weather-city") || ipCity;
 	const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 	const find = async () => {
 		setState("busy");
 		const place = await findMyCity().catch(() => null);
 		setState(place ? "idle" : "failed");
-		if (place) setCity(place.city);
+		if (place) setFound(place.city);
 	};
 	return (
 		<div role="group" aria-label={t("onboarding.preferences.city")}>
@@ -219,19 +236,26 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 	const [opening, setOpening] = useState(intro);
 	const [closing, setClosing] = useState(false);
 	const [values, setValues] = useState(ONBOARDING_DEFAULTS);
-	const [style, setStyle] = useState<OnboardingStyle | null>(null);
+	const [recipe, setRecipe] = useState<Recipe | null>(null);
 	const [autostart, setAutostart] = useState(false);
 	/** Still off at the last step, which then asks. */
 	const [askAutostart, setAskAutostart] = useState(false);
 	const [windowsColor, setWindowsColor] = useState("#0078d4");
-	const [hotkeyTaken, setHotkeyTaken] = useState(false);
+	/** The shortcut of the search was in use: another one took its place, or none could. */
+	const [hotkeyNotice, setHotkeyNotice] = useState<"replaced" | "inUse" | null>(null);
+	const hotkeyTaken = hotkeyNotice === "inUse";
 	const [error, setError] = useState("");
 	const [viewport, setViewport] = useState(() => ({ width: innerWidth, height: innerHeight }));
 
 	const load = async () => {
-		const now = onboardingValues(await invoke<Record<string, unknown>>("load_settings"));
+		const settings = await invoke<Record<string, unknown>>("load_settings");
+		const now = onboardingValues(settings);
 		setValues(now);
-		setStyle(styleOf(now));
+		setRecipe(setOf(RECIPES, now));
+		// Whoever starts today finds the short Settings; whoever updates, all of it as before.
+		if (intro && settings["bloom-settings-advanced"] == null) {
+			await saveSettings({ "bloom-settings-advanced": "false" });
+		}
 	};
 
 	useEffect(() => {
@@ -273,8 +297,9 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 				await saveSettings(changes);
 				for (const [key, value] of Object.entries(changes)) localStorage.setItem(key, value);
 				if ("bloom-search-enabled" in changes) {
-					const hotkey = await claimSearchHotkey(values["bloom-search-hotkey"]).catch(() => null);
-					setHotkeyTaken(!hotkey);
+					const chosen = values["bloom-search-hotkey"];
+					const hotkey = await claimSearchHotkey(chosen).catch(() => null);
+					setHotkeyNotice(!hotkey ? "inUse" : hotkey !== chosen ? "replaced" : null);
 					if (hotkey) setValues((now) => ({ ...now, "bloom-search-hotkey": hotkey }));
 				}
 			},
@@ -282,19 +307,47 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 		);
 	};
 
-	// What the chosen style replaced, for another one to put it back.
+	// What the chosen recipe replaced, for another one to put it back.
 	const undo = useRef<Record<string, string>>({});
-	const pickStyle = (picked: OnboardingStyle) => {
-		const next = styleChanges(picked, values, undo.current);
+	const pickRecipe = (picked: Recipe | null) => {
+		const next = setChanges(picked ? RECIPES[picked] : {}, values, undo.current);
 		undo.current = next.undo;
-		setStyle(picked);
+		setRecipe(picked);
 		save(next.changes);
 	};
 
-	/** A choice of its own stays, whatever style is picked later. */
+	/** A choice of its own stays, whatever recipe is picked later. */
 	const choose = (changes: Record<string, string>) => {
 		for (const key of Object.keys(changes)) delete undo.current[key];
 		save(changes);
+	};
+
+	// The tools the user had on, when they were neither of the two levels.
+	const ownTools = useRef<Record<string, string> | null>(null);
+	const level = setOf(TOOL_LEVELS, values);
+	if (!level) {
+		ownTools.current = Object.fromEntries(
+			Object.keys(TOOL_LEVELS.complete).map((key) => [key, values[key]])
+		);
+	}
+	const pickLevel = (picked: ToolLevel | "mine") => {
+		const wanted = picked === "mine" ? ownTools.current! : TOOL_LEVELS[picked];
+		save(setChanges(wanted, values, {}).changes);
+	};
+
+	const changeHotkey = (hotkey: string) => {
+		setValues((now) => ({ ...now, "bloom-search-hotkey": hotkey }));
+		enqueue(
+			async () => {
+				await saveSettings({ "bloom-search-hotkey": hotkey });
+				const works = await invoke("apply_search_hotkey").then(
+					() => true,
+					() => false
+				);
+				setHotkeyNotice(works ? null : "inUse");
+			},
+			() => load().catch(console.error)
+		);
 	};
 
 	const toggleAutostart = () => {
@@ -361,7 +414,11 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 		Math.min(scale, (viewport.width - 40) / WIDTH, (viewport.height - 232) / HEIGHT)
 	);
 	const width = WIDTH * fit;
-	const height = HEIGHT * fit;
+	// The tall ones only as far as the screen goes: the rest of the page scrolls.
+	const tall = Math.max(HEIGHT, (viewport.height - CLOSED) / fit);
+	const asksHotkey = hotkeyNotice !== null && values["bloom-search-enabled"] === "true";
+	const wanted = (HEIGHTS[step] ?? HEIGHT) + (step === "style" && asksHotkey ? ROW : 0);
+	const height = Math.min(wanted, tall) * fit;
 	const x = Math.round((viewport.width - width) / 2);
 	const free = viewport.height - height;
 	const room = Math.min(ROOM * fit, free - EDGE);
@@ -400,9 +457,15 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 			role="dialog"
 			aria-labelledby="onboarding-title"
 			aria-describedby="onboarding-text"
-			style={{ width, height }}
+			style={{ width }}
 			initial={false}
-			animate={{ x, y, opacity: closing ? 0 : 1, scale: closing && !reduceMotion ? 0.97 : 1 }}
+			animate={{
+				x,
+				y,
+				height,
+				opacity: closing ? 0 : 1,
+				scale: closing && !reduceMotion ? 0.97 : 1
+			}}
 			transition={{ duration: reduceMotion ? 0 : closing ? 0.16 : 0.42, ease: EASE_OUT }}
 			onKeyDown={(e) => {
 				if (e.key === "Escape") void close();
@@ -480,7 +543,49 @@ function Welcome({ scale, intro, onClose, onRegion, onTryHuds }: OnboardingProps
 								<LanguageOptions />
 							</select>
 						)}
-						{step === "style" && <StyleCards picked={style} onPick={pickStyle} />}
+						{step === "style" && (
+							<>
+								<StyleCards picked={recipe} onPick={pickRecipe} />
+								{Object.keys(undo.current).length > 0 && (
+									<button
+										type="button"
+										className="onboarding-undo"
+										onClick={() => pickRecipe(null)}
+									>
+										<Undo2 size={12} aria-hidden="true" />
+										{t("onboarding.style.undo")}
+									</button>
+								)}
+								<div className="onboarding-rows">
+									<div role="group" aria-label={t("onboarding.style.tools")}>
+										<span>
+											<b>{t("onboarding.style.tools")}</b>
+											<small>{t(`onboarding.style.${level ?? "mine"}Text`)}</small>
+										</span>
+										<Segments<ToolLevel | "mine">
+											value={level ?? "mine"}
+											options={(["essential", "complete", "mine"] as const)
+												.filter((id) => id !== "mine" || ownTools.current)
+												.map((id) => ({ value: id, label: t(`onboarding.style.${id}`) }))}
+											onChange={pickLevel}
+										/>
+									</div>
+									{asksHotkey && (
+										<div role="group" aria-label={t("settings.plus.search.hotkey")}>
+											<span role="status">
+												<b>{t("settings.plus.search.hotkey")}</b>
+												<small>{t(`settings.plus.search.${hotkeyNotice}`)}</small>
+											</span>
+											<HotkeyPicker
+												value={values["bloom-search-hotkey"]}
+												invalid={hotkeyTaken}
+												onChange={changeHotkey}
+											/>
+										</div>
+									)}
+								</div>
+							</>
+						)}
 						{step === "preferences" && (
 							<div className="onboarding-rows">
 								{(["island", "dock"] as const).map((surface) => {

@@ -17,6 +17,7 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t, useTranslation } from "../i18n";
 import { errorMessage } from "../errorMessages";
+import { formatPercent } from "../regional";
 import { LanguageOptions, translated } from "./LanguageOptions";
 import { ProfilesSection } from "./ProfilesSection";
 import { Range, Switch } from "./controls";
@@ -105,7 +106,7 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 						max={50}
 						step={5}
 						value={settings.lowBatteryThreshold}
-						text={`${settings.lowBatteryThreshold} %`}
+						text={formatPercent(settings.lowBatteryThreshold / 100)}
 						onChange={settings.handleThresholdChange}
 					/>
 				</SettingRow>
@@ -164,6 +165,8 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 								onSave={settings.handleSaveCurrentAsProfile}
 								onRemove={settings.handleRemoveProfiles}
 								onRules={settings.handleProfileRules}
+								onTry={settings.handleTryProfile}
+								onUpdate={settings.handleUpdateProfile}
 							/>
 							<p className="setting-note">{t("settings.plus.profiles.note")}</p>
 						</>

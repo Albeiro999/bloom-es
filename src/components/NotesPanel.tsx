@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Check } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSettingsSync } from "../hooks/useSettingsSync";
 import { useTrailingThrottle } from "../hooks/useTrailingThrottle";
 import { t, useTranslation } from "../i18n";
 import {
 	NOTES_MAX_LENGTH,
+	addTask,
 	applyEdit,
 	clampNotes,
 	dropTask,
@@ -35,6 +37,7 @@ export function NotesPanel({ onPinChange }: NotesPanelProps) {
 	useTranslation();
 	const [text, setText] = useState(readNote);
 	const [savedShown, setSavedShown] = useState(false);
+	const [copied, setCopied] = useState(false);
 	const areaRef = useRef<HTMLTextAreaElement>(null);
 	const latest = useRef(text);
 	const saved = useRef(text);
@@ -103,6 +106,18 @@ export function NotesPanel({ onPinChange }: NotesPanelProps) {
 		if (keepCaret) area.setSelectionRange(...caret);
 	};
 
+	const newTask = async () => {
+		const area = areaRef.current!;
+		await getCurrentWebviewWindow().setFocus().catch(console.error);
+		area.focus();
+		change(addTask(latest.current, area.selectionStart));
+	};
+	useEffect(() => {
+		if (!copied) return;
+		const timer = window.setTimeout(() => setCopied(false), 1400);
+		return () => window.clearTimeout(timer);
+	}, [copied]);
+
 	const length = toSaved(text).length;
 	return (
 		<div className="qp" onClick={(e) => e.stopPropagation()}>
@@ -121,6 +136,32 @@ export function NotesPanel({ onPinChange }: NotesPanelProps) {
 						{t("notch.notes.saved")}
 					</span>
 				)}
+				<button
+					type="button"
+					className="qp-notes-tool"
+					disabled={length >= NOTES_MAX_LENGTH - 6}
+					// The caret stays where it was.
+					onMouseDown={(e) => e.preventDefault()}
+					onClick={() => void newTask()}
+				>
+					{t("notch.notes.addTask")}
+				</button>
+				<button
+					type="button"
+					className="qp-notes-tool"
+					disabled={!text.trim()}
+					onMouseDown={(e) => e.preventDefault()}
+					onClick={() => {
+						writeText(toSaved(text)).then(() => setCopied(true), console.error);
+					}}
+				>
+					{copied ? (
+						<Check size={13} strokeWidth={2.4} aria-hidden="true" />
+					) : (
+						<Copy size={13} strokeWidth={2} aria-hidden="true" />
+					)}
+					<span role="status">{t(copied ? "notch.notes.copied" : "notch.notes.copy")}</span>
+				</button>
 			</div>
 			<div className="qp-notes-page" onWheel={(e) => e.stopPropagation()}>
 				<div className="qp-mirrored">

@@ -1,11 +1,19 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState, type PointerEvent } from "react";
+import { ArrowDown, ArrowUp, Droplets, RefreshCw, Thermometer, Wind } from "lucide-react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { conditionKeyForCode, useForecast, weatherIconForCode } from "../hooks/useWeather";
 import { useFlag } from "../hooks/useFlag";
 import { getFormatLocale, t, useTranslation } from "../i18n";
 import { useSettingsSync } from "../hooks/useSettingsSync";
-import { systemRegion, WIND_LABELS, windSpeed, windUnit } from "../regional";
+import {
+	formatHourLabel,
+	formatPercent,
+	isSouthernZone,
+	systemRegion,
+	WIND_LABELS,
+	windSpeed,
+	windUnit
+} from "../regional";
 import { hourOf, lookAhead, type DayPoint, type Forecast, type HourPoint } from "../weather";
 import { WeatherScene } from "./WeatherScene";
 import "./WeatherPanel.css";
@@ -19,13 +27,13 @@ const degrees = (value: number) => `${value}°`.replace("-", "−");
 
 /** "3 pm", or "15 h" with the 24-hour clock. Only the first hour and the one that changes say it. */
 function HourLabel({ hours, i, clock24h }: { hours: HourPoint[]; i: number; clock24h: boolean }) {
-	const at = (index: number) => Number(hours[index].time.slice(11, 13));
-	const unit = (hour: number) => (clock24h ? "h" : hour < 12 ? "am" : "pm");
-	const changes = (index: number) => index > 0 && unit(at(index)) !== unit(at(index - 1));
+	const at = (index: number) => formatHourLabel(Number(hours[index].time.slice(11, 13)), clock24h);
+	const changes = (index: number) => index > 0 && at(index).unit !== at(index - 1).unit;
+	const { hour, unit } = at(i);
 	return (
 		<span>
-			{clock24h ? at(i) : at(i) % 12 || 12}
-			{(changes(i) || (i === 0 && !changes(1))) && <small>{unit(at(i))}</small>}
+			{hour}
+			{(changes(i) || (i === 0 && !changes(1))) && <small>{unit}</small>}
 		</span>
 	);
 }
@@ -125,12 +133,29 @@ function Days({ days, now }: { days: DayPoint[]; now: number }) {
 /** Without a connection the last forecast stays; past this it says when it is from. */
 const OLD_MS = 60 * 60 * 1000;
 
-function Now({ forecast, today, clock24h }: NowProps) {
+/** An icon and its value: the words, which some languages write very long, are heard. */
+function Detail({ says, children }: { says: string; children: ReactNode }) {
+	return (
+		<li aria-label={says} title={says}>
+			{children}
+		</li>
+	);
+}
+
+function Now({ forecast, today, clock24h, onCity, onReload }: NowProps) {
 	const wind = useWindUnit();
 	const { city, at, temperature, code, feelsLike, windKmh, humidity } = forecast;
+	const [reloading, setReloading] = useState(false);
+	const reload = () => {
+		setReloading(true);
+		void onReload().finally(() => setReloading(false));
+	};
 	const high = t("weather.panel.high", { value: degrees(today.max) });
 	const low = t("weather.panel.low", { value: degrees(today.min) });
-	const readAt = new Date(at).toLocaleTimeString(getFormatLocale(), {
+	const speed = windSpeed(windKmh, wind);
+	const readAt = new Date(at).toLocaleString(getFormatLocale(), {
+		// "9:40" alone would be of today.
+		weekday: new Date(at).toDateString() === new Date().toDateString() ? undefined : "short",
 		hour: "numeric",
 		minute: "2-digit",
 		hour12: !clock24h
@@ -138,31 +163,51 @@ function Now({ forecast, today, clock24h }: NowProps) {
 	return (
 		<>
 			<div className="wx-now">
-				<h2>{city}</h2>
+				<h2>
+					<button type="button" title={t("weather.panel.changePlace")} onClick={onCity}>
+						{city || t("weather.panel.choosePlace")}
+					</button>
+				</h2>
 				<p className="wx-temperature">{degrees(temperature)}</p>
 				<p className="wx-condition">{t(conditionKeyForCode(code))}</p>
 			</div>
 			<ul className="wx-details">
-				<li aria-label={high} title={high}>
+				<Detail says={high}>
 					<ArrowUp size={10} strokeWidth={2.6} />
 					{degrees(today.max)}
-				</li>
-				<li aria-label={low} title={low}>
+				</Detail>
+				<Detail says={low}>
 					<ArrowDown size={10} strokeWidth={2.6} />
 					{degrees(today.min)}
-				</li>
-				<li>{t("weather.panel.feelsLike", { value: degrees(feelsLike) })}</li>
-				<li>
-					{t("weather.panel.windSpeed", {
-						speed: windSpeed(windKmh, wind),
-						unit: WIND_LABELS[wind]
-					})}
-				</li>
-				<li>{t("weather.panel.humidity", { value: humidity })}</li>
+				</Detail>
+				<Detail says={t("weather.panel.feelsLike", { value: degrees(feelsLike) })}>
+					<Thermometer size={11} strokeWidth={2.2} />
+					{degrees(feelsLike)}
+				</Detail>
+				<Detail says={t("weather.panel.windSpeed", { speed, unit: WIND_LABELS[wind] })}>
+					<Wind size={11} strokeWidth={2.2} />
+					{speed} {WIND_LABELS[wind]}
+				</Detail>
+				<Detail says={t("weather.panel.humidity", { value: humidity })}>
+					<Droplets size={11} strokeWidth={2.2} />
+					{formatPercent(humidity / 100)}
+				</Detail>
 			</ul>
-			{Date.now() - at > OLD_MS && (
-				<p className="wx-read-at">{t("weather.panel.readAt", { time: readAt })}</p>
-			)}
+			<div className="wx-corner">
+				{Date.now() - at > OLD_MS && (
+					<p className="wx-read-at">{t("weather.panel.readAt", { time: readAt })}</p>
+				)}
+				<button
+					type="button"
+					className={reloading ? "is-busy" : undefined}
+					aria-label={t("weather.panel.reload")}
+					title={t("weather.panel.reload")}
+					disabled={reloading}
+					onClick={reload}
+				>
+					<RefreshCw size={12} strokeWidth={2.2} aria-hidden="true" />
+				</button>
+			</div>
 		</>
 	);
 }
@@ -182,6 +227,8 @@ interface NowProps {
 	forecast: Forecast;
 	today: DayPoint;
 	clock24h: boolean;
+	onCity: () => void;
+	onReload: () => Promise<void>;
 }
 
 /** The layers of the picture lean with the pointer. */
@@ -212,11 +259,17 @@ export function WeatherPanel({ onOpenSettings }: WeatherPanelProps) {
 				hour={ahead?.hour ?? clock.getHours() + clock.getMinutes() / 60}
 				sunrise={today?.sunrise ? hourOf(today.sunrise) : 6}
 				sunset={today?.sunset ? hourOf(today.sunset) : 18.5}
-				south={forecast?.south ?? true}
+				south={forecast?.south ?? isSouthernZone()}
 			/>
 			{forecast && ahead && today ? (
 				<>
-					<Now forecast={forecast} today={today} clock24h={clock24h} />
+					<Now
+						forecast={forecast}
+						today={today}
+						clock24h={clock24h}
+						onCity={onOpenSettings}
+						onReload={retry}
+					/>
 					<div className="wx-ahead">
 						<Hours hours={ahead.hours} clock24h={clock24h} />
 						<Days days={ahead.days} now={forecast.temperature} />
@@ -247,8 +300,8 @@ export function WeatherPanel({ onOpenSettings }: WeatherPanelProps) {
 					)}
 					{state.status === "failed" && (
 						<>
-							<p>{t("weather.panel.failed")}</p>
-							<button type="button" onClick={retry}>
+							<p>{t(navigator.onLine ? "weather.panel.failed" : "weather.panel.offline")}</p>
+							<button type="button" onClick={() => void retry()}>
 								{t("weather.panel.retry")}
 							</button>
 						</>

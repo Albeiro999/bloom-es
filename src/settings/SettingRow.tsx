@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { t } from "../i18n";
+import { ESSENTIAL } from "./rowSettings";
+import { InsideRow, SettingsViewContext } from "./settingsView";
 import type { SettingRowProps } from "./types";
 
 /**
@@ -23,6 +25,8 @@ export function SettingRow({
 	const id = useId();
 	const row = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
+	const view = useContext(SettingsViewContext);
+	const inside = useContext(InsideRow);
 
 	// Turning something on shows right away what can be adjusted about it.
 	const wasOn = useRef(on);
@@ -39,6 +43,9 @@ export function SettingRow({
 		if (desc) control.setAttribute("aria-describedby", `${id}-desc`);
 		else control.removeAttribute("aria-describedby");
 	});
+
+	if (view?.short && !inside && previewId && !ESSENTIAL.has(`${view.tab}:${previewId}`))
+		return null;
 
 	const text = (
 		<>
@@ -81,6 +88,17 @@ export function SettingRow({
 		<>
 			<div ref={row} data-preview-id={previewId} className="setting-item">
 				{text}
+				{previewId && view?.isChanged(previewId) && (
+					<button
+						type="button"
+						className="settings-icon-button setting-reset"
+						aria-label={t("settings.plus.view.resetRow", { name: label })}
+						title={t("settings.plus.view.resetRow", { name: label })}
+						onClick={() => view.reset(previewId)}
+					>
+						<RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
+					</button>
+				)}
 				{more && on && (
 					<button
 						type="button"
@@ -98,7 +116,7 @@ export function SettingRow({
 			</div>
 			{more && (
 				<div id={`${id}-more`} className="setting-more" hidden={!on || !open}>
-					{more}
+					<InsideRow value={true}>{more}</InsideRow>
 				</div>
 			)}
 		</>

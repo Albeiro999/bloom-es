@@ -24,8 +24,10 @@ import {
 	mayAskIpPlace,
 	offsetOfLongitude,
 	readForecast,
+	readKeptForecast,
 	readMetNorway,
 	type Forecast,
+	type KeptForecast,
 	type Place,
 	type Reading
 } from "../weather";
@@ -184,11 +186,6 @@ function lookUpIpPlace(): Promise<Place | null> {
 			const place = await askIpPlace();
 			if (!place) return null;
 			localStorage.setItem(IP_LOCATION_KEY, JSON.stringify({ ...place, at: Date.now() }));
-			// Settings shows it as the city in use.
-			if (place.city && place.city !== localStorage.getItem("bloom-weather-city")) {
-				localStorage.setItem("bloom-weather-city", place.city);
-				invoke("save_setting", { key: "bloom-weather-city", value: place.city }).catch(() => {});
-			}
 			return place;
 		} finally {
 			ipLookup = null;
@@ -199,15 +196,32 @@ function lookUpIpPlace(): Promise<Place | null> {
 
 /** The user asks for the city of their connection, in place of the chosen one. */
 export async function findMyCity(): Promise<Place | null> {
-	for (const [key, value] of [
-		["bloom-weather-lat", null],
-		["bloom-weather-lon", null],
-		["bloom-weather-ip-allowed", "true"]
-	])
-		await invoke("save_setting", { key, value });
+	await invoke("save_setting", { key: "bloom-weather-ip-allowed", value: "true" });
 	const place = await lookUpIpPlace();
+	// Not found: the chosen one stays.
+	if (!place) return null;
+	for (const key of ["bloom-weather-lat", "bloom-weather-lon", "bloom-weather-city"])
+		await invoke("save_setting", { key, value: null });
 	void emit("weather-refresh");
 	return place;
+}
+
+/** The city of the connection, while it is the one in use. It is no setting: the
+ * city the user chose is never written over. */
+export function useIpCity(): string {
+	const read = () => savedIpPlace()?.city ?? "";
+	const [city, setCity] = useState(read);
+	useEffect(() => {
+		const update = () => setCity(read());
+		// Another window writes it.
+		window.addEventListener("storage", update);
+		const stop = onPlaceChange(update);
+		return () => {
+			window.removeEventListener("storage", update);
+			stop();
+		};
+	}, []);
+	return city;
 }
 
 /**
@@ -334,7 +348,7 @@ export function useWeather(enabled: boolean, active = false) {
 		return getWeatherIcon(weatherConditionKey, hour >= 6 && hour < 19);
 	});
 	const [cityName, setCityName] = useState<string>(
-		() => localStorage.getItem("bloom-weather-city") || ""
+		() => localStorage.getItem("bloom-weather-city") || savedIpPlace()?.city || ""
 	);
 	const [tempUnit, setTempUnit] = useState<string>(
 		() => localStorage.getItem("bloom-temp-unit") || "celsius"
@@ -443,9 +457,15 @@ export function useWeather(enabled: boolean, active = false) {
 /** The forecast is asked for only by the open panel, and kept this long. */
 const FORECAST_FRESH_MS = REFRESH_INTERVAL_MS;
 /** Without a connection, an older one is still better than nothing up to here. */
-const FORECAST_USABLE_MS = 3 * 60 * 60 * 1000;
+const FORECAST_USABLE_MS = 24 * 60 * 60 * 1000;
+// Without the `bloom-` prefix, as the reading: Bloom starts with no connection too.
+const FORECAST_KEY = "weather-forecast-cache";
 
-let kept: { key: string; forecast: Forecast } | null = null;
+let kept: KeptForecast | null = readKeptForecast(
+	typeof localStorage === "undefined" ? null : localStorage.getItem(FORECAST_KEY),
+	Date.now(),
+	FORECAST_USABLE_MS
+);
 
 const keptFor = (ms: number) => kept !== null && Date.now() - kept.forecast.at < ms;
 
@@ -453,8 +473,8 @@ export type ForecastState =
 	| { status: "loading" | "no-place" | "failed" }
 	| { status: "ready"; forecast: Forecast };
 
-/** The forecast for the Weather panel, and a way to ask for it again. */
-export function useForecast(): [ForecastState, () => void] {
+/** The forecast for the Weather panel, and a way to ask for it again now. */
+export function useForecast(): [ForecastState, () => Promise<void>] {
 	const [state, setState] = useState<ForecastState>(() =>
 		kept && keptFor(FORECAST_USABLE_MS)
 			? { status: "ready", forecast: kept.forecast }
@@ -462,7 +482,7 @@ export function useForecast(): [ForecastState, () => void] {
 	);
 	const requestId = useRef(0);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (maxAge = FORECAST_FRESH_MS) => {
 		const myId = ++requestId.current;
 		const show = (next: ForecastState) => {
 			if (myId === requestId.current) setState(next);
@@ -473,7 +493,7 @@ export function useForecast(): [ForecastState, () => void] {
 
 		const key = `${place.lat},${place.lon},${unit}`;
 		const same = kept?.key === key;
-		if (kept && same && keptFor(FORECAST_FRESH_MS)) {
+		if (kept && same && keptFor(maxAge)) {
 			return show({ status: "ready", forecast: kept.forecast });
 		}
 		// Numbers of another place or unit must not stay while the new ones come.
@@ -491,6 +511,7 @@ export function useForecast(): [ForecastState, () => void] {
 				isDay = forecast.hourly[0].isDay;
 			}
 			kept = { key, forecast };
+			localStorage.setItem(FORECAST_KEY, JSON.stringify(kept));
 			const { temperature, code } = forecast;
 			const reading: Reading = { at: Date.now(), key, temperature, code, isDay };
 			localStorage.setItem(READING_KEY, JSON.stringify(reading));
@@ -503,14 +524,18 @@ export function useForecast(): [ForecastState, () => void] {
 	}, []);
 
 	useEffect(() => {
-		load();
-		const stop = onPlaceChange(load);
+		void load();
+		const stop = onPlaceChange(() => void load());
+		const online = () => void load();
+		window.addEventListener("online", online);
 		return () => {
 			requestId.current++;
+			window.removeEventListener("online", online);
 			stop();
 		};
 	}, [load]);
-	useSettingsSync({ "bloom-temp-unit": { set: load, defaultValue: "celsius" } });
+	useSettingsSync({ "bloom-temp-unit": { set: () => load(), defaultValue: "celsius" } });
+	const refresh = useCallback(() => load(0), [load]);
 
-	return [state, load];
+	return [state, refresh];
 }

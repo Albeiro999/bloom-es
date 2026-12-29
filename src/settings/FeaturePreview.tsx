@@ -1,5 +1,6 @@
 import { t, useTranslation, getFormatLocale } from "../i18n";
 import { useEffect, useState, type CSSProperties } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { m } from "framer-motion";
 import {
 	ArrowUpDown,
@@ -73,6 +74,11 @@ const ROW_SCENES: Record<string, Feature> = {
 	"overlays:brightness-position": "brightness",
 	"overlays:brightness-edge-hover": "brightness"
 };
+
+/** What the preview is seen over. */
+const BACKDROPS = ["wallpaper", "oled", "light", "vivid"] as const;
+type Backdrop = (typeof BACKDROPS)[number];
+const BACKDROP_KEY = "settings-preview-backdrop";
 
 interface FeaturePreviewProps {
 	tab: SettingsTab;
@@ -358,6 +364,14 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 	const [feature, setFeature] = useState(choices[0]?.id);
 	const [replay, setReplay] = useState(0);
 	const [revealed, setRevealed] = useState(false);
+	const [backdrop, setBackdrop] = useState<Backdrop>(
+		() => BACKDROPS.find((id) => id === localStorage.getItem(BACKDROP_KEY)) ?? "wallpaper"
+	);
+	// Without one to read, the stage keeps its own dark one.
+	const [wallpaper, setWallpaper] = useState("");
+	useEffect(() => {
+		invoke<string>("get_wallpaper_color").then(setWallpaper, () => {});
+	}, []);
 
 	useEffect(() => {
 		if (focus.startsWith(`${tab}:`)) setFeature(ROW_SCENES[focus] ?? choices[0]?.id);
@@ -367,7 +381,10 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 		<section className="feature-preview" aria-label={t("ui.featurePreview.featurePreview")}>
 			<div
 				key={`${feature}-${replay}`}
-				className={`feature-preview-stage real-${tab}`}
+				className={`feature-preview-stage real-${tab}${
+					backdrop !== "wallpaper" || wallpaper ? ` on-${backdrop}` : ""
+				}`}
+				style={{ "--wallpaper": wallpaper } as CSSProperties}
 				onMouseEnter={() => setRevealed(true)}
 				onMouseLeave={() => setRevealed(false)}
 			>
@@ -408,6 +425,28 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 						))}
 					</div>
 				)}
+				<div
+					className="feature-preview-backdrops"
+					role="radiogroup"
+					aria-label={t("settings.plus.view.backdrop")}
+				>
+					{BACKDROPS.map((id) => (
+						<input
+							key={id}
+							type="radio"
+							name="preview-backdrop"
+							className={id === "wallpaper" && !wallpaper ? "feature-preview-own" : `on-${id}`}
+							style={{ "--wallpaper": wallpaper } as CSSProperties}
+							aria-label={t(`settings.plus.view.backdrops.${id}`)}
+							title={t(`settings.plus.view.backdrops.${id}`)}
+							checked={id === backdrop}
+							onChange={() => {
+								localStorage.setItem(BACKDROP_KEY, id);
+								setBackdrop(id);
+							}}
+						/>
+					))}
+				</div>
 				<button
 					type="button"
 					className="feature-preview-replay"

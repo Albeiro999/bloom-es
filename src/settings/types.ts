@@ -101,3 +101,10 @@ export interface SettingRowProps {
 	/** Whether it is on: its options show only then. */
 	on?: boolean;
 }
+
+/** To compare names whatever their accents and capitals. */
+export const normalizeText = (text: string) =>
+	text
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase();

@@ -215,13 +215,16 @@
 /* How the Dock and the Island show: the chosen way is always in sight. */
 .cc-modes {
 	display: grid;
-	gap: 6px;
+	/* As wide as the longest name needs, the same in both rows. */
+	grid-template-columns: minmax(66px, auto) 1fr;
+	gap: 6px 0;
 	margin-top: 2px;
 }
 
 .cc-mode {
+	grid-column: 1 / -1;
 	display: grid;
-	grid-template-columns: 66px 1fr;
+	grid-template-columns: subgrid;
 	align-items: center;
 }
 
@@ -229,13 +232,27 @@
 	display: flex;
 	align-items: center;
 	gap: 7px;
+	max-width: 112px;
+	padding-right: 8px;
 	color: var(--bloom-text-muted);
+}
+
+.cc-mode-label > svg {
+	flex: none;
+}
+
+:is(.cc-mode-label > span, .cc-segments button) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .cc-segments {
 	position: relative;
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	/* Equal whatever they say: the thumb moves by thirds. */
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	min-width: 0;
 	padding: 2px;
 	border-radius: 10px;
 	background: var(--cc-fill);

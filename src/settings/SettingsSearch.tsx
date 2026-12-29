@@ -3,12 +3,19 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
 import type { Range } from "../search/rank";
+import { Switch } from "./controls";
 import { findSettings, type SettingsHit } from "./settingsIndex";
+import type { RowSwitch } from "./useSettings";
 import "./SettingsSearch.css";
 
 export interface SettingsSearchProps {
 	onGoTo: (tab: string, previewId?: string) => void;
+	/** The switch of the row `tab:previewId`, when it is only on or off. */
+	switchOf: (id: string) => RowSwitch | null;
 }
+
+/** How many results show before asking for all of them. */
+const FIRST = 8;
 
 /** The name with the letters that match lit up, as in the Buscador. */
 function Name({ text, lit }: { text: string; lit: Range[] }) {
@@ -27,7 +34,7 @@ function Name({ text, lit }: { text: string; lit: Range[] }) {
 }
 
 /** Search box over every setting (Ctrl+F). */
-export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
+export function SettingsSearch({ onGoTo, switchOf }: SettingsSearchProps) {
 	useTranslation();
 	const id = useId();
 	const input = useRef<HTMLInputElement>(null);
@@ -35,6 +42,7 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
+	const [all, setAll] = useState(false);
 
 	useEffect(() => {
 		const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -47,8 +55,13 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const groups = open && query.trim() ? findSettings(query, t) : null;
+	const searching = open && query.trim() !== "";
+	const groups = searching ? findSettings(query, t, all ? Infinity : FIRST) : null;
 	const hits = groups?.flatMap((group) => group.hits) ?? [];
+	const total =
+		hits.length < FIRST || all
+			? hits.length
+			: findSettings(query, t, Infinity).reduce((sum, group) => sum + group.hits.length, 0);
 
 	useEffect(() => {
 		list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
@@ -57,6 +70,7 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 	const search = (text: string) => {
 		setQuery(text);
 		setActive(0);
+		setAll(false);
 		setOpen(true);
 	};
 	const choose = ({ entry }: SettingsHit) => {
@@ -71,10 +85,17 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 			if (query) search("");
 			else input.current?.blur();
 		} else if (e.key === "Enter") {
-			if (hits[active]) choose(hits[active]);
+			const hit = hits[active];
+			const toggle = e.ctrlKey && hit && switchOf(`${hit.entry.tab}:${hit.entry.previewId}`);
+			if (toggle) toggle.toggle();
+			else if (hit) choose(hit);
 		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			const step = e.key === "ArrowDown" ? 1 : -1;
-			if (hits.length) setActive((active + step + hits.length) % hits.length);
+			if (step === 1 && active === hits.length - 1 && total > hits.length) {
+				// Past the last one come the rest.
+				setAll(true);
+				setActive(active + 1);
+			} else if (hits.length) setActive((active + step + hits.length) % hits.length);
 			else setOpen(true);
 		} else return;
 		e.preventDefault();
@@ -140,6 +161,7 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 								<h2 aria-hidden="true">{t(`settings.tabs.${group.tab}`)}</h2>
 								{group.hits.map((hit) => {
 									const at = hits.indexOf(hit);
+									const toggle = switchOf(`${hit.entry.tab}:${hit.entry.previewId}`);
 									return (
 										<div
 											key={hit.entry.previewId ?? ""}
@@ -149,14 +171,41 @@ export function SettingsSearch({ onGoTo }: SettingsSearchProps) {
 											onPointerMove={() => setActive(at)}
 											onClick={() => choose(hit)}
 										>
-											<Name text={hit.label} lit={hit.lit} />
-											{hit.desc && <small>{hit.desc}</small>}
+											<span className="settings-search-text">
+												<Name text={hit.label} lit={hit.lit} />
+												{hit.desc && <small>{hit.desc}</small>}
+											</span>
+											{toggle && (
+												<span
+													className="settings-search-switch"
+													title={t("settings.plus.find.toggle")}
+													onClick={(e) => e.stopPropagation()}
+												>
+													<span aria-hidden="true">
+														<Switch checked={toggle.on} onChange={() => void toggle.toggle()} />
+													</span>
+													<span className="visually-hidden">
+														{t(toggle.on ? "settings.plus.find.on" : "settings.plus.find.off")}
+													</span>
+												</span>
+											)}
 										</div>
 									);
 								})}
 							</div>
 						))}
 					</div>
+					{total > hits.length && (
+						<button
+							type="button"
+							className="settings-search-all"
+							// The keyboard stays in the field.
+							onMouseDown={(e) => e.preventDefault()}
+							onClick={() => setAll(true)}
+						>
+							{t("settings.plus.find.all", { total })}
+						</button>
+					)}
 				</div>
 			)}
 		</div>

@@ -1,3 +1,4 @@
+import { useContext } from "react";
 import {
 	Archive,
 	BellPlus,
@@ -15,6 +16,7 @@ import { AgentIntegrations } from "./AgentIntegrations";
 import { HotkeyPicker } from "./HotkeyPicker";
 import { inside, lastPanel, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
+import { SettingsViewContext } from "./settingsView";
 import { SEARCH_ENGINES } from "./types";
 import type { useSettings } from "./useSettings";
 
@@ -35,6 +37,7 @@ const ENGINE_NAMES: Record<(typeof SEARCH_ENGINES)[number], string> = {
 export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
 	useTranslation();
 	const clash = hotkeyClash(settings.searchHotkey);
+	const view = useContext(SettingsViewContext);
 	const lastOne = (on: boolean) => lastPanel(on, settings.enabledPanelCount);
 	// They live under the calendar.
 	const [toggleReminders, remindersOn] = inside(
@@ -220,10 +223,12 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 				</SettingRow>
 			</div>
 
-			<AgentIntegrations
-				enabled={settings.agentAlertsEnabled}
-				onToggle={settings.toggleAgentAlerts}
-			/>
+			{!view?.short && (
+				<AgentIntegrations
+					enabled={settings.agentAlertsEnabled}
+					onToggle={settings.toggleAgentAlerts}
+				/>
+			)}
 		</>
 	);
 }

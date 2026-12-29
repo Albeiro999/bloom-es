@@ -20,6 +20,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
 	Info,
+	ListFilter,
 	Megaphone,
 	MonitorPlay,
 	Palette,
@@ -28,6 +29,7 @@ import {
 	Settings,
 	SlidersVertical,
 	Sparkles,
+	Undo2,
 	Wrench,
 	X
 } from "lucide-react";
@@ -36,7 +38,10 @@ import { SettingsSearch } from "./settings/SettingsSearch";
 import { useSettings } from "./settings/useSettings";
 import { GeneralTab } from "./settings/GeneralTab";
 import type { SettingsTab } from "./settings/types";
+import { Segments } from "./settings/controls";
 import { revealRow } from "./settings/SettingRow";
+import { SettingsViewContext, type SettingsView } from "./settings/settingsView";
+import { NORMAL_PROFILE_ID, ownProfile, parseProfiles, TRIAL_PROFILE_ID } from "./profiles";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { initTheme } from "./theme";
 import "./Settings.css";
@@ -76,6 +81,13 @@ const LOAD: Record<SettingsTab, () => Promise<unknown>> = {
 };
 /** The tabs with scenes of their own (see FeaturePreview). */
 const PREVIEWED: SettingsTab[] = ["general", "appearance", "notch", "dock", "overlays"];
+
+/** Where it is open from the start: what they change is seen at once. */
+const VISUAL: SettingsTab[] = ["appearance", "notch", "dock", "overlays"];
+/** The tabs that show less in Essential, and can be restored. */
+const SHORTENED: SettingsTab[] = ["general", ...VISUAL, "tools"];
+// Without the "bloom-" prefix: it is of this window, not a setting.
+const PREVIEW_KEY = "settings-preview";
 
 const appWindow = getCurrentWebviewWindow();
 
@@ -150,11 +162,99 @@ function Sidebar({
 					tabIndex={active === id ? 0 : -1}
 					className={`sidebar-tab${startsGroup ? " starts-group" : ""}`}
 					onClick={() => onSelect(id)}
+					aria-label={t(`settings.tabs.${id}`)}
+					title={t(`settings.tabs.${id}`)}
 				>
 					<Icon size={16} strokeWidth={1.75} aria-hidden="true" />
-					{t(`settings.tabs.${id}`)}
+					<span>{t(`settings.tabs.${id}`)}</span>
 				</button>
 			))}
+		</div>
+	);
+}
+
+/** What Settings is drawn for, before the scale. */
+const WIDTH = 740;
+const HEIGHT = 560;
+
+/** The scale that fits the window, which Windows may have made smaller than what was asked. */
+function useFit(scale: number) {
+	const [size, setSize] = useState([window.innerWidth, window.innerHeight]);
+	useEffect(() => {
+		const measure = () => setSize([window.innerWidth, window.innerHeight]);
+		window.addEventListener("resize", measure);
+		return () => window.removeEventListener("resize", measure);
+	}, []);
+	const [width, height] = size;
+	// Under 100 % only for who chose it: the text has to stay readable.
+	const zoom = Math.max(Math.min(scale, 1), Math.min(scale, width / WIDTH, height / HEIGHT));
+	return { zoom, narrow: width / zoom < 680, short: height / zoom < 500 };
+}
+
+type Settings = ReturnType<typeof useSettings>;
+
+/** Few settings or all of them. The search always looks through all. */
+function ModeSwitch({ settings, narrow }: { settings: Settings; narrow: boolean }) {
+	const { advanced, setAdvancedMode } = settings;
+	if (narrow) {
+		const label = t(advanced ? "settings.plus.view.essential" : "settings.plus.view.advanced");
+		return (
+			<button
+				type="button"
+				className="settings-icon-button sidebar-mode"
+				aria-label={label}
+				title={label}
+				onClick={() => setAdvancedMode(!advanced)}
+			>
+				<ListFilter size={16} strokeWidth={1.75} aria-hidden="true" />
+			</button>
+		);
+	}
+	return (
+		<div className="sidebar-mode" title={t("settings.plus.view.modeDesc")}>
+			<Segments
+				value={advanced ? "advanced" : "essential"}
+				options={[
+					{ value: "essential", label: t("settings.plus.view.essential") },
+					{ value: "advanced", label: t("settings.plus.view.advanced") }
+				]}
+				onChange={(mode) => setAdvancedMode(mode === "advanced")}
+			/>
+		</div>
+	);
+}
+
+/** With a profile in effect: where what changes now is kept. */
+function ProfileTip({ settings }: { settings: Settings }) {
+	const { profileActive, profilesEnabled, profiles, profileTarget } = settings;
+	if (!profilesEnabled) return null;
+	const list = parseProfiles(profiles);
+	const profile = list.find(({ id }) => id === profileActive);
+	if (profile?.id === TRIAL_PROFILE_ID) {
+		return (
+			<div className="settings-tip" role="status">
+				<span>{t("settings.plus.profiles.trying", { name: profile.name })}</span>
+				<button type="button" className="settings-button" onClick={settings.handleStopTrial}>
+					{t("settings.plus.profiles.stopTrial")}
+				</button>
+			</div>
+		);
+	}
+	if (!profile || !ownProfile(profileActive)) return null;
+	const hasNormal = list.some(({ id }) => id === NORMAL_PROFILE_ID);
+	return (
+		<div className="settings-tip" role="group" aria-label={t("settings.general.profiles")}>
+			<span>{t("settings.plus.profiles.inEffect", { name: profile.name })}</span>
+			{hasNormal && (
+				<Segments
+					value={profileTarget}
+					options={[
+						{ value: "profile", label: profile.name },
+						{ value: "normal", label: t("settings.general.profilesNormal") }
+					]}
+					onChange={settings.setProfileTarget}
+				/>
+			)}
 		</div>
 	);
 }
@@ -173,7 +273,10 @@ function SettingsApp() {
 		await LOAD[tab]();
 		if (wantedTab.current === tab) setActiveTab(tab);
 	}, []);
-	const [previewOpen, setPreviewOpen] = useState(false);
+	// Until the user says otherwise, open in the tabs that change how Bloom looks.
+	const [previewWanted, setPreviewWanted] = useState(() => localStorage.getItem(PREVIEW_KEY));
+	// The tabs of Essential where the user asked for the rest.
+	const [wholeTabs, setWholeTabs] = useState<SettingsTab[]>([]);
 	const [previewFocus, setPreviewFocus] = useState("");
 	const contentRef = useRef<HTMLDivElement>(null);
 	const settings = useSettings();
@@ -200,6 +303,8 @@ function SettingsApp() {
 	const onGoTo = useCallback(async (tab: string, previewId?: string) => {
 		await openTab(tab as SettingsTab);
 		if (wantedTab.current !== tab) return;
+		// The row may be one Essential leaves out.
+		if (previewId) setWholeTabs((tabs) => [...tabs, tab as SettingsTab]);
 		pendingRowRef.current = previewId ?? null;
 		setGoToTick((n) => n + 1);
 	}, []);
@@ -248,6 +353,41 @@ function SettingsApp() {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [closeSettings]);
 	const { announcement, dismissed, dismiss } = useAnnouncement();
+	const fit = useFit(settings.scale);
+	const previewOpen =
+		PREVIEWED.includes(activeTab) &&
+		(previewWanted ? previewWanted === "on" : VISUAL.includes(activeTab) && !fit.short);
+	const togglePreview = () => {
+		const next = previewOpen ? "off" : "on";
+		localStorage.setItem(PREVIEW_KEY, next);
+		setPreviewWanted(next);
+	};
+
+	const { undoLast, advanced } = settings;
+	const undo = useRef(undoLast);
+	undo.current = undoLast;
+	useEffect(() => {
+		const onKeyDown = (e: globalThis.KeyboardEvent) => {
+			if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
+			// In a field it undoes what was typed.
+			const typing = "textarea, input:not([type=checkbox], [type=radio], [type=range])";
+			if ((e.target as HTMLElement).matches(typing)) return;
+			e.preventDefault();
+			void undo.current();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+
+	const shortened = SHORTENED.includes(activeTab);
+	const short = shortened && !advanced && !wholeTabs.includes(activeTab);
+	useEffect(() => setWholeTabs([]), [advanced]);
+	const view: SettingsView = {
+		tab: activeTab,
+		short,
+		isChanged: (id) => settings.rowChanged(`${activeTab}:${id}`),
+		reset: (id) => settings.resetRow(`${activeTab}:${id}`)
+	};
 
 	useEffect(() => {
 		return initTheme();
@@ -271,8 +411,8 @@ function SettingsApp() {
 
 	useEffect(() => {
 		invoke("resize_settings_window", {
-			width: 740 * settings.scale,
-			height: 560 * settings.scale
+			width: WIDTH * settings.scale,
+			height: HEIGHT * settings.scale
 		}).catch(console.error);
 	}, [settings.scale]);
 
@@ -289,7 +429,9 @@ function SettingsApp() {
 		const frame = requestAnimationFrame(() => {
 			const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 			row.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-			row.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+			row
+				.querySelector<HTMLElement>("input, select, button:not(.setting-reset)")
+				?.focus({ preventScroll: true });
 			row.classList.add("setting-highlight");
 		});
 		const timer = window.setTimeout(() => row.classList.remove("setting-highlight"), 1500);
@@ -308,18 +450,23 @@ function SettingsApp() {
 	};
 
 	return (
-		<div className="settings-container" style={{ zoom: settings.scale }} inert={isClosing}>
+		<div
+			className={`settings-container${fit.narrow ? " is-narrow" : ""}${fit.short ? " is-short" : ""}`}
+			style={{ zoom: fit.zoom }}
+			inert={isClosing}
+		>
 			<aside className="settings-sidebar">
 				<div className="settings-brand" data-tauri-drag-region>
 					<img src="/bloom.png" alt="" width={22} height={22} draggable={false} />
 					<span>Bloom Plus</span>
 				</div>
-				<SettingsSearch onGoTo={onGoTo} />
+				<SettingsSearch onGoTo={onGoTo} switchOf={settings.rowSwitch} />
 				<Sidebar
 					tabs={newsFirst ? TABS_WITH_NEWS : TABS}
 					active={activeTab}
 					onSelect={(tab) => void openTab(tab)}
 				/>
+				<ModeSwitch settings={settings} narrow={fit.narrow} />
 			</aside>
 
 			<main
@@ -333,12 +480,22 @@ function SettingsApp() {
 						<h1>{t(`settings.tabs.${activeTab}`)}</h1>
 						<p>{getTAB_COPY()[activeTab]}</p>
 					</div>
+					<button
+						type="button"
+						className="settings-icon-button"
+						disabled={!settings.canUndo}
+						aria-label={t("settings.plus.view.undo")}
+						title={t("settings.plus.view.undo")}
+						onClick={() => void undoLast()}
+					>
+						<Undo2 size={16} strokeWidth={1.75} aria-hidden="true" />
+					</button>
 					{PREVIEWED.includes(activeTab) && (
 						<button
 							type="button"
 							className="settings-button"
 							aria-pressed={previewOpen}
-							onClick={() => void loadPreview().then(() => setPreviewOpen(!previewOpen))}
+							onClick={() => void loadPreview().then(togglePreview)}
 						>
 							<MonitorPlay size={14} strokeWidth={1.75} aria-hidden="true" />
 							{t("ui.featurePreview.preview")}
@@ -354,7 +511,7 @@ function SettingsApp() {
 						<X size={16} strokeWidth={1.75} aria-hidden="true" />
 					</button>
 				</header>
-				{previewOpen && PREVIEWED.includes(activeTab) && (
+				{previewOpen && (
 					<Suspense>
 						<FeaturePreview
 							key={activeTab}
@@ -415,49 +572,74 @@ function SettingsApp() {
 							</button>
 						</div>
 					)}
+					<ProfileTip settings={settings} />
 					<div key={activeTab} className="settings-page">
-						<Suspense>
-							{activeTab === "whatsnew" && <WhatsNewTab settings={settings} onGoTo={onGoTo} />}
-							{activeTab === "general" && <GeneralTab settings={settings} />}
-							{activeTab === "appearance" && (
-								<AppearanceTab
-									themeMode={settings.themeMode}
-									handleThemeModeChange={settings.handleThemeModeChange}
-									themeColor={settings.themeColor}
-									handleThemeColorChange={settings.handleThemeColorChange}
-									themeOpacity={settings.themeOpacity}
-									handleOpacityChange={settings.handleOpacityChange}
-									themeBlur={settings.themeBlur}
-									handleBlurChange={settings.handleBlurChange}
-									themeAnimated={settings.themeAnimated}
-									handleAnimatedChange={settings.handleAnimatedChange}
-									themeSaturation={settings.themeSaturation}
-									handleSaturationChange={settings.handleSaturationChange}
-									themeBrightness={settings.themeBrightness}
-									handleBrightnessChange={settings.handleBrightnessChange}
-									cornersEnabled={settings.cornersEnabled}
-									toggleCorners={settings.toggleCorners}
-									edgeShineEnabled={settings.edgeShineEnabled}
-									toggleEdgeShine={settings.toggleEdgeShine}
-									scale={settings.scale}
-									handleScaleChange={settings.handleScaleChange}
-								/>
-							)}
-							{activeTab === "notch" && <NotchTab settings={settings} />}
-							{activeTab === "dock" && <DockTab settings={settings} />}
-							{activeTab === "overlays" && <OverlaysTab settings={settings} />}
-							{activeTab === "tools" && <ToolsTab settings={settings} />}
-							{activeTab === "about" && (
-								<AboutTab
-									appVersion={settings.appVersion}
-									exportStatus={settings.exportStatus}
-									importStatus={settings.importStatus}
-									handleExportSettings={settings.handleExportSettings}
-									handleImportSettings={settings.handleImportSettings}
-									onGoTo={onGoTo}
-								/>
-							)}
-						</Suspense>
+						<SettingsViewContext value={view}>
+							<Suspense>
+								{activeTab === "whatsnew" && <WhatsNewTab settings={settings} onGoTo={onGoTo} />}
+								{activeTab === "general" && <GeneralTab settings={settings} />}
+								{activeTab === "appearance" && (
+									<AppearanceTab
+										themeMode={settings.themeMode}
+										handleThemeModeChange={settings.handleThemeModeChange}
+										themeColor={settings.themeColor}
+										handleThemeColorChange={settings.handleThemeColorChange}
+										themeOpacity={settings.themeOpacity}
+										handleOpacityChange={settings.handleOpacityChange}
+										themeBlur={settings.themeBlur}
+										handleBlurChange={settings.handleBlurChange}
+										themeAnimated={settings.themeAnimated}
+										handleAnimatedChange={settings.handleAnimatedChange}
+										themeSaturation={settings.themeSaturation}
+										handleSaturationChange={settings.handleSaturationChange}
+										themeBrightness={settings.themeBrightness}
+										handleBrightnessChange={settings.handleBrightnessChange}
+										cornersEnabled={settings.cornersEnabled}
+										toggleCorners={settings.toggleCorners}
+										edgeShineEnabled={settings.edgeShineEnabled}
+										toggleEdgeShine={settings.toggleEdgeShine}
+										scale={settings.scale}
+										handleScaleChange={settings.handleScaleChange}
+										saveLook={settings.saveLook}
+									/>
+								)}
+								{activeTab === "notch" && <NotchTab settings={settings} />}
+								{activeTab === "dock" && <DockTab settings={settings} />}
+								{activeTab === "overlays" && <OverlaysTab settings={settings} />}
+								{activeTab === "tools" && <ToolsTab settings={settings} />}
+								{activeTab === "about" && (
+									<AboutTab
+										appVersion={settings.appVersion}
+										exportStatus={settings.exportStatus}
+										importStatus={settings.importStatus}
+										handleExportSettings={settings.handleExportSettings}
+										handleImportSettings={settings.handleImportSettings}
+										onGoTo={onGoTo}
+									/>
+								)}
+							</Suspense>
+						</SettingsViewContext>
+						{shortened && (
+							<div className="settings-page-end">
+								{short && (
+									<button
+										type="button"
+										className="settings-button"
+										onClick={() => setWholeTabs((tabs) => [...tabs, activeTab])}
+									>
+										{t("settings.plus.view.more")}
+									</button>
+								)}
+								<button
+									type="button"
+									className="settings-button"
+									disabled={!settings.tabChanged(activeTab)}
+									onClick={() => settings.resetTab(activeTab)}
+								>
+									{t("settings.plus.view.resetTab")}
+								</button>
+							</div>
+						)}
 					</div>
 				</div>
 			</main>

@@ -36,7 +36,7 @@ interface ConnectedDevicesPanelProps {
 }
 
 /** Room for the loading spinner or the empty message. */
-const EMPTY_BODY_HEIGHT = 72;
+const EMPTY_BODY_HEIGHT = 88;
 
 function duration(seconds: number): string {
 	const minutes = Math.round(seconds / 60);
@@ -291,6 +291,13 @@ export function ConnectedDevicesPanel({
 				) : empty ? (
 					<div className="qp-empty">
 						<span>{t("ui.connectedDevicesPanel.noDevicesConnected")}</span>
+						<button
+							type="button"
+							className="qp-btn"
+							onClick={() => void invoke("open_bluetooth_settings").catch(console.error)}
+						>
+							{t("ui.connectedDevicesPanel.connectOne")}
+						</button>
 					</div>
 				) : (
 					<div ref={listRef} className="qp-list bh-list">

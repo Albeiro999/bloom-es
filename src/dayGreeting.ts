@@ -21,3 +21,7 @@ export function partOfDay(now: Date): PartOfDay {
 	if (hour < DAY_STARTS_AT || hour >= 19) return "night";
 	return hour < 12 ? "morning" : "afternoon";
 }
+
+/** What the greeting says: nobody says good evening at 2 in the morning. */
+export const greetingOf = (now: Date): PartOfDay | "lateNight" =>
+	now.getHours() < DAY_STARTS_AT ? "lateNight" : partOfDay(now);

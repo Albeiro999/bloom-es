@@ -83,6 +83,17 @@ export function typedTask(text: string, caret: number): NotesEdit | null {
 	return { start: start + match[1].length, end: caret, insert: box + GAP };
 }
 
+/** A new empty task: in the caret's line when nothing is written there, or below it. */
+export function addTask(text: string, caret: number): NotesEdit {
+	const start = text.lastIndexOf("\n", caret - 1) + 1;
+	const next = text.indexOf("\n", caret);
+	const end = next === -1 ? text.length : next;
+	const empty = text.slice(start, end).trim() === "";
+	return empty
+		? { start, end, insert: OPEN + GAP }
+		: { start: end, end, insert: `\n${OPEN}${GAP}` };
+}
+
 /** Enter in a task opens the next one; in an empty task it ends the list. */
 export function nextTask(text: string, caret: number): NotesEdit | null {
 	const start = text.lastIndexOf("\n", caret - 1) + 1;

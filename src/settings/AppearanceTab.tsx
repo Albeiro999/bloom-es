@@ -11,6 +11,7 @@ import {
 	Waves
 } from "lucide-react";
 import { t, useTranslation } from "../i18n";
+import { formatPercent } from "../regional";
 import { Range, Segments, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
 import { ThemeGallery } from "./ThemeGallery";
@@ -36,9 +37,10 @@ interface AppearanceTabProps {
 	toggleEdgeShine: () => void;
 	scale: number;
 	handleScaleChange: (val: number) => void;
+	/** Keeps several settings at once; what a theme is made of. */
+	saveLook: (entries: Record<string, string>) => Promise<unknown>;
 }
 
-const percent = (share: number) => `${Math.round(share * 100)} %`;
 const SMALLEST = 0.8;
 const BIGGEST = 1.3;
 
@@ -62,7 +64,8 @@ export function AppearanceTab({
 	edgeShineEnabled,
 	toggleEdgeShine,
 	scale,
-	handleScaleChange
+	handleScaleChange,
+	saveLook
 }: AppearanceTabProps) {
 	useTranslation();
 	const resize = (step: number) => handleScaleChange(Number((scale + step).toFixed(1)));
@@ -71,6 +74,7 @@ export function AppearanceTab({
 		<>
 			<div className="setting-group-label">{t("settings.themes.title")}</div>
 			<ThemeGallery
+				onSave={saveLook}
 				look={{
 					mode: themeMode,
 					color: themeColor,
@@ -122,7 +126,7 @@ export function AppearanceTab({
 									max={1}
 									step={0.01}
 									value={themeSaturation}
-									text={percent(themeSaturation)}
+									text={formatPercent(themeSaturation)}
 									onChange={handleSaturationChange}
 								/>
 							</SettingRow>
@@ -137,7 +141,7 @@ export function AppearanceTab({
 									max={1}
 									step={0.01}
 									value={themeBrightness}
-									text={percent(themeBrightness)}
+									text={formatPercent(themeBrightness)}
 									onChange={handleBrightnessChange}
 								/>
 							</SettingRow>
@@ -167,7 +171,7 @@ export function AppearanceTab({
 						max={1}
 						step={0.05}
 						value={themeOpacity}
-						text={percent(themeOpacity)}
+						text={formatPercent(themeOpacity)}
 						onChange={handleOpacityChange}
 					/>
 				</SettingRow>
@@ -224,7 +228,7 @@ export function AppearanceTab({
 							−
 						</button>
 						<span className="scale-display-value" aria-live="polite">
-							{percent(scale)}
+							{formatPercent(scale)}
 						</span>
 						<button
 							type="button"

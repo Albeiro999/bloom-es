@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpDown, Cpu, HardDrive, MemoryStick, MonitorCog } from "lucide-react";
+import { formatBytes, formatPercent } from "../regional";
 import "./SystemPanel.css";
 
 interface SystemSnapshot {
@@ -15,23 +16,6 @@ interface SystemSnapshot {
 	net_down_bps: number;
 	net_up_bps: number;
 	gpu_percent: number | null;
-}
-
-function formatBytes(bytes: number, digits = 1): string {
-	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-	const units = ["B", "KB", "MB", "GB", "TB"];
-	let value = bytes;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	const places = unit === 0 ? 0 : value >= 100 ? 0 : digits;
-	return `${value.toFixed(places)} ${units[unit]}`;
-}
-
-function formatRate(bytesPerSecond: number): string {
-	return `${formatBytes(bytesPerSecond)}/s`;
 }
 
 function gpuDetail(percent: number | null | undefined): string | undefined {
@@ -102,7 +86,7 @@ export function SystemPanel() {
 				<MetricTile
 					icon={Cpu}
 					label={t("notch.system.processor")}
-					value={snapshot ? `${snapshot.cpu_percent}%` : "—"}
+					value={snapshot ? formatPercent(snapshot.cpu_percent / 100) : "—"}
 					detail={snapshot ? tCount("notch.system.coreCount", snapshot.cpu_cores) : undefined}
 				/>
 				<MetricTile
@@ -136,14 +120,14 @@ export function SystemPanel() {
 					value={
 						snapshot
 							? t("notch.system.download", {
-									value: formatRate(snapshot.net_down_bps)
+									value: formatBytes(snapshot.net_down_bps, true)
 								})
 							: "—"
 					}
 					detail={
 						snapshot
 							? t("notch.system.upload", {
-									value: formatRate(snapshot.net_up_bps)
+									value: formatBytes(snapshot.net_up_bps, true)
 								})
 							: undefined
 					}
@@ -152,7 +136,7 @@ export function SystemPanel() {
 				<MetricTile
 					icon={MonitorCog}
 					label={t("notch.system.graphics")}
-					value={snapshot?.gpu_percent == null ? "—" : `${snapshot.gpu_percent}%`}
+					value={snapshot?.gpu_percent == null ? "—" : formatPercent(snapshot.gpu_percent / 100)}
 					detail={gpuDetail(snapshot?.gpu_percent)}
 					compact
 				/>

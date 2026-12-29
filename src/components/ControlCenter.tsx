@@ -307,9 +307,9 @@ function ModePicker({
 	};
 	return (
 		<div className="cc-mode">
-			<span className="cc-mode-label">
+			<span className="cc-mode-label" title={label}>
 				<Icon size={14} strokeWidth={2.2} />
-				{label}
+				<span>{label}</span>
 			</span>
 			<div
 				ref={group}
@@ -319,18 +319,23 @@ function ModePicker({
 				onKeyDown={onKeyDown}
 			>
 				<span className="cc-segment-thumb" style={{ transform: `translateX(${current * 100}%)` }} />
-				{MODES.map((mode, i) => (
-					<button
-						key={mode}
-						type="button"
-						role="radio"
-						aria-checked={i === current}
-						tabIndex={i === current ? 0 : -1}
-						onClick={() => onChange(mode)}
-					>
-						{mode === "peek" ? t("notch.commandCenter.hidden") : t(`common.behavior.${mode}`)}
-					</button>
-				))}
+				{MODES.map((mode, i) => {
+					const name =
+						mode === "peek" ? t("notch.commandCenter.hidden") : t(`common.behavior.${mode}`);
+					return (
+						<button
+							key={mode}
+							type="button"
+							role="radio"
+							aria-checked={i === current}
+							tabIndex={i === current ? 0 : -1}
+							title={name}
+							onClick={() => onChange(mode)}
+						>
+							{name}
+						</button>
+					);
+				})}
 			</div>
 		</div>
 	);

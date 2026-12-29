@@ -1,19 +1,24 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AppWindow, Clock, Plus, Trash2, X } from "lucide-react";
+import { AppWindow, Clock, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import type { AppInfo } from "../dockApps";
-import { t, useTranslation } from "../i18n";
+import { getLocale, t, tCount, useTranslation } from "../i18n";
 import { errorMessage } from "../errorMessages";
 import {
 	NORMAL_PROFILE_ID,
 	isValidTime,
+	ownProfile,
 	parseProfiles,
+	profileDiff,
+	TRIAL_PROFILE_ID,
 	type Profile,
 	type ProfileRule
 } from "../profiles";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
+import { defaultOf } from "./rowSettings";
 import { SettingRow } from "./SettingRow";
+import { normalizeText } from "./types";
 import "./ProfilesSection.css";
 
 interface ProfilesSectionProps {
@@ -22,50 +27,98 @@ interface ProfilesSectionProps {
 	onSave: (name: string) => Promise<void>;
 	onRemove: (ids: string[]) => void;
 	onRules: (id: string, rules: ProfileRule[]) => void;
+	/** Puts it in effect for some seconds. */
+	onTry: (id: string) => Promise<void>;
+	/** Keeps Bloom as it is now in that profile. */
+	onUpdate: (id: string) => Promise<void>;
 }
 
-/** The open programs and the ones in the Dock: what a rule calls each → its name. */
-async function loadPrograms(): Promise<Map<string, string>> {
+interface Program {
+	/** What a rule calls it. */
+	id: string;
+	name: string;
+	icon: string | null;
+}
+
+/** The programs of the PC, with the open ones and the ones in the Dock. */
+async function loadPrograms(): Promise<Program[]> {
 	const lists = await Promise.all(
-		["load_pinned_apps", "get_active_windows"].map((command) =>
+		["load_pinned_apps", "get_active_windows", "get_installed_apps"].map((command) =>
 			invoke<AppInfo[]>(command).catch(() => [])
 		)
 	);
-	const names = new Map<string, string>();
-	for (const { name, path, executable } of lists.flat()) {
+	const programs = new Map<string, Program>();
+	for (const { name, path, executable, icon } of lists.flat()) {
 		// A Store or web app goes by its id: its window belongs to a program others share.
 		const file = (executable ?? path).split(/[\\/]/).pop()!;
 		const id = (/!|_crx_/i.test(path) ? path : file).toLowerCase();
-		if (/\.exe$|!|_crx_/.test(id) && id !== "bloom.exe" && !names.has(id)) names.set(id, name);
+		if (!/\.exe$|!|_crx_/.test(id) || id === "bloom.exe") continue;
+		const known = programs.get(id);
+		if (!known) programs.set(id, { id, name, icon });
+		else known.icon ??= icon;
 	}
-	return new Map([...names].sort((a, b) => a[1].localeCompare(b[1])));
+	return [...programs.values()].sort((a, b) => a.name.localeCompare(b.name, getLocale()));
 }
 
 function ProgramSelect({ exe, onChange }: { exe: string; onChange: (exe: string) => void }) {
-	const [programs, setPrograms] = useState(new Map<string, string>());
-	const load = () => void loadPrograms().then(setPrograms);
-	useEffect(load, []);
+	const group = useId();
+	const [programs, setPrograms] = useState<Program[] | null>(null);
+	const [open, setOpen] = useState(!exe);
+	const [search, setSearch] = useState("");
+	// Again each time it opens: a program opened just now is there too.
+	useEffect(() => void loadPrograms().then(setPrograms), [open]);
 	const current = exe.toLowerCase();
+	const query = normalizeText(search.trim());
+	const found = programs?.filter(({ id, name }) => normalizeText(`${name} ${id}`).includes(query));
+	const chosen = programs?.find(({ id }) => id === current);
 	return (
-		<select
-			className="settings-select"
-			aria-label={t("settings.general.profilesRuleApp")}
-			value={current}
-			// One opened just now is there too.
-			onFocus={load}
-			onChange={(e) => onChange(e.target.value)}
-		>
-			{!programs.has(current) && (
-				<option value={current} disabled={!current}>
-					{exe || t("settings.plus.profiles.choose")}
-				</option>
+		<div className="profile-program">
+			<button
+				type="button"
+				className="settings-select"
+				aria-label={t("settings.general.profilesRuleApp")}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				{chosen?.name ?? (exe || t("settings.plus.profiles.choose"))}
+			</button>
+			{open && (
+				<>
+					<input
+						type="text"
+						className="settings-input"
+						placeholder={t("settings.dock.groupSearch")}
+						aria-label={t("settings.dock.groupSearch")}
+						value={search}
+						autoFocus
+						onChange={(e) => setSearch(e.target.value)}
+					/>
+					<div className="group-app-list" role="radiogroup">
+						{found?.length ? (
+							found.map(({ id, name, icon }) => (
+								<label key={id} className="group-app-row">
+									<input
+										type="radio"
+										name={group}
+										checked={id === current}
+										onChange={() => onChange(id)}
+										onClick={() => setOpen(false)}
+									/>
+									<span className="group-app-icon">
+										{icon ? <img src={icon} alt="" draggable={false} /> : name[0]}
+									</span>
+									<span className="group-app-name">{name}</span>
+								</label>
+							))
+						) : (
+							<p className="setting-note">
+								{t(found ? "settings.dock.groupNoResults" : "settings.dock.groupLoading")}
+							</p>
+						)}
+					</div>
+				</>
 			)}
-			{[...programs].map(([value, name]) => (
-				<option key={value} value={value}>
-					{name}
-				</option>
-			))}
-		</select>
+		</div>
 	);
 }
 
@@ -117,16 +170,26 @@ function RuleRow({
 function ProfileRows({
 	profile,
 	isActive,
+	base,
+	busy,
 	onRemove,
-	onRules
+	onRules,
+	onTry,
+	onUpdate
 }: {
 	profile: Profile;
 	isActive: boolean;
+	/** The settings of Normal, to tell what this one changes. */
+	base: (key: string) => string | null;
+	busy: boolean;
 	onRemove: () => void;
 	onRules: (rules: ProfileRule[]) => void;
+	onTry: () => void;
+	onUpdate: () => void;
 }) {
 	const { rules } = profile;
 	const isNormal = profile.id === NORMAL_PROFILE_ID;
+	const { count, areas } = profileDiff(profile, base);
 	return (
 		<>
 			<SettingRow
@@ -154,6 +217,13 @@ function ProfileRows({
 			</SettingRow>
 			{!isNormal && (
 				<div className="setting-block">
+					<span className="profile-diff">
+						{count === 0
+							? t("settings.plus.profiles.same")
+							: `${tCount("settings.plus.profiles.changes", count)}: ${areas
+									.map((area) => t(`settings.tabs.${area}`))
+									.join(", ")}`}
+					</span>
 					{rules.map((rule, index) => (
 						<RuleRow
 							key={index}
@@ -178,6 +248,26 @@ function ProfileRows({
 						<Plus size={13} strokeWidth={2} aria-hidden="true" />
 						{t("settings.plus.profiles.withApp")}
 					</button>
+					<button
+						type="button"
+						className="settings-button"
+						disabled={busy || isActive}
+						title={t("settings.plus.profiles.tryDesc")}
+						onClick={onTry}
+					>
+						<Play size={13} strokeWidth={2} aria-hidden="true" />
+						{t("settings.plus.profiles.try")}
+					</button>
+					<button
+						type="button"
+						className="settings-button"
+						disabled={busy}
+						title={t("settings.plus.profiles.updateDesc")}
+						onClick={onUpdate}
+					>
+						<RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
+						{t("settings.plus.profiles.update")}
+					</button>
 				</div>
 			)}
 		</>
@@ -190,25 +280,43 @@ export function ProfilesSection({
 	active,
 	onSave,
 	onRemove,
-	onRules
+	onRules,
+	onTry,
+	onUpdate
 }: ProfilesSectionProps) {
 	useTranslation();
 	const [name, setName] = useState("");
 	const [error, setError] = useState("");
 	const { removing, remove, undo } = useUndoableRemoval(onRemove);
-	const list = parseProfiles(profiles).filter(({ id }) => !removing.includes(id));
+	const [busy, setBusy] = useState(false);
+	const trying = active === TRIAL_PROFILE_ID;
+	const all = parseProfiles(profiles);
+	const list = all.filter(({ id }) => id !== TRIAL_PROFILE_ID && !removing.includes(id));
 
-	const save = async (e: FormEvent) => {
-		e.preventDefault();
+	// While Normal is in effect, what it holds is what is on now; its copy is from the last time.
+	const normal =
+		trying || ownProfile(active) ? all.find(({ id }) => id === NORMAL_PROFILE_ID) : undefined;
+	const base = (key: string) =>
+		(normal ? normal.settings[key] : localStorage.getItem(key)) ?? defaultOf(key);
+
+	const run = async (job: () => Promise<void>) => {
+		setBusy(true);
 		try {
-			await onSave(name.trim());
-			setName("");
+			await job();
 			setError("");
 		} catch (reason) {
 			console.error("Could not save the profile:", reason);
 			const why = errorMessage(reason, t("settings.general.tryAgain"));
 			setError(t("settings.general.profilesSaveFailed", { error: why }));
 		}
+		setBusy(false);
+	};
+	const save = (e: FormEvent) => {
+		e.preventDefault();
+		void run(async () => {
+			await onSave(name.trim());
+			setName("");
+		});
 	};
 
 	return (
@@ -220,10 +328,14 @@ export function ProfilesSection({
 					profile={profile}
 					isActive={profile.id === (active || NORMAL_PROFILE_ID)}
 					onRemove={() => remove(profile.id)}
+					base={base}
+					busy={busy || trying}
 					onRules={(rules) => onRules(profile.id, rules)}
+					onTry={() => void run(() => onTry(profile.id))}
+					onUpdate={() => void run(() => onUpdate(profile.id))}
 				/>
 			))}
-			<form className="setting-item profile-new" onSubmit={(e) => void save(e)}>
+			<form className="setting-item profile-new" onSubmit={save}>
 				<input
 					type="text"
 					className="settings-input"

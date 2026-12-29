@@ -105,6 +105,25 @@ export function hudLayout(
 	return hudStackFits(physicalHeight, scale) ? "stacked" : "centred";
 }
 
+/** From here on (21:9 and wider) the two edges are too far apart to look at both. */
+const ULTRAWIDE = 2.2;
+
+/** Whether to suggest both HUDs on one edge, one over the other: on an ultrawide
+ * screen that can hold the pair, while they sit on opposite edges. */
+export function suggestsStackedHuds(
+	volumeSide: HudSide,
+	brightnessSide: HudSide,
+	physicalWidth: number,
+	physicalHeight: number,
+	scale: number
+): boolean {
+	return (
+		volumeSide !== brightnessSide &&
+		physicalWidth / physicalHeight >= ULTRAWIDE &&
+		hudStackFits(physicalHeight, scale)
+	);
+}
+
 /**
  * Each HUD's vertical offset from the screen's centre, in CSS px before
  * `bloom-scale` (the overlay applies the scale as zoom). Stacked (see

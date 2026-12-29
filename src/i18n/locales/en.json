@@ -252,7 +252,9 @@
 			"edgeDescRight": "When the pointer reaches the right edge",
 			"edgeSharedDesc": "Shares the edge with the volume bar, which goes first if they don't both fit",
 			"edgeDelay": "Edge wait",
-			"edgeDelayDesc": "How long the pointer stays on the edge before the bar opens (0 opens right away)"
+			"edgeDelayDesc": "How long the pointer stays on the edge before the bar opens (0 opens right away)",
+			"ultrawide": "On a screen this wide, volume and brightness are easier to see together on the same edge.",
+			"ultrawideAction": "Put them together"
 		},
 		"about": {
 			"version": "Version {{version}}",
@@ -346,7 +348,12 @@
 				"findDesc": "Asks GeoJS where your internet connection is, once a day. Clearing the city turns it off",
 				"findFailed": "Couldn't find it. Type your city above",
 				"wind": "Wind speed",
-				"windAuto": "Like Windows"
+				"windAuto": "Like Windows",
+				"searching": "Searching…",
+				"pick": "Choose one from the list to save it.",
+				"none": "No city by that name.",
+				"offline": "No connection. It will be searched when it comes back.",
+				"byConnection": "{{city}} (by connection)"
 			},
 			"privacy": {
 				"title": "Privacy indicator",
@@ -405,14 +412,24 @@
 			"lowBatteryDesc": "The Island lets you know at this level",
 			"profiles": {
 				"desc": "Switches settings and pinned apps by the time of day or the app you're using",
-				"note": "Changes you make while a profile is active are lost when Bloom switches to another one. Settings a profile never changed keep their Normal value.",
+				"note": "With a profile active, choose above whether your changes are saved in it or in Normal. A setting you never touched keeps Normal's value.",
 				"normalDesc": "Your usual settings, when no rule applies",
 				"atTime": "At a time",
 				"withApp": "With an app",
 				"choose": "Choose an app",
 				"names": "Work, Home, Games…",
 				"save": "Save Bloom as it is now",
-				"when": "Choose when it turns on"
+				"when": "Choose when it turns on",
+				"same": "Same as Normal",
+				"changes_one": "{{count}} change",
+				"changes_other": "{{count}} changes",
+				"try": "Try now",
+				"tryDesc": "Puts it in effect for some seconds, then everything goes back",
+				"update": "Update with the current settings",
+				"updateDesc": "Saves Bloom as it is now in this profile",
+				"trying": "Trying “{{name}}”. In some seconds everything goes back.",
+				"stopTrial": "Go back now",
+				"inEffect": "“{{name}}” is active. Your changes are saved in:"
 			},
 			"setup": {
 				"title": "Initial setup",
@@ -446,7 +463,11 @@
 				"placeholder": "Search",
 				"shortcut": "Ctrl F",
 				"none": "No setting matches “{{query}}”",
-				"noneHint": "Try another word, like “clock” or “icons”."
+				"noneHint": "Try another word, like “clock” or “icons”.",
+				"all": "See all {{total}} results",
+				"toggle": "Turn on or off from here (Ctrl+Enter)",
+				"on": "On",
+				"off": "Off"
 			},
 			"look": {
 				"mode": "Mode",
@@ -519,6 +540,22 @@
 			"tools": {
 				"copy": "Search, notes, reminders, screenshots and your coding agents",
 				"keep": "Write down and remember"
+			},
+			"view": {
+				"essential": "Essential",
+				"advanced": "Advanced",
+				"modeDesc": "Essential shows the most used settings. The search always looks through all of them.",
+				"more": "Show all the options",
+				"resetTab": "Restore this tab",
+				"resetRow": "Restore: {{name}}",
+				"undo": "Undo the last change (Ctrl+Z)",
+				"backdrop": "What to see it over",
+				"backdrops": {
+					"wallpaper": "Your wallpaper",
+					"oled": "Pure black",
+					"light": "Light day",
+					"vivid": "Vivid colors"
+				}
 			}
 		},
 		"themes": {
@@ -673,6 +710,145 @@
 				"title": "Currency exchange rates",
 				"text": "To Frankfurter (api.frankfurter.dev): asks for daily exchange rates only if you turn online rates on from Search. Off by default, using a bundled offline table"
 			}
+		},
+		"words": {
+			"whatsnew": {
+				"tab": "new changes version features news changelog latest"
+			},
+			"general": {
+				"tab": "basic main setup",
+				"language": "language english spanish french translation idiom",
+				"launch-at-login": "startup start boot automatically open",
+				"24-hour-time": "hour time clock am pm format",
+				"low-battery-alert": "warning percentage charge battery dying",
+				"update-indicator": "updates notice update green dot",
+				"hide-from-capture": "hide screen share recording capture privacy invisible",
+				"battery-saver-auto": "battery saver saving power energy performance",
+				"automatic-profiles": "rules schedule work home games profiles switch",
+				"welcome-to-bloom": "welcome guide tutorial help",
+				"restart-bloom": "restart reboot reload",
+				"reset-to-defaults": "reset erase factory default original undo",
+				"quit-bloom": "exit close quit turn off"
+			},
+			"appearance": {
+				"tab": "look appearance colors customize style",
+				"themes": "theme color bolivia salar uyuni illimani titicaca yungas laguna colorada tiwanaku skin",
+				"theme-mode": "theme dark light night day black white",
+				"custom-theme-color": "accent tone own custom pick",
+				"color-saturation": "saturation color vivid dull",
+				"background-brightness": "brightness luminosity background lighter darker",
+				"background-opacity": "opacity transparency transparent background see through",
+				"background-blur": "blur blurry transparency glass frosted",
+				"background-animated": "aurora pulse movement animations animated moving",
+				"edge-shine": "edge border reflection outline light shine",
+				"screen-corners": "rounded corners monitor round",
+				"ui-font-scale": "scale zoom font text big small size bigger larger"
+			},
+			"notch": {
+				"tab": "notch island top",
+				"notch-behavior": "behavior show hide fixed smart hidden always visible",
+				"peek-delay": "delay wait time slow faster",
+				"default-panel": "default initial last remember click opens",
+				"notch-wheel": "wheel mouse gestures scroll volume panels swipe",
+				"status-widgets": "widgets cpu ram memory disk network battery weather temperature",
+				"status-always": "always date day battery weather clock closed visible",
+				"privacy-dot": "security spy orange green privacy camera",
+				"offline-badge": "internet offline no connection network cable disconnected",
+				"notices": "notices alerts notifications charger battery devices music caps lock mute popups",
+				"calendar-timer": "date day agenda calendar month",
+				"notch-timer": "pomodoro stopwatch countdown alarm timer",
+				"timer-sound": "alarm alert reminder timer sound beep",
+				"day-greeting": "greeting good morning summary weather reminders hello",
+				"monday-first-calendar": "monday sunday week start",
+				"command-center": "volume brightness wifi internet control center quick settings",
+				"control-buttons": "buttons tidy focus do not disturb saver microphone capture lock dark awake",
+				"system-panel": "cpu ram performance monitor system slow usage",
+				"connected-devices": "headphones earbuds mouse bluetooth usb battery devices",
+				"music-mode": "song player spotify youtube music controls",
+				"media-layout": "player music cover album classic compact layout design",
+				"compact-mode": "compact music song closed small",
+				"visualizer": "visualizer bars waves audio music equalizer",
+				"synced-lyrics": "lyrics song karaoke sing music words",
+				"ambient-glow": "glow light ambient music shine",
+				"glow-color": "glow light cover wallpaper screen color",
+				"glow-reactive": "glow light music rhythm beat pulse dance",
+				"glow-always": "glow light always stay on",
+				"compact-glow": "glow light cover album closed",
+				"notch-weather-panel": "weather forecast rain temperature sunny",
+				"weather-city": "weather city location place town",
+				"weather-my-city": "weather location automatic ip internet detect where",
+				"weather-unit": "celsius fahrenheit temperature weather unit degrees",
+				"weather-wind": "wind speed mph miles kilometers meters weather units"
+			},
+			"dock": {
+				"tab": "taskbar tasks bar dock bottom",
+				"bloom-dock": "taskbar tasks bar enable turn on off",
+				"behavior": "behavior show hide fixed smart hidden taskbar tasks bar autohide",
+				"peek-delay": "delay wait time slow faster",
+				"adaptive-mode": "adaptive width maximized automatic stretch",
+				"icon-style": "icons flower flowers petals symbol color porcelain night silver white black",
+				"active-app": "active focus front line dot pill light glow indicator current",
+				"start-menu-icon": "button menu windows image start logo",
+				"dock-lens": "magnifier magnify enlarge zoom mac bigger hover",
+				"icon-only": "only icons background without box plain",
+				"badges": "badges unread messages notifications counter number bubbles",
+				"app-separator": "separator divider line split",
+				"show-app-previews": "previews thumbnails miniatures windows peek hover",
+				"dock-live-preview": "live previews thumbnails video movement moving",
+				"dock-live-peek": "peek see window full real size look",
+				"dock-flash-alerts": "flash blink flashing calls alert attention orange",
+				"dock-jumplist": "jump list recent files right click history",
+				"dock-middle-click": "middle click button wheel close window new",
+				"dock-wheel-volume": "wheel mouse scroll sound audio volume louder",
+				"show-background-apps": "background apps programs running keep",
+				"show-hidden-icons": "tray system arrow hidden icons",
+				"win-number-shortcuts": "shortcuts keyboard numbers windows keys",
+				"dock-groups": "open several programs together groups bundle",
+				"task-view": "virtual desktops windows task view",
+				"dock-extras": "folders drives recycle bin extras",
+				"drives": "drives disks usb pendrive flash network",
+				"recycle-bin": "recycle bin empty trash garbage deleted",
+				"special-folders": "desktop downloads documents pictures music videos folders",
+				"custom-folders": "add own custom folders my",
+				"folder-stack": "stack fan pile expand"
+			},
+			"overlays": {
+				"tab": "overlays hud on screen popups",
+				"volume-hud": "volume sound audio bar indicator",
+				"volume-position": "volume side left right position move",
+				"volume-edge-hover": "edge pointer mouse border hover",
+				"brightness-hud": "brightness screen monitor bar indicator",
+				"brightness-position": "brightness side left right position move",
+				"brightness-edge-hover": "edge pointer mouse border hover",
+				"overlay-edge-delay": "delay wait time edge volume brightness accidental"
+			},
+			"tools": {
+				"tab": "integrations connections tools extras",
+				"search-enabled": "search launcher spotlight raycast find open",
+				"search-hotkey": "hotkey shortcut key keyboard alt space search",
+				"search-files": "files folders search find documents",
+				"search-url": "custom own search engine address baidu naver yandex ecosia url",
+				"search-engine": "google bing duckduckgo brave internet browser search engine",
+				"reminders": "reminders alerts tasks alarm remember repeat every day week month daily pill birthday",
+				"notes": "notes write down jot text memo",
+				"clipboard": "clipboard copy paste history copied",
+				"clipboard-persist": "clipboard save keep remember restart",
+				"captures": "screenshot snip crop photo image ocr print screen",
+				"transfers": "downloads copies progress transfers downloading",
+				"keep-items": "files keep save shelf remember",
+				"agent-alerts": "integrations claude code codex opencode ai coding programming agents"
+			},
+			"about": {
+				"tab": "information info credits license about",
+				"about-check": "update upgrade download check new version",
+				"about-download": "download changes github releases installer latest",
+				"about-privacy": "privacy data telemetry credits license open meteo geonames lrclib inter tracking",
+				"about-support": "support help problem error diagnostics bug report",
+				"export-settings": "backup export copy save security file",
+				"import-settings": "backup import restore load copy security",
+				"full-backup": "full copy all complete everything other pc move transfer migrate icons pinned notes"
+			},
+			"around": "how to change turn set on off the of in my a"
 		}
 	},
 	"dock": {
@@ -810,7 +986,10 @@
 			"title": "Notes",
 			"placeholder": "Write whatever you need.\nStart a line with “- ” to make a task.",
 			"saved": "Saved",
-			"task": "Task"
+			"task": "Task",
+			"addTask": "+ Task",
+			"copy": "Copy",
+			"copied": "Copied"
 		},
 		"clipboard": {
 			"title": "Clipboard",
@@ -1050,7 +1229,8 @@
 			"afternoon": "Good afternoon",
 			"night": "Good evening",
 			"nothing": "Nothing left for today",
-			"close": "Click to close"
+			"close": "Click to close",
+			"lateNight": "Up late?"
 		},
 		"reminders": {
 			"title": "Reminders",
@@ -1137,7 +1317,10 @@
 			"readAt": "Updated at {{time}}",
 			"source": "Weather data by Open-Meteo",
 			"windSpeed": "Wind {{speed}} {{unit}}",
-			"sourceMet": "Weather: MET Norway"
+			"sourceMet": "Weather: MET Norway",
+			"changePlace": "Change the city",
+			"reload": "Refresh the forecast",
+			"offline": "No connection. The forecast will arrive when it comes back."
 		}
 	},
 	"overlay": {
@@ -1224,7 +1407,8 @@
 			"couldnTPairWithThisDevice": "Couldn't pair with this device",
 			"putTheDeviceInPairingModeFirst": "Put the device in pairing mode first",
 			"disconnecting": "Disconnecting…",
-			"connecting": "Connecting…"
+			"connecting": "Connecting…",
+			"turnOn": "Turn on"
 		},
 		"calendar": {
 			"calendarPageUpAndPageDownChangeMonthHoldShift": "Calendar. Page Up and Page Down change month; hold Shift to change year. Home returns to today.",
@@ -1249,7 +1433,8 @@
 			"onBattery": "On battery",
 			"headphoneJack": "Headphone jack",
 			"usb": "USB",
-			"eachBudAndTheCase": "Each bud and the case"
+			"eachBudAndTheCase": "Each bud and the case",
+			"connectOne": "Connect one"
 		},
 		"wifiPanel": {
 			"thisNetworkNeedsASignInWindowsHandles": "This network needs you to sign in through Windows.",
@@ -1490,7 +1675,7 @@
 		"chargingPercent": "{{level}}%, charging"
 	},
 	"agentIntegrations": {
-		"group": "Agent alerts",
+		"group": "AI agents (Dev)",
 		"description": "A live activity while your agent works, with alerts when it needs you",
 		"previewLabel": "Preview of the agent alert",
 		"previewAgent": "Agent to preview",
@@ -1613,13 +1798,27 @@
 		},
 		"style": {
 			"title": "Choose your style",
-			"text": "It's just a starting point: you can change everything later in Settings.",
-			"minimal": "Minimal",
-			"minimalText": "Bloom as it comes: just the essentials.",
-			"colorful": "Colorful",
-			"colorfulText": "Every app turns into a flower in its own color.",
-			"full": "Complete",
-			"fullText": "Adds Search, notes, clipboard, reminders, weather and the Dock magnifier."
+			"text": "One click dresses up the whole of Bloom. You can change everything later in Settings.",
+			"mac": "Mac Pure",
+			"macText": "Magnifier, dots and rounded corners",
+			"win11": "Win11 Pro",
+			"win11Text": "Windows Start and a Dock always there",
+			"focus": "Focus",
+			"focusText": "No color and no distractions",
+			"dev": "Dev",
+			"devText": "Processor, memory and network in sight",
+			"aesthetic": "Aesthetic",
+			"aestheticText": "Every app is a flower, with aurora",
+			"gamer": "Gamer",
+			"gamerText": "Everything hides; red glow and metrics",
+			"undo": "Leave it as it was",
+			"tools": "Tools",
+			"essential": "Essential",
+			"complete": "Complete",
+			"mine": "Yours",
+			"essentialText": "Just the basics; add more in Settings",
+			"completeText": "Search, notes, clipboard, reminders and weather",
+			"mineText": "The ones you had on"
 		},
 		"preferences": {
 			"title": "Final touches",
