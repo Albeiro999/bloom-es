@@ -47,7 +47,7 @@ import { useSettingsSync } from "../hooks/useSettingsSync";
 import { setSettingValue, useSettingValue } from "../hooks/useSettingStore";
 import { useTrailingThrottle } from "../hooks/useTrailingThrottle";
 import { wheelSteps } from "../hudSide";
-import { t, tCount, useTranslation } from "../i18n";
+import { flow, t, tCount, useTranslation } from "../i18n";
 import { startScreenshot } from "../screenshot";
 import { parseNames } from "../settings/lists";
 import {
@@ -216,6 +216,12 @@ function parseButtons(value: string): ButtonId[] {
 const run = (command: string, args?: Record<string, unknown>) =>
 	invoke(command, args).catch((e) => console.error(`${command} failed:`, e));
 
+/** The level under the pointer: it fills from where reading starts (`way`, see flow). */
+export function levelAt(x: number, left: number, width: number, way: 1 | -1): number {
+	const from = way === 1 ? x - left : left + width - x;
+	return Math.min(100, Math.max(0, (from / width) * 100));
+}
+
 /** A thick bar to drag, turn the wheel over or move with the arrow keys. Its icon mutes. */
 function LevelBar({
 	icon: Icon,
@@ -252,13 +258,13 @@ function LevelBar({
 	const move = (by: number) => (muted && by > 0 && onToggle ? onToggle() : set(percent + by));
 	const follow = (e: PointerEvent) => {
 		const box = track.current?.getBoundingClientRect();
-		if (box?.width) set(((e.clientX - box.left) / box.width) * 100);
+		if (box?.width) set(levelAt(e.clientX, box.left, box.width, flow()));
 	};
 	const onKeyDown = (e: KeyboardEvent) => {
 		const step = {
-			ArrowRight: 2,
+			ArrowRight: 2 * flow(),
 			ArrowUp: 2,
-			ArrowLeft: -2,
+			ArrowLeft: -2 * flow(),
 			ArrowDown: -2,
 			PageUp: 10,
 			PageDown: -10
@@ -273,7 +279,7 @@ function LevelBar({
 		<>
 			<Icon size={16} strokeWidth={2.2} />
 			<span>{percent}%</span>
-			{more && <ChevronRight size={15} strokeWidth={2.2} />}
+			{more && <ChevronRight size={15} strokeWidth={2.2} className="dir-flip" />}
 		</>
 	);
 	return (
@@ -312,9 +318,9 @@ function LevelBar({
 				<div
 					className="cc-bar-face is-filled"
 					aria-hidden="true"
-					style={{ transform: `translateX(${percent - 100}%)` }}
+					style={{ transform: `translateX(${(percent - 100) * flow()}%)` }}
 				>
-					<div className="cc-bar-face" style={{ transform: `translateX(${100 - percent}%)` }}>
+					<div className="cc-bar-face" style={{ transform: `translateX(${(100 - percent) * flow()}%)` }}>
 						{face}
 					</div>
 				</div>
@@ -393,7 +399,7 @@ function NetworkCard({
 				title={openLabel}
 				onClick={onOpen}
 			>
-				<ChevronRight size={15} strokeWidth={2.2} />
+				<ChevronRight size={15} strokeWidth={2.2} className="dir-flip" />
 			</button>
 		</div>
 	);
@@ -414,7 +420,7 @@ function ModePicker({
 	const group = useRef<HTMLDivElement>(null);
 	const current = Math.max(0, MODES.indexOf(value as DisplayMode));
 	const onKeyDown = (e: KeyboardEvent) => {
-		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+		const step = { ArrowRight: flow(), ArrowDown: 1, ArrowLeft: -flow(), ArrowUp: -1 }[e.key];
 		if (!step) return;
 		e.preventDefault();
 		const next = (current + step + MODES.length) % MODES.length;
@@ -434,7 +440,10 @@ function ModePicker({
 				aria-label={label}
 				onKeyDown={onKeyDown}
 			>
-				<span className="cc-segment-thumb" style={{ transform: `translateX(${current * 100}%)` }} />
+				<span
+					className="cc-segment-thumb"
+					style={{ transform: `translateX(${current * 100 * flow()}%)` }}
+				/>
 				{MODES.map((mode, i) => {
 					const name =
 						mode === "peek" ? t("notch.commandCenter.hidden") : t(`common.behavior.${mode}`);
@@ -546,7 +555,7 @@ function Programs({ outputs }: { outputs: AudioOutput[] }) {
 								onClick={() => setChoosing(choosing === key ? null : key)}
 							>
 								<span>{name}</span>
-								<ChevronRight size={15} strokeWidth={2.2} />
+								<ChevronRight size={15} strokeWidth={2.2} className="dir-flip" />
 							</button>
 							<button
 								type="button"
@@ -604,7 +613,7 @@ export function AudioOutputs({ onClose }: { onClose: () => void }) {
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.outputs")}>
 			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
-				<ChevronLeft size={15} strokeWidth={2.2} />
+				<ChevronLeft size={15} strokeWidth={2.2} className="dir-flip" />
 				{t("notch.commandCenter.outputs")}
 			</button>
 			<div className="cc-sheet-list qp-list">
@@ -658,7 +667,7 @@ function PowerActions({ onClose }: { onClose: () => void }) {
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("notch.commandCenter.power")}>
 			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
-				<ChevronLeft size={15} strokeWidth={2.2} />
+				<ChevronLeft size={15} strokeWidth={2.2} className="dir-flip" />
 				{t("notch.commandCenter.power")}
 			</button>
 			<div className="cc-sheet-list qp-list">
@@ -769,7 +778,7 @@ function Monitors({
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("wire3c.controls.monitors")}>
 			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
-				<ChevronLeft size={15} strokeWidth={2.2} />
+				<ChevronLeft size={15} strokeWidth={2.2} className="dir-flip" />
 				{t("wire3c.controls.monitors")}
 			</button>
 			<div className="cc-sheet-list qp-list">
@@ -880,7 +889,7 @@ function ColorPicker({
 	return (
 		<div className="cc-sheet" role="group" aria-label={t("wire3c.controls.picker")}>
 			<button type="button" className="cc-sheet-back" data-escape="" autoFocus onClick={onClose}>
-				<ChevronLeft size={15} strokeWidth={2.2} />
+				<ChevronLeft size={15} strokeWidth={2.2} className="dir-flip" />
 				{t("wire3c.controls.picker")}
 			</button>
 			<div className="cc-sheet-list qp-list">

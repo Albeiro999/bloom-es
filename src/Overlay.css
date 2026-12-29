@@ -1,4 +1,5 @@
 @import "./fonts.css";
+@import "./rtl.css";
 
 * {
 	margin: 0;

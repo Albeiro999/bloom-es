@@ -1,4 +1,4 @@
-import { t, tCount, useTranslation, getFormatLocale } from "../i18n";
+import { t, tCount, useTranslation, getFormatLocale, flow } from "../i18n";
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -225,7 +225,7 @@ export function Calendar({
 	};
 	useEffect(focusDay, [month]);
 	const onDayKey = (event: KeyboardEvent, day: number) => {
-		const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+		const step = { ArrowLeft: -flow(), ArrowRight: flow(), ArrowUp: -7, ArrowDown: 7 }[event.key];
 		if (!step) return;
 		event.preventDefault();
 		const next = new Date(year, monthIndex, day + step);
@@ -248,7 +248,7 @@ export function Calendar({
 						setClocksOpen(false);
 					}}
 				>
-					<ChevronLeft size={14} />
+					<ChevronLeft size={14} className="dir-flip" />
 				</button>
 				<Suspense fallback={null}>
 					<WorldClocks
@@ -290,7 +290,8 @@ export function Calendar({
 			onWheel={(event) => {
 				event.stopPropagation();
 				if ((event.target as HTMLElement).closest("input, select")) return;
-				const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+				const delta =
+					Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX * flow() : event.deltaY;
 				if (Math.abs(delta) < 5 || Date.now() - lastWheel.current < 300) return;
 				lastWheel.current = Date.now();
 				changeMonth((delta > 0 ? 1 : -1) * (event.shiftKey ? 12 : 1));
@@ -376,7 +377,7 @@ export function Calendar({
 								title={t("ui.calendar.previousMonth")}
 								onClick={() => changeMonth(-1)}
 							>
-								<ChevronLeft size={13} />
+								<ChevronLeft size={13} className="dir-flip" />
 							</button>
 							<button
 								type="button"
@@ -384,7 +385,7 @@ export function Calendar({
 								title={t("ui.calendar.nextMonth")}
 								onClick={() => changeMonth(1)}
 							>
-								<ChevronRight size={13} />
+								<ChevronRight size={13} className="dir-flip" />
 							</button>
 						</div>
 					</>

@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType
 import { layoutRect, menuInputRect, popupPlace, type DockSide } from "../dockGeometry";
 import { keptRow } from "../dockKeyboard";
 import { NOWHERE, menuStep, type MenuPlace } from "../dockMenuNav";
+import { flow } from "../i18n";
 import type { RegionRect } from "../windowRegion";
 import "./DockMenu.css";
 
@@ -144,8 +145,10 @@ export function DockMenu({
 			if (!rootRef.current!.contains(e.target as Node)) onClose();
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
+			// Right to left, the submenu opens to the left: the arrows trade places.
+			const sideways: Record<string, string> = { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" };
 			const step = menuStep(
-				e.key,
+				flow() < 0 ? (sideways[e.key] ?? e.key) : e.key,
 				at,
 				rows.map((row) => row.items?.flat().length ?? 0)
 			);
@@ -180,7 +183,11 @@ export function DockMenu({
 		// Hanging from above, it has the window's height below; else it ends with the menu.
 		const floor = hangsAt === undefined ? menu.height : window.innerHeight - MARGIN - menu.y;
 		const top = Math.max(MARGIN - menu.y, Math.min(wanted, floor - subHeight));
-		const toLeft = menu.x + width + subWidth + MARGIN > window.innerWidth;
+		// On the side reading goes to, while there is room there.
+		const toLeft =
+			flow() < 0
+				? menu.x - subWidth - MARGIN >= 0
+				: menu.x + width + subWidth + MARGIN > window.innerWidth;
 		setFlyout({ top, toLeft });
 		const subX = toLeft ? menu.x - subWidth + 4 : menu.x + width - 4;
 		onLayout(
@@ -232,7 +239,7 @@ export function DockMenu({
 							)}
 							{item.hint && <kbd>{item.hint}</kbd>}
 							{item.checked && <Check size={14} className="menu-more" />}
-							{item.items && <ChevronRight size={14} className="menu-more" />}
+							{item.items && <ChevronRight size={14} className="menu-more dir-flip" />}
 						</div>
 					);
 				})}
