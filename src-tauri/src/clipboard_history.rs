@@ -586,8 +586,10 @@ pub fn load_clipboard_rich_history(app: AppHandle) -> Result<Vec<ClipboardStored
     let mut items = read_items(&history_path(&app)?)?;
     let folder = images_folder(&app)?;
     items.retain(|item| is_whole(item, &folder));
-    for image in items.iter().filter_map(|item| item.image.as_ref()) {
+    for image in items.iter_mut().filter_map(|item| item.image.as_mut()) {
         crate::shelf::note(std::slice::from_ref(&image.path));
+        // Up to 4.0 the whole preview was saved here.
+        image.thumbnail = crate::assets::capture(&image.path);
     }
     Ok(items)
 }

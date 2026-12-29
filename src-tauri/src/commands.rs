@@ -208,7 +208,7 @@ pub async fn shelf_prune(window: Window, paths: Vec<String>) -> Vec<String> {
 }
 
 /// Generic document icon used as the native drag preview for shelf items that
-/// have no thumbnail. Returned as a PNG data URI.
+/// have no thumbnail. Returned as a PNG data URI: the drag doesn't take an address.
 #[tauri::command]
 pub fn shelf_drag_icon() -> Option<String> {
     static ICON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -1381,15 +1381,6 @@ pub async fn focus_app_windows(hwnds: Vec<isize>, toggle: Option<bool>) {
     .unwrap_or_default();
 }
 
-/// The resolved-icon cache in the config folder. Version 2 dropped icons
-/// resolved before windows' own and relaunch icons took precedence over their
-/// class icon, which had cached helper programs' icons (VSCodium's for
-/// Windhawk) for good.
-const ICON_CACHE_FILE: &str = "icons_cache_v2.json";
-/// More than the programs of a full PC, in both sizes.
-const MAX_CACHED_ICONS: usize = 800;
-const OLD_ICON_CACHE_FILES: &[&str] = &["icons_cache.json"];
-
 pub(crate) fn get_cache_key(path: &str, name: Option<&str>) -> String {
     let path_lc = path.to_lowercase();
     let name_lc = name.map(|n| n.to_lowercase()).unwrap_or_default();
@@ -1522,7 +1513,7 @@ pub(crate) fn shell_app_name(aumid: &str) -> Option<String> {
 
 /// Resolves the icon of a shell application id (Store/UWP/packaged PWA) through
 /// `shell:AppsFolder`. `SHGetFileInfoW` cannot handle these; `IShellItemImageFactory` can.
-fn icon_from_aumid(aumid: &str) -> Option<String> {
+fn icon_from_aumid(aumid: &str) -> Option<Vec<u8>> {
     let id = aumid.trim().trim_start_matches("shell:AppsFolder\\");
     if id.is_empty() {
         return None;
@@ -1621,7 +1612,7 @@ fn centered_icon_size(width: i32, height: i32, bounds: [i32; 4]) -> Option<i32> 
 /// `IShellItemImageFactory`. With `trim_small`, a file whose largest icon is
 /// smaller comes back as just that icon: the shell draws it in the middle of
 /// the 256 px canvas, which would otherwise show up as a dot in the dock.
-fn shell_item_icon(parsing_name: &str, trim_small: bool) -> Option<String> {
+fn shell_item_icon(parsing_name: &str, trim_small: bool) -> Option<Vec<u8>> {
     unsafe {
         use windows::Win32::Foundation::SIZE;
         use windows::Win32::UI::Shell::{
@@ -1656,8 +1647,8 @@ fn shell_item_icon(parsing_name: &str, trim_small: bool) -> Option<String> {
         };
 
         let result = match region {
-            Some((x, y, size)) => crate::utils::hbitmap_region_to_base64(hbitmap, x, y, size, size),
-            None => crate::utils::hbitmap_to_base64(hbitmap),
+            Some((x, y, size)) => crate::utils::hbitmap_region_to_png(hbitmap, x, y, size, size),
+            None => crate::utils::hbitmap_to_png(hbitmap),
         };
         let _ = windows::Win32::Graphics::Gdi::DeleteObject(hbitmap.into());
         result
@@ -1750,7 +1741,7 @@ fn find_aumid_by_family(family: &str) -> Option<String> {
 
 /// Icon for executables that live inside an MSIX package (`\WindowsApps\...`).
 /// Those exes carry no app icon; the package manifest logo is the real icon.
-fn packaged_exe_icon(path: &str) -> Option<String> {
+fn packaged_exe_icon(path: &str) -> Option<Vec<u8>> {
     let family = package_family_from_windows_apps_path(path)?;
     let aumid = find_aumid_by_family(&family)?;
     icon_from_aumid(&aumid)
@@ -1800,7 +1791,7 @@ mod command_line_tests {
     }
 }
 
-fn pwa_icon_from_command_line(process_path: &str, command_line: &str) -> Option<String> {
+fn pwa_icon_from_command_line(process_path: &str, command_line: &str) -> Option<Vec<u8>> {
     // Store PWAs launched by Edge carry their package identity inline.
     if let Some(aumid) = extract_arg(command_line, "--ip-aumid=") {
         if let Some(icon) = icon_from_aumid(&aumid) {
@@ -1810,7 +1801,7 @@ fn pwa_icon_from_command_line(process_path: &str, command_line: &str) -> Option<
     // Chrome/Edge/Brave "installed app" windows carry the web app id.
     if command_line.contains("--app-id=") {
         if let Some(icon_path) = find_browser_pwa_icon(process_path, command_line) {
-            if let Some(icon) = crate::utils::image_file_to_base64(&icon_path) {
+            if let Some(icon) = crate::utils::image_file_to_png(&icon_path) {
                 return Some(icon);
             }
         }
@@ -1846,7 +1837,7 @@ pub(crate) fn is_browser_pwa_aumid(id: &str) -> bool {
     id.contains('!') || id.contains("_crx_") || browser_web_app_id_from_aumid(id).is_some()
 }
 
-unsafe fn pwa_icon_for_window(hwnd: HWND, process_path: &str) -> Option<String> {
+unsafe fn pwa_icon_for_window(hwnd: HWND, process_path: &str) -> Option<Vec<u8>> {
     // The window's own AppUserModelID is the most reliable identity: it is always
     // present, unlike the process command line (Edge reuses its browser process).
     match crate::utils::get_window_app_user_model_id(hwnd) {
@@ -1869,7 +1860,7 @@ unsafe fn pwa_icon_for_window(hwnd: HWND, process_path: &str) -> Option<String> 
                 if let Some(icon_path) =
                     find_browser_pwa_icon(process_path, &format!("--app-id={}", app_id))
                 {
-                    if let Some(icon) = crate::utils::image_file_to_base64(&icon_path) {
+                    if let Some(icon) = crate::utils::image_file_to_png(&icon_path) {
                         return Some(icon);
                     }
                 }
@@ -2044,40 +2035,10 @@ fn image_size_score(path: &std::path::Path) -> u64 {
     score
 }
 
-static LAST_ICON_SAVE_REQUEST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-
-pub fn schedule_icon_cache_save(app: AppHandle) {
-    let now = crate::utils::get_now_ms();
-    LAST_ICON_SAVE_REQUEST.store(now, Ordering::Relaxed);
-
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
-        let last = LAST_ICON_SAVE_REQUEST.load(Ordering::Relaxed);
-        if now == last || crate::utils::get_now_ms() - last >= 950 {
-            if let Ok(dir) = crate::utils::config_dir(&app) {
-                let cache_path = dir.join(ICON_CACHE_FILE);
-                if let Some(c) = crate::state::ICON_CACHE.get() {
-                    let snapshot = if let Ok(lock) = c.lock() {
-                        serde_json::to_string(&lock.all()).unwrap_or_default()
-                    } else {
-                        String::new()
-                    };
-                    if !snapshot.is_empty() {
-                        let _ = tauri::async_runtime::spawn_blocking(move || {
-                            let _ = std::fs::write(&cache_path, snapshot);
-                        })
-                        .await;
-                    }
-                }
-            }
-        }
-    });
-}
-
 /// The icon a window shows for itself, in the order the taskbar uses: the
 /// window's own icon, which apps set per window, before the generic icon of its
 /// window class.
-unsafe fn window_icon(hwnd: HWND) -> Option<String> {
+unsafe fn window_icon(hwnd: HWND) -> Option<Vec<u8>> {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassLongPtrW, SendMessageTimeoutW, GCLP_HICON, HICON, ICON_BIG, ICON_SMALL2,
         SMTO_ABORTIFHUNG, WM_GETICON,
@@ -2107,7 +2068,7 @@ unsafe fn window_icon(hwnd: HWND) -> Option<String> {
     if h_icon.is_invalid() {
         None
     } else {
-        icon_to_base64(h_icon)
+        icon_to_png(h_icon)
     }
 }
 
@@ -2128,8 +2089,6 @@ pub async fn get_app_icon(
     hwnd: Option<isize>,
     large: Option<bool>,
 ) -> Result<Option<String>, String> {
-    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
-    let cache_path = cache_dir.join(ICON_CACHE_FILE);
     let cache_key = get_cache_key(&path, name.as_deref());
     // Only the dock asks for 256 px file icons; the tray popup and other lists
     // keep the shell's 32 px icon, which every app provides. The two are cached
@@ -2142,37 +2101,22 @@ pub async fn get_app_icon(
     };
 
     // Strategy 0: Check for custom icon first
-    let custom_icons_dir = cache_dir.join("custom_icons");
-    let custom_file = custom_icons_dir.join(format!("{}.png", sanitize_filename(&cache_key)));
-    if custom_file.exists() {
-        if let Ok(data) = std::fs::read(&custom_file) {
-            use base64::Engine;
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-            return Ok(Some(format!("data:image/png;base64,{}", b64)));
-        }
+    let custom_file = crate::utils::config_dir(&app)
+        .map_err(|e| e.to_string())?
+        .join("custom_icons")
+        .join(format!("{}.png", sanitize_filename(&cache_key)));
+    if let Some(icon) = crate::assets::custom_icon(&custom_file) {
+        return Ok(Some(icon));
     }
 
-    let cache = ICON_CACHE.get_or_init(|| {
-        for old in OLD_ICON_CACHE_FILES {
-            let _ = std::fs::remove_file(cache_dir.join(old));
-        }
-        let mut map = std::collections::HashMap::new();
-        if let Ok(content) = std::fs::read_to_string(&cache_path) {
-            if let Ok(existing) =
-                serde_json::from_str::<std::collections::HashMap<String, String>>(&content)
-            {
-                map = existing;
-            }
-        }
-        std::sync::Mutex::new(crate::state::RecentTexts::new(MAX_CACHED_ICONS, map))
-    });
-
-    // Strategy 1: Check persistent in-memory cache
-    if let Ok(mut c) = cache.lock() {
-        if let Some(icon) = c.get(&memo_key) {
-            return Ok(Some(icon));
-        }
+    // Strategy 1: One already on disk
+    if let Some(icon) = crate::assets::icon(&app, &memo_key) {
+        return Ok(Some(icon));
     }
+    let keep = |icon| crate::assets::keep_icon(&app, &memo_key, icon);
+    // An icon that belongs to one window and not to its program.
+    let keep_live =
+        |icon| crate::assets::keep_png(crate::assets::Kind::Live, (&memo_key, hwnd), icon);
 
     // Bare executable names (default pins such as "notepad.exe") are resolved first,
     // so a Store-package resolution can use the package logo instead of a System32 stub.
@@ -2214,12 +2158,8 @@ pub async fn get_app_icon(
         .await
         .unwrap_or(None);
 
-        if let Some(base64) = result {
-            if let Ok(mut c) = cache.lock() {
-                c.insert(memo_key.clone(), base64.clone());
-            }
-            schedule_icon_cache_save(app);
-            return Ok(Some(base64));
+        if let Some(icon) = result {
+            return Ok(Some(keep(icon)));
         }
     }
 
@@ -2245,7 +2185,7 @@ pub async fn get_app_icon(
             // set it to their own icon, while the window class carries the
             // helper's.
             if let Some(icon) = crate::utils::get_window_relaunch_icon(h_hwnd)
-                .and_then(|location| crate::utils::icon_location_to_base64(&location))
+                .and_then(|location| crate::utils::icon_location_to_png(&location))
             {
                 return Some((icon, true));
             }
@@ -2264,20 +2204,17 @@ pub async fn get_app_icon(
         .await
         .unwrap_or(None);
 
-        if let Some((base64, cacheable)) = result {
-            if cacheable {
-                if let Ok(mut c) = cache.lock() {
-                    c.insert(memo_key.clone(), base64.clone());
-                }
-                schedule_icon_cache_save(app);
-            }
-            return Ok(Some(base64));
+        if let Some((icon, cacheable)) = result {
+            return Ok(Some(if cacheable {
+                keep(icon)
+            } else {
+                keep_live(icon)
+            }));
         }
     }
 
     // Strategy 4: Extract icon from file path
     let path_clone = path.clone();
-    let ck_clone = memo_key.clone();
     let extract = move || unsafe {
         use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
         use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
@@ -2293,10 +2230,10 @@ pub async fn get_app_icon(
 
         // A shortcut can carry its own icon file (Firefox web apps, user edits).
         let mut icon_data = if is_lnk {
-            get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_base64(&p))
+            get_shortcut_icon_location(&path_clone).and_then(|p| image_file_to_png(&p))
         } else if path_clone.to_lowercase().ends_with(".url") {
             // A web app installed as an Internet shortcut names its icon file.
-            crate::utils::url_shortcut_icon_file(&path_clone).and_then(|p| image_file_to_base64(&p))
+            crate::utils::url_shortcut_icon_file(&path_clone).and_then(|p| image_file_to_png(&p))
         } else {
             None
         };
@@ -2304,7 +2241,7 @@ pub async fn get_app_icon(
         // Chrome/Edge/Brave installed web apps keep the site icon in the browser profile.
         if icon_data.is_none() {
             if let Some(pwa_icon_path) = find_browser_pwa_icon(&actual_path, &args) {
-                icon_data = image_file_to_base64(&pwa_icon_path);
+                icon_data = image_file_to_png(&pwa_icon_path);
             }
         }
 
@@ -2347,19 +2284,12 @@ pub async fn get_app_icon(
             );
 
             if res != 0 && !shfi.hIcon.is_invalid() {
-                icon_data = icon_to_base64(shfi.hIcon);
+                icon_data = icon_to_png(shfi.hIcon);
                 let _ = DestroyIcon(shfi.hIcon);
             }
         }
 
-        if let Some(ref base64) = icon_data {
-            if cache_result {
-                if let Ok(mut lock) = ICON_CACHE.get().unwrap().lock() {
-                    lock.insert(ck_clone, base64.clone());
-                }
-            }
-        }
-        icon_data
+        icon_data.map(|icon| (icon, cache_result))
     };
     // A server that is off can hold its icon for a long time; there it holds
     // nothing but its own thread.
@@ -2374,10 +2304,13 @@ pub async fn get_app_icon(
         crate::com::ICONS.run(extract).await?
     };
 
-    if file_icon.is_some() {
-        schedule_icon_cache_save(app);
-    }
-    Ok(file_icon)
+    Ok(file_icon.map(|(icon, cacheable)| {
+        if cacheable {
+            keep(icon)
+        } else {
+            keep_live(icon)
+        }
+    }))
 }
 
 #[tauri::command(async)]
@@ -2602,15 +2535,9 @@ fn default_pinned_apps() -> Vec<AppInfo> {
 
 #[tauri::command]
 pub async fn clear_icon_cache(app: AppHandle) -> Result<(), String> {
-    let cache_dir = crate::utils::config_dir(&app).map_err(|e| e.to_string())?;
-    let cache_path = cache_dir.join(ICON_CACHE_FILE);
-    let _ = std::fs::remove_file(&cache_path);
-    if let Some(c) = ICON_CACHE.get() {
-        if let Ok(mut lock) = c.lock() {
-            lock.clear();
-        }
-    }
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || crate::assets::clear_icons(&app))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -2694,9 +2621,7 @@ pub(crate) fn store_custom_icon(
         serde_json::to_string(&manifest).unwrap_or_default(),
     );
 
-    // Return the data URI for immediate use
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-    Ok(format!("data:image/png;base64,{}", b64))
+    crate::assets::custom_icon(&file_path).ok_or_else(|| "The icon was not saved".into())
 }
 
 #[tauri::command]
@@ -2731,12 +2656,7 @@ pub(crate) fn forget_custom_icon(app: &AppHandle, cache_key: &str) -> Result<(),
         }
     }
     // Also remove from persistent cache so the original icon is re-fetched
-    if let Some(c) = ICON_CACHE.get() {
-        if let Ok(mut lock) = c.lock() {
-            lock.remove(cache_key);
-        }
-    }
-    schedule_icon_cache_save(app.clone());
+    crate::assets::forget_icon(app, cache_key);
     Ok(())
 }
 
@@ -2756,8 +2676,16 @@ fn move_icons_to_packaged(
     }
 }
 
-/// The icons the user chose: PNG files, by the program they stand for.
+/// The bytes of `custom_icon_paths`.
 pub(crate) fn custom_icon_files(app: &AppHandle) -> Result<HashMap<String, Vec<u8>>, String> {
+    let icons = custom_icon_paths(app)?.into_iter();
+    Ok(icons
+        .filter_map(|(key, path)| Some((key, std::fs::read(path).ok()?)))
+        .collect())
+}
+
+/// The icons the user chose: PNG files, by the program they stand for.
+fn custom_icon_paths(app: &AppHandle) -> Result<HashMap<String, std::path::PathBuf>, String> {
     let icons_dir = get_custom_icons_dir(app)?;
     let manifest_path = icons_dir.join("custom_icons.json");
     let manifest: std::collections::HashMap<String, String> =
@@ -2782,9 +2710,7 @@ pub(crate) fn custom_icon_files(app: &AppHandle) -> Result<HashMap<String, Vec<u
                         .get(stem)
                         .cloned()
                         .unwrap_or_else(|| stem.to_string());
-                    if let Ok(data) = std::fs::read(&path) {
-                        result.insert(key, data);
-                    }
+                    result.insert(key, path);
                 }
             }
         }
@@ -2802,12 +2728,10 @@ pub(crate) fn custom_icon_files(app: &AppHandle) -> Result<HashMap<String, Vec<u
 
 #[tauri::command]
 pub async fn get_custom_icons(app: AppHandle) -> Result<HashMap<String, String>, String> {
-    use base64::Engine;
-    let icons = custom_icon_files(&app)?.into_iter().map(|(key, data)| {
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-        (key, format!("data:image/png;base64,{b64}"))
-    });
-    Ok(icons.collect())
+    let icons = custom_icon_paths(&app)?.into_iter();
+    Ok(icons
+        .filter_map(|(key, path)| Some((key, crate::assets::custom_icon(&path)?)))
+        .collect())
 }
 
 /// Scans the installed apps again, so ones installed since startup (a web app
@@ -3296,7 +3220,7 @@ pub async fn open_media_source_app() -> bool {
 /// the session has none. The session's AppUserModelID resolves packaged apps
 /// and PWAs through the shell and bare executable names through App Paths; a
 /// player the shell can't resolve falls back to the executable of its visible
-/// window. Returns a base64 data URL, or `None` when no icon is found.
+/// window. Returns its address, or `None` when no icon is found.
 #[tauri::command]
 pub async fn get_media_source_icon(
     app: AppHandle,
@@ -4282,13 +4206,8 @@ pub async fn capture_window_thumbnail(
             return cached_img.map(|img| (img, focus_time));
         }
 
-        let result = crate::utils::capture_hwnd_to_base64(hwnd, max_width, max_height);
-
-        if let Some(ref img) = result {
-            crate::services::cache_thumbnail(hwnd_key, img.clone());
-        }
-
-        result.map(|img| (img, focus_time))
+        let jpeg = crate::utils::capture_hwnd_to_jpeg(hwnd, max_width, max_height)?;
+        Some((crate::services::cache_thumbnail(hwnd_key, jpeg), focus_time))
     })
     .await
     .map_err(|e| e.to_string())

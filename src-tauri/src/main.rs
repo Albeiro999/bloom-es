@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod assets;
 mod audio_pro;
 mod backdrop;
 mod backup;
@@ -179,6 +180,9 @@ fn main() {
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(startup::Startup::new())
+        .register_asynchronous_uri_scheme_protocol(assets::SCHEME, |context, request, responder| {
+            assets::serve(context.app_handle(), request, responder)
+        })
         .invoke_handler(tauri::generate_handler![
             agent_alerts::agent_alert_status,
             agent_alerts::configure_agent_alert,
@@ -254,6 +258,7 @@ fn main() {
             dock_drop::open_files_with_app,
             refresh_pinned_apps,
             clear_icon_cache,
+            assets::asset_data_url,
             set_custom_icon,
             remove_custom_icon,
             get_custom_icons,

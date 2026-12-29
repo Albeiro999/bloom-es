@@ -951,8 +951,8 @@ fn refresh_thumbnail(hwnd_raw: isize, max_age_ms: i64) {
     if fresh {
         return;
     }
-    if let Some(img) = crate::utils::capture_hwnd_to_base64(hwnd, 320, 200) {
-        cache_thumbnail(hwnd_raw, img);
+    if let Some(jpeg) = crate::utils::capture_hwnd_to_jpeg(hwnd, 320, 200) {
+        cache_thumbnail(hwnd_raw, jpeg);
     }
 }
 
@@ -978,22 +978,25 @@ fn trim_thumbnail_cache(
     }
 }
 
-pub fn cache_thumbnail(hwnd: isize, image: String) {
+/// Keeps a window's thumbnail and returns its address.
+pub fn cache_thumbnail(hwnd: isize, jpeg: Vec<u8>) -> String {
+    let image = crate::assets::keep(crate::assets::Kind::Window, hwnd, "image/jpeg", jpeg);
     let Some(cache) = crate::state::THUMBNAIL_CACHE.get() else {
-        return;
+        return image;
     };
     let Ok(mut guard) = cache.lock() else {
-        return;
+        return image;
     };
-    guard.insert(hwnd, (image, crate::utils::get_now_ms()));
+    guard.insert(hwnd, (image.clone(), crate::utils::get_now_ms()));
     if guard.len() <= MAX_CACHED_THUMBNAILS {
-        return;
+        return image;
     }
 
     use windows::Win32::UI::WindowsAndMessaging::IsWindow;
     trim_thumbnail_cache(&mut guard, hwnd, |key| unsafe {
         IsWindow(Some(HWND(key as *mut _))).as_bool()
     });
+    image
 }
 
 unsafe extern "system" fn thumbnail_capture_proc(

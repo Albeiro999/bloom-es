@@ -276,21 +276,6 @@ impl RecentTexts {
         self.uses += 1;
         self.texts.insert(key, (text, self.uses));
     }
-
-    pub fn remove(&mut self, key: &str) {
-        self.texts.remove(key);
-    }
-
-    pub fn clear(&mut self) {
-        self.texts.clear();
-    }
-
-    pub fn all(&self) -> HashMap<&str, &str> {
-        let pairs = self.texts.iter();
-        pairs
-            .map(|(key, (text, _))| (key.as_str(), text.as_str()))
-            .collect()
-    }
 }
 
 #[cfg(test)]
@@ -309,11 +294,9 @@ mod recent_texts_tests {
         texts.insert("a".into(), "4".into());
         assert_eq!(texts.get("a").as_deref(), Some("4"));
         assert_eq!(texts.get("c").as_deref(), Some("3"));
-        assert_eq!(texts.all().len(), 2);
+        assert_eq!(texts.texts.len(), 2);
     }
 }
-
-pub static ICON_CACHE: OnceLock<Mutex<RecentTexts>> = OnceLock::new();
 
 /// WebView2 device pixel ratios reported by each window. They include Windows
 /// text scaling, unlike `Window::scale_factor`, so CSS-pixel rectangles must be
