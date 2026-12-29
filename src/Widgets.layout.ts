@@ -46,7 +46,9 @@ export function parseWidgets(raw: string | null): DesktopWidgetPlacement[] {
 	const widgets = new Map<string, DesktopWidgetPlacement>();
 	for (const one of saved as Partial<DesktopWidgetPlacement>[]) {
 		if (!one || !isPlace(one.x) || !isPlace(one.y)) continue;
-		const { x, y, kind, card_id } = one;
+		const { kind, card_id } = one;
+		// The backend only takes whole pixels.
+		const [x, y] = [Math.round(one.x), Math.round(one.y)];
 		// The size and the id come out of what it is: written by hand they could be anything.
 		if (kind === "card" && isCardId(card_id)) {
 			widgets.set(widgetId(kind, card_id), {

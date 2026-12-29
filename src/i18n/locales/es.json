@@ -2952,7 +2952,13 @@
         "recording": "Grabando",
         "downloading": "Descargando",
         "waiting": "Espera tu respuesta",
+        "paused": "En espera",
         "done": "Listo"
+      },
+      "actions": {
+        "allow": "Permitir",
+        "deny": "Rechazar",
+        "terminal": "En la terminal"
       }
     },
     "card": {

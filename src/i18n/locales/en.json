@@ -2951,7 +2951,13 @@
         "recording": "Recording",
         "downloading": "Downloading",
         "waiting": "Waiting for you",
+        "paused": "On hold",
         "done": "Done"
+      },
+      "actions": {
+        "allow": "Allow",
+        "deny": "Deny",
+        "terminal": "In the terminal"
       }
     },
     "card": {

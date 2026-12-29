@@ -2,12 +2,19 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { m, useIsPresent, useReducedMotion } from "framer-motion";
 import { Activity, Bot, Download, Gamepad2, Video } from "lucide-react";
 import { getFormatLocale, t, tCount, useTranslation } from "../i18n";
-import type { LiveActivityItem } from "./LiveActivityPill.data";
+import type { LiveActivityAction, LiveActivityItem } from "./LiveActivityPill.data";
 import "./LiveActivityPill.css";
 
 const ICONS = { obs: Video, steam: Gamepad2, qbittorrent: Download, agent: Bot, api: Activity };
 
 const percent = (value: number) => value.toLocaleString(getFormatLocale(), { style: "percent" });
+/** Waiting with nothing to answer is only being on hold: a recording that is paused. */
+const stateOf = ({ state, actions }: LiveActivityItem) =>
+	t(`platform6b.live.state.${state === "waiting" && !actions ? "paused" : state}`);
+/** The answers to an agent, that the backend sends in English. */
+const ANSWERS = ["allow", "deny", "terminal"];
+const labelOf = ({ id, label }: LiveActivityAction) =>
+	ANSWERS.includes(id) ? t(`platform6b.live.actions.${id}`) : label;
 const accentStyle = (accent?: string) =>
 	accent ? ({ "--live-accent": accent } as CSSProperties) : undefined;
 
@@ -35,7 +42,7 @@ function Card({
 		<li className={`live-card state-${item.state}`} style={accentStyle(item.accent)}>
 			<div className="live-card-head">
 				<span className="live-card-title">{item.title}</span>
-				<span className="live-card-state">{t(`platform6b.live.state.${item.state}`)}</span>
+				<span className="live-card-state">{stateOf(item)}</span>
 			</div>
 			{item.subtitle && <span className="live-card-subtitle">{item.subtitle}</span>}
 			{item.progress !== undefined && (
@@ -63,7 +70,7 @@ function Card({
 								void respond(action.id);
 							}}
 						>
-							{action.label}
+							{labelOf(action)}
 						</button>
 					))}
 				</div>
@@ -98,7 +105,7 @@ export function LiveActivityPill({
 	const containerRef = useRef<HTMLDivElement>(null);
 	const first = items[0];
 	const count = items.length;
-	const state = first ? t(`platform6b.live.state.${first.state}`) : "";
+	const state = first ? stateOf(first) : "";
 	const meta = first?.progress !== undefined ? percent(first.progress) : state;
 	useLayoutEffect(() => {
 		const container = containerRef.current;

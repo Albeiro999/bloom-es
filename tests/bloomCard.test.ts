@@ -165,7 +165,7 @@ describe("the widgets of the desktop", () => {
 	test("what was kept by hand is read with care", () => {
 		const read = parseWidgets(
 			JSON.stringify([
-				{ ...place, id: "zzz", kind: "weather", width: 9999, height: 1 },
+				{ x: 10.4, y: 19.6, id: "zzz", kind: "weather", width: 9999, height: 1 },
 				{ ...place, kind: "weather" },
 				{ ...place, kind: "card", card_id: "build" },
 				{ ...place, kind: "card", card_id: "../x" },

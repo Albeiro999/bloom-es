@@ -54,10 +54,13 @@ A `.ps1`, `.py`, `.js` or `.bat` file with its header in the first 20 lines:
 
 | Header | |
 | --- | --- |
-| `@bloom.title` | Its name in Search. In the gallery it is `{{title}}`: Bloom puts there the name in the language of each person |
-| `@bloom.keywords` | Other words it is found with |
-| `@bloom.mode` | What is done with what it writes: `silent` nothing, `toast` shows it, `clipboard` copies it |
+| `@bloom.title` | Its name in Search. Without it the file is not a command. In the gallery it is `{{title}}`: Bloom puts there the name in the language of each person |
+| `@bloom.keywords` | Other words it is found with, separated by spaces, or by commas if some have more than one word |
+| `@bloom.mode` | What is done with what it writes: `silent` nothing, `toast` shows it (the default), `clipboard` copies it |
 | `@bloom.arg1` | Only if it needs something: what is typed after its name arrives as its first argument |
+
+Bloom stops a script that takes longer than 30 seconds. To write the ones of the gallery in
+PowerShell, think of Windows PowerShell 5.1, which is the one everybody has.
 
 What a script of the gallery cannot do:
 
