@@ -1927,5 +1927,101 @@
 			"command-center": "Centro de control",
 			"clipboard": "Portapapeles"
 		}
+	},
+	"islandWidgets": {
+		"mirror": {
+			"title": "Espejo",
+			"camera": "Cámara",
+			"cameraNumber": "Cámara {{number}}",
+			"preview": "Vista de la cámara, en espejo",
+			"starting": "Encendiendo la cámara…",
+			"denied": "El acceso a la cámara está bloqueado. Permítelo en Configuración de Windows › Privacidad y seguridad › Cámara.",
+			"missing": "No se encontró ninguna cámara. Conecta una y vuelve a intentarlo.",
+			"busy": "No se pudo iniciar la cámara. Puede que otra aplicación la esté usando.",
+			"unavailable": "La cámara no está disponible aquí.",
+			"retry": "Reintentar"
+		},
+		"ambient": {
+			"title": "Sonidos de fondo",
+			"play": "Reproducir",
+			"pause": "Pausar",
+			"volume": "Volumen",
+			"ducked": "Más bajo mientras suena música",
+			"withTimer": "Sonar con el temporizador de concentración",
+			"rain": "Lluvia",
+			"brown": "Ruido marrón",
+			"pink": "Ruido rosa",
+			"wind": "Viento",
+			"cafe": "Cafetería",
+			"focus40": "Pulso de 40 Hz"
+		},
+		"qr": {
+			"title": "Código QR",
+			"kind": "Qué lleva",
+			"text": "Texto o enlace",
+			"wifi": "Wi-Fi",
+			"close": "Cerrar",
+			"alt": "Código QR para escanear con el teléfono",
+			"tooLong": "Es demasiado largo para un código QR.",
+			"empty": "Completa los datos para ver el código.",
+			"placeholder": "Escribe o pega un texto o un enlace…",
+			"content": "Texto o enlace",
+			"network": "Nombre de la red",
+			"security": "Seguridad",
+			"open": "Sin contraseña",
+			"password": "Contraseña",
+			"copyPng": "Copiar imagen",
+			"copySvg": "Copiar SVG",
+			"copied": "Copiado",
+			"failed": "No se pudo copiar."
+		},
+		"prompter": {
+			"title": "Teleprompter",
+			"script": "Guion",
+			"placeholder": "Escribe o pega tu guion…",
+			"read": "Leer",
+			"reading": "Guion. Espacio reproduce o pausa, arriba y abajo cambian la velocidad, R reinicia, más y menos cambian el tamaño.",
+			"play": "Reproducir",
+			"pause": "Pausar",
+			"restart": "Reiniciar",
+			"edit": "Editar guion",
+			"speed": "Velocidad",
+			"size": "Tamaño de letra",
+			"opacity": "Opacidad del texto",
+			"speedValue": "{{value}} px/s",
+			"less": "Reducir: {{name}}",
+			"more": "Aumentar: {{name}}",
+			"hoverPause": "Pausar con el puntero sobre el texto",
+			"visible": "Otros pueden verlo al compartir pantalla si no activas “Ocultar Bloom al compartir pantalla”.",
+			"hide": "Activar"
+		},
+		"clocks": {
+			"title": "Relojes del mundo",
+			"add": "Añadir ciudad",
+			"search": "Buscar ciudad",
+			"results": "Ciudades",
+			"noResults": "Sin resultados. Prueba con el país o con una ciudad más grande cercana.",
+			"remove": "Quitar {{city}}",
+			"sameTime": "Misma hora",
+			"tomorrow": "mañana",
+			"yesterday": "ayer",
+			"secondCalendar": "Segundo calendario",
+			"none": "Ninguno",
+			"calendars": {
+				"chinese": "Chino",
+				"islamic-civil": "Islámico",
+				"hebrew": "Hebreo",
+				"persian": "Persa",
+				"indian": "Indio",
+				"buddhist": "Budista"
+			}
+		},
+		"garden": {
+			"flowers_one": "{{count}} flor",
+			"flowers_many": "{{count}} flores",
+			"flowers_other": "{{count}} flores",
+			"thisWeek": "Esta semana: {{flowers}}",
+			"empty": "Tus flores aparecerán aquí."
+		}
 	}
 }

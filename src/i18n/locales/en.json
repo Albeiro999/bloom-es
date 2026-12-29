@@ -1927,5 +1927,100 @@
 			"command-center": "Control Center",
 			"clipboard": "Clipboard"
 		}
+	},
+	"islandWidgets": {
+		"mirror": {
+			"title": "Mirror",
+			"camera": "Camera",
+			"cameraNumber": "Camera {{number}}",
+			"preview": "Camera preview, mirrored",
+			"starting": "Starting the camera…",
+			"denied": "Camera access is blocked. Allow it in Windows Settings › Privacy & security › Camera.",
+			"missing": "No camera found. Connect one and try again.",
+			"busy": "The camera could not start. Another app may be using it.",
+			"unavailable": "The camera is not available here.",
+			"retry": "Try again"
+		},
+		"ambient": {
+			"title": "Background sounds",
+			"play": "Play",
+			"pause": "Pause",
+			"volume": "Volume",
+			"ducked": "Lower while music plays",
+			"withTimer": "Play with the focus timer",
+			"rain": "Rain",
+			"brown": "Brown noise",
+			"pink": "Pink noise",
+			"wind": "Wind",
+			"cafe": "Café",
+			"focus40": "40 Hz pulse"
+		},
+		"qr": {
+			"title": "QR code",
+			"kind": "What it carries",
+			"text": "Text or link",
+			"wifi": "Wi-Fi",
+			"close": "Close",
+			"alt": "QR code to scan with a phone",
+			"tooLong": "This is too long for a QR code.",
+			"empty": "Fill in the details to see the code.",
+			"placeholder": "Write or paste a text or a link…",
+			"content": "Text or link",
+			"network": "Network name",
+			"security": "Security",
+			"open": "No password",
+			"password": "Password",
+			"copyPng": "Copy image",
+			"copySvg": "Copy SVG",
+			"copied": "Copied",
+			"failed": "It could not be copied."
+		},
+		"prompter": {
+			"title": "Teleprompter",
+			"script": "Script",
+			"placeholder": "Write or paste your script…",
+			"read": "Read",
+			"reading": "Script. Space plays or pauses, up and down change the speed, R restarts, plus and minus change the size.",
+			"play": "Play",
+			"pause": "Pause",
+			"restart": "Restart",
+			"edit": "Edit script",
+			"speed": "Speed",
+			"size": "Font size",
+			"opacity": "Text opacity",
+			"speedValue": "{{value}} px/s",
+			"less": "Decrease: {{name}}",
+			"more": "Increase: {{name}}",
+			"hoverPause": "Pause while the pointer is over the text",
+			"visible": "Others can see this when you share the screen unless “Hide Bloom when sharing the screen” is on.",
+			"hide": "Turn on"
+		},
+		"clocks": {
+			"title": "World clocks",
+			"add": "Add city",
+			"search": "Search city",
+			"results": "Cities",
+			"noResults": "No matches. Try the country or a bigger city nearby.",
+			"remove": "Remove {{city}}",
+			"sameTime": "Same time",
+			"tomorrow": "tomorrow",
+			"yesterday": "yesterday",
+			"secondCalendar": "Second calendar",
+			"none": "None",
+			"calendars": {
+				"chinese": "Chinese",
+				"islamic-civil": "Islamic",
+				"hebrew": "Hebrew",
+				"persian": "Persian",
+				"indian": "Indian",
+				"buddhist": "Buddhist"
+			}
+		},
+		"garden": {
+			"flowers_one": "{{count}} flower",
+			"flowers_other": "{{count}} flowers",
+			"thisWeek": "This week: {{flowers}}",
+			"empty": "Your flowers will appear here."
+		}
 	}
 }
