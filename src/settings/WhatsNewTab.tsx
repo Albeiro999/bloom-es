@@ -1,11 +1,11 @@
 import {
+	memo,
 	useEffect,
 	useId,
 	useRef,
 	useState,
 	type ComponentType,
-	type CSSProperties,
-	type ReactNode
+	type CSSProperties
 } from "react";
 import {
 	ArrowUpRight,
@@ -23,6 +23,7 @@ import { PETALS } from "../components/BloomFlower";
 import { t, useTranslation } from "../i18n";
 import { RELEASES_URL } from "../updater";
 import { inside, Switch } from "./controls";
+import { useSteady } from "./steady";
 import { hotkeyLabel } from "./types";
 import type { useSettings } from "./useSettings";
 import {
@@ -71,25 +72,31 @@ function Hero({ version }: { version: string }) {
 }
 
 /** Something new: seen moving, told in a line, and turned on right there. */
-function Novelty({
+const Novelty = memo(function Novelty({
 	id,
 	demo: Demo,
+	tab,
+	row,
 	wide,
 	line,
 	on,
 	onToggle,
-	onOpen,
+	onGoTo,
 	settings
 }: {
 	id: string;
 	demo: ComponentType<DemoProps>;
+	/** Where it is set up. */
+	tab: string;
+	row: string;
 	wide?: boolean;
-	line?: ReactNode;
+	line?: string;
 	on?: boolean;
 	onToggle?: () => void;
-	onOpen: () => void;
-	settings: WhatsNewTabProps["settings"];
+	onGoTo: WhatsNewTabProps["onGoTo"];
+	settings: DemoProps["settings"];
 }) {
+	useTranslation();
 	const title = useId();
 	const card = useRef<HTMLElement>(null);
 	const [live, setLive] = useState(false);
@@ -110,7 +117,7 @@ function Novelty({
 				<Demo live={live} settings={settings} />
 			</div>
 			<div className="news-text">
-				<button type="button" className="news-name" onClick={onOpen}>
+				<button type="button" className="news-name" onClick={() => onGoTo(tab, row)}>
 					<span id={title}>{t(`settings.news.${id}.title`)}</span>
 					<ChevronRight size={13} strokeWidth={2.5} aria-hidden="true" />
 				</button>
@@ -119,7 +126,7 @@ function Novelty({
 			{onToggle && <Switch checked={!!on} onChange={onToggle} />}
 		</section>
 	);
-}
+});
 
 const ALSO = [
 	{ id: "menus", icon: SquareMenu },
@@ -131,24 +138,51 @@ const ALSO = [
 ];
 
 /** What this version brings, with a switch to turn on each new thing. */
-export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
+export const WhatsNewTab = memo(function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 	useTranslation();
 	const flowers = settings.dockIconStyle === "bloom";
+	const [toggleReminders, remindersOn] = inside(
+		settings.calendarEnabled,
+		settings.toggleCalendar,
+		settings.remindersEnabled,
+		settings.toggleReminders
+	);
+	const [toggleLyrics, lyricsOn] = inside(
+		settings.musicModeEnabled,
+		settings.toggleMusicMode,
+		settings.lyricsEnabled,
+		settings.toggleLyrics
+	);
+	const toggles = useSteady({
+		icons: () => settings.handleDockIconStyleChange(flowers ? "system" : "bloom"),
+		reminders: toggleReminders,
+		lyrics: toggleLyrics
+	});
+	const drawn = useSteady<DemoProps["settings"]>({
+		dockIconStyle: settings.dockIconStyle,
+		dockIconTone: settings.dockIconTone,
+		searchHotkey: settings.searchHotkey,
+		timeFormat24h: settings.timeFormat24h,
+		weatherEnabled: settings.weatherEnabled,
+		notchWeatherEnabled: settings.notchWeatherEnabled
+	});
 	const novelty = (
 		id: string,
 		demo: ComponentType<DemoProps>,
 		[tab, row]: [tab: string, row: string],
 		onToggle?: () => void,
 		on?: boolean,
-		more?: { wide?: boolean; line?: ReactNode }
+		more?: { wide?: boolean; line?: string }
 	) => (
 		<Novelty
 			id={id}
 			demo={demo}
 			on={on}
 			onToggle={onToggle}
-			onOpen={() => onGoTo(tab, row)}
-			settings={settings}
+			tab={tab}
+			row={row}
+			onGoTo={onGoTo}
+			settings={drawn}
 			{...more}
 		/>
 	);
@@ -156,14 +190,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 	return (
 		<div className="whats-new">
 			<Hero version={settings.appVersion} />
-			{novelty(
-				"icons",
-				IconsDemo,
-				["dock", "icon-style"],
-				() => settings.handleDockIconStyleChange(flowers ? "system" : "bloom"),
-				flowers,
-				{ wide: true }
-			)}
+			{novelty("icons", IconsDemo, ["dock", "icon-style"], toggles.icons, flowers, { wide: true })}
 			{novelty("flower", FlowerDemo, ["dock", "icon-style"])}
 			{novelty("themes", ThemesDemo, ["appearance", "themes"])}
 			{novelty(
@@ -179,17 +206,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 					})
 				}
 			)}
-			{novelty(
-				"reminders",
-				RemindersDemo,
-				["tools", "reminders"],
-				...inside(
-					settings.calendarEnabled,
-					settings.toggleCalendar,
-					settings.remindersEnabled,
-					settings.toggleReminders
-				)
-			)}
+			{novelty("reminders", RemindersDemo, ["tools", "reminders"], toggles.reminders, remindersOn)}
 			{novelty(
 				"captures",
 				CapturesDemo,
@@ -205,17 +222,7 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 				settings.notchWeatherEnabled,
 				{ wide: true }
 			)}
-			{novelty(
-				"lyrics",
-				LyricsDemo,
-				["notch", "synced-lyrics"],
-				...inside(
-					settings.musicModeEnabled,
-					settings.toggleMusicMode,
-					settings.lyricsEnabled,
-					settings.toggleLyrics
-				)
-			)}
+			{novelty("lyrics", LyricsDemo, ["notch", "synced-lyrics"], toggles.lyrics, lyricsOn)}
 			{novelty("lens", LensDemo, ["dock", "dock-lens"], settings.toggleDockLens, settings.dockLens)}
 			{novelty(
 				"greeting",
@@ -256,4 +263,4 @@ export function WhatsNewTab({ settings, onGoTo }: WhatsNewTabProps) {
 			</footer>
 		</div>
 	);
-}
+});

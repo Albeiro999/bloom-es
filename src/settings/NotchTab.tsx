@@ -1,37 +1,68 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useId, useState, type KeyboardEvent } from "react";
 import {
 	Activity,
+	AudioLines,
 	Bell,
 	Calendar,
 	Clock,
+	Clock10,
+	CloudRain,
 	CloudSun,
 	Eye,
+	FileCog,
+	Grid3x3,
 	Headphones,
+	Image as Picture,
 	LocateFixed,
 	MapPin,
+	MessageSquare,
 	Mic,
 	MicVocal,
-	MousePointerClick,
+	MoonStar,
 	Mouse,
+	MousePointerClick,
+	MoveHorizontal,
 	Music,
+	PanelTop,
+	Phone,
+	RectangleHorizontal,
+	ScrollText,
 	SlidersHorizontal,
 	Sparkles,
 	Sunrise,
 	SunSnow,
-	Wind,
+	Vibrate,
+	Webcam,
 	WifiOff,
+	Wind,
 	X
 } from "lucide-react";
+import { CLOCK_FACE_KEY, CLOCK_FACES, ClockFace, parseClockFace } from "../components/ClockFace";
+import { VISUALIZER_KEY, VISUALIZERS } from "../components/MusicVisualizer";
 import { StatusWidgetConfig } from "../components/StatusWidgetConfig";
+import { setSettingValue, setSettingValues } from "../hooks/useSettingStore";
 import { findMyCity, useIpCity } from "../hooks/useWeather";
 import { NOTICES, type NoticeId } from "../focusMode";
 import { WIND_LABELS } from "../regional";
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
+import { CALENDARS } from "../worldClocks";
+import { CalendarSources } from "./CalendarSources";
 import { ControlButtons } from "./ControlButtons";
 import { EdgeDelayRange, lastPanel, ModeSegments, Segments, Switch } from "./controls";
 import { DisplayRows } from "./DisplayRows";
+import { PrivacyIgnored } from "./PrivacyIgnored";
 import { SettingRow } from "./SettingRow";
+import {
+	OwnRow,
+	StoredRange,
+	StoredSegments,
+	StoredSelect,
+	StoredSwitch,
+	Tiles,
+	useStored,
+	useStoredOn
+} from "./storeControls";
 import { MAX_CONTROL_BUTTONS } from "./types";
 import type { ExtraKey, NotchPanelChoice, useSettings } from "./useSettings";
 
@@ -203,7 +234,96 @@ function Notices({ settings }: { settings: Settings }) {
 	);
 }
 
-export function NotchTab({ settings }: { settings: Settings }) {
+const PLACES = ["left", "center", "right"] as const;
+const placeName = (place: string) =>
+	t(place === "center" ? "settings5b.choices.center" : `common.${place}`);
+
+const SAMPLE_TIME = new Date(2024, 0, 1, 10, 10);
+
+function ClockFaceRow({ hour24 }: { hour24: boolean }) {
+	const face = parseClockFace(useStored(CLOCK_FACE_KEY));
+	const nameOf = (one: string) => t(`surfaces4c.clock.face.${one}`);
+	return (
+		<OwnRow
+			previewId="clock-face"
+			icon={Clock10}
+			desc={nameOf(face)}
+			more={
+				<Tiles
+					label={t("settings5b.rows.clock-face.title")}
+					value={face}
+					options={CLOCK_FACES}
+					name={nameOf}
+					sample={(one) => <ClockFace face={one} hour24={hour24} now={SAMPLE_TIME} />}
+					onChange={(one) => void setSettingValue(CLOCK_FACE_KEY, one)}
+				/>
+			}
+		/>
+	);
+}
+
+/** The notices of the other programs. Windows has the last word on letting them be read. */
+function AppNotificationsRow({ onToggle }: { onToggle: () => Promise<boolean> }) {
+	const on = useStoredOn("bloom-notch-notifications-enabled");
+	const [denied, setDenied] = useState(false);
+	return (
+		<>
+			<OwnRow previewId="app-notifications" icon={MessageSquare}>
+				<Switch checked={on} onChange={() => void onToggle().then((done) => setDenied(!done))} />
+			</OwnRow>
+			{denied && !on && (
+				<p className="setting-warning" role="alert">
+					{t("settings5b.notificationsDenied")}
+				</p>
+			)}
+		</>
+	);
+}
+
+/** The pictures live in the clipboard panel: they bring it along. */
+function ClipboardImagesRow() {
+	const panel = useStoredOn("bloom-notch-clipboard-enabled");
+	const on = useStoredOn("bloom-clipboard-images") && panel;
+	return (
+		<OwnRow previewId="clipboard-images" icon={Picture}>
+			<Switch
+				checked={on}
+				onChange={() =>
+					void setSettingValues(
+						on
+							? { "bloom-clipboard-images": "false" }
+							: {
+									"bloom-notch-clipboard-enabled": "true",
+									"bloom-clipboard-images": "true"
+								}
+					)
+				}
+			/>
+		</OwnRow>
+	);
+}
+
+function WorldClocksRow() {
+	return (
+		<>
+			<OwnRow previewId="world-clocks">
+				<StoredSwitch name="bloom-calendar-clocks-enabled" />
+			</OwnRow>
+			<OwnRow previewId="second-calendar">
+				<StoredSelect
+					name="bloom-calendar-second"
+					options={["", ...CALENDARS]}
+					disabled={!useStoredOn("bloom-calendar-clocks-enabled")}
+					label={(one) =>
+						t(one ? `islandWidgets.clocks.calendars.${one}` : "islandWidgets.clocks.none")
+					}
+				/>
+			</OwnRow>
+		</>
+	);
+}
+
+export const NotchTab = memo(function NotchTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { notchMode, statusWidgets, enabledPanelCount } = settings;
 	/** The Island's panels, in the order it goes through them. */
@@ -232,8 +352,12 @@ export function NotchTab({ settings }: { settings: Settings }) {
 					previewId="notch-behavior"
 					icon={Eye}
 					label={t("settings.notch.behavior")}
-					desc={t(`settings.plus.modes.island.${notchMode}`)}
-					on={notchMode !== "fixed"}
+					desc={
+						notchMode === "off"
+							? t("settings5b.islandOff")
+							: t(`settings.plus.modes.island.${notchMode}`)
+					}
+					on={notchMode === "smart" || notchMode === "peek"}
 					more={
 						<SettingRow
 							previewId="peek-delay"
@@ -247,9 +371,13 @@ export function NotchTab({ settings }: { settings: Settings }) {
 						</SettingRow>
 					}
 				>
-					<ModeSegments value={notchMode} onChange={settings.setNotchModeValue} />
+					<ModeSegments
+						value={notchMode}
+						off={t("settings5b.choices.off")}
+						onChange={settings.setNotchModeValue}
+					/>
 				</SettingRow>
-				<DisplayRows kind="notch" settings={settings} />
+				{notchMode !== "off" && <DisplayRows kind="notch" settings={settings} />}
 				<SettingRow
 					previewId="default-panel"
 					icon={MousePointerClick}
@@ -330,6 +458,58 @@ export function NotchTab({ settings }: { settings: Settings }) {
 				<Notices settings={settings} />
 			</div>
 
+			<h2 className="setting-group-label">{t("settings5b.groups.place")}</h2>
+			<div className="setting-group">
+				<OwnRow
+					previewId="island-place"
+					icon={MoveHorizontal}
+					more={
+						<OwnRow previewId="island-offset">
+							<StoredRange
+								name="bloom-notch-offset-x"
+								min={-400}
+								max={400}
+								step={5}
+								text={(px) => `${px} px`}
+							/>
+						</OwnRow>
+					}
+				>
+					<StoredSegments name="bloom-notch-position" options={PLACES} label={placeName} />
+				</OwnRow>
+				<OwnRow previewId="island-shape" icon={RectangleHorizontal}>
+					<StoredSegments
+						name="bloom-notch-shape"
+						options={["notch", "pill"]}
+						label={(shape) => t(`settings5b.choices.island.${shape}`)}
+					/>
+				</OwnRow>
+				<OwnRow previewId="island-reserve-space" icon={PanelTop}>
+					<StoredSwitch name="bloom-notch-reserve-space" disabled={notchMode !== "fixed"} />
+				</OwnRow>
+			</div>
+
+			<h2 className="setting-group-label">{t("settings5b.groups.clock")}</h2>
+			<div className="setting-group">
+				<ClockFaceRow hour24={settings.timeFormat24h} />
+				<OwnRow previewId="oled-shift" icon={Grid3x3}>
+					<StoredSwitch name="bloom-oled-shift" />
+				</OwnRow>
+				<OwnRow previewId="oled-dim" icon={MoonStar}>
+					<StoredSwitch name="bloom-oled-dim-idle" />
+				</OwnRow>
+			</div>
+
+			<h2 className="setting-group-label">{t("settings5b.groups.privacy")}</h2>
+			<div className="setting-group">
+				<AppNotificationsRow onToggle={settings.toggleAppNotifications} />
+				<OwnRow previewId="call-indicator" icon={Phone}>
+					<StoredSwitch name="bloom-call-indicator" />
+				</OwnRow>
+				<PrivacyIgnored />
+				<ClipboardImagesRow />
+			</div>
+
 			<h2 className="setting-group-label">{t("ui.notchTab.panels")}</h2>
 			<div className="setting-group">
 				<SettingRow
@@ -367,6 +547,22 @@ export function NotchTab({ settings }: { settings: Settings }) {
 									onChange={settings.toggleCalendarMondayFirst}
 								/>
 							</SettingRow>
+							<OwnRow previewId="next-meeting">
+								<StoredSwitch name="bloom-notch-next-meeting" />
+							</OwnRow>
+							<CalendarSources />
+							<WorldClocksRow />
+							<OwnRow
+								previewId="focus-garden"
+								{...(settings.notchTimerEnabled
+									? undefined
+									: { desc: t("settings5b.gardenNeedsTimer") })}
+							>
+								<StoredSwitch
+									name="bloom-notch-garden-enabled"
+									disabled={!settings.notchTimerEnabled}
+								/>
+							</OwnRow>
 						</>
 					}
 				>
@@ -401,6 +597,9 @@ export function NotchTab({ settings }: { settings: Settings }) {
 								value={settings.controlButtons}
 								onChange={settings.changeControlButtons}
 							/>
+							<OwnRow previewId="color-picker">
+								<StoredSwitch name="bloom-control-picker" />
+							</OwnRow>
 						</>
 					}
 				>
@@ -434,6 +633,28 @@ export function NotchTab({ settings }: { settings: Settings }) {
 						{...lastOne(settings.devicesPanelEnabled)}
 					/>
 				</SettingRow>
+				<OwnRow previewId="mirror" icon={Webcam}>
+					<StoredSwitch name="bloom-notch-mirror-enabled" />
+				</OwnRow>
+				<OwnRow previewId="ambient-sound" icon={CloudRain}>
+					<StoredSwitch name="bloom-notch-ambient-enabled" />
+				</OwnRow>
+				<OwnRow previewId="teleprompter" icon={ScrollText}>
+					<StoredSwitch name="bloom-notch-prompter-enabled" />
+				</OwnRow>
+				<OwnRow previewId="voice-notes" icon={AudioLines}>
+					<StoredSwitch name="bloom-notch-voice-enabled" />
+				</OwnRow>
+			</div>
+
+			<h2 className="setting-group-label">{t("settings5b.groups.shelf")}</h2>
+			<div className="setting-group">
+				<OwnRow previewId="shelf-actions" icon={FileCog}>
+					<StoredSwitch name="bloom-shelf-actions" />
+				</OwnRow>
+				<OwnRow previewId="shelf-shake" icon={Vibrate}>
+					<StoredSwitch name="bloom-shelf-shake" />
+				</OwnRow>
 			</div>
 
 			<h2 className="setting-group-label">{t("ui.dockExtras.music")}</h2>
@@ -480,6 +701,26 @@ export function NotchTab({ settings }: { settings: Settings }) {
 									onChange={settings.toggleVisualizer}
 								/>
 							</SettingRow>
+							<OwnRow previewId="visualizer-style">
+								<StoredSelect
+									name={VISUALIZER_KEY}
+									options={["", ...VISUALIZERS]}
+									disabled={!settings.mediaVisualizerEnabled}
+									label={(one) =>
+										t(one ? `surfaces4c.visualizer.${one}` : "settings5b.choices.bars")
+									}
+								/>
+							</OwnRow>
+							<OwnRow previewId="closed-media">
+								<StoredSegments
+									name="bloom-notch-closed-media"
+									options={["cover", "title", "lyrics"]}
+									label={(one) => t(`settings5b.choices.closed.${one}`)}
+								/>
+							</OwnRow>
+							<OwnRow previewId="swipe-media">
+								<StoredSwitch name="bloom-notch-swipe-media" />
+							</OwnRow>
 						</>
 					}
 				>
@@ -610,4 +851,4 @@ export function NotchTab({ settings }: { settings: Settings }) {
 			</div>
 		</>
 	);
-}
+});

@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { memo, useContext } from "react";
 import {
 	Archive,
 	BellPlus,
@@ -13,9 +13,11 @@ import { isImeComposing } from "../ime";
 import { isSearchUrl } from "../search/sources";
 import { hotkeyClash } from "../searchHotkey";
 import { AgentIntegrations } from "./AgentIntegrations";
+import { HiddenOutputs } from "./HiddenOutputs";
 import { HotkeyPicker } from "./HotkeyPicker";
 import { inside, lastPanel, Switch } from "./controls";
 import { SettingRow } from "./SettingRow";
+import { OwnRow, StoredSwitch } from "./storeControls";
 import { SettingsViewContext } from "./settingsView";
 import { SEARCH_ENGINES } from "./types";
 import type { useSettings } from "./useSettings";
@@ -34,7 +36,11 @@ const ENGINE_NAMES: Record<(typeof SEARCH_ENGINES)[number], string> = {
 };
 
 /** What Bloom does for you, wherever it shows: the search, notes, files and agents. */
-export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
+export const ToolsTab = memo(function ToolsTab({
+	settings
+}: {
+	settings: ReturnType<typeof useSettings>;
+}) {
 	useTranslation();
 	const clash = hotkeyClash(settings.searchHotkey);
 	const view = useContext(SettingsViewContext);
@@ -86,6 +92,9 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 									{t(HOTKEY_NOTICE_KEYS[settings.searchHotkeyNotice])}
 								</p>
 							)}
+							<OwnRow previewId="search-win-key">
+								<StoredSwitch name="bloom-search-win-key" />
+							</OwnRow>
 							<SettingRow
 								previewId="search-files"
 								label={t("settings.plus.search.files")}
@@ -93,6 +102,9 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 							>
 								<Switch checked={settings.searchFiles} onChange={settings.toggleSearchFiles} />
 							</SettingRow>
+							<OwnRow previewId="search-bookmarks">
+								<StoredSwitch name="bloom-search-bookmarks" />
+							</OwnRow>
 							<SettingRow previewId="search-engine" label={t("settings.plus.search.engine")}>
 								<select
 									className="settings-select"
@@ -223,6 +235,11 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 				</SettingRow>
 			</div>
 
+			<h2 className="setting-group-label">{t("settings5b.groups.sound")}</h2>
+			<div className="setting-group">
+				<HiddenOutputs />
+			</div>
+
 			{!view?.short && (
 				<AgentIntegrations
 					enabled={settings.agentAlertsEnabled}
@@ -231,4 +248,4 @@ export function ToolsTab({ settings }: { settings: ReturnType<typeof useSettings
 			)}
 		</>
 	);
-}
+});

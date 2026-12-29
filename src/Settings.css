@@ -637,7 +637,20 @@ body {
 	padding: 2px 12px 12px;
 }
 
+.setting-more > .setting-block:first-child {
+	padding-top: 12px;
+}
+
+.setting-block > .settings-input {
+	flex: 1;
+	min-width: 0;
+}
+
 /* Where the settings search and Novedades land. */
+.setting-highlight {
+	position: relative;
+}
+
 .setting-highlight::after {
 	content: "";
 	position: absolute;
@@ -1277,10 +1290,11 @@ body {
 }
 
 /* Materials of the Bloom icons, as four live samples. */
+/* Pictures to choose from: finishes of the flowers, clock faces, shapes of the bars. */
 .icon-tones {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: 8px;
+	grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+	gap: 10px 8px;
 	padding: 12px;
 }
 
@@ -1291,6 +1305,7 @@ body {
 	align-items: center;
 	gap: 6px;
 	font-size: 11.5px;
+	text-align: center;
 	cursor: pointer;
 }
 
@@ -1301,10 +1316,13 @@ body {
 }
 
 .icon-tone-sample {
+	box-sizing: border-box;
 	display: flex;
+	align-items: center;
 	justify-content: center;
 	width: 100%;
-	padding: 10px 0;
+	min-height: 46px;
+	color: #fff;
 	border-radius: 11px;
 	background: #0b0b0d;
 	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
@@ -1315,6 +1333,11 @@ body {
 	width: 26px;
 	height: 26px;
 	margin: 0 -2px;
+}
+
+.hud-sample {
+	width: 62px;
+	height: 39px;
 }
 
 .icon-tone:hover .icon-tone-sample {
@@ -1462,6 +1485,37 @@ body {
 	width: 18px;
 	height: 18px;
 	border-radius: 6px;
+}
+
+/* What a folder of icons has, before it is used. */
+.icon-pack-found {
+	flex: 1;
+	max-height: 216px;
+	overflow-y: auto;
+}
+
+.icon-pack-found table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12px;
+}
+
+.icon-pack-found :is(th, td) {
+	padding: 5px 8px 5px 0;
+	border-bottom: 1px solid var(--line);
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.icon-pack-found th,
+.icon-pack-found small,
+.icon-pack-found .is-unmatched {
+	color: var(--text-muted);
+	font-weight: 400;
+}
+
+.icon-pack-found small {
+	display: block;
 }
 
 /* ── Beside the clock ── */
@@ -2039,6 +2093,22 @@ body {
 .settings-preview-overlay-frame.right {
 	right: 0;
 	transform-origin: top right;
+}
+
+/* The capsule does not come out of a side. Below, it stops over the buttons. */
+.settings-preview-overlay-frame:has(> [data-look="horizontal-pill"]) {
+	inset: 5px auto auto 50%;
+	transform: translateX(-50%) scale(0.7);
+	transform-origin: top;
+}
+
+.settings-preview-overlay-frame:has(> [data-edge="bottom"]) {
+	top: 62px;
+}
+
+.settings-preview-overlay-frame > [data-look="horizontal-pill"] {
+	/* Its distance to the edge of the screen comes with the element. */
+	inset: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

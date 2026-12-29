@@ -1,7 +1,8 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
+import { settingNow, useSettingsRead } from "../hooks/useSettingStore";
 import { t } from "../i18n";
-import { ESSENTIAL } from "./rowSettings";
+import { changedFrom, ESSENTIAL, ROW_SETTINGS } from "./rowSettings";
 import { InsideRow, SettingsViewContext } from "./settingsView";
 import type { SettingRowProps } from "./types";
 
@@ -27,6 +28,8 @@ export function SettingRow({
 	const [open, setOpen] = useState(false);
 	const view = useContext(SettingsViewContext);
 	const inside = useContext(InsideRow);
+	const own = (view && previewId && ROW_SETTINGS[`${view.tab}:${previewId}`]) || [];
+	const changed = useSettingsRead(own, () => Object.keys(changedFrom(own, settingNow)).length > 0);
 
 	// Turning something on shows right away what can be adjusted about it.
 	const wasOn = useRef(on);
@@ -88,13 +91,13 @@ export function SettingRow({
 		<>
 			<div ref={row} data-preview-id={previewId} className="setting-item">
 				{text}
-				{previewId && view?.isChanged(previewId) && (
+				{previewId && changed && (
 					<button
 						type="button"
 						className="settings-icon-button setting-reset"
 						aria-label={t("settings.plus.view.resetRow", { name: label })}
 						title={t("settings.plus.view.resetRow", { name: label })}
-						onClick={() => view.reset(previewId)}
+						onClick={() => view?.reset(previewId)}
 					>
 						<RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
 					</button>

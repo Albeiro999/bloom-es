@@ -1,24 +1,37 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { memo, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
 	AppWindow,
+	AudioLines,
 	Bell,
+	BriefcaseBusiness,
 	Check,
 	Circle,
+	Clock,
 	Columns2,
 	Copy,
 	Eye,
 	EyeOff,
+	GalleryHorizontalEnd,
 	History,
 	Keyboard,
+	Layers,
 	LayoutGrid,
 	LayoutPanelLeft,
-	Layers,
+	Loader,
+	Maximize2,
+	Minimize2,
 	MousePointerClick,
 	Palette,
 	PanelBottom,
+	PanelBottomDashed,
+	PanelLeft,
 	Plus,
+	Rocket,
 	Sparkles,
+	SquareStack,
+	SunDim,
+	Type,
 	Volume2,
 	X,
 	ZoomIn
@@ -37,10 +50,14 @@ import {
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
 import { ACTIVE_STYLES } from "../dockIconStyle";
+import { LENS_MODES } from "../dockLens";
+import { formatPercent } from "../regional";
 import { EdgeDelayRange, ModeSegments, Segments, Switch } from "./controls";
+import { IconPack } from "./IconPack";
 import { IconTonePicker } from "./IconTonePicker";
 import { DisplayRows } from "./DisplayRows";
 import { SettingRow } from "./SettingRow";
+import { OwnRow, StoredRange, StoredSegments, StoredSelect, StoredSwitch } from "./storeControls";
 import { normalizeText } from "./types";
 import type { ExtraKey, useSettings } from "./useSettings";
 
@@ -438,7 +455,16 @@ function ExtrasOptions({ settings }: { settings: Settings }) {
 	);
 }
 
-export function DockTab({ settings }: { settings: Settings }) {
+const SIDES = ["left", "bottom", "right"] as const;
+const LAUNCHES = [
+	"spring-hop",
+	"bloom-unfold",
+	"ripple-ring",
+	"levitate",
+	"specular-flash"
+] as const;
+
+export const DockTab = memo(function DockTab({ settings }: { settings: Settings }) {
 	useTranslation();
 	const { dockEnabled, dockMode, dockIconStyle, dockExtrasPosition } = settings;
 	const isFixed = dockMode === "fixed";
@@ -499,6 +525,49 @@ export function DockTab({ settings }: { settings: Settings }) {
 
 			{dockEnabled && (
 				<>
+					<h2 className="setting-group-label">{t("settings5b.groups.size")}</h2>
+					<div className="setting-group">
+						<OwnRow
+							previewId="dock-shape"
+							icon={PanelBottomDashed}
+							more={
+								<OwnRow previewId="dock-radius">
+									<StoredRange
+										name="bloom-dock-radius"
+										min={0}
+										max={32}
+										step={1}
+										text={(px) => `${px} px`}
+									/>
+								</OwnRow>
+							}
+						>
+							<StoredSelect
+								name="bloom-dock-shape"
+								options={["docked", "floating", "full-width"]}
+								label={(shape) => t(`settings5b.choices.dock.${shape}`)}
+							/>
+						</OwnRow>
+						<OwnRow previewId="dock-side" icon={PanelLeft}>
+							<StoredSegments
+								name="bloom-dock-side"
+								options={SIDES}
+								label={(side) =>
+									t(side === "bottom" ? "settings5b.choices.bottom" : `common.${side}`)
+								}
+							/>
+						</OwnRow>
+						<OwnRow previewId="dock-scale" icon={Maximize2}>
+							<StoredRange
+								name="bloom-dock-scale"
+								min={0.5}
+								max={2}
+								step={0.05}
+								text={formatPercent}
+							/>
+						</OwnRow>
+					</div>
+
 					<h2 className="setting-group-label">{t("settings.plus.lookGroup")}</h2>
 					<div className="setting-group">
 						<SettingRow
@@ -507,12 +576,7 @@ export function DockTab({ settings }: { settings: Settings }) {
 							label={t("settings.dock.iconStyle")}
 							desc={t("settings.dock.iconStyleDesc")}
 							on={dockIconStyle === "bloom"}
-							more={
-								<IconTonePicker
-									value={settings.dockIconTone}
-									onChange={settings.handleDockIconToneChange}
-								/>
-							}
+							more={<IconTonePicker />}
 						>
 							<select
 								className="settings-select"
@@ -552,11 +616,33 @@ export function DockTab({ settings }: { settings: Settings }) {
 								onChange={settings.handleStartIconChange}
 							/>
 						</SettingRow>
+						<IconPack />
 						<SettingRow
 							previewId="dock-lens"
 							icon={ZoomIn}
 							label={t("settings.plus.dockLens.title")}
 							desc={t("settings.plus.dockLens.desc")}
+							on={settings.dockLens}
+							more={
+								<>
+									<OwnRow previewId="lens-mode">
+										<StoredSegments
+											name="bloom-dock-lens-mode"
+											options={LENS_MODES}
+											label={(mode) => t(`settings5b.choices.lens.${mode}`)}
+										/>
+									</OwnRow>
+									<OwnRow previewId="lens-peak">
+										<StoredRange
+											name="bloom-dock-lens-peak"
+											min={1.1}
+											max={1.8}
+											step={0.05}
+											text={formatPercent}
+										/>
+									</OwnRow>
+								</>
+							}
 						>
 							<Switch checked={settings.dockLens} onChange={settings.toggleDockLens} />
 						</SettingRow>
@@ -568,11 +654,38 @@ export function DockTab({ settings }: { settings: Settings }) {
 						>
 							<Switch checked={settings.dockIconOnly} onChange={settings.toggleDockIconOnly} />
 						</SettingRow>
+						<OwnRow previewId="dock-labels" icon={Type}>
+							<StoredSelect
+								name="bloom-dock-labels"
+								options={["icons", "names", "ungrouped"]}
+								label={(one) => t(`settings5b.choices.labels.${one}`)}
+							/>
+						</OwnRow>
+						<OwnRow previewId="dock-aura" icon={SunDim}>
+							<StoredSwitch name="bloom-dock-aura" />
+						</OwnRow>
+						<OwnRow previewId="dock-launch-anim" icon={Rocket}>
+							<StoredSelect
+								name="bloom-dock-launch-anim"
+								options={LAUNCHES}
+								label={(one) => t(`settings5b.choices.launch.${one}`)}
+							/>
+						</OwnRow>
 						<SettingRow
 							previewId="badges"
 							icon={Bell}
 							label={t("settings.dock.badges")}
 							desc={t("settings.dock.badgesDesc")}
+							on={settings.dockBadges}
+							more={
+								<OwnRow previewId="badge-style">
+									<StoredSegments
+										name="bloom-dock-badge-style"
+										options={["classic", "accent", "calm-dot"]}
+										label={(style) => t(`settings5b.choices.badge.${style}`)}
+									/>
+								</OwnRow>
+							}
 						>
 							<Switch checked={settings.dockBadges} onChange={settings.toggleDockBadges} />
 						</SettingRow>
@@ -613,6 +726,9 @@ export function DockTab({ settings }: { settings: Settings }) {
 									>
 										<Switch {...extra("bloom-dock-live-peek")} />
 									</SettingRow>
+									<OwnRow previewId="swipe-preview">
+										<StoredSwitch name="bloom-dock-swipe-preview" />
+									</OwnRow>
 								</>
 							}
 						>
@@ -626,6 +742,18 @@ export function DockTab({ settings }: { settings: Settings }) {
 						>
 							<Switch {...extra("bloom-dock-flash-alerts")} />
 						</SettingRow>
+						<OwnRow previewId="dock-progress" icon={Loader}>
+							<StoredSwitch name="bloom-dock-progress" />
+						</OwnRow>
+						<OwnRow previewId="audio-badge" icon={AudioLines}>
+							<StoredSwitch name="bloom-dock-audio-badge" />
+						</OwnRow>
+						<OwnRow previewId="minimize-fly" icon={Minimize2}>
+							<StoredSwitch name="bloom-dock-minimize-fly" />
+						</OwnRow>
+						<OwnRow previewId="alt-tab" icon={GalleryHorizontalEnd}>
+							<StoredSwitch name="bloom-alt-tab-enabled" />
+						</OwnRow>
 						<SettingRow
 							previewId="dock-jumplist"
 							icon={History}
@@ -708,6 +836,19 @@ export function DockTab({ settings }: { settings: Settings }) {
 						>
 							<Switch checked={settings.dockTaskView} onChange={settings.toggleDockTaskView} />
 						</SettingRow>
+						<OwnRow previewId="virtual-desktops" icon={SquareStack}>
+							<StoredSwitch name="bloom-dock-desktops" />
+						</OwnRow>
+						<OwnRow previewId="workspaces" icon={BriefcaseBusiness}>
+							<StoredSwitch name="bloom-dock-workspaces" />
+						</OwnRow>
+						<OwnRow previewId="dock-clock" icon={Clock}>
+							<StoredSelect
+								name="bloom-dock-clock-corner"
+								options={["auto", "always", "off"]}
+								label={(one) => t(`settings5b.choices.clock.${one}`)}
+							/>
+						</OwnRow>
 						<SettingRow
 							previewId="dock-extras"
 							icon={LayoutPanelLeft}
@@ -731,4 +872,4 @@ export function DockTab({ settings }: { settings: Settings }) {
 			)}
 		</>
 	);
-}
+});

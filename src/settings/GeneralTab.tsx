@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
 	BatteryWarning,
@@ -26,7 +26,11 @@ import type { useSettings } from "./useSettings";
 
 const TRANSLATING_URL = "https://github.com/Albeiro999/bloom-es/blob/plus/TRANSLATING.md";
 
-export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
+export const GeneralTab = memo(function GeneralTab({
+	settings
+}: {
+	settings: ReturnType<typeof useSettings>;
+}) {
 	const { locale } = useTranslation();
 	const [setupError, setSetupError] = useState("");
 	const [hideError, setHideError] = useState("");
@@ -220,4 +224,4 @@ export function GeneralTab({ settings }: { settings: ReturnType<typeof useSettin
 			</div>
 		</>
 	);
-}
+});

@@ -46,7 +46,15 @@ const WeatherScene = lazy(() =>
 export interface DemoProps {
 	/** It is in sight: only then it moves. */
 	live: boolean;
-	settings: ReturnType<typeof useSettings>;
+	settings: Pick<
+		ReturnType<typeof useSettings>,
+		| "dockIconStyle"
+		| "dockIconTone"
+		| "searchHotkey"
+		| "timeFormat24h"
+		| "weatherEnabled"
+		| "notchWeatherEnabled"
+	>;
 }
 
 const css = (vars: Record<string, string | number>) => vars as CSSProperties;

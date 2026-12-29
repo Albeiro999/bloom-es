@@ -14,6 +14,7 @@ import {
 	type Profile,
 	type ProfileRule
 } from "../profiles";
+import { settingNow, useSettingsRead } from "../hooks/useSettingStore";
 import { useUndoableRemoval } from "../hooks/useUndoableRemoval";
 import { UndoBar } from "../components/UndoBar";
 import { defaultOf } from "./rowSettings";
@@ -296,8 +297,9 @@ export function ProfilesSection({
 	// While Normal is in effect, what it holds is what is on now; its copy is from the last time.
 	const normal =
 		trying || ownProfile(active) ? all.find(({ id }) => id === NORMAL_PROFILE_ID) : undefined;
-	const base = (key: string) =>
-		(normal ? normal.settings[key] : localStorage.getItem(key)) ?? defaultOf(key);
+	const base = (key: string) => (normal ? normal.settings[key] : settingNow(key)) ?? defaultOf(key);
+	const kept = [...new Set(all.flatMap(({ settings }) => Object.keys(settings)))];
+	useSettingsRead(kept, () => JSON.stringify(kept.map(settingNow)));
 
 	const run = async (job: () => Promise<void>) => {
 		setBusy(true);

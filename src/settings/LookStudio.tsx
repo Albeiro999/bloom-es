@@ -63,6 +63,7 @@ import { loadStyle } from "../styles/loadStyle";
 import { STYLE_RECIPES } from "../styles/recipes";
 import { lookVariables } from "../theme";
 import { Segments, Switch } from "./controls";
+import { finishName } from "./IconTonePicker";
 import { COMMUNITY, HERITAGE, wearPlace, wearSwatch } from "./palettes";
 import { SettingRow } from "./SettingRow";
 import { SettingsViewContext } from "./settingsView";
@@ -245,11 +246,6 @@ const DEPTHS = { low: 0.6, normal: 1, high: 1.4 };
 type Depth = keyof typeof DEPTHS;
 const depthOf = (depth: number): Depth => (depth < 0.85 ? "low" : depth > 1.15 ? "high" : "normal");
 
-const finishName = (finish: string) =>
-	t(
-		`${["color", "porcelain", "night", "silver"].includes(finish) ? "lookEngine.flowerFinish" : "styles16.finish"}.${finish}`
-	);
-
 /** The styles, what each one is made of, the user's own, and how they are shared. */
 export function LookStudio({ onSave }: { onSave: Save }) {
 	useTranslation();
@@ -323,7 +319,12 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 				{t("styles16.studio.title")}
 			</div>
 			<p className="look-note">{t("styles16.studio.desc")}</p>
-			<div className="look-gallery" role="group" aria-labelledby={titleId}>
+			<div
+				data-preview-id="look-styles"
+				className="look-gallery"
+				role="group"
+				aria-labelledby={titleId}
+			>
 				{LOOK_STYLES.map((style) => (
 					<LookCard
 						key={style}
@@ -340,6 +341,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 					<div className="setting-group-label">{t("styles16.studio.mix")}</div>
 					<div className="setting-group">
 						<SettingRow
+							previewId="look-material"
 							icon={Gem}
 							label={t("lookEngine.axis.material")}
 							desc={t("styles16.studio.materialDesc")}
@@ -352,6 +354,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							/>
 						</SettingRow>
 						<SettingRow
+							previewId="look-geometry"
 							icon={SquareRoundCorner}
 							label={t("lookEngine.axis.geometry")}
 							desc={t("styles16.studio.geometryDesc")}
@@ -364,6 +367,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							/>
 						</SettingRow>
 						<SettingRow
+							previewId="look-font"
 							icon={Type}
 							label={t("lookEngine.axis.font")}
 							desc={t("styles16.studio.fontDesc")}
@@ -386,6 +390,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							/>
 						</SettingRow>
 						<SettingRow
+							previewId="look-motion"
 							icon={Waves}
 							label={t("lookEngine.axis.motion")}
 							desc={t("styles16.studio.motionDesc")}
@@ -400,7 +405,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 					</div>
 
 					<div className="setting-group-label">{t("lookEngine.axis.palette")}</div>
-					<div className="setting-group look-palettes">
+					<div data-preview-id="look-palettes" className="setting-group look-palettes">
 						<button
 							type="button"
 							className="look-palette"
@@ -426,6 +431,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 					<div className="setting-group-label">{t("styles16.studio.flowers")}</div>
 					<div className="setting-group">
 						<div
+							data-preview-id="look-flowers"
 							className="look-flowers"
 							role="group"
 							aria-label={t("lookEngine.axis.flowerFinish")}
@@ -444,6 +450,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							)}
 						</div>
 						<SettingRow
+							previewId="flower-depth"
 							icon={Flower2}
 							label={t("styles16.studio.depth")}
 							desc={t("styles16.studio.depthDesc")}
@@ -459,6 +466,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							/>
 						</SettingRow>
 						<SettingRow
+							previewId="flower-living"
 							icon={MousePointer2}
 							label={t("styles16.studio.living")}
 							desc={t("styles16.studio.livingDesc")}
@@ -484,6 +492,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 							/>
 						)}
 						<SettingRow
+							previewId="icon-mask"
 							icon={Shapes}
 							label={t("styles16.studio.mask")}
 							desc={t("styles16.studio.maskDesc")}
@@ -505,6 +514,7 @@ export function LookStudio({ onSave }: { onSave: Save }) {
 
 					<div className="setting-group">
 						<SettingRow
+							previewId="weather-landscape"
 							icon={Mountain}
 							label={t("styles16.landscape.title")}
 							desc={t("styles16.landscape.desc")}
@@ -586,7 +596,7 @@ function OwnLooks({
 	};
 
 	return (
-		<div className="setting-group look-own">
+		<div data-preview-id="look-own" className="setting-group look-own">
 			{looks.length > 0 && (
 				<div className="look-gallery">
 					{looks.map((look) => (

@@ -1,5 +1,8 @@
+import { memo } from "react";
 import {
+	AppWindow,
 	Blend,
+	CloudSun,
 	Contrast,
 	Droplet,
 	Droplets,
@@ -8,6 +11,7 @@ import {
 	Sparkles,
 	Square,
 	Sun,
+	Sunset,
 	Waves
 } from "lucide-react";
 import { t, useTranslation } from "../i18n";
@@ -15,6 +19,7 @@ import { formatPercent } from "../regional";
 import { Range, Segments, Switch } from "./controls";
 import { LookStudio } from "./LookStudio";
 import { SettingRow } from "./SettingRow";
+import { OwnRow, StoredSelect, StoredSwitch } from "./storeControls";
 import { ThemeGallery } from "./ThemeGallery";
 
 interface AppearanceTabProps {
@@ -42,10 +47,12 @@ interface AppearanceTabProps {
 	saveLook: (entries: Record<string, string>) => Promise<unknown>;
 }
 
+const BACKDROPS = ["none", "acrylic", "mica", "mica-alt"] as const;
+
 const SMALLEST = 0.8;
 const BIGGEST = 1.3;
 
-export function AppearanceTab({
+export const AppearanceTab = memo(function AppearanceTab({
 	themeMode,
 	handleThemeModeChange,
 	themeColor,
@@ -210,6 +217,23 @@ export function AppearanceTab({
 						onChange={handleAnimatedChange}
 					/>
 				</SettingRow>
+				<OwnRow
+					previewId="backdrop-mode"
+					icon={AppWindow}
+					more={<p className="setting-note">{t("settings5b.backdropNote")}</p>}
+				>
+					<StoredSelect
+						name="bloom-backdrop-mode"
+						options={BACKDROPS}
+						label={(mode) => t(`settings5b.choices.backdrop.${mode}`)}
+					/>
+				</OwnRow>
+				<OwnRow previewId="circadian" icon={Sunset}>
+					<StoredSwitch name="bloom-circadian-enabled" />
+				</OwnRow>
+				<OwnRow previewId="weather-tint" icon={CloudSun}>
+					<StoredSwitch name="bloom-weather-tint-enabled" />
+				</OwnRow>
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.display")}</div>
@@ -265,4 +289,4 @@ export function AppearanceTab({
 			</div>
 		</>
 	);
-}
+});

@@ -2403,5 +2403,407 @@
       "maximize": "Maximizar",
       "nextMonitor": "Pasar al otro monitor"
     }
+  },
+  "settings5b": {
+    "rows": {
+      "backdrop-mode": {
+        "title": "Vidrio de Windows 11",
+        "desc": "El vidrio de verdad de Windows detrás de la Isla y el Dock"
+      },
+      "circadian": {
+        "title": "Colores que siguen el día",
+        "desc": "La luz de Bloom se vuelve más cálida a medida que cae el sol"
+      },
+      "weather-tint": {
+        "title": "Tinte del clima",
+        "desc": "Un toque de color según el cielo de tu ciudad"
+      },
+      "island-place": {
+        "title": "Lugar de la Isla",
+        "desc": "En qué parte del borde de arriba se ubica"
+      },
+      "island-offset": {
+        "title": "Ajuste fino",
+        "desc": "La corre un poco hacia un lado, para esquivar una cámara o un menú"
+      },
+      "island-shape": {
+        "title": "Contorno de la Isla",
+        "desc": "Pegada al borde, o una píldora que flota apenas debajo"
+      },
+      "island-reserve-space": {
+        "title": "Dejarle lugar a la Isla",
+        "desc": "Mientras está fija, las ventanas maximizadas empiezan debajo de ella"
+      },
+      "clock-face": {
+        "title": "Cara del reloj",
+        "desc": "Cómo se escribe la hora en la Isla"
+      },
+      "oled-shift": {
+        "title": "Mover los píxeles",
+        "desc": "Cada tanto la Isla se corre un píxel, para que nada quede marcado en una pantalla OLED"
+      },
+      "oled-dim": {
+        "title": "Atenuarla en reposo",
+        "desc": "La Isla baja su brillo cuando llevas un rato sin usar la PC"
+      },
+      "app-notifications": {
+        "title": "Avisos de tus programas",
+        "desc": "Aparecen un momento en la Isla. Su texto no se guarda"
+      },
+      "call-indicator": {
+        "title": "Llamada en curso",
+        "desc": "Cuánto llevas en ella, con un botón para silenciarte"
+      },
+      "privacy-ignored": {
+        "title": "Programas que no cuentan",
+        "desc": "No se avisa cuando usan la cámara o el micrófono"
+      },
+      "clipboard-images": {
+        "title": "Imágenes en el portapapeles",
+        "desc": "Lo que copias como imagen también queda en el historial. Enciende el panel del portapapeles"
+      },
+      "next-meeting": {
+        "title": "Próxima reunión",
+        "desc": "La Isla avisa cuándo empieza, con un botón para entrar"
+      },
+      "ics-calendars": {
+        "title": "Tus calendarios",
+        "desc": "Pega la dirección .ics privada de Google, Outlook o iCloud"
+      },
+      "world-clocks": {
+        "title": "Relojes del mundo",
+        "desc": "Hasta tres ciudades debajo del calendario, y un segundo calendario"
+      },
+      "second-calendar": {
+        "title": "Segundo calendario",
+        "desc": "La fecha de otra tradición junto a cada día"
+      },
+      "focus-garden": {
+        "title": "Jardín de concentración",
+        "desc": "Cada vuelta terminada del temporizador hace crecer una flor"
+      },
+      "color-picker": {
+        "title": "Cuentagotas",
+        "desc": "Un botón en el centro de control para copiar cualquier color de la pantalla"
+      },
+      "mirror": {
+        "title": "Espejo",
+        "desc": "Para verte antes de una llamada. La cámara se enciende solo mientras lo miras"
+      },
+      "ambient-sound": {
+        "title": "Sonidos de fondo",
+        "desc": "Lluvia, viento o un café, para concentrarte"
+      },
+      "teleprompter": {
+        "title": "Teleprompter",
+        "desc": "Tu guion avanza justo debajo de la cámara"
+      },
+      "voice-notes": {
+        "title": "Notas de voz",
+        "desc": "Graba desde la Isla y el audio queda en el Estante. No sale de esta PC"
+      },
+      "shelf-actions": {
+        "title": "Acciones para tus archivos",
+        "desc": "Comprime, convierte, comparte o mira un archivo desde el Estante"
+      },
+      "shelf-shake": {
+        "title": "Sacudir para que asome el Estante",
+        "desc": "Sacude un archivo mientras lo arrastras y el Estante sale a recibirlo"
+      },
+      "visualizer-style": {
+        "title": "Estilo del visualizador",
+        "desc": "Lo que se mueve con el sonido en la Isla cerrada"
+      },
+      "closed-media": {
+        "title": "Canción junto al reloj",
+        "desc": "Qué muestra de ella la Isla cerrada. La letra necesita Letra sincronizada encendida"
+      },
+      "swipe-media": {
+        "title": "Deslizar para cambiar de canción",
+        "desc": "Con dos dedos hacia un lado, o inclinando la rueda, sobre la música"
+      },
+      "dock-shape": {
+        "title": "Forma del Dock",
+        "desc": "Pegado al borde, flotante o de lado a lado"
+      },
+      "dock-radius": {
+        "title": "Esquinas redondeadas",
+        "desc": "Qué tan redondas son las esquinas del Dock"
+      },
+      "dock-side": {
+        "title": "Lado de la pantalla",
+        "desc": "El Dock también puede ir parado a la izquierda o a la derecha"
+      },
+      "dock-scale": {
+        "title": "Tamaño del Dock",
+        "desc": "Se suma al tamaño de todo Bloom"
+      },
+      "lens-mode": {
+        "title": "Qué hace la lupa",
+        "desc": "Cómo reaccionan los íconos bajo el puntero"
+      },
+      "lens-peak": {
+        "title": "Fuerza de la lupa",
+        "desc": "Cuánto crece el ícono bajo el puntero"
+      },
+      "dock-labels": {
+        "title": "Nombres y ventanas",
+        "desc": "El nombre junto a cada programa abierto, o un botón por ventana. Mientras tanto, la lupa descansa"
+      },
+      "dock-launch-anim": {
+        "title": "Al abrir un programa",
+        "desc": "Cómo se mueve su ícono mientras arranca"
+      },
+      "dock-aura": {
+        "title": "Aura de los programas abiertos",
+        "desc": "Una luz suave con los colores de cada ícono"
+      },
+      "badge-style": {
+        "title": "Estilo de los globitos",
+        "desc": "Cómo se ve el número de mensajes sin leer"
+      },
+      "icon-pack": {
+        "title": "Carpeta de íconos",
+        "desc": "Viste muchos programas de una vez con tus propias imágenes"
+      },
+      "dock-progress": {
+        "title": "Progreso en los íconos",
+        "desc": "Las descargas y las copias avanzan sobre el ícono de su programa"
+      },
+      "audio-badge": {
+        "title": "Sonido en los íconos",
+        "desc": "Muestra qué programa suena, y lo silencia con un clic"
+      },
+      "swipe-preview": {
+        "title": "Deslizar entre ventanas",
+        "desc": "Dos dedos hacia un lado sobre un ícono pasan de una ventana a otra"
+      },
+      "minimize-fly": {
+        "title": "Volar al ícono",
+        "desc": "Al minimizar desde el Dock, la ventana baja hasta su ícono"
+      },
+      "alt-tab": {
+        "title": "Alt+Tab de Bloom",
+        "desc": "Cambia de ventana con tarjetas. En juegos a pantalla completa queda el de Windows"
+      },
+      "dock-clock": {
+        "title": "Reloj en el Dock",
+        "desc": "La hora, la batería y el clima en un rincón"
+      },
+      "virtual-desktops": {
+        "title": "Escritorios virtuales",
+        "desc": "Un botón por cada uno; con la rueda pasas de uno a otro"
+      },
+      "workspaces": {
+        "title": "Espacios de trabajo",
+        "desc": "Guarda las ventanas que tienes abiertas y recupéralas en su lugar"
+      },
+      "hud-layout": {
+        "title": "Forma de las barras",
+        "desc": "Dónde y cómo salen el volumen y el brillo"
+      },
+      "hud-meter": {
+        "title": "Estilo del nivel",
+        "desc": "Cómo se llenan el volumen y el brillo"
+      },
+      "hud-edge": {
+        "title": "Lugar de la cápsula",
+        "desc": "Arriba o abajo de la pantalla"
+      },
+      "search-win-key": {
+        "title": "Con la tecla Windows",
+        "desc": "Al tocarla sola abre el Buscador en vez del menú Inicio. Sus atajos siguen igual"
+      },
+      "search-bookmarks": {
+        "title": "Marcadores de tu navegador",
+        "desc": "Aparecen entre los resultados. Solo se leen en esta PC"
+      },
+      "hidden-outputs": {
+        "title": "Salidas de sonido",
+        "desc": "Deja afuera las que no usas, como un monitor sin parlantes"
+      }
+    },
+    "choices": {
+      "off": "Apagada",
+      "center": "Centro",
+      "backdrop": {
+        "none": "Ninguno",
+        "acrylic": "Acrílico",
+        "mica": "Mica",
+        "mica-alt": "Mica Alt"
+      },
+      "island": {
+        "notch": "Pegada",
+        "pill": "Flotante"
+      },
+      "dock": {
+        "docked": "Pegado",
+        "floating": "Flotante",
+        "full-width": "De lado a lado"
+      },
+      "bottom": "Abajo",
+      "lens": {
+        "wave": "Onda",
+        "pop-lift": "Elevar",
+        "flat-glow": "Luz"
+      },
+      "labels": {
+        "icons": "Solo íconos",
+        "names": "Con nombres",
+        "ungrouped": "Uno por ventana"
+      },
+      "clock": {
+        "auto": "Si la Isla está apagada",
+        "always": "Siempre",
+        "off": "Nunca"
+      },
+      "launch": {
+        "spring-hop": "Saltito",
+        "bloom-unfold": "Florecer",
+        "ripple-ring": "Onda",
+        "levitate": "Levitar",
+        "specular-flash": "Destello"
+      },
+      "badge": {
+        "classic": "Clásico",
+        "accent": "Tu color",
+        "calm-dot": "Punto"
+      },
+      "closed": {
+        "cover": "Carátula",
+        "title": "Título",
+        "lyrics": "Letra"
+      },
+      "bars": "Cinco barras"
+    },
+    "groups": {
+      "place": "Lugar y forma",
+      "clock": "Reloj y pantalla",
+      "privacy": "Avisos y privacidad",
+      "shelf": "Estante",
+      "size": "Forma y tamaño",
+      "sound": "Sonido"
+    },
+    "islandOff": "Apagada. El Buscador, los recordatorios y el temporizador siguen apareciendo",
+    "petals": "Acabado y forma de los pétalos",
+    "previewOff": "La Isla está apagada",
+    "backdropNote": "Necesita Windows 11 con los efectos de transparencia encendidos, y descansa con el ahorro de batería. En Windows 10, Bloom sigue con su propio vidrio.",
+    "notificationsDenied": "Windows no dio permiso. Enciéndelo en Configuración de Windows › Privacidad y seguridad › Notificaciones, y prueba otra vez.",
+    "gardenNeedsTimer": "Necesita el temporizador encendido",
+    "ics": {
+      "address": "Dirección .ics privada",
+      "add": "Agregar",
+      "name": "Calendario {{number}} · {{host}}",
+      "remove": "Quitar {{name}}",
+      "refresh": "Leer de nuevo",
+      "reading": "Leyendo…",
+      "read_one": "{{count}} evento leído",
+      "read_other": "{{count}} eventos leídos",
+      "unread": "Se guardó, pero no se pudo leer: {{error}}",
+      "failed": "No se pudo guardar: {{error}}",
+      "private": "Quien tenga esta dirección puede ver tu calendario: por eso aquí solo se muestra su sitio. Queda en esta PC, fuera de las copias y de los perfiles."
+    },
+    "ignored": {
+      "needs": "Para cuando el indicador de privacidad o la llamada en curso están encendidos",
+      "program": "Programa, como obs64.exe",
+      "add": "Agregar",
+      "remove": "Volver a contar {{name}}"
+    },
+    "outputs": {
+      "none": "No se encontraron salidas de sonido",
+      "default": "En uso ahora",
+      "restore": "Mostrar todas"
+    },
+    "pack": {
+      "choose": "Elegir carpeta…",
+      "dialog": "Carpeta con los íconos",
+      "looking": "Buscando…",
+      "found_one": "{{count}} imagen coincide con un programa",
+      "found_other": "{{count}} imágenes coinciden con un programa",
+      "unmatched_one": "{{count}} imagen no se reconoció",
+      "unmatched_other": "{{count}} imágenes no se reconocieron",
+      "empty": "En esa carpeta no hay imágenes que Bloom pueda usar",
+      "file": "Imagen",
+      "app": "Programa",
+      "own": "Ya tiene uno tuyo",
+      "nobody": "Sin reconocer",
+      "overwrite": "Reemplazar los que ya tienen un ícono tuyo",
+      "apply": "Usar estos íconos",
+      "restore": "Deshacer la última carpeta",
+      "applied_one": "{{count}} programa con ícono nuevo",
+      "applied_other": "{{count}} programas con ícono nuevo",
+      "restored_one": "{{count}} ícono volvió a como estaba",
+      "restored_other": "{{count}} íconos volvieron a como estaban",
+      "nothing": "No hay nada para deshacer",
+      "failed": "No se pudo: {{error}}"
+    },
+    "words": {
+      "backdrop-mode": "mica acrilico vidrio real desenfoque transparencia windows 11",
+      "circadian": "circadiano sol atardecer noche calida luz azul ojos",
+      "weather-tint": "clima lluvia sol nubes tinte color",
+      "island-place": "posicion mover izquierda centro derecha lado ubicacion",
+      "island-offset": "correr pixeles mover costado distancia",
+      "island-shape": "forma pildora flotante notch pegada redondeada",
+      "island-reserve-space": "reservar espacio tapar encima ventanas maximizadas lugar",
+      "clock-face": "reloj hora cara analogico pixel digital agujas palabras",
+      "oled-shift": "oled quemado marcas pantalla proteccion pixel",
+      "oled-dim": "oled atenuar reposo inactiva brillo pantalla",
+      "app-notifications": "notificaciones avisos programas mensajes whatsapp correo windows",
+      "call-indicator": "llamada reunion zoom teams meet microfono silenciar duracion",
+      "privacy-ignored": "ignorar ignorados excluir programas camara microfono",
+      "clipboard-images": "portapapeles imagenes fotos copiar capturas",
+      "next-meeting": "reunion entrar meet teams zoom evento pronto",
+      "ics-calendars": "ics ical google outlook icloud enlace direccion suscribir eventos",
+      "world-clocks": "reloj mundial zona horaria husos ciudades paises",
+      "second-calendar": "chino islamico hebreo persa indio budista lunar",
+      "focus-garden": "jardin pomodoro enfoque crecer racha",
+      "color-picker": "cuentagotas selector color hex copiar contraste",
+      "mirror": "camara webcam selfie verme peinado video",
+      "ambient-sound": "ambiente ruido lluvia viento cafe marron rosa blanco relajar",
+      "teleprompter": "guion leer discurso presentacion video texto",
+      "voice-notes": "voz grabar audio grabadora microfono dictar",
+      "shelf-actions": "estante archivos zip comprimir convertir compartir vista rapida",
+      "shelf-shake": "estante sacudir agitar arrastrar archivo",
+      "visualizer-style": "visualizador ecualizador onda vinilo halo pulso puntos",
+      "closed-media": "cancion titulo nombre letra caratula cerrada",
+      "swipe-media": "deslizar gesto trackpad touchpad inclinar siguiente anterior cancion",
+      "dock-shape": "flotante pegado ancho completo forma mac windows",
+      "dock-radius": "esquinas radio redondo cuadrado dock",
+      "dock-side": "vertical izquierda derecha abajo lado posicion dock",
+      "dock-scale": "tamano grande chico iconos escala dock",
+      "lens-mode": "lupa onda elevar luz modo",
+      "lens-peak": "lupa fuerza maximo crecer zoom",
+      "dock-labels": "etiquetas nombres texto desagrupar sin agrupar combinar botones",
+      "dock-launch-anim": "abrir iniciar animacion rebote saltito onda levitar",
+      "dock-aura": "aura fondo color luz iconos abiertos",
+      "badge-style": "globito estilo punto acento rojo sin leer",
+      "icon-pack": "paquete carpeta importar png ico propios imagenes",
+      "dock-progress": "progreso barra descarga copia porcentaje",
+      "audio-badge": "audio sonido parlante silenciar programa suena",
+      "swipe-preview": "deslizar gesto trackpad touchpad ventanas miniaturas",
+      "minimize-fly": "minimizar genio animacion volar ventana",
+      "alt-tab": "alt tab cambiador ventanas cambiar teclado",
+      "dock-clock": "reloj hora bateria clima rincon esquina",
+      "virtual-desktops": "escritorios virtuales espacios cambiar",
+      "workspaces": "espacios trabajo sesion restaurar ventanas guardar",
+      "hud-layout": "forma capsula pildora dial anillo linea isla hud",
+      "hud-meter": "medidor pasos puntos termico liso nivel",
+      "hud-edge": "capsula arriba abajo borde lugar",
+      "search-win-key": "tecla windows menu inicio super",
+      "search-bookmarks": "marcadores favoritos chrome edge brave navegador",
+      "hidden-outputs": "audio salida parlantes auriculares hdmi ocultar restaurar dispositivo",
+      "look-styles": "estilos conjunto apariencia un clic vestir",
+      "look-material": "material vidrio metal papel mate",
+      "look-geometry": "contorno silueta esquinas figura",
+      "look-font": "fuente tipografia letra",
+      "look-motion": "velocidad rebote resorte calma",
+      "look-palettes": "paleta base16 catppuccin nord dracula gruvbox fondo pantalla",
+      "look-flowers": "acabado petalos oro cristal holografico",
+      "flower-depth": "petalos corte hondo",
+      "flower-living": "petalos inclinan puntero vivas",
+      "icon-mask": "mascara mismos iconos circulo cuadrado",
+      "look-own": "guardar compartir codigo exportar mis estilos",
+      "weather-landscape": "paisaje montanas ciudad andes"
+    }
   }
 }

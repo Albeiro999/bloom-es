@@ -1,16 +1,31 @@
+import { memo } from "react";
 import {
 	ArrowLeftToLine,
 	ArrowRightToLine,
+	ChartNoAxesColumnIncreasing,
 	Clock,
 	MoveHorizontal,
+	Shapes,
 	Sun,
 	Volume2
 } from "lucide-react";
 import { useMonitors } from "../hooks/useMonitors";
+import {
+	HUD_EDGE_KEY,
+	HUD_LAYOUT_KEY,
+	HUD_LAYOUTS,
+	HUD_METER_KEY,
+	HUD_METERS,
+	parseHudLayout,
+	parseHudMeter
+} from "../hudLayout";
 import { suggestsStackedHuds, type HudSide } from "../hudSide";
+import { setSettingValue } from "../hooks/useSettingStore";
 import { t, useTranslation } from "../i18n";
 import { EdgeDelayRange, Segments, Switch } from "./controls";
+import { LayoutSample, MeterSample } from "./HudSamples";
 import { SettingRow } from "./SettingRow";
+import { OwnRow, StoredSegments, Tiles, useStored } from "./storeControls";
 import type { useSettings } from "./useSettings";
 
 const edgeIcon = (side: HudSide) => (side === "left" ? ArrowLeftToLine : ArrowRightToLine);
@@ -18,7 +33,64 @@ const edgeIcon = (side: HudSide) => (side === "left" ? ArrowLeftToLine : ArrowRi
 const edgeDesc = (side: HudSide) =>
 	t(side === "left" ? "settings.overlays.edgeDescLeft" : "settings.overlays.edgeDescRight");
 
-export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSettings> }) {
+/** How both bars look: the shape, how the level is told and, for the capsule, its edge. */
+function LookRows() {
+	const layout = parseHudLayout(useStored(HUD_LAYOUT_KEY));
+	const meter = parseHudMeter(useStored(HUD_METER_KEY));
+	const layoutName = (one: string) => t(`surfaces4c.hud.layout.${one}`);
+	const meterName = (one: string) => t(`surfaces4c.hud.meter.${one}`);
+	return (
+		<div className="setting-group">
+			<OwnRow
+				previewId="hud-layout"
+				icon={Shapes}
+				desc={`${layoutName(layout)}. ${t(`surfaces4c.hud.layoutDesc.${layout}`)}`}
+				more={
+					<>
+						<Tiles
+							label={t("settings5b.rows.hud-layout.title")}
+							value={layout}
+							options={HUD_LAYOUTS}
+							name={layoutName}
+							sample={(one) => <LayoutSample layout={one} />}
+							onChange={(one) => void setSettingValue(HUD_LAYOUT_KEY, one)}
+						/>
+						{layout === "horizontal-pill" && (
+							<OwnRow previewId="hud-edge">
+								<StoredSegments
+									name={HUD_EDGE_KEY}
+									options={["top", "bottom"]}
+									label={(edge) => t(`surfaces4c.hud.edge.${edge}`)}
+								/>
+							</OwnRow>
+						)}
+					</>
+				}
+			/>
+			<OwnRow
+				previewId="hud-meter"
+				icon={ChartNoAxesColumnIncreasing}
+				desc={meterName(meter)}
+				more={
+					<Tiles
+						label={t("settings5b.rows.hud-meter.title")}
+						value={meter}
+						options={HUD_METERS}
+						name={meterName}
+						sample={(one) => <MeterSample meter={one} />}
+						onChange={(one) => void setSettingValue(HUD_METER_KEY, one)}
+					/>
+				}
+			/>
+		</div>
+	);
+}
+
+export const OverlaysTab = memo(function OverlaysTab({
+	settings
+}: {
+	settings: ReturnType<typeof useSettings>;
+}) {
 	useTranslation();
 	const { volumeOverlayEnabled, brightnessOverlayEnabled } = settings;
 	// With both HUDs on one edge and volume able to open from it, the edge is
@@ -62,6 +134,7 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 					</button>
 				</div>
 			)}
+			<LookRows />
 			<div className="setting-group">
 				<SettingRow
 					previewId="volume-hud"
@@ -162,4 +235,4 @@ export function OverlaysTab({ settings }: { settings: ReturnType<typeof useSetti
 			</div>
 		</>
 	);
-}
+});

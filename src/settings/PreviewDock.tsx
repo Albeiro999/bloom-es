@@ -9,9 +9,7 @@ import { useFlowers } from "../bloomIcons/flowers";
 import { bloomLook, bloomLookOf } from "../bloomIcons/match";
 import type { AppInfo } from "../dockApps";
 import { parseCustomFolders, parseEnabledFolders } from "../dockExtras";
-import type { useSettings } from "./useSettings";
-
-type Settings = ReturnType<typeof useSettings>;
+import type { PreviewSettings } from "./FeaturePreview";
 
 function startIconSource(icon: string) {
 	const icons: Record<string, string> = {
@@ -33,7 +31,13 @@ function TaskViewIcon() {
 	);
 }
 
-export function PreviewDock({ settings, revealed }: { settings: Settings; revealed: boolean }) {
+export function PreviewDock({
+	settings,
+	revealed
+}: {
+	settings: PreviewSettings;
+	revealed: boolean;
+}) {
 	useTranslation();
 	const [apps, setApps] = useState<(AppInfo & { hasCustomIcon?: boolean })[]>([]);
 	const [selected, setSelected] = useState<string | null>(null);

@@ -4,8 +4,10 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { fillMirror } from "./hooks/settingsMirror";
 import { hasNews } from "./updater";
 import {
+	memo,
 	StrictMode,
 	Suspense,
+	useMemo,
 	useState,
 	useEffect,
 	useRef,
@@ -35,6 +37,8 @@ import {
 } from "lucide-react";
 import { loadedAhead } from "./loadedAhead";
 import { SettingsSearch } from "./settings/SettingsSearch";
+import { settingNow, useSettingsRead } from "./hooks/useSettingStore";
+import { changedFrom, settingsOfTab } from "./settings/rowSettings";
 import { useSettings } from "./settings/useSettings";
 import { GeneralTab } from "./settings/GeneralTab";
 import type { SettingsTab } from "./settings/types";
@@ -118,7 +122,7 @@ function getTAB_COPY(): Record<SettingsTab, string> {
 }
 
 /** The list of tabs. Only the open one takes the Tab key; the arrows go through the rest. */
-function Sidebar({
+const Sidebar = memo(function Sidebar({
 	tabs,
 	active,
 	onSelect
@@ -127,6 +131,7 @@ function Sidebar({
 	active: SettingsTab;
 	onSelect: (tab: SettingsTab) => void;
 }) {
+	useTranslation();
 	const list = useRef<HTMLDivElement>(null);
 	const onKeyDown = (e: KeyboardEvent) => {
 		const at = tabs.findIndex(({ id }) => id === active);
@@ -171,7 +176,7 @@ function Sidebar({
 			))}
 		</div>
 	);
-}
+});
 
 /** What Settings is drawn for, before the scale. */
 const WIDTH = 740;
@@ -256,6 +261,22 @@ function ProfileTip({ settings }: { settings: Settings }) {
 				/>
 			)}
 		</div>
+	);
+}
+
+/** Every setting of the tab back to its default, while one is away from it. */
+function ResetTab({ tab, onReset }: { tab: SettingsTab; onReset: (tab: string) => void }) {
+	const own = settingsOfTab(tab);
+	const changed = useSettingsRead(own, () => Object.keys(changedFrom(own, settingNow)).length > 0);
+	return (
+		<button
+			type="button"
+			className="settings-button"
+			disabled={!changed}
+			onClick={() => onReset(tab)}
+		>
+			{t("settings.plus.view.resetTab")}
+		</button>
 	);
 }
 
@@ -363,9 +384,7 @@ function SettingsApp() {
 		setPreviewWanted(next);
 	};
 
-	const { undoLast, advanced } = settings;
-	const undo = useRef(undoLast);
-	undo.current = undoLast;
+	const { undoLast, resetRow, advanced } = settings;
 	useEffect(() => {
 		const onKeyDown = (e: globalThis.KeyboardEvent) => {
 			if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
@@ -373,21 +392,19 @@ function SettingsApp() {
 			const typing = "textarea, input:not([type=checkbox], [type=radio], [type=range])";
 			if ((e.target as HTMLElement).matches(typing)) return;
 			e.preventDefault();
-			void undo.current();
+			void undoLast();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, []);
+	}, [undoLast]);
 
 	const shortened = SHORTENED.includes(activeTab);
 	const short = shortened && !advanced && !wholeTabs.includes(activeTab);
 	useEffect(() => setWholeTabs([]), [advanced]);
-	const view: SettingsView = {
-		tab: activeTab,
-		short,
-		isChanged: (id) => settings.rowChanged(`${activeTab}:${id}`),
-		reset: (id) => settings.resetRow(`${activeTab}:${id}`)
-	};
+	const view = useMemo<SettingsView>(
+		() => ({ tab: activeTab, short, reset: (id) => resetRow(`${activeTab}:${id}`) }),
+		[activeTab, short, resetRow]
+	);
 
 	useEffect(() => {
 		return initTheme();
@@ -460,12 +477,12 @@ function SettingsApp() {
 					<img src="/bloom.png" alt="" width={22} height={22} draggable={false} />
 					<span>Bloom Plus</span>
 				</div>
-				<SettingsSearch onGoTo={onGoTo} switchOf={settings.rowSwitch} />
-				<Sidebar
-					tabs={newsFirst ? TABS_WITH_NEWS : TABS}
-					active={activeTab}
-					onSelect={(tab) => void openTab(tab)}
+				<SettingsSearch
+					onGoTo={onGoTo}
+					switchOf={settings.rowSwitch}
+					autostart={settings.autostart}
 				/>
+				<Sidebar tabs={newsFirst ? TABS_WITH_NEWS : TABS} active={activeTab} onSelect={openTab} />
 				<ModeSwitch settings={settings} narrow={fit.narrow} />
 			</aside>
 
@@ -630,14 +647,7 @@ function SettingsApp() {
 										{t("settings.plus.view.more")}
 									</button>
 								)}
-								<button
-									type="button"
-									className="settings-button"
-									disabled={!settings.tabChanged(activeTab)}
-									onClick={() => settings.resetTab(activeTab)}
-								>
-									{t("settings.plus.view.resetTab")}
-								</button>
+								<ResetTab tab={activeTab} onReset={settings.resetTab} />
 							</div>
 						)}
 					</div>

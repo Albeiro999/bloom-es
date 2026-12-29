@@ -16,6 +16,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import type { UpdateCheckResult } from "../updater";
 import { getBootSettings } from "../hooks/settingsBus";
 import { useSettingsSync } from "../hooks/useSettingsSync";
+import { connectSettingWriter, settingNow, settleSettings } from "../hooks/useSettingStore";
 import { saveSettings } from "../saveSettings";
 import { errorMessage } from "../errorMessages";
 import { settleRemovals } from "../hooks/useUndoableRemoval";
@@ -23,7 +24,15 @@ import { claimSearchHotkey, isHotkey } from "../searchHotkey";
 import { hexToHsl, parseAnimated, parseBlur } from "../theme";
 import { parseGlow, type NotchGlow } from "../notchGlow";
 import { waitForPendingSaves } from "./pendingSaves";
-import { changedFrom, defaultOf, ROW_SETTINGS, settingsOfTab, switchOf } from "./rowSettings";
+import {
+	changedFrom,
+	defaultOf,
+	PANEL_KEYS,
+	ROW_SETTINGS,
+	settingsOfTab,
+	switchOf
+} from "./rowSettings";
+import { useSteady } from "./steady";
 import { UndoStack, type Values } from "./undoStack";
 import {
 	addCustomFolder,
@@ -123,6 +132,8 @@ const EXTRAS = {
 export type ExtraKey = keyof typeof EXTRAS;
 const EXTRA_KEYS = Object.keys(EXTRAS) as ExtraKey[];
 
+const NOTIFICATIONS_KEY = "bloom-notch-notifications-enabled";
+
 /** For the full copy of About, which is not handed this hook. */
 export const backupHooks = {
 	flush: async () => true,
@@ -158,17 +169,6 @@ function asPanelChoice(val: unknown): NotchPanelChoice {
 		? val
 		: "calendar";
 }
-
-/** The settings that turn on each panel of the Island. */
-const PANEL_KEYS = [
-	"bloom-calendar-enabled",
-	"bloom-notch-command-center-enabled",
-	"bloom-notch-devices-enabled",
-	"bloom-notch-notes-enabled",
-	"bloom-notch-clipboard-enabled",
-	"bloom-notch-system-enabled",
-	"bloom-notch-weather-enabled"
-];
 
 export interface RowSwitch {
 	on: boolean;
@@ -715,8 +715,7 @@ export function useSettings() {
 	};
 
 	const undoStack = useRef(new UndoStack());
-	// Every write draws Settings again: which rows can be restored is read from the mirror.
-	const [, setWrites] = useState(0);
+	const [canUndo, setCanUndo] = useState(false);
 
 	const enqueueSave = (
 		entries: Record<string, string | null>,
@@ -754,9 +753,10 @@ export function useSettings() {
 				// The file is saved; a mirror failure must not be reported as a failed write.
 				console.warn("Settings mirror update failed:", error);
 			}
+			settleSettings(entries);
 			if (undoable) undoStack.current.push(before, Date.now(), undoable === "moving");
 			await keepInProfile.current(entries).catch(console.error);
-			setWrites((n) => n + 1);
+			setCanUndo(undoStack.current.size > 0);
 			setSaveError(false);
 			return true;
 		});
@@ -1207,6 +1207,24 @@ export function useSettings() {
 		}
 	};
 
+	/** Whether the notices of other programs are read. False when Windows did not allow it:
+	 * then it stays off, so that the switch never says something that is not happening. */
+	const readNotifications = async (enabled: boolean): Promise<boolean> => {
+		const on = await invoke<boolean>("set_app_notifications_enabled", { enabled }).catch(
+			(error) => {
+				console.error("Could not read the notifications:", error);
+				return false;
+			}
+		);
+		return (on === true) === enabled;
+	};
+	const toggleAppNotifications = async (): Promise<boolean> => {
+		const enabled = settingNow(NOTIFICATIONS_KEY) !== "true";
+		const done = await readNotifications(enabled);
+		await saveSetting(NOTIFICATIONS_KEY, String(enabled && done));
+		return done;
+	};
+
 	/** Several settings at once, whichever they are, with what each needs besides being saved. */
 	const applyValues = async (values: Record<string, string>, undoable = true) => {
 		saveSoonNow.current();
@@ -1223,6 +1241,11 @@ export function useSettings() {
 			const enabled = entries["bloom-hide-from-capture"] === "true";
 			await invoke("set_hide_from_capture", { enabled }).catch(console.error);
 		}
+		if (NOTIFICATIONS_KEY in entries) {
+			const enabled = entries[NOTIFICATIONS_KEY] === "true";
+			if (!(await readNotifications(enabled)) && enabled)
+				await saveSetting(NOTIFICATIONS_KEY, "false");
+		}
 	};
 
 	/** Takes back the last change made here. */
@@ -1238,12 +1261,30 @@ export function useSettings() {
 		);
 	};
 	// Each profile has its own values: what was changed in another one is not taken back here.
-	useEffect(() => undoStack.current.clear(), [profileActive]);
+	useEffect(() => {
+		undoStack.current.clear();
+		setCanUndo(false);
+	}, [profileActive]);
 
-	const saved = (key: string) => localStorage.getItem(key);
+	// The rows that read their setting from the store save it here, as the rest.
+	const writeSettings = useRef(async (_entries: Record<string, string>, _moving: boolean) => true);
+	writeSettings.current = async (entries, moving) => {
+		if (moving) {
+			saveSoon(entries);
+			return true;
+		}
+		saveSoonNow.current();
+		return enqueueSave(entries, () => saveSettings(entries));
+	};
+	useEffect(
+		() => connectSettingWriter((entries, moving) => writeSettings.current(entries, moving)),
+		[]
+	);
+
+	const isOn = (key: string) => (settingNow(key) ?? defaultOf(key)) === "true";
 	const reset = (keys: readonly string[]) => {
-		const values = changedFrom(keys, saved);
-		const onNow = PANEL_KEYS.filter((key) => (saved(key) ?? defaultOf(key)) === "true");
+		const values = changedFrom(keys, settingNow);
+		const onNow = PANEL_KEYS.filter(isOn);
 		// The Island always keeps a panel.
 		if (onNow.length && onNow.every((key) => values[key] === "false")) {
 			for (const key of onNow) delete values[key];
@@ -1251,11 +1292,7 @@ export function useSettings() {
 		}
 		void applyValues(values);
 	};
-	const rowChanged = (id: string) =>
-		Object.keys(changedFrom(ROW_SETTINGS[id] ?? [], saved)).length > 0;
 	const resetRow = (id: string) => reset(ROW_SETTINGS[id] ?? []);
-	const tabChanged = (tab: string) =>
-		Object.keys(changedFrom(settingsOfTab(tab), saved)).length > 0;
 	const resetTab = (tab: string) => reset(settingsOfTab(tab));
 
 	/** The switch of a row that is only on or off, for the results of the search. */
@@ -1265,15 +1302,17 @@ export function useSettings() {
 		}
 		const key = switchOf(id);
 		if (!key) return null;
-		const on = (saved(key) ?? defaultOf(key)) === "true";
-		if (on && enabledPanelCount <= 1 && PANEL_KEYS.includes(key)) return null;
+		const on = isOn(key);
+		if (on && PANEL_KEYS.includes(key) && PANEL_KEYS.filter(isOn).length <= 1) return null;
 		// Off with the calendar, whatever is saved: its own row says so.
-		if (id === "tools:reminders" && !calendarEnabled) return null;
+		if (id === "tools:reminders" && !isOn("bloom-calendar-enabled")) return null;
 		const own: Record<string, () => unknown> = {
 			"tools:search-enabled": toggleSearch,
-			"notch:ambient-glow": toggleAmbience
+			"notch:ambient-glow": toggleAmbience,
+			"notch:app-notifications": toggleAppNotifications
 		};
-		if (id === "notch:ambient-glow") return { on: glowEnabled, toggle: own[id] };
+		if (id === "notch:ambient-glow")
+			return { on: on && settingNow("bloom-notch-glow") !== "off", toggle: own[id] };
 		return { on, toggle: own[id] ?? (() => applyValues({ [key]: String(!on) })) };
 	};
 
@@ -1686,11 +1725,6 @@ export function useSettings() {
 		const next = parseActiveStyle(style);
 		setDockActiveStyle(next);
 		saveSetting("bloom-dock-active-style", next);
-	};
-
-	const handleDockIconToneChange = (tone: BloomIconTone) => {
-		setDockIconTone(tone);
-		saveSetting("bloom-dock-icon-tone", tone);
 	};
 
 	const toggleDockBadges = () => {
@@ -2164,11 +2198,13 @@ export function useSettings() {
 		}
 	};
 
-	return {
+	// The same one while nothing in it changes: what is memoized is not drawn again for nothing.
+	return useSteady({
 		extras,
 		setExtra,
 		toggleExtra,
 		toggleHideFromCapture,
+		toggleAppNotifications,
 		agentAlertsEnabled,
 		toggleAgentAlerts: () => {
 			void saveSetting("bloom-agent-alerts-enabled", String(!agentAlertsEnabled));
@@ -2353,7 +2389,6 @@ export function useSettings() {
 		dockActiveStyle,
 		handleDockActiveStyleChange,
 		dockIconTone,
-		handleDockIconToneChange,
 		handleDockIconStyleChange,
 		dockBadges,
 		toggleDockBadges,
@@ -2394,11 +2429,9 @@ export function useSettings() {
 		profileActive,
 		advanced,
 		setAdvancedMode,
-		canUndo: undoStack.current.size > 0,
+		canUndo,
 		undoLast,
-		rowChanged,
 		resetRow,
-		tabChanged,
 		resetTab,
 		rowSwitch,
 		saveLook: (entries: Record<string, string>) =>
@@ -2443,5 +2476,5 @@ export function useSettings() {
 		restartBloom: () => invoke("restart_bloom"),
 		resetToDefaults,
 		quitBloom: () => invoke("quit_bloom")
-	};
+	});
 }

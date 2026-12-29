@@ -1,9 +1,19 @@
 import { Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+	memo,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+	type KeyboardEvent,
+	type ReactNode
+} from "react";
+import { useSettingsRead } from "../hooks/useSettingStore";
 import { t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
 import type { Range } from "../search/rank";
 import { Switch } from "./controls";
+import { PANEL_KEYS, ROW_SETTINGS } from "./rowSettings";
 import { findSettings, type SettingsHit } from "./settingsIndex";
 import type { RowSwitch } from "./useSettings";
 import "./SettingsSearch.css";
@@ -12,6 +22,8 @@ export interface SettingsSearchProps {
 	onGoTo: (tab: string, previewId?: string) => void;
 	/** The switch of the row `tab:previewId`, when it is only on or off. */
 	switchOf: (id: string) => RowSwitch | null;
+	/** The only switch Windows keeps, and not a setting: with it the search is drawn again. */
+	autostart: boolean;
 }
 
 /** How many results show before asking for all of them. */
@@ -33,8 +45,34 @@ function Name({ text, lit }: { text: string; lit: Range[] }) {
 	);
 }
 
+/** The switch of a hit. Of a panel it depends on the rest: the Island always keeps one. */
+function HitSwitch({ id, switchOf }: { id: string } & Pick<SettingsSearchProps, "switchOf">) {
+	const on = useSettingsRead(
+		[...(ROW_SETTINGS[id] ?? []), ...PANEL_KEYS, "bloom-notch-glow"],
+		() => switchOf(id)?.on ?? null
+	);
+	if (on === null) return null;
+	return (
+		<span
+			className="settings-search-switch"
+			title={t("settings.plus.find.toggle")}
+			onClick={(e) => e.stopPropagation()}
+		>
+			<span aria-hidden="true">
+				<Switch checked={on} onChange={() => void switchOf(id)?.toggle()} />
+			</span>
+			<span className="visually-hidden">
+				{t(on ? "settings.plus.find.on" : "settings.plus.find.off")}
+			</span>
+		</span>
+	);
+}
+
 /** Search box over every setting (Ctrl+F). */
-export function SettingsSearch({ onGoTo, switchOf }: SettingsSearchProps) {
+export const SettingsSearch = memo(function SettingsSearch({
+	onGoTo,
+	switchOf
+}: SettingsSearchProps) {
 	useTranslation();
 	const id = useId();
 	const input = useRef<HTMLInputElement>(null);
@@ -161,7 +199,6 @@ export function SettingsSearch({ onGoTo, switchOf }: SettingsSearchProps) {
 								<h2 aria-hidden="true">{t(`settings.tabs.${group.tab}`)}</h2>
 								{group.hits.map((hit) => {
 									const at = hits.indexOf(hit);
-									const toggle = switchOf(`${hit.entry.tab}:${hit.entry.previewId}`);
 									return (
 										<div
 											key={hit.entry.previewId ?? ""}
@@ -175,20 +212,10 @@ export function SettingsSearch({ onGoTo, switchOf }: SettingsSearchProps) {
 												<Name text={hit.label} lit={hit.lit} />
 												{hit.desc && <small>{hit.desc}</small>}
 											</span>
-											{toggle && (
-												<span
-													className="settings-search-switch"
-													title={t("settings.plus.find.toggle")}
-													onClick={(e) => e.stopPropagation()}
-												>
-													<span aria-hidden="true">
-														<Switch checked={toggle.on} onChange={() => void toggle.toggle()} />
-													</span>
-													<span className="visually-hidden">
-														{t(toggle.on ? "settings.plus.find.on" : "settings.plus.find.off")}
-													</span>
-												</span>
-											)}
+											<HitSwitch
+												id={`${hit.entry.tab}:${hit.entry.previewId}`}
+												switchOf={switchOf}
+											/>
 										</div>
 									);
 								})}
@@ -210,4 +237,4 @@ export function SettingsSearch({ onGoTo, switchOf }: SettingsSearchProps) {
 			)}
 		</div>
 	);
-}
+});
