@@ -1,25 +1,91 @@
 import {
 	useEffect,
+	useId,
 	useRef,
 	useState,
+	type CSSProperties,
 	type KeyboardEvent,
 	type PointerEvent,
 	type ReactNode,
 	type Ref
 } from "react";
-import { HUD_CARD_WIDTH, wheelSteps, type HudSide } from "../hudSide";
+import { useFlag } from "../hooks/useFlag";
+import {
+	DOTS,
+	LEVEL_SHAPE,
+	heatAt,
+	hudLook,
+	isFloating,
+	levelAt,
+	meterLevel,
+	pillLift,
+	shellSize,
+	type HudEdge,
+	type HudLayoutId,
+	type HudLook,
+	type HudMeter,
+	type LevelShape
+} from "../hudLayout";
+import { wheelSteps, type HudSide } from "../hudSide";
 import { t, useTranslation } from "../i18n";
 import { MixerIcon } from "../icons";
+import { motionReduced } from "../motion";
 import { EdgeSurface } from "./EdgeSurface";
 import { Presence, type Leave } from "./Presence";
 import "./HudCard.css";
 
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** How the bar looks while something pushes against one of its ends: 0 at rest, 1 at the most. */
-const pushed = (force: number) => `scale(${1 - force * 0.05}, ${1 + force * 0.035})`;
+const pushed = (force: number, lying: boolean) => {
+	const [thin, long] = [1 - force * 0.05, 1 + force * 0.035];
+	return lying ? `scale(${long}, ${thin})` : `scale(${thin}, ${long})`;
+};
+
+/** The ring of the dial, open at the bottom, in a box of 100 by 100. */
+const ARC = "M 20.3 79.7 A 42 42 0 1 1 79.7 79.7";
+
+/** The level as a thin ring. Steps and dots are the same ring, seen through a mask. */
+function Dial({ level, meter }: { level: number; meter: HudMeter }) {
+	const mask = useId();
+	const cut =
+		meter === "steps-16"
+			? { strokeDasharray: "4.7 1.65", strokeWidth: 7 }
+			: meter === "dot-matrix"
+				? { strokeDasharray: `0.01 ${100 / (DOTS.dial - 1) - 0.01}`, strokeWidth: 4 }
+				: null;
+	return (
+		<svg className="hud-dial" viewBox="0 0 100 100" aria-hidden="true">
+			{cut && (
+				<mask id={mask} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+					<path
+						d={ARC}
+						pathLength={100}
+						fill="none"
+						stroke="#fff"
+						strokeLinecap={meter === "dot-matrix" ? "round" : "butt"}
+						{...cut}
+					/>
+				</mask>
+			)}
+			<g mask={cut ? `url(#${mask})` : undefined}>
+				<path className="hud-arc" d={ARC} pathLength={100} />
+				<path
+					className="hud-arc is-filled"
+					d={ARC}
+					pathLength={100}
+					style={{
+						strokeDasharray: `${level} 200`,
+						// A round end with no length would still leave its dot.
+						opacity: level > 0 ? 1 : 0
+					}}
+				/>
+			</g>
+		</svg>
+	);
+}
 
 interface LevelProps {
+	shape?: LevelShape;
+	meter?: HudMeter;
 	/** 0 to 100, kept while it is muted. */
 	percent: number;
 	/** Shown as 0. */
@@ -36,8 +102,11 @@ interface LevelProps {
 	children: ReactNode;
 }
 
-/** A thick upright bar to drag, turn the wheel over or move with the arrow keys. */
+/** A level to drag, turn the wheel over or move with the arrow keys: a thick upright bar, or
+ * what its shape says. */
 function Level({
+	shape = "bar",
+	meter = "fluid",
 	percent,
 	muted = false,
 	label,
@@ -49,9 +118,15 @@ function Level({
 	const level = muted ? 0 : percent;
 	const silent = level === 0;
 	const muteLabel = `${t(silent ? "overlay.volume.unmute" : "overlay.volume.mute")}: ${label}`;
+	const lying = shape === "row";
+	const told = meterLevel(meter, shape, level);
+	// The icon is under the level as it goes up, unless the level is cut into pieces.
+	const iconInside = shape === "bar" && (meter === "fluid" || meter === "thermal");
 	const bar = useRef<HTMLDivElement>(null);
+	const track = useRef<HTMLDivElement>(null);
 	const press = useRef<{
 		box: DOMRect;
+		x: number;
 		y: number;
 		from: number;
 		onIcon: boolean;
@@ -59,12 +134,19 @@ function Level({
 	} | null>(null);
 	const wheelRest = useRef(0);
 
+	/** The end that stays in its place when the other one is pushed. */
+	const anchor = (top: boolean) => {
+		if (shape === "dial") return "50% 50%";
+		if (lying) return top ? "0 50%" : "100% 50%";
+		return top ? "50% 100%" : "50% 0";
+	};
+
 	/** The bar breathes once, away from the end that was reached. */
 	const breathe = (top: boolean) => {
-		if (reducedMotion() || !bar.current) return;
-		bar.current.style.transformOrigin = top ? "50% 100%" : "50% 0";
+		if (motionReduced() || !bar.current) return;
+		bar.current.style.transformOrigin = anchor(top);
 		bar.current.animate(
-			{ transform: ["none", pushed(0.7), "none"] },
+			{ transform: ["none", shape === "dial" ? "scale(1.03)" : pushed(0.7, lying), "none"] },
 			{ duration: 340, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }
 		);
 	};
@@ -84,16 +166,16 @@ function Level({
 	};
 
 	const follow = (e: PointerEvent) => {
-		const { box, from } = press.current!;
-		const wanted = ((box.bottom - e.clientY) / box.height) * 100;
+		const { box, from, moved } = press.current!;
+		const wanted = levelAt(shape, box, e.clientX, e.clientY, moved ? level : undefined);
 		// What reads 0% is 0, so its icon knows there is a level to bring back.
 		const next = wanted < 0.5 ? 0 : Math.min(100, wanted);
 		if (next !== level) onPercent(next, from);
-		if (reducedMotion() || !bar.current) return;
+		if (motionReduced() || !bar.current) return;
 		// Past an end, the bar follows the pointer a little, like a rubber band.
 		const past = Math.abs(wanted - next);
-		bar.current.style.transformOrigin = wanted > 50 ? "50% 100%" : "50% 0";
-		bar.current.style.transform = past ? pushed(1 - Math.exp(-past / 60)) : "";
+		bar.current.style.transformOrigin = anchor(wanted > 50);
+		bar.current.style.transform = past ? pushed(1 - Math.exp(-past / 60), lying) : "";
 	};
 
 	const onKeyDown = (e: KeyboardEvent) => {
@@ -114,7 +196,9 @@ function Level({
 
 	return (
 		<div
-			className="hud-level"
+			className={`hud-level is-${shape}`}
+			data-meter={meter}
+			style={{ "--hud-heat": heatAt(level) } as CSSProperties}
 			onWheel={(e) => {
 				const [steps, rest] = wheelSteps(wheelRest.current, e.deltaY);
 				wheelRest.current = rest;
@@ -125,7 +209,8 @@ function Level({
 				if (e.button !== 0 || !bar.current?.contains(target)) return;
 				const onIcon = target.closest(".hud-toggle") !== null;
 				press.current = {
-					box: bar.current.getBoundingClientRect(),
+					box: track.current!.getBoundingClientRect(),
+					x: e.clientX,
 					y: e.clientY,
 					from: percent,
 					onIcon,
@@ -136,7 +221,8 @@ function Level({
 			}}
 			onPointerMove={(e) => {
 				const held = press.current;
-				if (!held || (!held.moved && Math.abs(e.clientY - held.y) < 3)) return;
+				if (!held) return;
+				if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 3) return;
 				held.moved = true;
 				bar.current!.dataset.held = "";
 				follow(e);
@@ -160,29 +246,44 @@ function Level({
 		>
 			<div ref={bar} className="hud-bar">
 				<div
+					ref={track}
 					className="hud-track"
 					role="slider"
 					tabIndex={0}
 					aria-label={label}
-					aria-orientation="vertical"
+					aria-orientation={lying ? "horizontal" : "vertical"}
 					aria-valuemin={0}
 					aria-valuemax={100}
 					aria-valuenow={Math.round(level)}
 					aria-valuetext={`${Math.round(level)}%`}
 					onKeyDown={onKeyDown}
 				>
-					<div className="hud-face">{icon}</div>
-					{/* The same face in the opposite colour, cut where the level is. */}
-					<div
-						className="hud-face is-filled"
-						aria-hidden="true"
-						style={{ transform: `translateY(${100 - level}%)` }}
-					>
-						<div className="hud-face" style={{ transform: `translateY(${level - 100}%)` }}>
-							{icon}
-						</div>
-					</div>
+					{shape === "dial" ? (
+						<Dial level={told} meter={meter} />
+					) : (
+						<>
+							<div className="hud-face">{iconInside && icon}</div>
+							{/* The same face in the opposite colour, cut where the level is. */}
+							<div
+								className="hud-face is-filled"
+								aria-hidden="true"
+								style={{
+									transform: lying ? `translateX(${told - 100}%)` : `translateY(${100 - told}%)`
+								}}
+							>
+								<div
+									className="hud-face"
+									style={{
+										transform: lying ? `translateX(${100 - told}%)` : `translateY(${told - 100}%)`
+									}}
+								>
+									{iconInside && icon}
+								</div>
+							</div>
+						</>
+					)}
 				</div>
+				{!iconInside && <span className="hud-sign">{icon}</span>}
 				{onToggleMute && (
 					<button
 						type="button"
@@ -239,6 +340,14 @@ export function BrightnessGlyph({ percent }: { percent: number }) {
 interface HudCardProps {
 	/** The screen edge the card comes out of. */
 	side: HudSide;
+	/** Its shape: `bloom-hud-layout`. */
+	layout?: HudLayoutId;
+	/** How it tells the level: `bloom-hud-meter`. */
+	meter?: HudMeter;
+	/** Where the horizontal capsule goes: `bloom-hud-edge`. */
+	capsuleEdge?: HudEdge;
+	/** The zoom it is drawn with, for the sharpness of its rim. */
+	scale?: number;
 	/** How far its slot is from the middle of the screen (`hudSlotOffsets`). */
 	offset?: number;
 	/** The pointer is using the card: `true` while it is pressed. */
@@ -248,14 +357,27 @@ interface HudCardProps {
 	children: ReactNode;
 }
 
-/** The card itself: it slides out of the screen's edge and back into it. */
-function HudCard({ side, offset = 0, onHold, leave, children }: HudCardProps) {
+/** The card itself: it slides out of the screen's edge and back into it, or floats near it. */
+function HudCard({
+	side,
+	look,
+	capsuleEdge = "bottom",
+	scale = 1,
+	offset = 0,
+	onHold,
+	leave,
+	children
+}: Omit<HudCardProps, "layout" | "meter"> & { look: HudLook }) {
 	const pressed = useRef(false);
+	const shine = useFlag("bloom-edge-shine-enabled", true);
+	const pill = look === "horizontal-pill";
 	return (
 		<div
 			{...leave}
 			className={`hud-card hud-card--${side}`}
-			style={{ marginTop: offset }}
+			data-look={look}
+			data-edge={pill ? capsuleEdge : undefined}
+			style={pill ? { [capsuleEdge]: 24 + pillLift(offset) } : { marginTop: offset }}
 			onPointerDown={() => {
 				if (!onHold) return;
 				pressed.current = true;
@@ -276,7 +398,15 @@ function HudCard({ side, offset = 0, onHold, leave, children }: HudCardProps) {
 			}}
 			onWheel={() => onHold?.(false)}
 		>
-			<EdgeSurface edge={side} />
+			{look !== "hairline" && (
+				<EdgeSurface
+					edge={isFloating(look) ? "bottom" : side}
+					closedBottom={isFloating(look)}
+					reflective={shine}
+					followPointer
+					resolutionScale={scale}
+				/>
+			)}
 			{children}
 		</div>
 	);
@@ -288,12 +418,15 @@ interface HudProps extends Omit<HudCardProps, "children"> {
 	onPercent: (percent: number, grabbed?: number) => void;
 }
 
-export function BrightnessHud({ percent, onPercent, ...card }: HudProps) {
+export function BrightnessHud({ percent, onPercent, layout, meter, ...card }: HudProps) {
 	useTranslation();
+	const look = hudLook(layout ?? "side-reflective");
 	return (
-		<HudCard {...card}>
-			<div className="hud-shell">
+		<HudCard {...card} look={look}>
+			<div className="hud-shell" style={shellSize(look)}>
 				<Level
+					shape={LEVEL_SHAPE[look]}
+					meter={meter}
 					percent={percent}
 					label={t("notch.commandCenter.brightness")}
 					icon={<BrightnessGlyph percent={percent} />}
@@ -366,20 +499,25 @@ export function VolumeHud({
 	onAppPercent,
 	onAppMute,
 	shellRef,
+	layout = "side-reflective",
+	meter,
 	...card
 }: VolumeHudProps) {
 	useTranslation();
 	const level = muted ? 0 : Math.round(percent);
 	const changed = useJustChanged(level);
 	const columns = Math.min(Math.max(apps.length, apps.length ? 1 : 3), MAX_COLUMNS);
+	const look = hudLook(layout, mixerOpen);
 	return (
-		<HudCard {...card}>
+		<HudCard {...card} look={look}>
 			<div
 				ref={shellRef}
 				className="hud-shell"
-				style={{ width: HUD_CARD_WIDTH + (mixerOpen ? panelWidth(columns) : 0) }}
+				style={shellSize(look, mixerOpen ? panelWidth(columns) : 0)}
 			>
 				<Level
+					shape={LEVEL_SHAPE[look]}
+					meter={meter}
 					percent={percent}
 					muted={muted}
 					label={t("notch.music.volume")}
@@ -417,6 +555,7 @@ export function VolumeHud({
 							{apps.map((app) => (
 								<Level
 									key={app.id}
+									meter={meter}
 									percent={app.percent}
 									muted={app.muted}
 									label={app.name}
