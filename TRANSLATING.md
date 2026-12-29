@@ -49,6 +49,10 @@ This route is useful for larger batches if you are comfortable editing JSON. **C
 | European Portuguese | [`pt-PT.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/pt-PT.json) |
 | Italian | [`it.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/it.json) |
 | Russian | [`ru.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/ru.json) |
+| German | [`de.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/de.json) |
+| Polish | [`pl.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/pl.json) |
+| Japanese | [`ja.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/ja.json) |
+| Simplified Chinese | [`zh-CN.json`](https://github.com/Albeiro999/bloom-es/blob/plus/src/i18n/locales/zh-CN.json) |
 
 If your language is missing, open a translation issue first. A maintainer can create and register its file so you only need to translate text.
 
@@ -85,11 +89,12 @@ Every other message will still appear in English. Do not copy all the English te
 - One word for each thing. In English: *app* (not program), *pointer* (not cursor), *album art* (not artwork or cover), *Control Center*, *Search*, *focus mode*, *delete* for what is gone for good and *remove* for what is only taken out. In Spanish: *programa* (no app), *puntero* (no cursor), *carátula* (no portada), *Mayús* (no Shift), *Centro de control*, *Buscador*, *borrar* y *quitar*. The app speaks neutral Spanish with *tú*.
 - English is US English in sentence case: only names, such as File Explorer or Task View, take capitals.
 - Say what will happen: "Closes Bloom and brings back the Windows taskbar", not "Exit application completely".
+- Some examples have to work when typed: `notch.search.suggestions.*`, `notch.search.example*` and `notch.reminders.example`. The reminders read days and hours in English, Spanish, Portuguese, French, Italian and Russian; in the other languages, an hour such as `18:00`. `tests/i18nLanguages.test.ts` checks them.
 - Do not insert HTML. Messages are displayed as text. Preserve meaningful newlines.
 - Do not submit blank values to hide text. Remove an unfinished entry so English is used.
 - App names, song titles, filenames, network names, and device names come from Windows or the user. Those are not catalog translations. Technical details returned by Windows can also remain in their original language.
 
-Plural messages use i18next's standard suffixes. English usually has `_one` and `_other`; Russian also needs `_few` and `_many`. For example, English has `countOpenWindows_one: "{{count}} open window"` and `countOpenWindows_other: "{{count}} open windows"`. Use the forms your language needs and preserve `{{count}}` in every form. You can ask a maintainer for help with plurals. Partial translations are allowed: a missing form uses English grammar when falling back to English.
+Plural messages use i18next's standard suffixes. English usually has `_one` and `_other`; Russian and Polish also need `_few` and `_many`. Japanese and Chinese only use `_other`: their `_one` is never shown and repeats it, so that the language counts as whole. For example, English has `countOpenWindows_one: "{{count}} open window"` and `countOpenWindows_other: "{{count}} open windows"`. Use the forms your language needs and preserve `{{count}}` in every form. You can ask a maintainer for help with plurals. Partial translations are allowed: a missing form uses English grammar when falling back to English.
 
 ## Try it in Bloom
 
@@ -124,7 +129,7 @@ For new UI, add a complete English message and use `t("semantic.messageKey", { n
 
 Do not require contributors to update every language for a new feature. When English meaning changes, use a new semantic key, or leave the key and let `--outdated` point at the translations to review.
 
-To add another language, create a partial JSON catalog, register it in `LOCALES` and `CATALOGS` in `src/i18n/runtime.ts`, and add its bundled catalog to `src-tauri/src/i18n.rs` for the native tray. Use canonical locale codes and native display names. Regional variants are distinct; an unsupported Portuguese region does not silently select Brazilian or European Portuguese. Add the relevant fallback/locale tests. The currently registered languages use left-to-right layout; right-to-left languages require a separate layout pass before being offered in the picker.
+To add another language, create a partial JSON catalog, register it in `LOCALES` and `CATALOGS` in `src/i18n/runtime.ts`, and add its bundled catalog to `src-tauri/src/i18n.rs` for the native tray. Use canonical locale codes and native display names. Regional variants are distinct; an unsupported Portuguese region does not silently select Brazilian or European Portuguese. `zh`, `zh-Hans` and `zh-SG` select Simplified Chinese; Traditional Chinese does not. Add the relevant fallback/locale tests. The currently registered languages use left-to-right layout; right-to-left languages require a separate layout pass before being offered in the picker.
 
 Before release run the normal frontend/Rust gates and test a deliberately partial catalog on Windows. Include startup, live switching, external edits/removal of `bloom-language`, import/reset, saved-language restart, native tray, long strings, and larger UI scale. These cases matter beyond checking the JSON files.
 
