@@ -4,6 +4,7 @@ import {
 	Calendar,
 	CloudSun,
 	Coins,
+	Languages,
 	LocateFixed,
 	MicVocal,
 	RefreshCw,
@@ -24,8 +25,13 @@ const LEAVES = [
 	{ id: "updates", icon: RefreshCw, to: ["general", "update-indicator"] },
 	{ id: "search", icon: Search, to: ["tools", "search-engine"] },
 	{ id: "currency", icon: Coins, to: ["tools", "search-enabled"] },
-	{ id: "calendarIcs", icon: Calendar, to: ["notch", "calendar"] }
+	{ id: "calendarIcs", icon: Calendar, to: ["notch", "calendar"] },
+	{ id: "translate", icon: Languages, to: ["tools", "search-translate"] }
 ] as const;
+
+/** Where its texts are. */
+const textsOf = (id: string) =>
+	id === "translate" ? "platform6b.privacy.translate" : `settings.privacy.${id}`;
 
 const CREDITS = [
 	["Open-Meteo", "openMeteo", "https://open-meteo.com/"],
@@ -74,9 +80,9 @@ export function PrivacyLicenses({
 			<p className="privacy-text">{t("settings.privacy.promise")}</p>
 			<div className="setting-group">
 				{LEAVES.map(({ id, icon, to: [tab, row] }) => {
-					const label = t(`settings.privacy.${id}.title`);
+					const label = t(`${textsOf(id)}.title`);
 					return (
-						<SettingRow key={id} icon={icon} label={label} desc={t(`settings.privacy.${id}.text`)}>
+						<SettingRow key={id} icon={icon} label={label} desc={t(`${textsOf(id)}.text`)}>
 							<button
 								type="button"
 								className="settings-button"

@@ -30,6 +30,15 @@ const own = (
 	desc = `settings5b.rows.${previewId}.desc`
 ): SettingsEntry => ({ tab, previewId, label, desc, words: `settings5b.words.${previewId}` });
 
+/** The same, with everything in `platform6b`. */
+const open = (tab: SettingsTab, previewId: string): SettingsEntry => ({
+	tab,
+	previewId,
+	label: `platform6b.rows.${previewId}.title`,
+	desc: `platform6b.rows.${previewId}.desc`,
+	words: `platform6b.words.${previewId}`
+});
+
 /** Every tab and every row. tests/settingsIndex.test.ts compares it with the tabs. */
 // oxfmt-ignore
 export const SETTINGS_INDEX: readonly SettingsEntry[] = [
@@ -141,6 +150,11 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	own("notch", "visualizer-style"),
 	own("notch", "closed-media"),
 	own("notch", "swipe-media"),
+	open("notch", "live-obs"),
+	open("notch", "live-steam"),
+	open("notch", "live-qbit"),
+	open("notch", "agent-interactive"),
+	open("notch", "desktop-widgets"),
 
 	row("dock", "bloom-dock", "settings.dock.enabled", "settings.dock.enabledDesc"),
 	row("dock", "behavior", "settings.dock.behavior"),
@@ -218,6 +232,13 @@ export const SETTINGS_INDEX: readonly SettingsEntry[] = [
 	own("tools", "search-win-key"),
 	own("tools", "search-bookmarks"),
 	own("tools", "hidden-outputs"),
+	open("tools", "search-everything"),
+	open("tools", "search-translate"),
+	open("tools", "search-translate-url"),
+	open("tools", "search-translate-key"),
+	open("tools", "scripts"),
+	open("tools", "open-api"),
+	open("tools", "community-hub"),
 
 	row("about", "about-check", "settings.plus.about.check", "settings.plus.about.checkDesc"),
 	row("about", "about-download", "settings.plus.about.releases", "settings.plus.about.releasesDesc"),
