@@ -432,6 +432,10 @@ const desktops = () => ({
 	active_index: activeDesktop
 });
 
+/** The scripts of the search, while the page is open. */
+const SCRIPTS = `C:\\Users\\${text.user}\\AppData\\Roaming\\com.sehaz.bloom\\scripts`;
+let scripts: Record<string, unknown>[] = [];
+
 /** Every command brings its own arguments, checked by the program itself. */
 type Args = any;
 
@@ -807,6 +811,41 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 		minimizeWindow(hwnd);
 		return { image_url: "", x: 0, y: 0, width: 0, height: 0 };
 	},
+
+	// What is going on, Everything, the local API and the scripts: nothing runs on a page.
+	get_live_activities: () => [],
+	respond_live_activity_action: () => null,
+	is_everything_available: () => true,
+	search_everything: ({ query, limit }) =>
+		DOCUMENTS.filter((name) => plain(name).includes(plain(query)))
+			.map((name, i) => file(name, i))
+			.map(({ name, path, is_dir }) => ({ name, path, is_dir }))
+			.slice(0, limit ?? 20),
+	get_open_api_info: () => ({
+		enabled: localStorage.getItem("bloom-open-api-enabled") === "true",
+		port: 47820,
+		token_path: `C:\\Users\\${text.user}\\AppData\\Roaming\\com.sehaz.bloom\\api.json`
+	}),
+	rotate_open_api_token: () => "0".repeat(32),
+	list_script_commands: () => scripts,
+	run_script_command: ({ id }) => {
+		const known = scripts.some((script) => script.id === id);
+		return { ok: known, stdout: "", stderr: "", exit_code: known ? 0 : 1 };
+	},
+	install_script_command: ({ filename }) => {
+		const [, title, kind] = /^(.+)\.(ps1|py|js|bat)$/.exec(filename) ?? [];
+		if (!kind) throw new Error(`not a script: ${filename}`);
+		const added = { id: filename, title, keywords: [], mode: "silent", filename, kind };
+		scripts = [...scripts.filter((script) => script.id !== filename), added];
+		return `${SCRIPTS}\\${filename}`;
+	},
+	open_scripts_folder: () => openProgram(EXPLORER),
+
+	// The widgets on the desktop have a window of their own, which the page does not show.
+	open_desktop_widgets: () => null,
+	close_desktop_widgets: () => null,
+	sync_desktop_widgets: () => null,
+	is_tablet_mode: () => false,
 
 	"plugin:opener|open_url": ({ url }) => page.open(url),
 	"plugin:clipboard-manager|write_text": ({ text }) => {
