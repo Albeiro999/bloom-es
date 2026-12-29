@@ -1,14 +1,81 @@
 import { AnimatePresence, m } from "framer-motion";
+import { Volume2, VolumeX } from "lucide-react";
 import { memo, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 import type { BloomLook } from "../bloomIcons/match";
 import type { AppInfo } from "../dockApps";
 import { formatBadge } from "../dockBadges";
 import { shiftInside } from "../dockGeometry";
 import type { BloomIconTone } from "../dockIconStyle";
+import { sessionsOf } from "../dockWheel";
 import { reducedMotion } from "../hooks/useFlip";
 import { t, tCount, useTranslation } from "../i18n";
 import { BloomBadge } from "./BloomBadge";
-import { DockPreview, type PreviewWindow } from "./DockPreview";
+import { DockPreview, type PreviewWindow, type SnapPreset } from "./DockPreview";
+
+/** `bloom-dock-scale`: what the Dock's size is, on top of the one of all Bloom. */
+export function parseDockScale(raw: unknown): number {
+	const scale = parseFloat(String(raw));
+	return Number.isFinite(scale) ? Math.min(2, Math.max(0.5, scale)) : 1;
+}
+
+/** How far a pinned icon goes up to leave the Dock, in px, and how much less keeps it up. */
+const LIFT_PX = 70;
+const LIFT_SLACK_PX = 12;
+
+/** Whether an icon dragged this far from its place would be unpinned. */
+export function liftsOff(lifted: boolean, offset: { x: number; y: number }): boolean {
+	const rise = -offset.y + (lifted ? LIFT_SLACK_PX : 0);
+	return rise > LIFT_PX && rise > Math.abs(offset.x);
+}
+
+/** The pins with one of `before` back where it was: after the nearest one that is still there. */
+export function restorePin<T>(pins: T[], before: T[], pin: T, keyOf: (pin: T) => string): T[] {
+	const keys = pins.map(keyOf);
+	if (keys.includes(keyOf(pin))) return pins;
+	let at = 0;
+	for (let i = before.indexOf(pin) - 1; i >= 0 && !at; i--) at = keys.indexOf(keyOf(before[i])) + 1;
+	return [...pins.slice(0, at), pin, ...pins.slice(at)];
+}
+
+/** What get_audio_meters tells of a process. */
+export interface AudioMeter {
+	pid: number;
+	/** Full path of its program, or empty. */
+	exe: string;
+	peak: number;
+	muted: boolean;
+}
+
+export interface AppSound {
+	muted: boolean;
+	pids: number[];
+}
+
+/** A pause in a song or between two words is not silence. */
+const QUIET_MS = 2000;
+
+/** Notes in `heard` when each process last made a sound, and forgets the ones that ended. */
+export function hear(heard: Map<number, number>, meters: AudioMeter[], now: number) {
+	for (const pid of heard.keys()) if (!meters.some((m) => m.pid === pid)) heard.delete(pid);
+	for (const { pid, peak } of meters) if (peak > 0.01) heard.set(pid, now);
+}
+
+/** The sound of a program that is playing or muted; null if there is nothing to say. */
+export function soundOf(
+	app: Pick<AppInfo, "path" | "icon_path" | "executable">,
+	meters: AudioMeter[],
+	heard: ReadonlyMap<number, number>,
+	now: number
+): AppSound | null {
+	const own = sessionsOf(
+		app,
+		meters.map((meter) => ({ ...meter, process_path: meter.exe || null }))
+	);
+	if (!own.length) return null;
+	const muted = own.every((meter) => meter.muted);
+	const plays = own.some(({ pid }) => now - (heard.get(pid) ?? -Infinity) < QUIET_MS);
+	return muted || plays ? { muted, pids: own.map(({ pid }) => pid) } : null;
+}
 
 // Stable, or Framer Motion would start them again on every draw.
 const ENTER = { opacity: 0, scale: 0 };
@@ -101,6 +168,9 @@ export interface DockItemActions {
 	closeWindow: (hwnd: number) => void;
 	/** Shows a window at real size, or stops with null. */
 	peekWindow: (hwnd: number | null) => void;
+	snapWindow: (hwnd: number, preset: SnapPreset) => void;
+	/** Mutes the program, or lets it sound again. */
+	toggleSound: (app: AppInfo) => void;
 }
 
 interface DockAppItemProps {
@@ -124,6 +194,8 @@ interface DockAppItemProps {
 	/** Whether it says that it is running. */
 	dots: boolean;
 	badge: number;
+	/** Whether it is playing, or was muted; nothing if it is quiet. */
+	sound?: "playing" | "muted";
 	/** What a screen reader says of it. */
 	label: string;
 	/** The one of the bar that Tab reaches. */
@@ -156,6 +228,7 @@ export const DockAppItem = memo(function DockAppItem({
 	preview,
 	dots,
 	badge,
+	sound,
 	label,
 	tabbable,
 	note,
@@ -210,6 +283,7 @@ export const DockAppItem = memo(function DockAppItem({
 						onPick={actions.pickWindow}
 						onClose={actions.closeWindow}
 						onPeek={actions.peekWindow}
+						onSnap={actions.snapWindow}
 					/>
 				)}
 			</AnimatePresence>
@@ -231,6 +305,27 @@ export const DockAppItem = memo(function DockAppItem({
 						</m.span>
 					)}
 				</AnimatePresence>
+				{sound && (
+					<button
+						type="button"
+						className={`dock-sound${sound === "muted" ? " is-muted" : ""}`}
+						// The bar has one stop per icon: with the keyboard, it is in its menu.
+						tabIndex={-1}
+						aria-label={
+							sound === "muted"
+								? t("wire3c.dock.unmuteApp", { name: app.name })
+								: t("wire3c.dock.muteApp", { name: app.name })
+						}
+						// Neither the start of a drag nor a click on the program.
+						onPointerDown={(e) => e.stopPropagation()}
+						onClick={(e) => {
+							e.stopPropagation();
+							actions.toggleSound(app);
+						}}
+					>
+						{sound === "muted" ? <VolumeX /> : <Volume2 />}
+					</button>
+				)}
 			</div>
 			{dots && <WindowDots count={app.all_hwnds?.length ?? 1} background={app.is_background} />}
 		</m.div>

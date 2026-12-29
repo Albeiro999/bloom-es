@@ -1,5 +1,5 @@
 import { AnimatePresence, m, useIsPresent } from "framer-motion";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { layoutRect, menuInputRect } from "../dockGeometry";
 import { keptRow } from "../dockKeyboard";
@@ -18,6 +18,8 @@ export interface DockMenuItem {
 	title?: string;
 	/** Asked in its place on the first click; the second one runs it. */
 	confirm?: string;
+	/** Whether it is on, for a row that turns something on, or one of several choices. */
+	checked?: boolean;
 	run?: () => void;
 	/** The rows of its submenu, in groups. */
 	items?: DockMenuItem[][];
@@ -190,7 +192,14 @@ export function DockMenu({
 						<div
 							key={item.id}
 							id={idOf(place)}
-							role="menuitem"
+							role={
+								item.checked === undefined
+									? "menuitem"
+									: place.sub === null
+										? "menuitemcheckbox"
+										: "menuitemradio"
+							}
+							aria-checked={item.checked}
 							aria-haspopup={item.items ? "menu" : undefined}
 							aria-expanded={item.items ? active && hasFlyout : undefined}
 							className={`menu-item${item.danger ? " is-danger" : ""}${active ? " is-active" : ""}`}
@@ -208,6 +217,7 @@ export function DockMenu({
 								<span>{item.label}</span>
 							)}
 							{item.hint && <kbd>{item.hint}</kbd>}
+							{item.checked && <Check size={14} className="menu-more" />}
 							{item.items && <ChevronRight size={14} className="menu-more" />}
 						</div>
 					);

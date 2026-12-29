@@ -1,8 +1,67 @@
-import { useLayoutEffect, useRef, type DependencyList, type RefObject } from "react";
+import {
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useSyncExternalStore,
+	type DependencyList,
+	type RefObject
+} from "react";
+import { RECIPE_KEY, readRecipe } from "../lookEngine";
+import { MOTION_KEY, motionReduced, springsOf } from "../motion";
+import { subscribeSetting } from "./settingsBus";
 
 export const GLIDE = { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 
-export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = motionReduced;
+
+const watchMotion = (changed: () => void) => {
+	const stops = [RECIPE_KEY, MOTION_KEY].map((key) => subscribeSetting(key, changed));
+	return () => stops.forEach((stop) => stop());
+};
+const motionNow = () => readRecipe().motion;
+
+/** The springs of the chosen motion, for what says its own `transition`. */
+export function useSprings() {
+	const profile = useSyncExternalStore(watchMotion, motionNow);
+	return useMemo(() => springsOf(profile), [profile]);
+}
+
+/** Travel, in px, that makes two fingers on a touchpad or a tilted wheel a swipe. */
+export const SWIPE_PX = 60;
+/** Without events for this long, the hand and its inertia are done. */
+const SWIPE_REST_MS = 160;
+/** So slow, what is left of the inertia no longer adds up to another swipe. */
+const SWIPE_DECAYED_PX = 3;
+
+/**
+ * Turns the deltas of a wheel into one step per gesture: -1 or 1 once they add up to
+ * `threshold`, and then nothing until they fade out. A Precision Touchpad keeps sending
+ * them for a second after the fingers leave.
+ */
+export function createSwipe(threshold = SWIPE_PX) {
+	let travel = 0;
+	let last = -Infinity;
+	let locked = false;
+	return (delta: number, now = performance.now()): -1 | 0 | 1 => {
+		if (now - last > SWIPE_REST_MS) {
+			travel = 0;
+			locked = false;
+		}
+		last = now;
+		if (locked) {
+			locked = Math.abs(delta) > SWIPE_DECAYED_PX;
+			return 0;
+		}
+		// Going back starts again.
+		if (delta * travel < 0) travel = 0;
+		travel += delta;
+		if (Math.abs(travel) < threshold) return 0;
+		const step = travel > 0 ? 1 : -1;
+		travel = 0;
+		locked = true;
+		return step;
+	};
+}
 
 /** Where it rests in the window, whatever its transforms say meanwhile. */
 export function restingPlace(element: HTMLElement): [x: number, y: number] {

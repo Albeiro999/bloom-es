@@ -6,6 +6,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ChevronLeft, LoaderCircle, Lock, MapPin, RefreshCw, WifiOff } from "lucide-react";
 import { ConfirmButton } from "./ConfirmButton";
 import { Skeleton } from "./Skeleton";
+import type { WifiSecurity } from "../qr";
 import "./QuickPanel.css";
 
 interface WifiNetwork {
@@ -84,11 +85,13 @@ interface WifiPanelProps {
 	enabled: boolean;
 	onToggle: () => void;
 	onBack: () => void;
+	/** To share a network as a QR code. */
+	onShowQr: (network: { ssid: string; security: WifiSecurity }) => void;
 	/** Keeps the notch open while a password is being typed. */
 	onPinChange: (pinned: boolean) => void;
 }
 
-export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelProps) {
+export function WifiPanel({ enabled, onToggle, onBack, onShowQr, onPinChange }: WifiPanelProps) {
 	useTranslation();
 	const [list, setList] = useState<WifiNetworkList | null>(null);
 	const [scanning, setScanning] = useState(false);
@@ -282,6 +285,16 @@ export function WifiPanel({ enabled, onToggle, onBack, onPinChange }: WifiPanelP
 							onClick={() => void connect(n, needsPassword)}
 						>
 							{isBusy ? <LoaderCircle className="qp-spin" /> : t("ui.bluetoothPanel.connect")}
+						</button>
+					)}
+					{(n.connected || n.saved) && (n.security === "open" || PERSONAL.has(n.security)) && (
+						<button
+							className="qp-btn"
+							onClick={() =>
+								onShowQr({ ssid: n.ssid, security: n.security === "open" ? "nopass" : "WPA" })
+							}
+						>
+							QR
 						</button>
 					)}
 					{n.saved && (

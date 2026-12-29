@@ -401,6 +401,12 @@ const keyboard = () => ({
 let dockRect: RegionRect = { x: 0, y: 0, width: 0, height: 0 };
 let dockHovered = false;
 
+/** The windows told to stay on top, only to answer the next toggle. */
+const onTop = new Set<number>();
+
+/** A made-up path for what Bloom would have saved. */
+const saved = (name: string) => `C:\\Users\\${text.user}\\${text.documents}\\${name}`;
+
 /** Every command brings its own arguments, checked by the program itself. */
 type Args = any;
 
@@ -656,6 +662,95 @@ const COMMANDS: Record<string, (args: Args, from: Label) => unknown> = {
 	dock_pins_for_dropped: () => [],
 	shelf_prune: ({ paths }) => paths,
 	shelf_thumbnail: () => ({ thumb: null, text: null, folder: false }),
+
+	// A simple laptop: its own screen, one microphone, no external monitor.
+	get_brightness_capabilities: () => ({ has_internal: true, monitors: [] }),
+	set_monitor_brightness: () => null,
+	set_monitor_contrast: () => null,
+	set_monitor_input: () => null,
+	get_audio_meters: () => [],
+	set_app_muted: () => null,
+	list_audio_inputs: () => [
+		{ id: "mic", name: "Microphone", is_default: true, volume: 0.8, muted: quick.mic_muted }
+	],
+	set_mic_volume: () => null,
+	set_app_audio_output: () => false,
+
+	// Windows and processes: nothing to see on the page.
+	snap_window: () => null,
+	toggle_always_on_top: ({ hwnd }) => {
+		if (onTop.delete(hwnd)) return false;
+		onTop.add(hwnd);
+		return true;
+	},
+	set_window_opacity: () => null,
+	get_top_processes: ({ limit }) =>
+		(
+			[
+				[CHROME, "chrome.exe", 7.4, 912],
+				[CODE, "Code.exe", 3.1, 640],
+				[SPOTIFY, "Spotify.exe", 1.8, 285],
+				[WHATSAPP, "WhatsApp.exe", 0.6, 198],
+				[EXPLORER, "explorer.exe", 0.4, 156]
+			] as const
+		)
+			.map(([{ name }, exe, cpu_percent, memory_mb], i) => ({
+				pid: 4100 + i * 312,
+				name,
+				exe,
+				cpu_percent,
+				memory_mb,
+				critical: exe === "explorer.exe"
+			}))
+			.slice(0, limit ?? 5),
+	kill_process_tree: () => null,
+
+	// The Shelf, the captures and the voice notes: nothing is really written.
+	shelf_zip_files: ({ paths }) => `${paths[0]}.zip`,
+	shelf_convert_image: ({ path, format }) => `${path.replace(/\.[^.\\]*$/, "")}-copy.${format}`,
+	shelf_file_hash: () => "a45cf0".padEnd(64, "0"),
+	shelf_file_base64: () => "",
+	share_shelf_files: () => null,
+	quick_look_file: ({ path }) => ({
+		kind: "unsupported",
+		name: path.split("\\").pop(),
+		size_bytes: 24576
+	}),
+	open_pinned_capture: () => "pin-1",
+	save_annotated_capture: () => saved("capture.png"),
+	save_voice_memo: ({ ext }) => saved(`memo.${ext}`),
+	capture_pixel_grid: ({ radius }) => {
+		const size = Math.min(radius ?? 7, 32) * 2 + 1;
+		return {
+			hex: "#a45cf0",
+			r: 164,
+			g: 92,
+			b: 240,
+			size,
+			pixels: Array.from({ length: size * size }, () => [164, 92, 240, 255]).flat()
+		};
+	},
+
+	// Calendar, notifications, clipboard and looks: empty or unavailable here.
+	get_browser_bookmarks: () => [],
+	set_ics_calendar_urls: () => null,
+	get_ics_calendar_urls: () => [],
+	get_calendar_events: () => [],
+	refresh_calendar_ics: () => 0,
+	set_app_notifications_enabled: () => false,
+	save_clipboard_rich_history: () => null,
+	load_clipboard_rich_history: () => [],
+	get_wallpaper_palette: () => ({
+		dominant: "#a45cf0",
+		surface: "#1d1230",
+		accent: "#a45cf0",
+		colors: ["#a45cf0", "#7d6bff", "#d17bf0"]
+	}),
+	apply_window_backdrop: () => false,
+	preview_icon_pack: () => [],
+	apply_icon_pack: () => 0,
+	restore_icon_pack_backup: () => 0,
+
 	"plugin:opener|open_url": ({ url }) => page.open(url),
 	"plugin:clipboard-manager|write_text": ({ text }) => {
 		void navigator.clipboard?.writeText(text).catch(() => {});

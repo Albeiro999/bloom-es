@@ -74,7 +74,7 @@ describe("what can be done with a result", () => {
 		expect(kinds(store)).toEqual(["program"]);
 	});
 	test("a window, a file and what has none", () => {
-		expect(kinds(rows("github")[0])).toEqual(["window", "closeWindow"]);
+		expect(kinds(rows("github")[0])).toEqual(["window", "closeWindow", ...Array(4).fill("snap")]);
 		const found = rows("plan", { files: [file] }).find(({ id }) => id.startsWith("file:"))!;
 		expect(kinds(found)).toEqual(["file", "reveal", "copy", "copy"]);
 		expect(found.secondary?.kind).toBe("reveal");

@@ -14,6 +14,7 @@ import {
 	Globe,
 	PanelTop,
 	PencilLine,
+	QrCode,
 	RefreshCw,
 	Search,
 	Shield,
@@ -36,6 +37,7 @@ import {
 import { parseHistory, type ClipEntry } from "../clipboardHistory";
 import type { AppInfo, TrayApp } from "../dockApps";
 import { parseIconStyle, parseIconTone } from "../dockIconStyle";
+import { useFlag } from "../hooks/useFlag";
 import { t, useTranslation } from "../i18n";
 import { startScreenshot } from "../screenshot";
 import { AnswerCard } from "../search/AnswerCard";
@@ -65,12 +67,16 @@ import { remember, type Range, type SearchHistory } from "../search/rank";
 import {
 	actionRows,
 	buildRows,
+	PROCESS_QUERY,
 	recentPrograms,
+	SNAP_QUERY,
 	suggestions,
 	type Action,
+	type Bookmark,
 	type FileHit,
 	type Row,
-	type SearchData
+	type SearchData,
+	type TopProcess
 } from "../search/results";
 import {
 	dropSnippet,
@@ -103,6 +109,8 @@ export interface LauncherProps {
 	/** Height its content needs, in CSS px, whenever it changes (56 to 400). */
 	onHeightChange: (height: number) => void;
 	onStartTimer: (seconds: number) => void;
+	/** Shows the text as a QR code; whoever does it changes the panel. */
+	onShowQr: (text: string) => void;
 	onAddReminder: (text: string, at: number, every?: string) => void;
 	/** Opens a panel of the Island, after `onClose`. Without it, the window gets a
 	 * cancelable "bloom-open-panel" event: whoever takes it cancels it, closes the
@@ -132,6 +140,8 @@ const FILE_LIMIT = 12;
 const FILE_DELAY_MS = 40;
 /** How long "Copied" and "Saved" stay before it closes. */
 const DONE_MS = 650;
+const PROCESS_LIMIT = 40;
+const PROCESS_MS = 2000;
 
 interface Programs {
 	all: AppInfo[];
@@ -248,6 +258,10 @@ const KIND_ICONS: Partial<Record<Action["kind"], LucideIcon>> = {
 	saveSnippet: TextQuote,
 	dropSnippet: Trash2,
 	fill: PencilLine,
+	kill: X,
+	snap: AppWindow,
+	none: AppWindow,
+	qr: QrCode,
 	rates: RefreshCw,
 	window: AppWindow
 };
@@ -256,7 +270,7 @@ const PANEL_ICONS: Partial<Record<PanelId, LucideIcon>> = { calendar: CalendarDa
 function RowIcon({ row, look }: { row: Row; look: IconLook }) {
 	const { action } = row;
 	if (row.glyph) return <span className="launcher-glyph is-emoji">{row.glyph}</span>;
-	if (action.kind === "program" || action.kind === "window") {
+	if (action.kind === "program" || action.kind === "window" || action.kind === "choose") {
 		return <ProgramIcon app={action.app} look={look} />;
 	}
 	const Icon =
@@ -383,10 +397,56 @@ export function Launcher(props: LauncherProps) {
 		};
 	}, [present, close]);
 
+	const bookmarksOn = useFlag("bloom-search-bookmarks");
+	const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+	useEffect(() => {
+		if (!present || !bookmarksOn) return;
+		let current = true;
+		void list<Bookmark>("get_browser_bookmarks").then((all) => current && setBookmarks(all));
+		return () => {
+			current = false;
+		};
+	}, [present, bookmarksOn]);
+
 	const query = text.trim();
+	const killing = PROCESS_QUERY.test(query);
+	const [processes, setProcesses] = useState<TopProcess[]>();
+	const reloadProcesses = useRef(() => {});
+	useEffect(() => {
+		if (!killing || !present) return;
+		let current = true;
+		let busy = false;
+		let again = false;
+		let timer = 0;
+		const load = async () => {
+			window.clearTimeout(timer);
+			// One request at a time: a sample takes a while.
+			if (busy) {
+				again = true;
+				return;
+			}
+			busy = true;
+			const top = await list<TopProcess>("get_top_processes", { limit: PROCESS_LIMIT });
+			busy = false;
+			if (!current) return;
+			setProcesses(top);
+			if (again) {
+				again = false;
+				void load();
+			} else timer = window.setTimeout(load, PROCESS_MS);
+		};
+		reloadProcesses.current = () => void load();
+		void load();
+		return () => {
+			current = false;
+			window.clearTimeout(timer);
+			setProcesses(undefined);
+		};
+	}, [killing, present]);
 	const wantsEmoji = emojiQuery(query) !== null;
 	const hashed = hashedText(query);
-	const wantsFiles = settings.files && query.length > 1 && !wantsEmoji;
+	const wantsFiles =
+		settings.files && query.length > 1 && !wantsEmoji && !killing && !SNAP_QUERY.test(query);
 	const waitingFiles = wantsFiles && found.query !== query;
 	/** What is asked for is still being made: Enter must not search for it instead. */
 	const waiting =
@@ -481,7 +541,9 @@ export function Launcher(props: LauncherProps) {
 			emoji,
 			recentEmoji: saved.recentEmoji,
 			rates,
-			digest
+			digest,
+			processes,
+			bookmarks: bookmarksOn ? bookmarks : []
 		};
 		return query ? buildRows(data) : [...recentPrograms(data), ...suggestions()];
 	}, [
@@ -497,7 +559,10 @@ export function Launcher(props: LauncherProps) {
 		saved,
 		emoji,
 		rates,
-		digest
+		digest,
+		processes,
+		bookmarks,
+		bookmarksOn
 	]);
 	const owner = results.find((row) => row.id === opened && row.actions?.length);
 	const rows = useMemo(() => (owner ? actionRows(owner) : results), [owner, results]);
@@ -568,6 +633,20 @@ export function Launcher(props: LauncherProps) {
 		const bottom = extra + (index + 1) * ROW - (height - FIELD);
 		el.scrollTop = Math.max(Math.min(el.scrollTop, top - EDGE), bottom + EDGE);
 	};
+
+	// The processes change place as they are read: the selection stays on its own,
+	// never on whatever took that position.
+	useLayoutEffect(() => {
+		if (killing && current.id.startsWith("proc:") && chosen !== current.id) setChosen(current.id);
+	}, [killing, current.id, chosen]);
+	// Kept in sight when a new reading moves it, not on every one: the wheel is free.
+	const wasAt = useRef(0);
+	useLayoutEffect(() => {
+		if (killing && processes && selected !== wasAt.current) go(selected);
+	}, [processes]);
+	useLayoutEffect(() => {
+		wasAt.current = selected;
+	});
 
 	const command = (id: ActionId) => {
 		const call = (name: string, args?: Record<string, unknown>) =>
@@ -655,6 +734,29 @@ export function Launcher(props: LauncherProps) {
 			saveSetting(SNIPPETS_KEY, JSON.stringify(list));
 		};
 		switch (action.kind) {
+			case "kill":
+				// Another Enter asks again.
+				setNotice(null);
+				invoke("kill_process_tree", { pid: action.pid }).then(
+					() => reloadProcesses.current(),
+					failed
+				);
+				break;
+			case "snap": {
+				const { hwnd, preset } = action;
+				void leave(
+					invoke("snap_window", { hwnd, preset }).then(() =>
+						invoke("focus_window", { hwnd, toggle: false })
+					)
+				);
+				break;
+			}
+			case "choose":
+				showActions(row);
+				break;
+			case "qr":
+				latest.current.onShowQr(action.text);
+				break;
 			case "admin":
 				void leave(invoke("launch_app_as_admin", { path: action.path, args: null }));
 				break;
@@ -811,6 +913,8 @@ export function Launcher(props: LauncherProps) {
 			else if (current.actions) showActions(current);
 			if (owner || current.actions || e.key !== "Tab") return e.preventDefault();
 			const { action } = current;
+			// Their title is not something to search for.
+			if (["kill", "none", "qr"].includes(action.kind)) return e.preventDefault();
 			if (action.kind === "fill" || action.kind === "copy") write(action.text);
 			else if (!current.verb && action.kind !== "web") write(current.title);
 		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {

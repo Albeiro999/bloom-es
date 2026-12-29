@@ -1,9 +1,135 @@
 import { t, tCount, useTranslation, getFormatLocale } from "../i18n";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Globe } from "lucide-react";
+import { useFlag } from "../hooks/useFlag";
+import { useSettingsSync } from "../hooks/useSettingsSync";
+import { loadedAhead } from "../loadedAhead";
 import { startOfDay, type Reminder } from "../reminders";
+import { saveSettings } from "../saveSettings";
+import { listen } from "../tauriEvent";
+import { isSecondCalendar, parseClocks, secondDate, secondDay } from "../worldClocks";
 import "./Reminders.css";
+
+const [WorldClocks] = loadedAhead(async () => (await import("./WorldClocks")).WorldClocks);
+
+const CLOCKS_KEY = "bloom-calendar-clocks";
+const SECOND_KEY = "bloom-calendar-second";
+
+/** An event of the calendars the user added, as the backend tells it. */
+export interface CalendarEvent {
+	id: string;
+	title: string;
+	start_ms: number;
+	end_ms: number;
+	all_day: boolean;
+	location: string | null;
+	meeting_url: string | null;
+	source_index: number;
+}
+
+export interface NextMeeting {
+	event: CalendarEvent;
+	/** Until it starts; 0 once it has. */
+	minutes: number;
+	/** About to start, or just started. */
+	soon: boolean;
+	/** Where to join it. */
+	link: string | null;
+}
+
+const MINUTE = 60_000;
+const MEETING_AHEAD_MS = 60 * MINUTE;
+const MEETING_SOON_MS = 5 * MINUTE;
+/** For whoever is late. */
+const MEETING_LATE_MS = 5 * MINUTE;
+const MEETING_HOSTS =
+	/(?:^|\.)(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|meet\.jit\.si)$/;
+
+/**
+ * The address to join a meeting. It comes from a calendar anyone can write in: only
+ * https, never one that hides its site behind a user name, and from the free text of
+ * the place only the known services.
+ */
+export function meetingLink({
+	meeting_url,
+	location
+}: Pick<CalendarEvent, "meeting_url" | "location">): string | null {
+	const found = meeting_url ?? /https:\/\/[^\s<>"]+/i.exec(location ?? "")?.[0];
+	try {
+		const url = new URL(found ?? "");
+		if (url.protocol !== "https:" || url.username || url.password) return null;
+		return meeting_url || MEETING_HOSTS.test(url.hostname) ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The first one that starts within the hour, or that started a moment ago. */
+export function nextMeeting(events: readonly CalendarEvent[], now: number): NextMeeting | null {
+	const event = events
+		.filter(
+			({ all_day, start_ms, end_ms }) =>
+				!all_day &&
+				start_ms - now < MEETING_AHEAD_MS &&
+				start_ms + MEETING_LATE_MS > now &&
+				end_ms > now
+		)
+		.sort((a, b) => a.start_ms - b.start_ms)[0];
+	if (!event) return null;
+	return {
+		event,
+		minutes: Math.max(0, Math.ceil((event.start_ms - now) / MINUTE)),
+		soon: event.start_ms - now <= MEETING_SOON_MS,
+		link: meetingLink(event)
+	};
+}
+
+/** The next meeting of the added calendars; without any, it only asks once an hour. */
+export function useNextMeeting(enabled: boolean): NextMeeting | null {
+	const [events, setEvents] = useState<CalendarEvent[]>([]);
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		if (!enabled) return;
+		let current = true;
+		const load = () => {
+			const at = Date.now();
+			invoke<CalendarEvent[]>("get_calendar_events", {
+				fromMs: at - MEETING_LATE_MS,
+				toMs: at + 3 * MEETING_AHEAD_MS
+			}).then(
+				(all) => {
+					if (!current) return;
+					setEvents(all);
+					setNow(Date.now());
+				},
+				() => {}
+			);
+		};
+		load();
+		const timer = window.setInterval(load, 60 * MINUTE);
+		const unlisten = listen("calendar-events-updated", load);
+		return () => {
+			current = false;
+			window.clearInterval(timer);
+			unlisten.then((stop) => stop());
+			setEvents([]);
+		};
+	}, [enabled]);
+	const waiting = events.length > 0;
+	useEffect(() => {
+		if (!waiting) return;
+		let timer: number;
+		const tick = () => {
+			setNow(Date.now());
+			timer = window.setTimeout(tick, MINUTE - (Date.now() % MINUTE));
+		};
+		tick();
+		return () => window.clearTimeout(timer);
+	}, [waiting]);
+	return nextMeeting(events, now);
+}
 
 export function calendarOffset(month: Date, mondayFirst = false): number {
 	return (month.getDay() + (mondayFirst ? 6 : 0)) % 7;
@@ -48,6 +174,17 @@ export function Calendar({
 	const [today, setToday] = useState(() => new Date());
 	const lastWheel = useRef(0);
 	const [editing, setEditing] = useState(false);
+	const clocksEnabled = useFlag("bloom-calendar-clocks-enabled");
+	const hour24 = useFlag("bloom-time-format-24h");
+	const [clocksOpen, setClocksOpen] = useState(false);
+	const [zones, setZones] = useState(() => parseClocks(localStorage.getItem(CLOCKS_KEY)));
+	const [secondSaved, setSecond] = useState(() => localStorage.getItem(SECOND_KEY));
+	useSettingsSync({
+		[CLOCKS_KEY]: { set: (v) => setZones(parseClocks(v)), defaultValue: null, raw: true },
+		[SECOND_KEY]: { set: setSecond, defaultValue: null, raw: true }
+	});
+	const second = clocksEnabled && isSecondCalendar(secondSaved) ? secondSaved : null;
+	const refocusClocks = useRef(false);
 	useEffect(() => {
 		const interval = setInterval(() => setToday(new Date()), 60_000);
 		return () => clearInterval(interval);
@@ -97,6 +234,42 @@ export function Calendar({
 		if (next.getMonth() === monthIndex) focusDay();
 		else onMonthChange(new Date(next.getFullYear(), next.getMonth(), 1));
 	};
+
+	if (clocksEnabled && clocksOpen) {
+		return (
+			<div className="calendar-container calendar-clocks">
+				<button
+					type="button"
+					autoFocus
+					aria-label={t("wire3c.calendar.back")}
+					title={t("wire3c.calendar.back")}
+					onClick={() => {
+						refocusClocks.current = true;
+						setClocksOpen(false);
+					}}
+				>
+					<ChevronLeft size={14} />
+				</button>
+				<Suspense fallback={null}>
+					<WorldClocks
+						zones={zones}
+						onZonesChange={(next) => {
+							setZones(next);
+							saveSettings({ [CLOCKS_KEY]: JSON.stringify(next) }).catch(console.error);
+						}}
+						hour24={hour24}
+						calendar={second}
+						onCalendarChange={(next) => {
+							setSecond(next);
+							saveSettings({ [SECOND_KEY]: next ?? "" }).catch(console.error);
+						}}
+						day={picked}
+						onPinChange={onPinChange}
+					/>
+				</Suspense>
+			</div>
+		);
+	}
 
 	return (
 		<div
@@ -228,6 +401,22 @@ export function Calendar({
 				>
 					{t("ui.calendar.today")}
 				</button>
+				{clocksEnabled && !editing && (
+					<button
+						type="button"
+						className="calendar-clocks-open"
+						aria-label={t("wire3c.calendar.clocks")}
+						title={t("wire3c.calendar.clocks")}
+						ref={(button) => {
+							if (!button || !refocusClocks.current) return;
+							refocusClocks.current = false;
+							button.focus();
+						}}
+						onClick={() => setClocksOpen(true)}
+					>
+						<Globe size={12} />
+					</button>
+				)}
 			</div>
 			<div
 				ref={gridRef}
@@ -253,10 +442,17 @@ export function Calendar({
 					const count = perDay.get(at) ?? 0;
 					const className = `calendar-day${isToday ? " today" : ""}${count ? " has-reminders" : ""}${at === draft ? " is-draft" : ""}`;
 					const current = isToday ? ("date" as const) : undefined;
+					const other = second && (
+						<small className="calendar-second" aria-hidden="true">
+							{secondDay(new Date(at), second, getFormatLocale())}
+						</small>
+					);
+					const title = second ? secondDate(new Date(at), second, getFormatLocale()) : undefined;
 					if (!onPick) {
 						return (
-							<div key={day} className={className} aria-current={current}>
+							<div key={day} className={className} title={title} aria-current={current}>
 								{day}
+								{other}
 							</div>
 						);
 					}
@@ -281,10 +477,12 @@ export function Calendar({
 							aria-current={current}
 							aria-pressed={at === picked}
 							aria-label={count ? tCount("notch.reminders.onDay", count, { day: date }) : date}
+							title={title}
 							onKeyDown={(event) => onDayKey(event, day)}
 							onClick={() => onPick(at === picked ? null : at)}
 						>
 							{day}
+							{other}
 						</button>
 					);
 				})}

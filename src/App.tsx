@@ -49,11 +49,11 @@ import { CompactMediaPlayer } from "./CompactMediaPlayer";
 import { loadedAhead } from "./loadedAhead";
 import { singleFlight } from "./singleFlight";
 import { useBatterySaver } from "./hooks/useBatterySaver";
-import { useFlip } from "./hooks/useFlip";
+import { createSwipe, useFlip, useSprings } from "./hooks/useFlip";
 import { useKeyboardLayout } from "./hooks/useKeyboardLayout";
 import { useNetworkStatus } from "./hooks/useNetworkStatus";
 import { useWeather } from "./hooks/useWeather";
-import { getBootSettings } from "./hooks/settingsBus";
+import { getBootSettings, subscribeSetting } from "./hooks/settingsBus";
 import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useWindowMonitorContext } from "./hooks/useWindowMonitorContext";
 import {
@@ -76,6 +76,11 @@ import { useTrailingThrottle } from "./hooks/useTrailingThrottle";
 import { useMediaSourceIcon } from "./hooks/useMediaSourceIcon";
 import { useAnnouncement } from "./hooks/useAnnouncement";
 import { useAgentAlerts } from "./hooks/useAgentAlerts";
+import { ambient } from "./ambientAudio";
+import { dayKey, readGarden, recordFlower } from "./focusGarden";
+import { motionReduced } from "./motion";
+import { NORMAL_PROFILE_ID, parseProfiles, profileChanges, TRIAL_PROFILE_ID } from "./profiles";
+import type { WifiSecurity } from "./qr";
 import { effectiveDockMode, NOTICES, noticeAllowed, peekAllowed, type NoticeId } from "./focusMode";
 import { DockMenu, type DockMenuItem } from "./components/DockMenu";
 import { AgentAlert, AgentLogo } from "./components/AgentAlert";
@@ -112,7 +117,7 @@ import { escapeStep } from "./escape";
 import { useNewRelease } from "./hooks/useNewRelease";
 import { useReminders } from "./hooks/useReminders";
 import { GREETED_KEY, greetingDay } from "./dayGreeting";
-import { Calendar, calendarRows } from "./components/Calendar";
+import { Calendar, calendarRows, useNextMeeting } from "./components/Calendar";
 import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
@@ -144,7 +149,13 @@ import {
 	EyeOff,
 	PanelTop,
 	Settings,
-	WifiOff
+	WifiOff,
+	Binary,
+	FileArchive,
+	Fingerprint,
+	Flower2,
+	ImageDown,
+	Share2
 } from "lucide-react";
 
 // The panels, with the weather art and the drawings of the devices, load the first time
@@ -193,6 +204,25 @@ const [DeviceArt, loadDeviceArt] = loadedAhead(
 const [DeviceArtDefs, loadDeviceArtDefs] = loadedAhead(
 	async () => (await import("./devices/DeviceArt")).DeviceArtDefs
 );
+const [QrModal, loadQrModal] = loadedAhead(
+	async () => (await import("./components/QrModal")).QrModal
+);
+// These load only for whoever turned them on.
+const [MirrorNotch, loadMirrorNotch] = loadedAhead(
+	async () => (await import("./components/MirrorNotch")).MirrorNotch
+);
+const [AmbientSound, loadAmbientSound] = loadedAhead(
+	async () => (await import("./components/AmbientSound")).AmbientSound
+);
+const [Teleprompter, loadTeleprompter] = loadedAhead(
+	async () => (await import("./components/Teleprompter")).Teleprompter
+);
+const [FocusGarden, loadFocusGarden] = loadedAhead(
+	async () => (await import("./components/FocusGarden")).FocusGarden
+);
+const [GrowingFlower, loadGrowingFlower] = loadedAhead(
+	async () => (await import("./components/FocusGarden")).GrowingFlower
+);
 /** What comes out by itself. */
 const loadCards = () =>
 	Promise.all([loadCaptureCard(), loadDayCard(), loadDeviceArt(), loadDeviceArtDefs()]);
@@ -207,7 +237,8 @@ const loadPanels = () =>
 		loadSystemPanel(),
 		loadControlCenter(),
 		loadAudioOutputs(),
-		loadWeatherPanel()
+		loadWeatherPanel(),
+		loadQrModal()
 	]);
 
 /**
@@ -227,7 +258,10 @@ type NotchPanel =
 	| "devices"
 	| "system"
 	| "notes"
-	| "clipboard";
+	| "clipboard"
+	| "mirror"
+	| "ambient"
+	| "prompter";
 const NOTCH_PANELS: readonly NotchPanel[] = [
 	"calendar",
 	"command-center",
@@ -235,20 +269,30 @@ const NOTCH_PANELS: readonly NotchPanel[] = [
 	"system",
 	"devices",
 	"notes",
-	"clipboard"
+	"clipboard",
+	"mirror",
+	"ambient",
+	"prompter"
 ];
+const panelName = (id: NotchPanel) =>
+	t(
+		id === "mirror" || id === "ambient" || id === "prompter"
+			? `wire3c.island.tabs.${id}`
+			: `notch.tabs.${id}`
+	);
 const asNotchPanel = (value: unknown): NotchPanel | null =>
 	NOTCH_PANELS.includes(value as NotchPanel) ? (value as NotchPanel) : null;
 
-// The Connected devices panel grows with its list between these heights;
-// the maximum is the size the panel had before it grew to fit.
-const COMMAND_CENTER_WIDTH = 375;
+/** Every panel; the calendar with something beside it takes 480. */
+const PANEL_WIDTH = 380;
+/** The lower corners of the open Island, and of the closed one. */
+const OPEN_RADIUS = 24;
+const CLOSED_RADIUS = 18;
 const COMMAND_CENTER_HEIGHT = 288;
 /** The row with the name of every panel, at the foot of the open one. */
 const PANEL_TABS_HEIGHT = 30;
 /** With two, the arrows are enough. */
 const PANEL_TABS_FROM = 3;
-const WEATHER_WIDTH = 380;
 const WEATHER_HEIGHT = 274;
 const SEARCH_WIDTH = 520;
 const SEARCH_MIN_HEIGHT = 56;
@@ -259,13 +303,15 @@ const DAY_REMINDERS_CARD = { width: 372, height: 108 };
 // How long a new screenshot stays in the pill, unless the pointer is on it.
 const CAPTURE_CARD_MS = 6000;
 const DAY_CARD_MS = 9000;
-const SYSTEM_PANEL_WIDTH = 360;
 const SYSTEM_PANEL_HEIGHT = 236;
+const TOOL_PANEL_HEIGHT = 250;
+/** Three rows of sounds, and the switch of the timer under them. */
+const AMBIENT_HEIGHT = 278;
+// The Connected devices panel grows with its list between these heights;
+// the maximum is the size the panel had before it grew to fit.
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
-const NOTES_WIDTH = 360;
 const NOTES_HEIGHT = 190;
-const CLIPBOARD_WIDTH = 360;
 const CLIPBOARD_HEIGHT = 220;
 // The expanded agent live activity grows by its fixed rows, not a panel size.
 const AGENT_SESSIONS_MIN_WIDTH = 400;
@@ -664,8 +710,59 @@ type BloomMode =
 	| "notes"
 	| "clipboard"
 	| "weather"
+	| "mirror"
+	| "ambient"
+	| "prompter"
+	| "qr"
 	| "search"
 	| "device";
+
+/** What the QR panel shows, and the panel it goes back to. */
+interface QrRequest {
+	text?: string;
+	wifi?: { ssid: string; security?: WifiSecurity };
+	back?: "clipboard" | "wifi";
+}
+
+/** A line in the collapsed pill: `bloom notify`, or a change of profile. */
+interface IslandNotice {
+	id: number;
+	title: string;
+	body?: string | null;
+	/** It stays longer under the pointer. */
+	ms: number;
+	undo?: () => void;
+}
+
+/** The song in the collapsed pill: its cover, also its title for a while, or its lyrics. */
+type ClosedMedia = "cover" | "title" | "lyrics";
+const asClosedMedia = (value: unknown): ClosedMedia =>
+	value === "title" || value === "lyrics" ? value : "cover";
+const CLOSED_TITLE_MS = 4000;
+
+const ACTIVE_PROFILE_KEY = "bloom-profile-active";
+const savedSetting = (key: string): string | null => {
+	const value = getBootSettings()?.[key];
+	return value == null ? null : String(value);
+};
+const savedProfiles = () => parseProfiles(savedSetting("bloom-profiles"));
+
+/** Back to the profile that was in effect, as profiles.rs does it. */
+async function returnToProfile(id: string) {
+	const profiles = savedProfiles();
+	const profile = profiles.find((each) => each.id === id);
+	if (!profile) return;
+	const changes = Object.entries(profileChanges(profiles, profile, savedSetting));
+	const kept = changes.filter((change): change is [string, string] => change[1] !== null);
+	await saveSettings(Object.fromEntries(kept));
+	for (const [key, value] of changes)
+		if (value === null) await invoke("save_setting", { key, value });
+	// shortcut: a profile saved with the default pins keeps the current ones, needs a command in profiles.rs
+	if (profile.pinned_apps) await invoke("save_pinned_apps", { apps: profile.pinned_apps });
+	await invoke("save_setting", { key: ACTIVE_PROFILE_KEY, value: id });
+}
+
+const SHELF_IMAGE = /\.(?:png|jpe?g|webp)$/i;
 
 // A device that just connected or disconnected, shown briefly in the pill.
 interface DeviceAlert {
@@ -1179,6 +1276,7 @@ function App() {
 	// Name of the file whose transfer just finished; declared here so isHidden
 	// can keep the Island visible while the notice shows.
 	const [transferNotice, setTransferNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<IslandNotice | null>(null);
 	const deviceAlertRef = useRef<DeviceAlert | null>(null);
 	deviceAlertRef.current = deviceAlert;
 	const deviceAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1349,6 +1447,7 @@ function App() {
 		!cardOnScreen &&
 		bloomMode !== "search" &&
 		transferNotice === null &&
+		notice === null &&
 		((effectiveNotchMode === "smart" && isOverlapped && interactionState === "none") ||
 			(effectiveNotchMode === "peek" && interactionState === "none" && !eventPeek));
 
@@ -1563,6 +1662,24 @@ function App() {
 		() => localStorage.getItem("bloom-notch-system-enabled") === "true"
 	);
 	const weatherPanelEnabled = useFlag("bloom-notch-weather-enabled");
+	const mirrorEnabled = useFlag("bloom-notch-mirror-enabled");
+	const ambientEnabled = useFlag("bloom-notch-ambient-enabled");
+	const prompterEnabled = useFlag("bloom-notch-prompter-enabled");
+	const gardenEnabled = useFlag("bloom-notch-garden-enabled");
+	useEffect(() => {
+		if (!isAnyInteraction) return;
+		if (mirrorEnabled) void loadMirrorNotch();
+		if (ambientEnabled) void loadAmbientSound();
+		if (prompterEnabled) void loadTeleprompter();
+		if (gardenEnabled) void Promise.all([loadFocusGarden(), loadGrowingFlower()]);
+	}, [isAnyInteraction, mirrorEnabled, ambientEnabled, prompterEnabled, gardenEnabled]);
+	const captureHidden = useFlag("bloom-hide-from-capture");
+	const swipeMedia = useFlag("bloom-notch-swipe-media");
+	const shelfActionsEnabled = useFlag("bloom-shelf-actions");
+	const [closedMedia, setClosedMedia] = useState(() =>
+		asClosedMedia(localStorage.getItem("bloom-notch-closed-media"))
+	);
+	const springs = useSprings();
 	const searchEnabled = useFlag("bloom-search-enabled");
 	const [searchHotkey, setSearchHotkey] = useState(() =>
 		localStorage.getItem("bloom-search-hotkey")
@@ -1660,7 +1777,7 @@ function App() {
 	// variable (about 30 times a second, no React re-render).
 	useEffect(() => {
 		if (!glowReactive || !isPlaying || !isOpen || glowMode === "off" || batterySaving) return;
-		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		if (motionReduced()) return;
 		let last = 0;
 		const unlisten = listen<{ frequencies: number[] }>("audio-visualization", (event) => {
 			const now = performance.now();
@@ -1920,6 +2037,10 @@ function App() {
 			"bloom-low-battery-threshold": { set: setLowBatteryThreshold, defaultValue: 20 },
 			"bloom-focus-mode": setFocusMode,
 			"bloom-notch-wheel-mode": { set: setWheelMode, defaultValue: "panels" },
+			"bloom-notch-closed-media": {
+				set: (v) => setClosedMedia(asClosedMedia(v)),
+				defaultValue: "cover"
+			},
 			[HIDDEN_UNTIL_KEY]: { set: (v) => setHiddenUntil(Number(v) || 0), defaultValue: 0 },
 			"bloom-notch-transfers-enabled": { set: setTransfersEnabled, defaultValue: false },
 			"bloom-dock-enabled": { set: setDockEnabled, defaultValue: true },
@@ -2311,6 +2432,12 @@ function App() {
 		// Only this tile's own drag suppresses the click; a stale flag from a
 		// previous tile's drag-out must not swallow it.
 		if (st && st.id === item.id && st.dragging) return;
+		if (shelfActionsEnabled && e.ctrlKey && item.path) {
+			setShelfPicked((picked) =>
+				picked.includes(item.id) ? picked.filter((id) => id !== item.id) : [...picked, item.id]
+			);
+			return;
+		}
 		openShelfItem(item);
 	};
 
@@ -2544,6 +2671,73 @@ function App() {
 		setShelfItems([item, ...prev]);
 	};
 
+	// What can be done with the files: with the ones chosen (Ctrl+click), or with all.
+	const [shelfPicked, setShelfPicked] = useState<string[]>([]);
+	const [shelfConverting, setShelfConverting] = useState(false);
+	const [shelfBusy, setShelfBusy] = useState(false);
+	const shelfFiles = shelfShown.filter(({ path }) => path);
+	const shelfChosen = shelfFiles.filter(({ id }) => shelfPicked.includes(id));
+	const shelfPaths = (shelfChosen.length ? shelfChosen : shelfFiles).map(({ path }) => path!);
+	const shelfImages = shelfPaths.filter((path) => SHELF_IMAGE.test(path));
+	const shelfBarShown = shelfActionsEnabled && shelfFiles.length > 0;
+	const actOnShelf = async (act: () => Promise<string | void>) => {
+		setShelfBusy(true);
+		try {
+			const done = await act();
+			if (done) showShelfNotice(done);
+		} catch (error) {
+			console.error("[shelf] action failed:", error);
+			showShelfNotice(
+				t(
+					String(error).includes("2 MB")
+						? "wire3c.island.shelf.tooLarge"
+						: "wire3c.island.shelf.failed"
+				)
+			);
+		} finally {
+			setShelfBusy(false);
+		}
+	};
+	const zipShelf = () =>
+		actOnShelf(async () => {
+			addShelfItems([await invoke<string>("shelf_zip_files", { paths: shelfPaths })]);
+		});
+	/** Without a format, each one keeps its own and loses what the camera wrote in it. */
+	const convertShelf = (format?: "png" | "jpg" | "webp") =>
+		actOnShelf(async () => {
+			setShelfConverting(false);
+			const made: string[] = [];
+			for (const path of shelfImages) {
+				const own = path.split(".").pop()!.toLowerCase().replace("jpeg", "jpg");
+				made.push(
+					await invoke<string>("shelf_convert_image", {
+						path,
+						format: format ?? own,
+						maxDim: null,
+						stripExif: !format
+					})
+				);
+			}
+			addShelfItems(made);
+		});
+	const hashShelf = () =>
+		actOnShelf(async () => {
+			const lines: string[] = [];
+			for (const path of shelfPaths) {
+				const hash = await invoke<string>("shelf_file_hash", { path });
+				lines.push(shelfPaths.length > 1 ? `${hash}  ${path.split("\\").pop()}` : hash);
+			}
+			await writeText(lines.join("\n"));
+			return t("ui.app.copiedToClipboard");
+		});
+	const base64Shelf = () =>
+		actOnShelf(async () => {
+			await writeText(await invoke<string>("shelf_file_base64", { path: shelfPaths[0] }));
+			return t("ui.app.copiedToClipboard");
+		});
+	const shareShelf = () =>
+		actOnShelf(() => invoke<void>("share_shelf_files", { paths: shelfPaths }));
+
 	// Files open in their default app; text items are copied to the clipboard
 	// so they can be pasted anywhere. A file that no longer exists is reported
 	// and dropped from the shelf.
@@ -2687,6 +2881,7 @@ function App() {
 		const level = Math.round(volumeLevel.current.now) + steps * 2;
 		if (!isMuted) handleVolumeChange(Math.min(100, Math.max(0, level)) / 100);
 	};
+	const [swipe] = useState(() => createSwipe());
 	const handleWheel = (e: React.WheelEvent) => {
 		const target = e.target as HTMLElement;
 		if (
@@ -2695,8 +2890,18 @@ function App() {
 			target.closest(".calendar-container") ||
 			target.closest(".timer-column") ||
 			target.closest(".shelf-content") ||
+			target.closest(".prompter-view") ||
 			target.closest(".qp-list")
 		) {
+			return;
+		}
+		// Two fingers sideways, or a tilted wheel: one step per gesture, not one per event.
+		if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+			const step = swipe(e.deltaX);
+			if (!step) return;
+			if (!swipeMedia || !isMusicMode) cycleBloomMode(step);
+			else if (step > 0) animateNext();
+			else animatePrev();
 			return;
 		}
 		if (wheelsVolume) return turnVolume(e.deltaY);
@@ -2704,11 +2909,9 @@ function App() {
 		const now = Date.now();
 		if (now - lastScrollTime.current < 250) return;
 
-		// Use absolute values to detect horizontal swipe gestures on trackpad
-		const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-		if (Math.abs(delta) < 5) return; // Ignore tiny movements
+		if (Math.abs(e.deltaY) < 5) return; // Ignore tiny movements
 
-		if (cycleBloomMode(delta > 0 ? 1 : -1)) lastScrollTime.current = now;
+		if (cycleBloomMode(e.deltaY > 0 ? 1 : -1)) lastScrollTime.current = now;
 	};
 
 	function panelEnabled(panel: NotchPanel) {
@@ -2718,6 +2921,9 @@ function App() {
 		if (panel === "notes") return settingsNotesPanelEnabled;
 		if (panel === "clipboard") return settingsClipboardPanelEnabled;
 		if (panel === "weather") return weatherPanelEnabled;
+		if (panel === "mirror") return mirrorEnabled;
+		if (panel === "ambient") return ambientEnabled;
+		if (panel === "prompter") return prompterEnabled;
 		return settingsDevicesPanelEnabled;
 	}
 
@@ -2964,9 +3170,38 @@ function App() {
 		if (finished && !prevTimerFinishedRef.current) {
 			if (settingsTimerSoundEnabled) playTimerChime();
 			if (effectiveNotchMode === "peek") triggerEventPeek(6000, true);
+			if (gardenEnabled && pomodoro?.phase === "work") setGardenLog(recordFlower());
 		}
 		prevTimerFinishedRef.current = finished;
-	}, [isTimerFinished, timerOn, settingsTimerSoundEnabled, effectiveNotchMode, triggerEventPeek]);
+	}, [
+		isTimerFinished,
+		timerOn,
+		settingsTimerSoundEnabled,
+		effectiveNotchMode,
+		triggerEventPeek,
+		gardenEnabled,
+		pomodoro
+	]);
+
+	// Every block of work grows a flower.
+	const [gardenLog, setGardenLog] = useState(readGarden);
+	const working = pomodoro?.phase === "work";
+	const flowerProgress = !working ? 0 : isTimerFinished ? 1 : 1 - timerSeconds / PHASE_SECONDS.work;
+	const flowerSeed = () => {
+		const today = dayKey(new Date());
+		const grown = gardenLog[today] ?? 0;
+		return `${today}:${isTimerFinished ? Math.max(grown - 1, 0) : grown}`;
+	};
+
+	// The sound goes on with its panel closed: it is the Island that tells it when to
+	// lower for the music, and when a block of work starts and ends.
+	useEffect(() => {
+		if (ambientEnabled)
+			ambient.follow({ ducked: isPlaying, focusRunning: isTimerRunning && working });
+	}, [ambientEnabled, isPlaying, isTimerRunning, working]);
+	useEffect(() => {
+		if (!ambientEnabled) ambient.setPlaying(false);
+	}, [ambientEnabled]);
 
 	const lastTrackRef = useRef<string | null>(null);
 	const lastPlayingRef = useRef<boolean>(false);
@@ -2995,9 +3230,16 @@ function App() {
 		settingsMusicCompactNotch &&
 		mediaInfo.has_media &&
 		musicActivityVisible;
-	const collapsedMode = musicActivity && !timerActive && !agentAlert ? "music" : "status";
-	const showMusicBubble =
-		musicActivity && (timerActive || !!agentAlert) && !isOpen && isVisible && !isHidden;
+	// A meeting about to start takes the pill too; one still far only shows without music.
+	const meeting = useNextMeeting(useFlag("bloom-notch-next-meeting", true) && isNotch);
+	const meetingSoon = meeting?.soon ?? false;
+	const soonId = meetingSoon ? meeting?.event.id : undefined;
+	useEffect(() => {
+		if (soonId !== undefined && effectiveNotchMode === "peek") triggerEventPeek(6000);
+	}, [soonId, effectiveNotchMode, triggerEventPeek]);
+	const pillTaken = timerActive || !!agentAlert || meetingSoon;
+	const collapsedMode = musicActivity && !pillTaken ? "music" : "status";
+	const showMusicBubble = musicActivity && pillTaken && !isOpen && isVisible && !isHidden;
 	const showShelfBubble =
 		shelfShown.length > 0 && !isOpen && isVisible && !isHidden && bloomMode !== "announcement";
 	const agentBubbleVisible =
@@ -3048,8 +3290,58 @@ function App() {
 			unlisten.then((f) => f());
 		};
 	}, [windowLabel, transfersEnabled, triggerEventPeek]);
+	const showNotice =
+		notice !== null &&
+		!isOpen &&
+		!agentAlert &&
+		!agentAlertOnScreen &&
+		!deviceAlertOnScreen &&
+		!cardOnScreen &&
+		(bloomMode === "status" || bloomMode === "music");
+	useEffect(() => {
+		if (!notice || isNotchHovered) return;
+		const timer = setTimeout(() => setNotice(null), notice.ms);
+		return () => clearTimeout(timer);
+	}, [notice, isNotchHovered]);
+	useEffect(() => {
+		if (windowLabel !== "main") return;
+		const say = (next: Omit<IslandNotice, "id">) => {
+			if (focusModeRef.current) return;
+			setNotice({ ...next, id: Date.now() });
+			triggerEventPeek(next.ms);
+		};
+		const unlisten = listen<{ title: string; body: string | null }>("cli-notify", ({ payload }) =>
+			say({ ...payload, ms: 5000 })
+		);
+		let active = savedSetting(ACTIVE_PROFILE_KEY) ?? NORMAL_PROFILE_ID;
+		const stop = subscribeSetting(ACTIVE_PROFILE_KEY, (value) => {
+			const from = active;
+			active = value == null ? NORMAL_PROFILE_ID : String(value);
+			if (active === from || from === TRIAL_PROFILE_ID || active === TRIAL_PROFILE_ID) return;
+			if (savedSetting("bloom-profiles-enabled") !== "true") return;
+			const profiles = savedProfiles();
+			const [before, now] = [from, active].map((id) => profiles.find((each) => each.id === id));
+			// What a rule chose, the same rule would choose again some seconds later.
+			const lasts = !(active === NORMAL_PROFILE_ID ? before : now)?.rules.length;
+			say({
+				title: t("wire3c.island.profile", {
+					name:
+						active === NORMAL_PROFILE_ID
+							? t("settings.general.profilesNormal")
+							: (now?.name ?? active)
+				}),
+				ms: 2000,
+				undo: before && lasts ? () => void returnToProfile(from).catch(console.error) : undefined
+			});
+		});
+		return () => {
+			unlisten.then((f) => f());
+			stop();
+		};
+	}, [windowLabel, triggerEventPeek]);
 	const showTransfer =
 		transfersEnabled &&
+		!showNotice &&
 		(transferNotice !== null || transfers.length > 0) &&
 		!isOpen &&
 		!isHovered &&
@@ -3205,6 +3497,14 @@ function App() {
 		setDeviceAlert(null);
 		setIsOpen(true);
 		setBloomMode(view);
+	};
+
+	const [qr, setQr] = useState<QrRequest>({});
+	const showQr = (request: QrRequest) => {
+		setQr(request);
+		setIsHovered(true);
+		setIsOpen(true);
+		setBloomMode("qr");
 	};
 
 	const rememberPanel = (panel: NotchPanel) => {
@@ -3518,6 +3818,9 @@ function App() {
 		settingsNotesPanelEnabled,
 		settingsClipboardPanelEnabled,
 		weatherPanelEnabled,
+		mirrorEnabled,
+		ambientEnabled,
+		prompterEnabled,
 		bloomMode,
 		isOpen
 	]);
@@ -4511,6 +4814,37 @@ function App() {
 	const showCompactMusicIcons = isMusicMode || showMusicOnStatusHover;
 	const statusStripShown = bloomMode === "status" ? isHovered || statusAlways : isOpen;
 
+	// What the closed Island adds to the clock, when nothing else asks for the pill.
+	const pillFree =
+		!isOpen &&
+		!agentAlert &&
+		!agentAlertOnScreen &&
+		!deviceAlertOnScreen &&
+		!cardOnScreen &&
+		!showNotice &&
+		!showTransfer &&
+		!showFocusPulse &&
+		!showCapsPulse &&
+		!showPowerPulse &&
+		!showLowBatteryPulse &&
+		!showUpdatePulse;
+	const pillMeeting =
+		pillFree && bloomMode === "status" && (meetingSoon || !isHovered) ? meeting : null;
+	// The song, in a second line under the clock.
+	const [titleShown, setTitleShown] = useState(false);
+	const [verseShown, setVerseShown] = useState(false);
+	useEffect(() => {
+		if (closedMedia !== "title" || !isPlaying || !mediaInfo.title) return;
+		setTitleShown(true);
+		const timer = setTimeout(() => setTitleShown(false), CLOSED_TITLE_MS);
+		return () => {
+			clearTimeout(timer);
+			setTitleShown(false);
+		};
+	}, [closedMedia, isPlaying, mediaInfo.title]);
+	const songLine = pillFree && isMusicMode && isPlaying && !isHovered && closedMedia !== "cover";
+	const songLineShown = songLine && (closedMedia === "title" ? titleShown : verseShown);
+
 	// The 24-hour clock is ~16px narrower than the 12-hour one.
 	const clock24hTrim = timeFormat24h ? 16 : 0;
 
@@ -4525,18 +4859,20 @@ function App() {
 				? Math.max(width, AGENT_SESSIONS_MIN_WIDTH)
 				: width;
 		}
+		if (showNotice) return 340;
 		if (showTransfer) return 280;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
-		if (isCalendarMode) return panel(calendarPanelWidth(settingsTimerEnabled || remindersEnabled));
+		if (isCalendarMode)
+			return panel(
+				Math.max(PANEL_WIDTH, calendarPanelWidth(settingsTimerEnabled || remindersEnabled))
+			);
 		if (bloomMode === "shelf") return 380;
-		if (bloomMode === "command-center" && isOpen) return panel(COMMAND_CENTER_WIDTH);
-		if (bloomMode === "wifi" || bloomMode === "bluetooth") return panel(COMMAND_CENTER_WIDTH);
-		if (bloomMode === "system") return panel(SYSTEM_PANEL_WIDTH);
-		if (bloomMode === "weather") return panel(WEATHER_WIDTH);
-		if (bloomMode === "devices") return panel(350);
-		if (bloomMode === "notes") return panel(NOTES_WIDTH);
-		if (bloomMode === "clipboard") return panel(CLIPBOARD_WIDTH);
+		if (bloomMode === "wifi" || bloomMode === "bluetooth" || bloomMode === "qr")
+			return panel(PANEL_WIDTH);
+		if (asNotchPanel(bloomMode) && (isOpen || bloomMode !== "command-center"))
+			return panel(PANEL_WIDTH);
+		if (pillMeeting) return Math.max(340, statusFitWidth);
 		if (showMusicOnStatusHover) {
 			return 170 + (settingsVisualizerEnabled ? 30 : 0);
 		}
@@ -4544,12 +4880,13 @@ function App() {
 			const totalWidgets = statusWidgets.left.length + statusWidgets.right.length;
 			return Math.max(Math.min(200 + totalWidgets * 50, 380) - clock24hTrim, statusFitWidth);
 		}
-		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
+		if (isMusicMode && isOpen) return PANEL_WIDTH;
 		if (showFocusPulse && !isHovered) return 300;
 		if (showCapsPulse && !isHovered) return 230;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 		if (statusStripShown) return Math.max(140 - clock24hTrim, statusFitWidth);
 
+		if (songLineShown) return 260;
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
 			if (settingsVisualizerEnabled && isPlaying) w += 30;
@@ -4584,7 +4921,7 @@ function App() {
 		// plus room for the scrollbar once the tiles overflow it.
 		if (bloomMode === "shelf") {
 			if (shelfItems.length === 0) return 130;
-			return shelfOverflowing ? 190 : 176;
+			return (shelfOverflowing ? 190 : 176) + (shelfBarShown ? 32 : 0);
 		}
 		if (bloomMode === "command-center") return isOpen ? COMMAND_CENTER_HEIGHT : 36;
 		if (bloomMode === "system") return SYSTEM_PANEL_HEIGHT;
@@ -4595,6 +4932,14 @@ function App() {
 		if (bloomMode === "notes") return NOTES_HEIGHT;
 		if (bloomMode === "clipboard") return CLIPBOARD_HEIGHT;
 		if (bloomMode === "wifi" || bloomMode === "bluetooth") return 300;
+		if (bloomMode === "ambient" && timerOn) return AMBIENT_HEIGHT;
+		if (
+			bloomMode === "mirror" ||
+			bloomMode === "ambient" ||
+			bloomMode === "prompter" ||
+			bloomMode === "qr"
+		)
+			return TOOL_PANEL_HEIGHT;
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
@@ -4607,11 +4952,11 @@ function App() {
 			}
 			return lyricsShown ? h + (mediaLayout === "compact" ? 4 : 14) : h;
 		}
-		return 36;
+		return songLineShown ? 54 : 36;
 	};
 
 	// The line being sung, in both layouts of the player.
-	const lyrics = (
+	const lyricLine = (onActiveChange: (active: boolean) => void) => (
 		<LyricLine
 			title={mediaInfo.title}
 			artist={mediaInfo.artist}
@@ -4623,16 +4968,22 @@ function App() {
 					: 0)
 			}
 			isPlaying={isPlaying}
-			onActiveChange={setLyricsShown}
+			onActiveChange={onActiveChange}
 		/>
 	);
+	const lyrics = lyricLine(setLyricsShown);
 
 	const isCalendarMode = bloomMode === "calendar";
 	// The timer and the reminders share the column beside the calendar.
-	const [sideTool, setSideTool] = useState<"reminders" | "timer">("reminders");
+	const [sideTool, setSideTool] = useState<"reminders" | "timer" | "garden">("reminders");
 	const [pickedDay, setPickedDay] = useState<number | null>(null);
 	const [draftDay, setDraftDay] = useState<number | null>(null);
-	const sideView = !remindersEnabled ? "timer" : !settingsTimerEnabled ? "reminders" : sideTool;
+	const sideTools = (["reminders", "timer", "garden"] as const).filter((tool) =>
+		tool === "reminders"
+			? remindersEnabled
+			: settingsTimerEnabled && (tool === "timer" || gardenEnabled)
+	);
+	const sideView = sideTools.includes(sideTool) ? sideTool : (sideTools[0] ?? "timer");
 	// Bloom can stay up across a month change: entering the calendar starts
 	// from the current month. Layout effect so the old month never paints.
 	useLayoutEffect(() => {
@@ -4865,8 +5216,8 @@ function App() {
 						scaleY: 1,
 						borderTopLeftRadius: isImpacted ? 0 : 18,
 						borderTopRightRadius: isImpacted ? 0 : 18,
-						borderBottomLeftRadius: 18,
-						borderBottomRightRadius: 18,
+						borderBottomLeftRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
+						borderBottomRightRadius: isOpen ? OPEN_RADIUS : CLOSED_RADIUS,
 						pointerEvents: isVisible ? "auto" : "none"
 					}}
 					onClick={(e) => {
@@ -4880,17 +5231,21 @@ function App() {
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
 					onHoverEnd={releaseNotchHover}
-					style={{ originY: 0 }}
+					style={
+						{
+							originY: 0,
+							"--radius-shell": `${isOpen ? OPEN_RADIUS : CLOSED_RADIUS}px`
+						} as CSSProperties
+					}
 					transition={{
-						width: { type: "spring", stiffness: 400, damping: 31 },
-						height: { type: "spring", stiffness: 450, damping: 29 },
-						y: { type: "spring", stiffness: 550, damping: 45, mass: 0.8, restDelta: 0.001 },
-						opacity: { duration: 0.2 },
-						borderTopLeftRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderTopRightRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderBottomLeftRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						borderBottomRightRadius: { type: "spring", stiffness: 1000, damping: 40 },
-						default: { type: "spring", stiffness: 500, damping: 30, mass: 1 }
+						default: springs.box,
+						// Like the corners, never past the end: it would come off the edge of the screen.
+						y: springs.radius,
+						opacity: springs.fade,
+						borderTopLeftRadius: springs.radius,
+						borderTopRightRadius: springs.radius,
+						borderBottomLeftRadius: springs.radius,
+						borderBottomRightRadius: springs.radius
 					}}
 				>
 					<EdgeSurface
@@ -5265,6 +5620,7 @@ function App() {
 													deviceAlertOnScreen ||
 													cardOnScreen ||
 													bloomMode === "search" ||
+													showNotice ||
 													showTransfer
 														? { visibility: "hidden" }
 														: undefined
@@ -5355,7 +5711,11 @@ function App() {
 														>
 															{/* Left: music on hover while a paused session remains, otherwise status widgets */}
 															<div className="side-content left">
-																{showCompactMusicIcons && settingsVisualizerEnabled ? (
+																{pillMeeting ? (
+																	<span className="meeting-title" title={pillMeeting.event.title}>
+																		{pillMeeting.event.title}
+																	</span>
+																) : showCompactMusicIcons && settingsVisualizerEnabled ? (
 																	<AnimatePresence>
 																		{settingsVisualizerEnabled && (
 																			<m.div
@@ -5409,6 +5769,21 @@ function App() {
 																		</m.button>
 																	)}
 																</AnimatePresence>
+																{gardenEnabled &&
+																	working &&
+																	timerActive &&
+																	!statusStripShown &&
+																	!pillMeeting && (
+																		<span className="timer-flower">
+																			<Suspense>
+																				<GrowingFlower
+																					progress={flowerProgress}
+																					seed={flowerSeed()}
+																					size={14}
+																				/>
+																			</Suspense>
+																		</span>
+																	)}
 																<div className="time-flip-container" onClick={toggleCalendarMode}>
 																	<AnimatePresence initial={false}>
 																		{timerActive ? (
@@ -5494,8 +5869,33 @@ function App() {
 
 															{/* Right: album art on a retained music session, otherwise status widgets */}
 															<div className="side-content right">
-																{showCompactMusicIcons &&
-																(settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
+																{pillMeeting ? (
+																	pillMeeting.soon && pillMeeting.link ? (
+																		<button
+																			type="button"
+																			className="meeting-join"
+																			title={new URL(pillMeeting.link).hostname}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				openUrl(pillMeeting.link!).catch(console.error);
+																			}}
+																		>
+																			{t("wire3c.island.join")}
+																		</button>
+																	) : (
+																		<span
+																			className={`meeting-in${pillMeeting.soon ? " is-soon" : ""}`}
+																		>
+																			{pillMeeting.minutes
+																				? new Intl.NumberFormat(getFormatLocale(), {
+																						style: "unit",
+																						unit: "minute"
+																					}).format(pillMeeting.minutes)
+																				: t("wire3c.island.now")}
+																		</span>
+																	)
+																) : showCompactMusicIcons &&
+																  (settingsAlbumArtEnabled || showMusicOnStatusHover) ? (
 																	<AnimatePresence mode="wait">
 																		<m.div
 																			key="album-art"
@@ -5598,6 +5998,13 @@ function App() {
 													)}
 												</AnimatePresence>
 											</div>
+											{songLine && (
+												<div className="closed-song" data-shown={songLineShown || undefined}>
+													{closedMedia === "lyrics"
+														? lyricLine(setVerseShown)
+														: `${mediaInfo.title}${mediaInfo.artist ? ` · ${mediaInfo.artist}` : ""}`}
+												</div>
+											)}
 										</m.div>
 									)}
 								</AnimatePresence>
@@ -5627,6 +6034,7 @@ function App() {
 										onNotchMode={changeNotchMode}
 										onToggleFocus={toggleFocusMode}
 										onClose={foldNotch}
+										onPinChange={setNotchPinned}
 									/>
 								)}
 								{/* Opened from the controls panel's Wi-Fi and Bluetooth cards. */}
@@ -5636,6 +6044,7 @@ function App() {
 										enabled={wifiEnabled}
 										onToggle={toggleWifi}
 										onBack={() => setBloomMode("command-center")}
+										onShowQr={(wifi) => showQr({ wifi, back: "wifi" })}
 										onPinChange={setNotchPinned}
 									/>
 								)}
@@ -5665,6 +6074,40 @@ function App() {
 										items={clipboardItems}
 										onChange={setClipboardItems}
 										onPaste={pasteClipboardEntry}
+										onShowQr={(text) => showQr({ text, back: "clipboard" })}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{/* Opened from the clipboard, a Wi-Fi network or the search. */}
+								{panel(
+									"qr",
+									<QrModal
+										text={qr.text}
+										wifi={qr.wifi}
+										onClose={() => (qr.back ? setBloomMode(qr.back) : foldNotch())}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{panel(
+									"mirror",
+									<MirrorNotch
+										active={isOpen && isVisible && !isHidden}
+										onPinChange={setNotchPinned}
+									/>
+								)}
+								{panel("ambient", <AmbientSound timerEnabled={timerOn} />)}
+								{panel(
+									"prompter",
+									<Teleprompter
+										active={isOpen && isVisible && !isHidden}
+										captureHidden={captureHidden}
+										onHideFromCapture={() => {
+											saveSetting("bloom-hide-from-capture", "true");
+											invoke("set_hide_from_capture", { enabled: true }).catch((error) => {
+												console.error(error);
+												saveSetting("bloom-hide-from-capture", "false");
+											});
+										}}
 										onPinChange={setNotchPinned}
 									/>
 								)}
@@ -5683,6 +6126,10 @@ function App() {
 										onClose={closeSearch}
 										onHeightChange={setSearchHeight}
 										onStartTimer={startTimerFromSearch}
+										onShowQr={(text) => {
+											closeSearch(false);
+											showQr({ text });
+										}}
 										onAddReminder={addReminder}
 										onOpenPanel={(id) => openNotch(id === "reminders" ? "calendar" : id)}
 										clipboard={clipboardItems}
@@ -5701,9 +6148,14 @@ function App() {
 												key={id}
 												type="button"
 												aria-current={id === bloomMode || undefined}
+												ref={
+													id === bloomMode
+														? (tab) => tab?.scrollIntoView({ block: "nearest", inline: "center" })
+														: undefined
+												}
 												onClick={() => setBloomMode(id)}
 											>
-												{t(`notch.tabs.${id}`)}
+												{panelName(id)}
 											</button>
 										))}
 									</div>
@@ -5783,6 +6235,37 @@ function App() {
 											transfer={transfers[0] ?? null}
 											notice={transferNotice}
 										/>
+									)}
+								</AnimatePresence>
+
+								{/* `bloom notify`, or the profile that has just come into effect. */}
+								<AnimatePresence>
+									{showNotice && (
+										<m.div
+											key={notice.id}
+											className="island-notice"
+											role="status"
+											initial={{ opacity: 0 }}
+											animate={{ opacity: 1 }}
+											exit={{ opacity: 0 }}
+											transition={springs.fade}
+										>
+											<span className="island-notice-title">{notice.title}</span>
+											{notice.body && <span className="island-notice-body">{notice.body}</span>}
+											{notice.undo && (
+												<button
+													type="button"
+													className="meeting-join"
+													onClick={(e) => {
+														e.stopPropagation();
+														setNotice(null);
+														notice.undo?.();
+													}}
+												>
+													{t("notch.clipboard.undo")}
+												</button>
+											)}
+										</m.div>
 									)}
 								</AnimatePresence>
 
@@ -5919,21 +6402,46 @@ function App() {
 
 											{(settingsTimerEnabled || remindersEnabled) && (
 												<div className="timer-column">
-													{settingsTimerEnabled && remindersEnabled && (
-														<div className="side-switch" role="group">
-															{(["reminders", "timer"] as const).map((tool) => (
+													{sideTools.length > 1 && (
+														<div
+															className="side-switch"
+															role="group"
+															style={{
+																gridTemplateColumns: sideTools
+																	.map((tool) => (tool === "garden" ? "28px" : "1fr"))
+																	.join(" ")
+															}}
+														>
+															{sideTools.map((tool) => (
 																<button
 																	key={tool}
 																	type="button"
 																	aria-pressed={sideView === tool}
+																	aria-label={
+																		tool === "garden" ? t("wire3c.island.garden") : undefined
+																	}
+																	title={tool === "garden" ? t("wire3c.island.garden") : undefined}
 																	onClick={() => setSideTool(tool)}
 																>
-																	{t(`notch.calendar.${tool}`)}
+																	{tool === "garden" ? (
+																		<Flower2 size={13} aria-hidden="true" />
+																	) : (
+																		t(`notch.calendar.${tool}`)
+																	)}
 																</button>
 															))}
 														</div>
 													)}
-													{sideView === "reminders" ? (
+													{sideView === "garden" ? (
+														<Suspense fallback={null}>
+															<FocusGarden
+																progress={flowerProgress}
+																active={working && timerSeconds > 0}
+																mondayFirst={calendarMondayFirst}
+																log={gardenLog}
+															/>
+														</Suspense>
+													) : sideView === "reminders" ? (
 														<RemindersList
 															reminders={reminders.list}
 															day={pickedDay}
@@ -6128,7 +6636,7 @@ function App() {
 																		damping: 38,
 																		mass: 0.7
 																	}}
-																	className={`shelf-tile ${item.type === "text" || (!thumb && preview?.text) ? "is-text" : ""}`}
+																	className={`shelf-tile ${item.type === "text" || (!thumb && preview?.text) ? "is-text" : ""} ${shelfBarShown && shelfPicked.includes(item.id) ? "is-picked" : ""}`}
 																	title={
 																		item.type === "text" ? item.text?.slice(0, 1000) : item.path
 																	}
@@ -6198,6 +6706,91 @@ function App() {
 													</AnimatePresence>
 												</div>
 											)}
+											{shelfBarShown && (
+												<div
+													className="shelf-actions"
+													role="group"
+													aria-label={t("wire3c.island.shelf.label")}
+													aria-busy={shelfBusy}
+													title={t("wire3c.island.shelf.pick")}
+												>
+													{shelfConverting ? (
+														<>
+															<button
+																type="button"
+																data-escape
+																aria-label={t("wire3c.island.shelf.back")}
+																onClick={() => setShelfConverting(false)}
+															>
+																<ChevronLeft size={12} />
+															</button>
+															{(["png", "jpg", "webp"] as const).map((format) => (
+																<button
+																	key={format}
+																	type="button"
+																	onClick={() => void convertShelf(format)}
+																>
+																	{format.toUpperCase()}
+																</button>
+															))}
+															<button
+																type="button"
+																title={t("wire3c.island.shelf.cleanHint")}
+																onClick={() => void convertShelf()}
+															>
+																{t("wire3c.island.shelf.clean")}
+															</button>
+														</>
+													) : (
+														<>
+															<button
+																type="button"
+																disabled={shelfBusy}
+																title={t("wire3c.island.shelf.zipHint")}
+																onClick={() => void zipShelf()}
+															>
+																<FileArchive size={12} aria-hidden="true" /> ZIP
+															</button>
+															<button
+																type="button"
+																disabled={shelfBusy || !shelfImages.length}
+																title={t("wire3c.island.shelf.convertHint")}
+																onClick={() => setShelfConverting(true)}
+															>
+																<ImageDown size={12} aria-hidden="true" />{" "}
+																{t("wire3c.island.shelf.convert")}
+															</button>
+															<button
+																type="button"
+																disabled={shelfBusy}
+																aria-label={t("wire3c.island.shelf.hash")}
+																title={t("wire3c.island.shelf.hash")}
+																onClick={() => void hashShelf()}
+															>
+																<Fingerprint size={13} aria-hidden="true" />
+															</button>
+															<button
+																type="button"
+																disabled={shelfBusy || shelfPaths.length !== 1}
+																aria-label={t("wire3c.island.shelf.base64")}
+																title={t("wire3c.island.shelf.base64")}
+																onClick={() => void base64Shelf()}
+															>
+																<Binary size={13} aria-hidden="true" />
+															</button>
+															<button
+																type="button"
+																disabled={shelfBusy}
+																title={t("wire3c.island.shelf.shareHint")}
+																onClick={() => void shareShelf()}
+															>
+																<Share2 size={12} aria-hidden="true" />{" "}
+																{t("wire3c.island.shelf.share")}
+															</button>
+														</>
+													)}
+												</div>
+											)}
 										</m.div>
 									)}
 								</AnimatePresence>
@@ -6249,12 +6842,7 @@ function App() {
 									: { opacity: 0, scale: 0.4, x: 28, marginRight: getDynamicWidth() / 2 + 8 }
 							}
 							exit={{ opacity: 0, scale: 0.4, x: 28 }}
-							transition={{
-								type: "spring",
-								stiffness: 400,
-								damping: 31,
-								opacity: { duration: 0.15 }
-							}}
+							transition={{ default: springs.box, opacity: springs.fade }}
 							onAnimationComplete={() => reportNotchRect.current()}
 							onClick={(e) => {
 								e.stopPropagation();
@@ -6289,12 +6877,7 @@ function App() {
 									: { opacity: 0, scale: 0.4, x: -28, marginLeft: getDynamicWidth() / 2 + 8 }
 							}
 							exit={{ opacity: 0, scale: 0.4, x: -28 }}
-							transition={{
-								type: "spring",
-								stiffness: 400,
-								damping: 31,
-								opacity: { duration: 0.15 }
-							}}
+							transition={{ default: springs.box, opacity: springs.fade }}
 							onAnimationComplete={() => reportNotchRect.current()}
 							onClick={(e) => {
 								e.stopPropagation();

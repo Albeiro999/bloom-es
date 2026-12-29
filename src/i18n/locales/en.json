@@ -2297,5 +2297,103 @@
       "forward": "Forward 30 seconds",
       "remaining": "{{time}} left"
     }
+  },
+  "wire3c": {
+    "calendar": {
+      "clocks": "World clocks",
+      "back": "Back to the calendar"
+    },
+    "island": {
+      "tabs": {
+        "mirror": "Mirror",
+        "ambient": "Ambient",
+        "prompter": "Teleprompter"
+      },
+      "profile": "Profile: {{name}}",
+      "join": "Join",
+      "now": "Now",
+      "garden": "Focus garden",
+      "shelf": {
+        "label": "File actions",
+        "pick": "Ctrl + click picks files; with none picked, all are used",
+        "zipHint": "Compress into a ZIP",
+        "convert": "Convert",
+        "convertHint": "Convert PNG, JPG or WebP images",
+        "clean": "No metadata",
+        "cleanHint": "A copy without the camera's data, such as the place",
+        "back": "Back to the actions",
+        "hash": "Copy SHA-256",
+        "base64": "Copy as Base64 (one file of up to 2 MB)",
+        "share": "Share",
+        "shareHint": "Share with Windows",
+        "failed": "Couldn't finish",
+        "tooLarge": "The file is larger than 2 MB"
+      }
+    },
+    "search": {
+      "loading": "Reading the processes…",
+      "noProcesses": "No processes with that name",
+      "critical": "Windows needs it",
+      "noWindows": "No open windows",
+      "chooseSpot": "{{app}} · Choose where to put it",
+      "showQr": "Show QR",
+      "qrFor": "QR of “{{text}}”",
+      "copyAddress": "Copy address",
+      "snap": {
+        "left": "Left half",
+        "right": "Right half",
+        "top": "Top half",
+        "bottom": "Bottom half",
+        "top-left": "Top left corner",
+        "top-right": "Top right corner",
+        "bottom-left": "Bottom left corner",
+        "bottom-right": "Bottom right corner",
+        "left-third": "Left third",
+        "center-third": "Center third",
+        "right-third": "Right third",
+        "left-two-thirds": "Left two thirds",
+        "right-two-thirds": "Right two thirds",
+        "center-75": "Center at 75%",
+        "maximize": "Maximize",
+        "next-monitor": "Move to the other monitor"
+      }
+    },
+    "controls": {
+      "monitors": "Monitors",
+      "brightnessOf": "Brightness of {{name}}",
+      "contrastOf": "Contrast of {{name}}",
+      "inputOf": "Input of {{name}}",
+      "micVolume": "Microphone volume",
+      "programs": "Apps",
+      "muteApp": "Mute {{name}}",
+      "unmuteApp": "Unmute {{name}}",
+      "outputOf": "Audio output of {{name}}",
+      "defaultOutput": "Default output",
+      "picker": "Eyedropper",
+      "pickerShort": "Color",
+      "pickerHint": "Press here and drag anywhere on the screen",
+      "copy": "Copy {{value}}",
+      "onWhite": "Contrast with white",
+      "onBlack": "Contrast with black",
+      "noLevel": "Below AA",
+      "history": "Recent colors"
+    },
+    "dock": {
+      "alwaysOnTop": "Always on top",
+      "percent": "{{percent}}%",
+      "dropToUnpin": "Drop to unpin",
+      "unpinned": "{{name}} unpinned",
+      "pinned": "Pinned",
+      "newest": "{{max}} most recent",
+      "ownImage": "Your own image…",
+      "muteApp": "Mute {{name}}",
+      "unmuteApp": "Unmute {{name}}",
+      "playing": "playing sound",
+      "muted": "muted",
+      "snapLeft": "Left half",
+      "snapRight": "Right half",
+      "maximize": "Maximize",
+      "nextMonitor": "Move to the other display"
+    }
   }
 }

@@ -2298,5 +2298,103 @@
       "forward": "Adelantar 30 segundos",
       "remaining": "Termina en {{time}}"
     }
+  },
+  "wire3c": {
+    "calendar": {
+      "clocks": "Relojes del mundo",
+      "back": "Volver al calendario"
+    },
+    "island": {
+      "tabs": {
+        "mirror": "Espejo",
+        "ambient": "Ambiente",
+        "prompter": "Teleprompter"
+      },
+      "profile": "Perfil: {{name}}",
+      "join": "Unirse",
+      "now": "Ahora",
+      "garden": "Jardín de concentración",
+      "shelf": {
+        "label": "Acciones con los archivos",
+        "pick": "Ctrl + clic elige archivos; sin elegir, se usan todos",
+        "zipHint": "Comprimir en un ZIP",
+        "convert": "Convertir",
+        "convertHint": "Convertir imágenes PNG, JPG o WebP",
+        "clean": "Sin datos",
+        "cleanHint": "Una copia sin los datos de la cámara, como el lugar",
+        "back": "Volver a las acciones",
+        "hash": "Copiar SHA-256",
+        "base64": "Copiar en Base64 (un archivo de hasta 2 MB)",
+        "share": "Compartir",
+        "shareHint": "Compartir con Windows",
+        "failed": "No se pudo completar",
+        "tooLarge": "El archivo pasa de 2 MB"
+      }
+    },
+    "search": {
+      "loading": "Leyendo los procesos…",
+      "noProcesses": "No hay procesos con ese nombre",
+      "critical": "Windows lo necesita",
+      "noWindows": "No hay ventanas abiertas",
+      "chooseSpot": "{{app}} · Elige dónde ponerla",
+      "showQr": "Mostrar QR",
+      "qrFor": "QR de «{{text}}»",
+      "copyAddress": "Copiar dirección",
+      "snap": {
+        "left": "Mitad izquierda",
+        "right": "Mitad derecha",
+        "top": "Mitad superior",
+        "bottom": "Mitad inferior",
+        "top-left": "Esquina superior izquierda",
+        "top-right": "Esquina superior derecha",
+        "bottom-left": "Esquina inferior izquierda",
+        "bottom-right": "Esquina inferior derecha",
+        "left-third": "Tercio izquierdo",
+        "center-third": "Tercio central",
+        "right-third": "Tercio derecho",
+        "left-two-thirds": "Dos tercios a la izquierda",
+        "right-two-thirds": "Dos tercios a la derecha",
+        "center-75": "Centrar al 75 %",
+        "maximize": "Maximizar",
+        "next-monitor": "Pasar al otro monitor"
+      }
+    },
+    "controls": {
+      "monitors": "Monitores",
+      "brightnessOf": "Brillo de {{name}}",
+      "contrastOf": "Contraste de {{name}}",
+      "inputOf": "Entrada de {{name}}",
+      "micVolume": "Volumen del micrófono",
+      "programs": "Programas",
+      "muteApp": "Silenciar {{name}}",
+      "unmuteApp": "Activar sonido de {{name}}",
+      "outputOf": "Salida de audio de {{name}}",
+      "defaultOutput": "Salida predeterminada",
+      "picker": "Cuentagotas",
+      "pickerShort": "Color",
+      "pickerHint": "Mantén presionado aquí y arrastra por la pantalla",
+      "copy": "Copiar {{value}}",
+      "onWhite": "Contraste con blanco",
+      "onBlack": "Contraste con negro",
+      "noLevel": "Menor que AA",
+      "history": "Colores recientes"
+    },
+    "dock": {
+      "alwaysOnTop": "Siempre visible",
+      "percent": "{{percent}} %",
+      "dropToUnpin": "Suelta para desanclar",
+      "unpinned": "{{name}} ya no está anclado",
+      "pinned": "Anclado",
+      "newest": "{{max}} más recientes",
+      "ownImage": "Imagen propia…",
+      "muteApp": "Silenciar {{name}}",
+      "unmuteApp": "Activar el sonido de {{name}}",
+      "playing": "sonando",
+      "muted": "silenciado",
+      "snapLeft": "Mitad izquierda",
+      "snapRight": "Mitad derecha",
+      "maximize": "Maximizar",
+      "nextMonitor": "Pasar al otro monitor"
+    }
   }
 }

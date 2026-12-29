@@ -4,6 +4,7 @@
 import { searchEntries, type ClipEntry } from "../clipboardHistory";
 import type { AppInfo } from "../dockApps";
 import { t, tCount } from "../i18n";
+import { QR_MAX_CHARS } from "../qr";
 import { everyText, readDraft } from "../reminders";
 import { convertCurrency, type Rates } from "./currency";
 import { emojiQuery, findEmoji, withTone, type Emoji } from "./emoji";
@@ -33,6 +34,49 @@ export interface Named {
 	words: string;
 }
 
+export interface TopProcess {
+	pid: number;
+	name: string;
+	exe: string;
+	cpu_percent: number;
+	memory_mb: number;
+	critical: boolean;
+}
+
+export interface Bookmark {
+	title: string;
+	url: string;
+	browser: string;
+	folder: string;
+}
+
+/** "kill chrome": the running processes instead of the usual list. */
+export const PROCESS_QUERY = /^(?:kill|matar|procesos?|process(?:es)?)(?:\s+(.*))?$/i;
+/** "snap word": the open windows, to put one somewhere. */
+export const SNAP_QUERY = /^(?:snap|ajustar|acomodar)(?:\s+(.*))?$/i;
+
+export const SNAP_PRESETS = [
+	"left",
+	"right",
+	"top",
+	"bottom",
+	"top-left",
+	"top-right",
+	"bottom-left",
+	"bottom-right",
+	"left-third",
+	"center-third",
+	"right-third",
+	"left-two-thirds",
+	"right-two-thirds",
+	"center-75",
+	"maximize",
+	"next-monitor"
+] as const;
+export type SnapPreset = (typeof SNAP_PRESETS)[number];
+/** The ones every window offers beside its other actions. */
+const QUICK_SNAPS: SnapPreset[] = ["left", "right", "maximize", "next-monitor"];
+
 export type Action =
 	| { kind: "program"; app: AppInfo }
 	| { kind: "newWindow"; app: AppInfo }
@@ -59,7 +103,14 @@ export type Action =
 	/** Downloads the exchange rates, now and once a day from then on. */
 	| { kind: "rates" }
 	/** Writes in the search field instead of opening anything. */
-	| { kind: "fill"; text: string };
+	| { kind: "fill"; text: string }
+	| { kind: "kill"; pid: number }
+	| { kind: "snap"; hwnd: number; preset: SnapPreset }
+	/** Enter shows the row's own actions. */
+	| { kind: "choose"; app: AppInfo }
+	| { kind: "qr"; text: string }
+	/** A row that only says something. */
+	| { kind: "none" };
 
 /** One of the things that can be done with a result (Tab). */
 export interface RowAction {
@@ -119,12 +170,24 @@ export interface SearchData {
 	tone?: number;
 	rates?: Rates;
 	digest?: ProContext["digest"];
+	/** Undefined until the first list arrives. */
+	processes?: TopProcess[];
+	bookmarks?: Bookmark[];
 }
 
 const STRONG = 0.6;
 /** What is typed starts words of the label. */
 const BY_WORDS = 0.75;
-const LIMITS = { program: 6, window: 4, action: 4, page: 5, snippet: 3, clip: 3, asked: 12 };
+const LIMITS = {
+	program: 6,
+	window: 4,
+	action: 4,
+	page: 5,
+	snippet: 3,
+	bookmark: 4,
+	clip: 3,
+	asked: 12
+};
 export const RECENT_PROGRAMS = 5;
 const DAY_MS = 86_400_000;
 
@@ -149,6 +212,13 @@ const inFolder = (path: string): RowAction[] => [
 	act("reveal", t("notch.search.reveal"), { kind: "reveal", path }),
 	act("copyPath", t("searchPro.do.copyPath"), { kind: "copy", text: path })
 ];
+
+const snapActions = (hwnd: number, presets: readonly SnapPreset[] = QUICK_SNAPS) =>
+	presets.map((preset) =>
+		act(`snap:${preset}`, t(`wire3c.search.snap.${preset}`), { kind: "snap", hwnd, preset })
+	);
+const qrActions = (text: string) =>
+	text.length <= QR_MAX_CHARS ? [act("qr", t("wire3c.search.showQr"), { kind: "qr", text })] : [];
 
 /** What can be done with a result, as a list of its own. */
 export const actionRows = (row: Row): Row[] =>
@@ -372,6 +442,7 @@ function programRow(app: AppInfo, ranges: Range[], strong: boolean): Row {
 			...(file
 				? [act("admin", t("searchPro.do.admin"), { kind: "admin", path: file }), ...inFolder(file)]
 				: []),
+			...(hwnds.length === 1 ? snapActions(hwnds[0]) : []),
 			...(hwnds.length ? [danger("end", t("searchPro.do.end"), { kind: "end", hwnds })] : [])
 		],
 		strong
@@ -517,13 +588,114 @@ function clipRow({ text }: ClipEntry, words: string): Row {
 		strong: false,
 		actions: [
 			act("paste", t("searchPro.do.paste"), action),
-			act("copy", t("notch.search.copy"), { kind: "copy", text })
+			act("copy", t("notch.search.copy"), { kind: "copy", text }),
+			...qrActions(text)
 		]
 	};
 }
 
+const note = (id: string, title: string): Row => ({
+	id,
+	title,
+	ranges: [],
+	subtitle: "",
+	action: { kind: "none" },
+	strong: true
+});
+
+function processRows(d: SearchData, asked: string): Row[] {
+	if (!d.processes) return [note("proc-none", t("wire3c.search.loading"))];
+	const words = plain(asked).trim();
+	const rows = d.processes
+		.filter(({ name, exe }) => plain(name).includes(words) || plain(exe).includes(words))
+		.slice(0, LIMITS.asked)
+		.map(({ pid, name, cpu_percent, memory_mb, critical }): Row => {
+			const cpu = (cpu_percent / 100).toLocaleString(d.locale, { style: "percent" });
+			const memory = memory_mb.toLocaleString(d.locale, { maximumFractionDigits: 0 });
+			return {
+				id: `proc:${pid}`,
+				title: name,
+				ranges: match(asked, name).ranges,
+				subtitle: critical ? t("wire3c.search.critical") : `${cpu} CPU · ${memory} MB`,
+				action: critical ? { kind: "none" } : { kind: "kill", pid },
+				danger: !critical,
+				strong: true
+			};
+		});
+	return rows.length ? rows : [note("proc-none", t("wire3c.search.noProcesses"))];
+}
+
+/** The backend does not say which window was in front, so it is asked for. */
+function snapRows(d: SearchData, asked: string): Row[] {
+	const words = plain(asked).trim();
+	const rows = d.programs.flatMap((app) =>
+		(app.all_hwnds ?? []).flatMap(([hwnd, full]): Row[] => {
+			const title = windowTitle(full, app.name);
+			if (!plain(`${title} ${app.name}`).includes(words)) return [];
+			return [
+				{
+					id: `snap:${hwnd}`,
+					title,
+					ranges: match(asked, title).ranges,
+					subtitle: t("wire3c.search.chooseSpot", { app: app.name }),
+					action: { kind: "choose", app },
+					actions: snapActions(hwnd, SNAP_PRESETS),
+					strong: true
+				}
+			];
+		})
+	);
+	return rows.length ? rows : [note("snap-none", t("wire3c.search.noWindows"))];
+}
+
+/** Favorites found by their title or their domain; only web addresses. */
+function bookmarkRows(d: SearchData, query: string): Row[] {
+	if (query.length < 2) return [];
+	const seen = new Set<string>();
+	return (d.bookmarks ?? [])
+		.flatMap(({ title, url, browser }) => {
+			let address: URL;
+			try {
+				address = new URL(url);
+			} catch {
+				return [];
+			}
+			if (!/^https?:$/.test(address.protocol) || seen.has(url)) return [];
+			const host = address.hostname.replace(/^www\./, "");
+			const own = match(query, title);
+			const byTitle = own.score >= BY_WORDS;
+			const byHost =
+				host.startsWith(query.toLowerCase()) ||
+				match(query, host.replace(/\.[^.]+$/, "")).score >= BY_WORDS;
+			if (!byTitle && !byHost) return [];
+			seen.add(url);
+			const action: Action = { kind: "web", url };
+			const row: Row = {
+				id: `bookmark:${url}`,
+				title: title || host,
+				ranges: byTitle ? own.ranges : [],
+				subtitle: `${host} · ${browser}`,
+				action,
+				actions: [
+					act("open", t("searchPro.do.open"), action),
+					act("copy", t("wire3c.search.copyAddress"), { kind: "copy", text: url }),
+					...qrActions(url)
+				],
+				strong: false
+			};
+			return [{ row, score: byTitle ? own.score : BY_WORDS }];
+		})
+		.sort((a, b) => b.score - a.score)
+		.slice(0, LIMITS.bookmark)
+		.map(({ row }) => row);
+}
+
 export function buildRows(d: SearchData): Row[] {
 	const query = d.query.trim();
+	const processes = PROCESS_QUERY.exec(query);
+	if (processes) return processRows(d, processes[1] ?? "");
+	const snap = SNAP_QUERY.exec(query);
+	if (snap) return snapRows(d, snap[1] ?? "");
 	const topic = plain(query).replace(SETTINGS_WORDS, " ").trim() || query;
 	type Found = { row: Row; score: number };
 	const found: Found[] = [];
@@ -564,7 +736,8 @@ export function buildRows(d: SearchData): Row[] {
 						strong: true,
 						actions: [
 							act("open", t("searchPro.do.open"), action),
-							act("close", t("searchPro.do.close"), { kind: "closeWindow", hwnd })
+							act("close", t("searchPro.do.close"), { kind: "closeWindow", hwnd }),
+							...snapActions(hwnd)
 						]
 					},
 					score: score * 0.97
@@ -692,23 +865,46 @@ export function buildRows(d: SearchData): Row[] {
 	const [before, after] = isProgram ? [[], shortcut] : [shortcut, []];
 	const snippets = snippetQuery(query);
 
+	const coded = /^qr\s+(\S.*)$/i.exec(query)?.[1];
+	const qr: Row[] =
+		coded && coded.length <= QR_MAX_CHARS
+			? [
+					{
+						id: "qr",
+						title: t("wire3c.search.qrFor", { text: coded }),
+						ranges: [],
+						subtitle: t("wire3c.search.showQr"),
+						action: { kind: "qr", text: coded },
+						strong: true
+					}
+				]
+			: [];
+
 	return [
+		...qr,
 		...(direct ? [direct] : []),
 		...(snippets ? askedSnippets(d, snippets) : []),
 		...(words ? clips : []),
 		...before,
 		...(site
 			? [
-					web(
-						"site",
-						(typed) => t("notch.search.goTo", { site: typed }),
-						t("notch.search.site"),
-						site
-					)
+					{
+						...web(
+							"site",
+							(typed) => t("notch.search.goTo", { site: typed }),
+							t("notch.search.site"),
+							site
+						),
+						actions: [
+							act("open", t("searchPro.do.open"), { kind: "web", url: site }),
+							...qrActions(site)
+						]
+					}
 				]
 			: []),
 		...strong,
 		...after,
+		...bookmarkRows(d, query),
 		...files,
 		...(words ? [] : clips),
 		// Far-fetched matches only when nothing better turned up.

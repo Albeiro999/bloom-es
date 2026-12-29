@@ -1,5 +1,5 @@
 import { m, useIsPresent } from "framer-motion";
-import { X } from "lucide-react";
+import { Maximize, MonitorUp, PanelLeft, PanelRight, X } from "lucide-react";
 import {
 	useEffect,
 	useLayoutEffect,
@@ -22,6 +22,25 @@ export interface PreviewWindow {
 	image: string | null;
 }
 
+/** Where snap_window can put a window. */
+export type SnapPreset = "left" | "right" | "maximize" | "next-monitor";
+
+const SNAPS = [
+	["left", PanelLeft],
+	["right", PanelRight],
+	["maximize", Maximize],
+	["next-monitor", MonitorUp]
+] as const;
+
+const snapLabel = (preset: SnapPreset) =>
+	preset === "left"
+		? t("wire3c.dock.snapLeft")
+		: preset === "right"
+			? t("wire3c.dock.snapRight")
+			: preset === "maximize"
+				? t("wire3c.dock.maximize")
+				: t("wire3c.dock.nextMonitor");
+
 interface DockPreviewProps {
 	windows: PreviewWindow[];
 	/** The program's name, for a window without a title. */
@@ -32,6 +51,7 @@ interface DockPreviewProps {
 	onClose: (hwnd: number) => void;
 	/** The window to show at real size, or none. */
 	onPeek: (hwnd: number | null) => void;
+	onSnap: (hwnd: number, preset: SnapPreset) => void;
 }
 
 /** Time the pointer rests on a card before its window shows at real size. */
@@ -133,12 +153,22 @@ function PreviewView({
 }
 
 /** The open windows of the program under the pointer, above its icon. */
-export function DockPreview({ windows, name, icon, onPick, onClose, onPeek }: DockPreviewProps) {
+export function DockPreview({
+	windows,
+	name,
+	icon,
+	onPick,
+	onClose,
+	onPeek,
+	onSnap
+}: DockPreviewProps) {
 	useTranslation();
 	const present = useIsPresent();
 	const ref = useRef<HTMLDivElement>(null);
 	const [broken, setBroken] = useState<string[]>([]);
 	const live = useFlag("bloom-dock-live-preview", true);
+	// Not in TypeScript's list yet.
+	const oneScreen = (window.screen as { isExtended?: boolean }).isExtended === false;
 
 	const peekTimer = useRef(0);
 	const peeked = useRef<number | null>(null);
@@ -230,6 +260,26 @@ export function DockPreview({ windows, name, icon, onPick, onClose, onPeek }: Do
 								<span className="dock-preview-icon">{icon}</span>
 								<span className="dock-preview-title" title={label}>
 									{label}
+								</span>
+								{/* Not over the picture: Windows draws the live one on top of everything. */}
+								<span className="dock-preview-snap">
+									{SNAPS.map(([preset, Icon]) =>
+										preset === "next-monitor" && oneScreen ? null : (
+											<button
+												key={preset}
+												type="button"
+												aria-label={snapLabel(preset)}
+												title={snapLabel(preset)}
+												onClick={(e) => {
+													e.stopPropagation();
+													peek(null);
+													onSnap(hwnd, preset);
+												}}
+											>
+												<Icon size={13} strokeWidth={2} />
+											</button>
+										)
+									)}
 								</span>
 								<button
 									type="button"

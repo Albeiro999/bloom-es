@@ -8,6 +8,7 @@ import {
 	Code,
 	Copy,
 	Link2,
+	QrCode,
 	Search,
 	Text,
 	Trash2,
@@ -24,6 +25,7 @@ import {
 import { useFlip } from "../hooks/useFlip";
 import { getLocale, t, useTranslation } from "../i18n";
 import { isImeComposing } from "../ime";
+import { QR_MAX_CHARS } from "../qr";
 import { UndoBar } from "./UndoBar";
 import "./QuickPanel.css";
 
@@ -70,11 +72,18 @@ interface ClipboardPanelProps {
 	items: ClipEntry[];
 	onChange: (items: ClipEntry[]) => void;
 	onPaste: (text: string) => void;
+	onShowQr: (text: string) => void;
 	/** Keeps the notch open while something is typed in the search. */
 	onPinChange: (pinned: boolean) => void;
 }
 
-export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: ClipboardPanelProps) {
+export function ClipboardPanel({
+	items,
+	onChange,
+	onPaste,
+	onShowQr,
+	onPinChange
+}: ClipboardPanelProps) {
 	useTranslation();
 	// Null while the search is closed.
 	const [query, setQuery] = useState<string | null>(null);
@@ -255,6 +264,17 @@ export function ClipboardPanel({ items, onChange, onPaste, onPinChange }: Clipbo
 											>
 												{copied === text ? <Check strokeWidth={2.6} /> : <Copy />}
 											</button>
+											{text.length <= QR_MAX_CHARS && (
+												<button
+													type="button"
+													className="qp-icon-btn"
+													aria-label={t("wire3c.search.showQr")}
+													title={t("wire3c.search.showQr")}
+													onClick={() => onShowQr(text)}
+												>
+													<QrCode />
+												</button>
+											)}
 											<button
 												type="button"
 												className="qp-icon-btn"
