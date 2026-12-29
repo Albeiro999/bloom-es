@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { motionReduced } from "../motion";
 import { DEVICE_ART, DEVICE_ART_DEFS, type DeviceArtKey } from "./art";
 import { animateCase } from "./caseArt";
 import "./devices.css";
@@ -104,7 +105,7 @@ export function DeviceArt({
 		for (const p of svg.querySelectorAll<SVGGeometryElement>(".draw")) {
 			p.style.setProperty("--len", String(p.getTotalLength() + 1));
 		}
-		const reduced = still || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const reduced = still || motionReduced();
 		const caseKind = art === "stem-buds" ? "stem" : art === "round-buds" ? "round" : null;
 		const dev = svg.querySelector(".dev");
 		const stop = caseKind && dev ? animateCase(caseKind, dev, phase, reduced) : () => {};
