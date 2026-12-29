@@ -224,6 +224,15 @@ fn register(
 
 /// Opens the search, or closes it when it is open: what the shortcut does.
 pub(crate) fn open_search(app: &AppHandle) {
+    ask_for_search(app, "search-open");
+}
+
+/// The same from the Windows key on its own (`bloom-search-win-key`).
+pub(crate) fn open_search_from_win_key(app: &AppHandle) {
+    ask_for_search(app, "open-search");
+}
+
+fn ask_for_search(app: &AppHandle, event: &'static str) {
     // A game that owns the screen is minimised by any window that takes the
     // keyboard, and a screen capture needs Bloom out of the way until it ends.
     let game = unsafe { SHQueryUserNotificationState() }
@@ -242,7 +251,7 @@ pub(crate) fn open_search(app: &AppHandle) {
         let _ = main.show();
         take_keyboard(&main);
         read_ahead(&handle);
-        let _ = handle.emit_to("main", "search-open", ());
+        let _ = handle.emit_to("main", event, ());
     });
 }
 

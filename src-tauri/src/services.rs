@@ -39,21 +39,23 @@ static KEYBOARD_HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
 /// it back.
 const KEYBOARD_HOOK_RENEWAL_MS: u32 = 60_000;
 
-/// Win+1-9 is the only feature that needs a global keyboard hook: Explorer
-/// already registers those hotkeys, so `RegisterHotKey` can't claim them.
-/// Volume and brightness keys are left to Windows, and Bloom's overlays follow
-/// the resulting changes instead. The hook only exists while Win+1-9 is in use
-/// (the dock replaces the taskbar and the setting is on); the rest of the time
-/// Bloom doesn't see the keyboard at all.
+/// Win+1-9 and the Win key on its own are the only features that need a global
+/// keyboard hook: Explorer already registers those hotkeys, so `RegisterHotKey`
+/// can't claim them. Volume and brightness keys are left to Windows, and Bloom's
+/// overlays follow the resulting changes instead. The hook only exists while
+/// Win+1-9 is in use (the dock replaces the taskbar and the setting is on) or the
+/// Win key opens the search (off by default); the rest of the time Bloom doesn't
+/// see the keyboard at all.
 ///
 /// Every key pressed in Windows waits for the thread that installed the hook,
 /// so it has one of its own, where nothing else can hold it up.
 fn sync_keyboard_hook(app_handle: &AppHandle) {
     use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
     let _ = KEYBOARD_HOOK_APP_HANDLE.get_or_init(|| app_handle.clone());
-    let wanted = NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
-        && primary_native_taskbar_hidden()
-        && dock_win_number_enabled();
+    let wanted = win_key_opens_search()
+        || (NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed)
+            && primary_native_taskbar_hidden()
+            && dock_win_number_enabled());
     let thread = KEYBOARD_HOOK_THREAD.load(Ordering::Relaxed);
     if wanted && thread == 0 {
         // Only the visibility worker comes here, so the id is set before the
@@ -86,6 +88,7 @@ fn run_keyboard_hook_thread(started: Sender<u32>) {
         let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
         WIN_KEY_DOWN.store(false, Ordering::Relaxed);
         WIN_NUMBER_HELD.store(0, Ordering::Relaxed);
+        WIN_KEY_ALONE.store(false, Ordering::Relaxed);
         let mut hook = install();
         SetTimer(None, 0, KEYBOARD_HOOK_RENEWAL_MS, None);
         let _ = started.send(GetCurrentThreadId());
@@ -165,6 +168,66 @@ fn dock_win_number_enabled() -> bool {
     crate::utils::get_setting_str(app, "bloom-dock-win-number-enabled")
         .map(|v| v != "false")
         .unwrap_or(true)
+}
+
+/// The Win key on its own opens Bloom's search instead of the Start menu: off
+/// unless the user turned it on, and only while there is a search to open.
+fn win_key_opens_search() -> bool {
+    KEYBOARD_HOOK_APP_HANDLE.get().is_some_and(|app| {
+        ["bloom-search-win-key", "bloom-search-enabled"]
+            .iter()
+            .all(|key| crate::utils::get_setting_str(app, key).as_deref() == Some("true"))
+    })
+}
+
+/// The Win key was pressed with nothing else held, and nothing was pressed since.
+static WIN_KEY_ALONE: AtomicBool = AtomicBool::new(false);
+
+/// Follows the Win key and says when it was tapped on its own. `held`: it, or
+/// another key that makes a combination, was already down before this event.
+fn win_key_tapped(alone: &AtomicBool, is_win: bool, is_down: bool, held: bool) -> bool {
+    if !is_win {
+        // Its release too: Win+D may let go of the D last.
+        alone.store(false, Ordering::Relaxed);
+        return false;
+    }
+    if !is_down {
+        return alone.swap(false, Ordering::Relaxed);
+    }
+    // A held key repeats its press. That one leaves things as they were.
+    if !held {
+        alone.store(true, Ordering::Relaxed);
+    }
+    false
+}
+
+/// Whether a key that makes a combination with the Win key is down, the other Win
+/// key included. Asked from the hook, it doesn't count the event being handled.
+fn combination_key_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    };
+    [VK_LWIN, VK_RWIN, VK_CONTROL, VK_MENU, VK_SHIFT]
+        .iter()
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
+}
+
+/// Opens the search in place of the Start menu, but in a game or anything else that
+/// owns the screen, where the key keeps doing what Windows does.
+fn open_search_from_win_key() {
+    let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    if !win_key_opens_search() || !dock_popup_allowed() || is_window_fullscreen(front) {
+        return;
+    }
+    let Some(app) = KEYBOARD_HOOK_APP_HANDLE.get().cloned() else {
+        return;
+    };
+    // Before Windows hears of the release: then it isn't a tap of Win for the shell.
+    send_start_menu_mask();
+    // Off the hook thread: every key waits for it.
+    tauri::async_runtime::spawn(async move {
+        crate::launcher::open_search_from_win_key(&app);
+    });
 }
 
 /// Whether one of Bloom's HUD overlays is enabled (`bloom-volume-overlay-enabled`,
@@ -286,11 +349,22 @@ unsafe extern "system" fn keyboard_hook_proc(
         let vk_code = VIRTUAL_KEY(kb.vkCode as u16);
         let is_down = wparam.0 == WM_KEYDOWN as usize || wparam.0 == WM_SYSKEYDOWN as usize;
         let is_up = wparam.0 == WM_KEYUP as usize || wparam.0 == WM_SYSKEYUP as usize;
+        let injected = (kb.flags.0 & LLKHF_INJECTED.0) != 0;
+        let is_win = vk_code == VK_LWIN || vk_code == VK_RWIN;
+
+        // A key sent by another program makes a combination too, but a Win key that
+        // was sent (Bloom's own Start button) always opens the Start menu.
+        if !(is_win && injected) {
+            let held = is_win && is_down && combination_key_down();
+            if win_key_tapped(&WIN_KEY_ALONE, is_win, is_down, held) {
+                open_search_from_win_key();
+            }
+        }
 
         // Only physical presses drive the Win+Number replacement; injected
         // events (our own Start taps and mask key) must not re-enter it.
-        if (kb.flags.0 & LLKHF_INJECTED.0) == 0 {
-            if vk_code == VK_LWIN || vk_code == VK_RWIN {
+        if !injected {
+            if is_win {
                 if is_down {
                     WIN_KEY_DOWN.store(true, Ordering::Relaxed);
                     // A fresh Win press always starts a fresh combo, even if the
@@ -8047,6 +8121,31 @@ mod webview_restart_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_win_key_on_its_own_opens_the_search() {
+        let alone = super::AtomicBool::new(false);
+        let (win, other) = (true, false);
+        let (down, up) = (true, false);
+        let key = |which, is_down, held| super::win_key_tapped(&alone, which, is_down, held);
+        assert!(!key(win, down, false));
+        assert!(key(win, up, true));
+        // Held for a while: it repeats its press.
+        assert!(!key(win, down, false));
+        assert!(!key(win, down, true));
+        assert!(key(win, up, true));
+        // Win+D, whichever goes up first.
+        assert!(!key(win, down, false));
+        assert!(!key(other, down, true));
+        assert!(!key(win, up, true));
+        assert!(!key(win, down, false));
+        assert!(!key(other, down, true));
+        assert!(!key(other, up, true));
+        assert!(!key(win, up, true));
+        // Ctrl was down before.
+        assert!(!key(win, down, true));
+        assert!(!key(win, up, true));
+    }
+
     #[test]
     fn a_shake_takes_several_quick_turns() {
         let shaken = |moves: &[(i32, i64)]| {

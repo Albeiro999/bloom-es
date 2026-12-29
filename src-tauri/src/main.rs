@@ -2,6 +2,7 @@
 
 mod agent_alerts;
 mod audio_pro;
+mod backdrop;
 mod backup;
 mod battery;
 mod bluetooth;
@@ -21,6 +22,7 @@ mod dock_extras;
 mod dwm_thumb;
 mod errors;
 mod i18n;
+mod icon_packs;
 mod jack;
 mod jump_list;
 mod keyboard_layout;
@@ -303,6 +305,8 @@ fn main() {
             battery::get_battery_details,
             get_system_accent_color,
             wallpaper::get_wallpaper_color,
+            wallpaper::get_wallpaper_palette,
+            backdrop::apply_window_backdrop,
             get_cpu_usage,
             get_ram_usage,
             get_disk_space,
@@ -376,6 +380,9 @@ fn main() {
             calendar_ics::get_calendar_events,
             calendar_ics::refresh_calendar_ics,
             notifications::set_app_notifications_enabled,
+            icon_packs::preview_icon_pack,
+            icon_packs::apply_icon_pack,
+            icon_packs::restore_icon_pack_backup,
             jump_list::get_jump_list,
             jump_list::launch_jump_list_item,
             dwm_thumb::register_live_thumbnail,
