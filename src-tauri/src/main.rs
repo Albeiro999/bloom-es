@@ -7,6 +7,7 @@ mod battery;
 mod bluetooth;
 mod bookmarks;
 mod buds;
+mod calendar_ics;
 mod captures;
 mod cli;
 mod clipboard_history;
@@ -28,6 +29,7 @@ mod media_session;
 mod monitors;
 mod network;
 mod night_light;
+mod notifications;
 mod onboarding;
 mod privacy_watch;
 mod processes;
@@ -359,6 +361,11 @@ fn main() {
             quick_actions::toggle_desktop,
             captures::ocr_image,
             captures::clean_captures,
+            calendar_ics::set_ics_calendar_urls,
+            calendar_ics::get_ics_calendar_urls,
+            calendar_ics::get_calendar_events,
+            calendar_ics::refresh_calendar_ics,
+            notifications::set_app_notifications_enabled,
             jump_list::get_jump_list,
             jump_list::launch_jump_list_item,
             dwm_thumb::register_live_thumbnail,
@@ -472,6 +479,7 @@ fn main() {
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
             clipboard_history::start(app.handle().clone());
+            calendar_ics::start(app.handle().clone());
             profiles::start(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
             network::start(app.handle().clone());

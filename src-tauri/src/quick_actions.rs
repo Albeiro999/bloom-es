@@ -130,7 +130,7 @@ unsafe fn microphones() -> windows::core::Result<Vec<IAudioEndpointVolume>> {
 }
 
 /// Muted means nobody can hear: with two microphones, both are.
-unsafe fn mic_muted() -> Option<bool> {
+pub(crate) unsafe fn mic_muted() -> Option<bool> {
     let microphones = microphones().ok()?;
     (!microphones.is_empty()).then(|| {
         microphones

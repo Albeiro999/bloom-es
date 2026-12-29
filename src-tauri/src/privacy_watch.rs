@@ -8,11 +8,14 @@
 //! ConsentStore`, `LastUsedTimeStop` = 0), but recent builds (seen in 26300) keep
 //! it in a database that only the system can read.
 //!
-//! Off by default (`bloom-privacy-indicator`). While it's off there is no thread
-//! and Windows reports nothing to Bloom.
+//! The same says when there is a call: a program made for them, or a browser, that
+//! has been using the microphone for a while.
+//!
+//! Both are off by default (`bloom-privacy-indicator`, `bloom-call-indicator`).
+//! While they're off there is no thread and Windows reports nothing to Bloom.
 
 use serde::Serialize;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Listener};
@@ -37,6 +40,31 @@ const SETTING: &str = "bloom-privacy-indicator";
 /// are gathered for this long before looking.
 const GATHER: Duration = Duration::from_millis(200);
 
+const CALLS_SETTING: &str = "bloom-call-indicator";
+/// A voice message or a search by voice are shorter than this.
+const CALL_AFTER_MS: i64 = 20_000;
+/// During a call, how often to see whether the microphone was muted elsewhere.
+const MUTE_CHECK: Duration = Duration::from_secs(2);
+/// The programs whose recordings are calls. The ones that do nothing else go
+/// first: a browser may be recording at the same time.
+const CALL_PROGRAMS: [&str; 15] = [
+    "ms-teams.exe",
+    "teams.exe",
+    "zoom.exe",
+    "discord.exe",
+    "discordptb.exe",
+    "discordcanary.exe",
+    "whatsapp.root.exe",
+    "whatsapp.exe",
+    "slack.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "opera.exe",
+    "vivaldi.exe",
+];
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct PrivacyUse {
     /// Program names, as shown to the user.
@@ -54,9 +82,74 @@ enum Change {
     Off,
 }
 
+/// What of all this is on.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Wanted {
+    indicator: bool,
+    calls: bool,
+}
+
+/// Sent as `call-status-changed`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct CallStatus {
+    active: bool,
+    app_name: String,
+    /// When the program took the microphone, in milliseconds since 1970.
+    started_at_ms: i64,
+    /// The PC's microphone, for every program. The call may have its own button.
+    muted: bool,
+}
+
+/// The call under way, from who has the microphone.
+#[derive(Default)]
+struct Calls {
+    /// The program and since when.
+    caller: Option<(String, i64)>,
+    /// The last thing told.
+    told: Option<CallStatus>,
+}
+
+impl Calls {
+    /// Takes who has the microphone now, and returns what changed, if anything.
+    fn update(&mut self, caller: Option<String>, muted: bool, now: i64) -> Option<CallStatus> {
+        if self.caller.as_ref().map(|(name, _)| name) != caller.as_ref() {
+            self.caller = caller.map(|name| (name, now));
+        }
+        let call = self
+            .caller
+            .as_ref()
+            .filter(|(_, since)| now - since >= CALL_AFTER_MS)
+            .map(|(name, since)| CallStatus {
+                active: true,
+                app_name: name.clone(),
+                started_at_ms: *since,
+                muted,
+            });
+        if call == self.told {
+            return None;
+        }
+        let ended = std::mem::replace(&mut self.told, call.clone());
+        call.or(ended.map(|call| CallStatus {
+            active: false,
+            ..call
+        }))
+    }
+
+    /// How long until there is something to look at without Windows saying so.
+    fn next_look(&self, now: i64) -> Option<Duration> {
+        let (_, since) = self.caller.as_ref()?;
+        let left = u64::try_from(since + CALL_AFTER_MS - now).unwrap_or(0);
+        Some(match left {
+            0 => MUTE_CHECK,
+            left => Duration::from_millis(left),
+        })
+    }
+}
+
 struct Watch {
-    /// Reaches the watcher thread. `None` while the setting is off.
+    /// Reaches the watcher thread. `None` while both settings are off.
     changes: Option<Sender<Change>>,
+    wanted: Wanted,
     /// Counts the times it was turned on or off, so a watcher that is still
     /// finishing can't overwrite the result of the next one.
     turn: u32,
@@ -65,6 +158,10 @@ struct Watch {
 
 static WATCH: Mutex<Watch> = Mutex::new(Watch {
     changes: None,
+    wanted: Wanted {
+        indicator: false,
+        calls: false,
+    },
     turn: 0,
     now: PrivacyUse {
         mic: Vec::new(),
@@ -73,8 +170,10 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch {
 });
 
 pub fn setup(app: AppHandle) {
-    follow_setting(&app);
-    crate::utils::on_setting_change(&app, SETTING, follow_setting);
+    follow_settings(&app);
+    for setting in [SETTING, CALLS_SETTING] {
+        crate::utils::on_setting_change(&app, setting, follow_settings);
+    }
     // Names come from this list. When Bloom starts during a call it's still empty.
     app.listen_any("installed-apps-updated", |_| {
         let Ok(watch) = WATCH.lock() else { return };
@@ -92,45 +191,81 @@ pub fn get_privacy_use() -> PrivacyUse {
         .unwrap_or_default()
 }
 
-/// Starts or stops the watcher so it matches the setting.
-fn follow_setting(app: &AppHandle) {
-    let on = crate::utils::get_setting_str(app, SETTING).as_deref() == Some("true");
+/// Starts or stops the watcher so it matches the settings.
+fn follow_settings(app: &AppHandle) {
+    let is_on = |key| crate::utils::get_setting_str(app, key).as_deref() == Some("true");
+    let wanted = Wanted {
+        indicator: is_on(SETTING),
+        calls: is_on(CALLS_SETTING),
+    };
     let Ok(mut watch) = WATCH.lock() else { return };
-    if on == watch.changes.is_some() {
+    if wanted == watch.wanted {
         return;
     }
+    watch.wanted = wanted;
     watch.turn += 1;
     watch.now = PrivacyUse::default();
     if let Some(changes) = watch.changes.take() {
         let _ = changes.send(Change::Off);
+    }
+    if wanted == Wanted::default() {
         return;
     }
     let (changes, received) = channel();
     watch.changes = Some(changes.clone());
     let (app, turn) = (app.clone(), watch.turn);
-    std::thread::spawn(move || watch_devices(&app, turn, changes, received));
+    std::thread::spawn(move || watch_devices(&app, turn, wanted, changes, received));
 }
 
-fn watch_devices(app: &AppHandle, turn: u32, changes: Sender<Change>, received: Receiver<Change>) {
+fn watch_devices(
+    app: &AppHandle,
+    turn: u32,
+    wanted: Wanted,
+    changes: Sender<Change>,
+    received: Receiver<Change>,
+) {
     let com_initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).is_ok() };
     {
         let mut recordings = note(unsafe { Recordings::watch(changes.clone()) });
-        let _monitor = note(unsafe { CameraMonitor::start(changes) });
+        let _monitor = wanted
+            .indicator
+            .then(|| note(unsafe { CameraMonitor::start(changes) }));
         let mut cameras = Vec::new();
+        let mut calls = Calls::default();
         'on: loop {
             let mic = recordings
                 .as_mut()
                 .map(|recordings| unsafe { recordings.read() })
                 .unwrap_or_default();
-            publish(
-                app,
-                turn,
-                PrivacyUse {
-                    mic: program_names(&mic),
-                    camera: program_names(&cameras),
-                },
-            );
-            let Ok(first) = received.recv() else { break };
+            if wanted.indicator {
+                publish(
+                    app,
+                    turn,
+                    PrivacyUse {
+                        mic: program_names(&mic),
+                        camera: program_names(&cameras),
+                    },
+                );
+            }
+            let caller = wanted.calls.then(|| caller_name(&mic)).flatten();
+            let first = loop {
+                let now = crate::utils::get_now_ms();
+                let muted =
+                    caller.is_some() && unsafe { crate::quick_actions::mic_muted() } == Some(true);
+                if let Some(call) = calls.update(caller.clone(), muted, now) {
+                    let _ = app.emit_to("main", "call-status-changed", call);
+                }
+                // Nobody recording: nothing to look at until Windows says.
+                let next = match calls.next_look(now) {
+                    Some(wait) => received.recv_timeout(wait),
+                    None => received.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                };
+                match next {
+                    Ok(change) => break change,
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break 'on,
+                }
+            };
             std::thread::sleep(GATHER);
             for change in std::iter::once(first).chain(received.try_iter()) {
                 match change {
@@ -139,6 +274,10 @@ fn watch_devices(app: &AppHandle, turn: u32, changes: Sender<Change>, received: 
                     Change::Off => break 'on,
                 }
             }
+        }
+        // Turned off in the middle of a call.
+        if let Some(call) = calls.update(None, false, crate::utils::get_now_ms()) {
+            let _ = app.emit_to("main", "call-status-changed", call);
         }
     }
     if com_initialized {
@@ -166,23 +305,46 @@ fn publish(app: &AppHandle, turn: u32, now: PrivacyUse) {
 
 // Names
 
+/// The paths of the programs behind some processes, all but Bloom, which records
+/// what the speakers play and the user's voice notes.
+fn program_paths(processes: &[u32]) -> impl Iterator<Item = String> + '_ {
+    processes.iter().filter_map(|&process| {
+        let (process, path) = owner(
+            process,
+            |process| unsafe { crate::commands::process_image_path(process) },
+            |process| unsafe { parent_process(process) },
+        )?;
+        (process != std::process::id()).then_some(path)
+    })
+}
+
 /// The names to show for some processes: each program once, in order.
 fn program_names(processes: &[u32]) -> Vec<String> {
-    let mut names: Vec<String> = processes
-        .iter()
-        .filter_map(|&process| {
-            let (process, path) = owner(
-                process,
-                |process| unsafe { crate::commands::process_image_path(process) },
-                |process| unsafe { parent_process(process) },
-            )?;
-            // Bloom records what the speakers play, never the microphone.
-            (process != std::process::id()).then(|| crate::commands::app_display_name(&path, None))
-        })
+    let mut names: Vec<String> = program_paths(processes)
+        .map(|path| crate::commands::app_display_name(&path, None))
         .collect();
     names.sort();
     names.dedup();
     names
+}
+
+/// The name of the program in a call, among the ones recording.
+fn caller_name(processes: &[u32]) -> Option<String> {
+    let path = caller(program_paths(processes))?;
+    Some(crate::commands::app_display_name(&path, None))
+}
+
+fn caller(paths: impl Iterator<Item = String>) -> Option<String> {
+    let rank = |path: &String| {
+        let program = path.rsplit('\\').next()?;
+        CALL_PROGRAMS
+            .iter()
+            .position(|known| program.eq_ignore_ascii_case(known))
+    };
+    paths
+        .filter_map(|path| Some((rank(&path)?, path)))
+        .min()
+        .map(|(_, path)| path)
 }
 
 /// The process of the program a person would name, with its path. Apps made
@@ -643,6 +805,44 @@ mod tests {
             program_names(&[std::process::id(), std::process::id()]),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_call_needs_a_program_made_for_them() {
+        let who = |paths: &[&str]| caller(paths.iter().map(|path| path.to_string()));
+        let chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        assert_eq!(who(&[chrome, WHATSAPP]), Some(WHATSAPP.into()));
+        assert_eq!(who(&[chrome]), Some(chrome.into()));
+        assert_eq!(who(&[r"C:\Tools\Audacity.exe", WEBVIEW]), None);
+        assert_eq!(who(&[]), None);
+    }
+
+    #[test]
+    fn a_call_starts_after_a_while_and_ends_once() {
+        let mut calls = Calls::default();
+        let zoom = || Some("Zoom".to_string());
+        let status = |active, muted| {
+            Some(CallStatus {
+                active,
+                app_name: "Zoom".into(),
+                started_at_ms: 1000,
+                muted,
+            })
+        };
+        assert_eq!(calls.next_look(0), None);
+        assert_eq!(calls.update(zoom(), false, 1000), None);
+        assert_eq!(calls.next_look(6000), Some(Duration::from_secs(15)));
+        // It counts from when it started, not from when it was noticed.
+        assert_eq!(calls.update(zoom(), false, 21_000), status(true, false));
+        assert_eq!(calls.next_look(21_000), Some(MUTE_CHECK));
+        assert_eq!(calls.update(zoom(), false, 23_000), None);
+        assert_eq!(calls.update(zoom(), true, 25_000), status(true, true));
+        assert_eq!(calls.update(None, false, 30_000), status(false, true));
+        assert_eq!(calls.update(None, false, 31_000), None);
+        // A voice message is not a call.
+        assert_eq!(calls.update(zoom(), false, 40_000), None);
+        assert_eq!(calls.update(None, false, 50_000), None);
+        assert_eq!(calls.next_look(50_000), None);
     }
 
     // The ones below use this computer's real devices:
