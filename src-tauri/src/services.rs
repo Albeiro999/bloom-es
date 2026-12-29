@@ -703,6 +703,10 @@ unsafe extern "system" fn thumbnail_capture_proc(
     if hwnd.0.is_null() {
         return;
     }
+    // The dock tells the minimized windows apart. By the time it asks, this one is.
+    if is_listed_window(hwnd) {
+        schedule_window_change();
+    }
 
     // Only the restore event is useful here. On MINIMIZESTART the window is
     // mid-animation and PrintWindow can capture a black frame, which would
@@ -4273,6 +4277,7 @@ pub fn trigger_app_scan() {
                                                 hwnd: None,
                                                 executable,
                                                 all_hwnds: None,
+                                                minimized_hwnds: Vec::new(),
                                             });
                                         }
                                         ILFree(Some(absolute_pidl as *const _));
@@ -4466,6 +4471,7 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                         hwnd: None,
                         executable,
                         all_hwnds: None,
+                        minimized_hwnds: Vec::new(),
                     });
                 }
             } else if is_web_app_shortcut(&path, depth) {
@@ -4484,6 +4490,7 @@ fn collect_shortcuts(dir: &std::path::Path, apps: &mut Vec<AppInfo>, depth: i32)
                         hwnd: None,
                         executable: None,
                         all_hwnds: None,
+                        minimized_hwnds: Vec::new(),
                     });
                 }
             }

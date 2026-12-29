@@ -101,6 +101,7 @@ fn program(name: String, path: String) -> AppInfo {
         hwnd: None,
         executable,
         all_hwnds: None,
+        minimized_hwnds: Vec::new(),
     }
 }
 
@@ -116,6 +117,7 @@ fn packaged(name: String, app_id: String) -> AppInfo {
         hwnd: None,
         executable: None,
         all_hwnds: None,
+        minimized_hwnds: Vec::new(),
     }
 }
 
@@ -271,6 +273,7 @@ pub(crate) fn dock_pins(pins: Vec<AppInfo>, bloom_exe: &str) -> Vec<AppInfo> {
         hwnd: None,
         executable: None,
         all_hwnds: None,
+        minimized_hwnds: Vec::new(),
     });
     dock
 }

@@ -206,6 +206,7 @@ pub(crate) fn read_pinned(app: &AppHandle) -> Option<Vec<AppInfo>> {
 pub(crate) fn forget_running(app: &mut AppInfo) {
     app.hwnd = None;
     app.all_hwnds = None;
+    app.minimized_hwnds.clear();
     app.is_running = false;
     app.icon = None;
 }

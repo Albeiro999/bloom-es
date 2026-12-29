@@ -155,14 +155,25 @@ pub fn listed_windows() -> Vec<isize> {
         .unwrap_or_default()
 }
 
+/// The ones that are minimized.
+pub(crate) fn minimized(windows: &[(isize, String)]) -> Vec<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::IsIconic;
+    let all = windows.iter().map(|(hwnd, _)| *hwnd);
+    all.filter(|&hwnd| unsafe { IsIconic(HWND(hwnd as *mut _)) }.as_bool())
+        .collect()
+}
+
+pub(crate) fn is_listed_window(hwnd: HWND) -> bool {
+    LISTED_WINDOWS
+        .lock()
+        .is_ok_and(|listed| listed.contains_key(&(hwnd.0 as isize)))
+}
+
 /// The window the dock lists for this one: a dialog counts as the program window
 /// it belongs to.
 pub fn dock_window_of(hwnd: HWND) -> HWND {
     use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOTOWNER};
-    if LISTED_WINDOWS
-        .lock()
-        .is_ok_and(|listed| listed.contains_key(&(hwnd.0 as isize)))
-    {
+    if is_listed_window(hwnd) {
         return hwnd;
     }
     let owner = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) };
@@ -606,6 +617,7 @@ pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> B
                         hwnd: Some(hwnd.0 as isize),
                         executable: exe_name,
                         all_hwnds: None,
+                        minimized_hwnds: Vec::new(),
                     });
                 }
             } else if process_exe_name(process_id)
@@ -627,6 +639,7 @@ pub unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> B
                         hwnd: Some(hwnd.0 as isize),
                         executable: Some("consent.exe".into()),
                         all_hwnds: None,
+                        minimized_hwnds: Vec::new(),
                     });
                 }
             }
@@ -683,5 +696,32 @@ mod tests {
         assert_eq!(found.as_deref(), Some(expected.as_str()));
         // Process IDs are multiples of 4, so this one is never in use.
         assert_eq!(unsafe { process_exe_name(u32::MAX - 3) }, None);
+    }
+}
+
+#[cfg(test)]
+mod minimized_tests {
+    use super::*;
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WS_MINIMIZE, WS_POPUP,
+    };
+
+    #[test]
+    fn only_the_minimized_windows_are_told_apart() {
+        // Never shown: being minimized is part of its style.
+        let window = |style: WINDOW_STYLE| unsafe {
+            let ex = WINDOW_EX_STYLE::default();
+            let class = w!("STATIC");
+            CreateWindowExW(ex, class, None, style, 0, 0, 9, 9, None, None, None, None).unwrap()
+        };
+        let (open, small) = (window(WS_POPUP), window(WS_POPUP | WS_MINIMIZE));
+        let listed = [open, small].map(|hwnd| (hwnd.0 as isize, String::new()));
+        assert_eq!(minimized(&listed), [small.0 as isize]);
+        for hwnd in [open, small] {
+            unsafe { DestroyWindow(hwnd) }.unwrap();
+        }
+        // Closed since it was listed.
+        assert!(minimized(&listed).is_empty());
     }
 }

@@ -60,6 +60,9 @@ pub struct AppInfo {
     pub hwnd: Option<isize>,
     pub executable: Option<String>,
     pub all_hwnds: Option<Vec<(isize, String)>>, // (hwnd, title)
+    /// The ones of `all_hwnds` that are minimized.
+    #[serde(default)]
+    pub minimized_hwnds: Vec<isize>,
 }
 
 #[derive(Clone, Serialize)]

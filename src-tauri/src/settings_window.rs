@@ -90,6 +90,7 @@ pub(crate) mod tests {
             hwnd: Some(42),
             executable: Some("bloom.exe".into()),
             all_hwnds: None,
+            minimized_hwnds: Vec::new(),
         };
         let mut other = settings.clone();
         other.hwnd = Some(43);
