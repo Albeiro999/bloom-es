@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { vividPair } from "../src/bloomIcons/iconColors";
 import { BLOOM_APPS, bloomLook, bloomLookOf } from "../src/bloomIcons/match";
 import { PETALS } from "../src/bloomIcons/petals";
 import { loadAllSymbols } from "../src/bloomIcons/symbols";
+import { BloomBadge } from "../src/components/BloomBadge";
 
 const id = (name: string, path?: string) => bloomLook(name, path).app?.id ?? null;
 
@@ -33,7 +38,9 @@ describe("catalog", () => {
 
 	test("the same program gives the same look, until its flower is changed", () => {
 		expect(bloomLook("Spotify")).toBe(bloomLook("Spotify"));
-		expect(bloomLook("Spotify", null, { spotify: { color: "red" } })).not.toBe(bloomLook("Spotify"));
+		expect(bloomLook("Spotify", null, { spotify: { color: "red" } })).not.toBe(
+			bloomLook("Spotify")
+		);
 	});
 
 	test("the Dock's own items have their icon", () => {
@@ -103,5 +110,35 @@ describe("colors of a real icon", () => {
 	test("grey icons and transparent pixels give no color", () => {
 		expect(vividPair(image([1024, [90, 92, 95, 255]]))).toBeNull();
 		expect(vividPair(image([1000, [255, 0, 0, 0]], [24, [30, 30, 30, 255]]))).toBeNull();
+	});
+});
+
+describe("the shadow of a flower", () => {
+	test("is one more copy of its petals, behind them, that turns when they do", () => {
+		for (const look of [bloomLook("Spotify"), bloomLook("Mi programa")]) {
+			const badge = renderToStaticMarkup(createElement(BloomBadge, { look }));
+			const { path: petals } = PETALS[look.app ? look.app.petals : look.petals];
+			const [shadow, flower] = badge.split("</svg>");
+			expect(shadow).toContain('class="bloom-badge-shadow"');
+			expect(shadow).toContain(`<path class="bloom-badge-petals" d="${petals}">`);
+			expect(flower).toContain(petals);
+		}
+	});
+
+	test("no filter draws it: neither the one of the flower nor the one of its symbol", () => {
+		const css = readFileSync(
+			path.join(import.meta.dir, "../src/components/BloomBadge.css"),
+			"utf8"
+		);
+		const filtered = [...css.matchAll(/([^{}]+)\{[^{}]*filter:[^{}]*\}/g)].map(([, rule]) =>
+			rule.replace(/\/\*.*?\*\//gs, "").trim()
+		);
+		// The outline of the real icons, and the gray of the silver ones.
+		expect(filtered).toEqual([
+			".bloom-badge--night > img.bloom-badge-real",
+			".bloom-badge--porcelain > img.bloom-badge-real",
+			".bloom-badge--silver > img.bloom-badge-real",
+			".bloom-badge--silver > .bloom-badge-symbol"
+		]);
 	});
 });

@@ -5,7 +5,6 @@
 	flex: none;
 	width: 32px;
 	height: 32px;
-	filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.4));
 }
 
 .bloom-badge > svg {
@@ -23,8 +22,14 @@
 	height: 67%;
 }
 
-.bloom-badge--color > .bloom-badge-symbol {
-	filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.28));
+/* A stroke as faint as this softens its edge. */
+.bloom-badge-shadow {
+	fill: rgb(0 0 0 / 0.26);
+}
+
+.bloom-badge-shadow path {
+	stroke: rgb(0 0 0 / 0.1);
+	stroke-width: 5;
 }
 
 .bloom-badge > img.bloom-badge-real {
