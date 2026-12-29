@@ -1,3 +1,5 @@
+import type { DockSide } from "./dockGeometry";
+
 /**
  * Dock magnification ("lupa"): icons near the pointer grow from their base, and the
  * others make room for them. The math is pure; `createDockLens` applies it through the
@@ -111,7 +113,7 @@ export function lensLayout(
 }
 
 export interface LensState {
-	/** The x the lens is centred on. */
+	/** The point of the row the lens is centred on. */
 	x: number;
 	/** 0 at rest, 1 fully open. */
 	strength: number;
@@ -147,7 +149,9 @@ const px = (value: number) => `${value.toFixed(2)}px`;
  * a still pointer, inside or outside, costs nothing. */
 export function createDockLens(
 	dock: () => HTMLElement | null,
-	options: LensOptions = LENS_DEFAULTS
+	options: LensOptions = LENS_DEFAULTS,
+	/** Where the bar is: at a side of the screen the row goes from top to bottom. */
+	side: DockSide = "bottom"
 ) {
 	let state: LensState = { x: 0, strength: 0 };
 	let pointer: number | null = null;
@@ -159,25 +163,29 @@ export function createDockLens(
 	/** The glass of the bar, which gets longer with the row, and its width. */
 	let glass: { surface: HTMLElement; width: number } | null = null;
 
+	const lengthOf = (element: HTMLElement) =>
+		side === "bottom" ? element.offsetWidth : element.offsetHeight;
+
 	const measure = () => {
 		const surface = dock()?.querySelector<HTMLElement>(":scope > .edge-surface");
-		glass = surface ? { surface, width: surface.offsetWidth } : null;
+		glass = surface ? { surface, width: lengthOf(surface) } : null;
 		return [...(dock()?.querySelectorAll<HTMLElement>(".dock-icon, .dock-app-divider") ?? [])].map(
 			(element): Placed => {
 				const divider = element.classList.contains("dock-app-divider");
 				const still = divider ? element : element.parentElement!;
 				const box = still.getBoundingClientRect();
-				const centre = box.left + box.width / 2;
+				const centre =
+					side === "bottom" ? box.left + box.width / 2 : box.top + box.height / 2;
 				if (divider) {
 					// The one that is measured is the one that moves.
 					const moved = parseFloat(
-						/translateX\((.*?)px\)/.exec(element.style.transform)?.[1] ?? "0"
+						/translate[XY]\((.*?)px\)/.exec(element.style.transform)?.[1] ?? "0"
 					);
 					return { centre: centre - moved, width: 0, divider: element };
 				}
 				return {
 					centre,
-					width: still.offsetWidth,
+					width: lengthOf(still),
 					icon: element,
 					dots: still.querySelector<HTMLElement>(":scope > .window-dots")
 				};
@@ -192,22 +200,28 @@ export function createDockLens(
 	};
 
 	const place = ({ icon, dots, divider, width }: Placed, { scale, dx, dy, glow }: LensPlace) => {
-		if (divider) divider.style.transform = `translateX(${px(dx)})`;
+		if (divider)
+			divider.style.transform = `${side === "bottom" ? "translateX" : "translateY"}(${px(dx)})`;
 		if (!icon) return;
 		// The row shrinks with `zoom`, which would shrink this too.
 		const zoom = width / 36;
 		// With its three values it is a translate3d: the icon gets a layer of its own.
-		icon.style.translate = `${px(dx / zoom)} ${px(dy / zoom)} 0px`;
+		const [along, out] = [px(dx / zoom), px((side === "left" ? -dy : dy) / zoom)];
+		icon.style.translate = side === "bottom" ? `${along} ${out} 0px` : `${out} ${along} 0px`;
 		icon.style.scale = scale === 1 ? "" : scale.toFixed(4);
 		icon.style.filter = glow ? `brightness(${(1 + 0.35 * glow).toFixed(3)})` : "";
-		if (dots) dots.style.translate = px(dx);
+		if (dots) dots.style.translate = side === "bottom" ? px(dx) : `0px ${px(dx)}`;
 	};
 
 	const stretch = (before: number, after: number) => {
 		if (!glass) return;
 		const { surface, width } = glass;
-		surface.style.translate = before === after ? "" : px((after - before) / 2);
-		surface.style.scale = before + after ? `${(1 + (before + after) / width).toFixed(5)} 1` : "";
+		const moved = px((after - before) / 2);
+		const grown = (1 + (before + after) / width).toFixed(5);
+		surface.style.translate =
+			before === after ? "" : side === "bottom" ? moved : `0px ${moved}`;
+		surface.style.scale =
+			before + after === 0 ? "" : side === "bottom" ? `${grown} 1` : `1 ${grown}`;
 	};
 
 	const draw = (now: number) => {
@@ -231,12 +245,16 @@ export function createDockLens(
 	};
 
 	return {
-		/** Another mode, or another size. */
-		configure(next: LensOptions) {
+		/** Another mode, another size, or the bar at another side. */
+		configure(next: LensOptions, at: DockSide = side) {
 			options = next;
+			if (at !== side) {
+				side = at;
+				row = null;
+			}
 			if (state.strength > 0) wake();
 		},
-		/** The pointer is over the dock, at window position `x`. */
+		/** The pointer is over the dock, at window position `x` (its `y`, with the bar at a side). */
 		move(x: number) {
 			if (pointer === null) row = null;
 			pointer = x;

@@ -24,6 +24,29 @@
 	--gap: 24px;
 }
 
+/* With the bar at a side of the screen, beside the icon. */
+.dock-side-left .dock-preview,
+.dock-side-right .dock-preview {
+	bottom: auto;
+	transform: translateY(-50%);
+}
+
+.dock-side-left .dock-preview {
+	left: calc(100% + var(--gap));
+}
+
+.dock-side-right .dock-preview {
+	right: calc(100% + var(--gap));
+}
+
+.dock-side-left .dock-preview::after {
+	inset: 0 100% 0 calc(var(--gap) * -1);
+}
+
+.dock-side-right .dock-preview::after {
+	inset: 0 calc(var(--gap) * -1) 0 100%;
+}
+
 .dock-preview-panel {
 	box-sizing: border-box;
 	max-height: calc(100vh - 96px);
@@ -42,6 +65,18 @@
 	color: var(--bloom-text, white);
 	--card: 208px;
 	--view: 116px;
+}
+
+.dock-side-left .dock-preview-panel,
+.dock-side-right .dock-preview-panel {
+	flex-flow: column nowrap;
+	justify-content: flex-start;
+	max-height: calc(100vh - 16px);
+}
+
+.dock-side-left .dock-preview-card,
+.dock-side-right .dock-preview-card {
+	flex: none;
 }
 
 /* From five windows on, smaller cards: they stay in one row for longer. */

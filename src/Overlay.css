@@ -162,3 +162,13 @@ body,
 html[data-battery-saver="true"] :is(*, *::before, *::after) {
 	animation-iteration-count: 1 !important;
 }
+
+/* A window on its way to its icon in the Dock. */
+.flying-window {
+	position: fixed;
+	z-index: 150;
+	border-radius: 8px;
+	object-fit: cover;
+	pointer-events: none;
+	will-change: transform, opacity;
+}

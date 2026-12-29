@@ -32,6 +32,7 @@ import "./Overlay.css";
 import { BrightnessHud, MIXER_MAX_WIDTH, VolumeHud } from "./components/HudCard";
 import { initTheme } from "./theme";
 import { Presence, type Leave } from "./components/Presence";
+import { AltTabOverlay } from "./components/AltTabOverlay";
 import { ErrorBoundary, StartOver } from "./components/ErrorBoundary";
 import {
 	createIslandHandover,
@@ -372,6 +373,63 @@ const BOTH_HUDS: HudVisibility = { volume: true, brightness: true };
 
 // ─── Splash ─────────────────────────────────────────────────────────────────
 
+/** A window that the Dock minimized, on its way to its icon: both boxes in physical pixels
+ * of the display. */
+interface MinimizeFlight {
+	image: string;
+	from: RegionRect;
+	to: RegionRect;
+}
+const FLIGHT_MS = 240;
+
+function FlyingWindow({ flight, onDone }: { flight: MinimizeFlight; onDone: () => void }) {
+	const { image, from, to } = flight;
+	const ref = useRef<HTMLImageElement>(null);
+	const done = useRef(onDone);
+	done.current = onDone;
+	const ratio = window.devicePixelRatio;
+	useEffect(() => {
+		const picture = ref.current!;
+		let gone = false;
+		const fly = () => {
+			if (gone) return;
+			const scale = Math.min(to.width / from.width, to.height / from.height);
+			const x = (to.x + to.width / 2 - (from.x + from.width / 2)) / ratio;
+			const y = (to.y + to.height / 2 - (from.y + from.height / 2)) / ratio;
+			const end = `translate(${x}px, ${y}px) scale(${scale})`;
+			picture.animate(
+				[
+					{ transform: "none", opacity: 1 },
+					{ opacity: 0.9, offset: 0.7 },
+					{ transform: end, opacity: 0 }
+				],
+				{ duration: FLIGHT_MS, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "forwards" }
+			).onfinish = () => done.current();
+		};
+		// Without its picture there is nothing to see fly.
+		picture.decode().then(fly, () => {
+			if (!gone) done.current();
+		});
+		return () => {
+			gone = true;
+		};
+	}, []);
+	return (
+		<img
+			ref={ref}
+			src={image}
+			alt=""
+			className="flying-window"
+			style={{
+				left: from.x / ratio,
+				top: from.y / ratio,
+				width: from.width / ratio,
+				height: from.height / ratio
+			}}
+		/>
+	);
+}
+
 /** How long the splash lasts, in ms. Its animations are in Overlay.css. */
 const SPLASH_MS = 2700;
 /** When the Island and the Dock are called. They take half a second or more to
@@ -422,6 +480,21 @@ function OverlayApp() {
 	// The window the Dock asks to see at real size (live peek).
 	const [peek, setPeek] = useState<number | null>(null);
 	const peeking = peek !== null && screen === "hud" && isPrimaryOverlay;
+	// Alt+Tab and the windows that fly to the Dock. Rust gives this window the whole display
+	// before it tells of either, and puts it back after; showing it is up to the page.
+	const [switching, setSwitching] = useState(false);
+	const [flights, setFlights] = useState<(MinimizeFlight & { id: number })[]>([]);
+	const spread = switching || flights.length > 0;
+	useEffect(() => {
+		let id = 0;
+		const unlisten = listen<MinimizeFlight>("bloom-minimize-fly", ({ payload }) => {
+			const flight = { ...payload, id: ++id };
+			setFlights((all) => [...all, flight]);
+		});
+		return () => {
+			void unlisten.then((stop) => stop());
+		};
+	}, []);
 	// Which HUDs are on screen. Each shows and hides on its own (see
 	// `showHud`). `hudsRef` changes with the state, in `applyHuds`, so an
 	// event right behind another sees its change.
@@ -1214,6 +1287,11 @@ function OverlayApp() {
 
 				// The peek has it on screen.
 				if (peeking) return;
+				if (spread) {
+					markOverlayShown(true);
+					await appWindow.show();
+					return;
+				}
 
 				if (screen === "hud" && !anyHudWanted) {
 					// Wait for exit animation to finish before hiding
@@ -1246,7 +1324,7 @@ function OverlayApp() {
 			if (hideWindowTimeoutRef.current) clearTimeout(hideWindowTimeoutRef.current);
 		};
 		// `huds`: re-sync whenever a HUD shows or hides, as each mode change did.
-	}, [screen, huds, display.show, markOverlayShown, peeking]);
+	}, [screen, huds, display.show, markOverlayShown, peeking, spread]);
 
 	// ── Volume Controls ──
 	const sendVolume = useTrailingThrottle((newVol: number) => {
@@ -1357,7 +1435,7 @@ function OverlayApp() {
 	const sendCurrentRegion = () => {
 		const width = window.innerWidth;
 		const height = window.innerHeight;
-		if (peeking || screen === "splash" || screen === "updating") {
+		if (peeking || spread || screen === "splash" || screen === "updating") {
 			sendOverlayRegion([{ x: 0, y: 0, width, height }]);
 			return;
 		}
@@ -1424,7 +1502,8 @@ function OverlayApp() {
 		drawsBrightness,
 		cardLayout,
 		capsuleEdge,
-		peeking
+		peeking,
+		spread
 	]);
 	useEffect(() => sendOverlayRegion.dispose, [sendOverlayRegion]);
 	const drawing: HudDrawing = { layout: cardLayout, meter: hudMeter, capsuleEdge, scale };
@@ -1443,6 +1522,15 @@ function OverlayApp() {
 				</Suspense>
 			)}
 			{screen === "splash" && <Splash scale={scale} />}
+
+			<AltTabOverlay onOpen={setSwitching} />
+			{flights.map((flight) => (
+				<FlyingWindow
+					key={flight.id}
+					flight={flight}
+					onDone={() => setFlights((all) => all.filter(({ id }) => id !== flight.id))}
+				/>
+			))}
 
 			{/* Auto-Update Splash */}
 			<Presence show={screen === "updating"} ms={300}>

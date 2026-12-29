@@ -10,7 +10,7 @@ import {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { shiftInside } from "../dockGeometry";
+import { shiftInside, type DockSide } from "../dockGeometry";
 import { useFlag } from "../hooks/useFlag";
 import { t, useTranslation } from "../i18n";
 import "./DockPreview.css";
@@ -43,6 +43,8 @@ const snapLabel = (preset: SnapPreset) =>
 
 interface DockPreviewProps {
 	windows: PreviewWindow[];
+	/** Where the bar is: at a side of the screen the cards go beside the icon, in a column. */
+	side: DockSide;
 	/** The program's name, for a window without a title. */
 	name: string;
 	/** The program's icon, as the dock draws it. */
@@ -155,6 +157,7 @@ function PreviewView({
 /** The open windows of the program under the pointer, above its icon. */
 export function DockPreview({
 	windows,
+	side,
 	name,
 	icon,
 	onPick,
@@ -192,9 +195,11 @@ export function DockPreview({
 
 	// Centered on the icon, but never past the window's sides. Not a state: the
 	// Dock measures it right after this, to let its area be seen and clicked.
+	const beside = side !== "bottom";
 	useLayoutEffect(() => {
-		ref.current!.style.left = `calc(50% + ${shiftInside(ref.current!)}px)`;
-	}, [windows.length]);
+		const centre = `calc(50% + ${shiftInside(ref.current!, beside)}px)`;
+		ref.current!.style[beside ? "top" : "left"] = centre;
+	}, [windows.length, beside]);
 
 	// It hangs from an icon that can be dragged, and a press here is not a press on
 	// the icon. Framer Motion hears it before React does, hence the listener.
@@ -231,8 +236,8 @@ export function DockPreview({
 		>
 			<m.div
 				className="dock-preview-panel"
-				initial={{ opacity: 0, y: 6 }}
-				animate={{ opacity: 1, y: 0 }}
+				initial={{ opacity: 0, ...(beside ? { x: side === "left" ? -6 : 6 } : { y: 6 }) }}
+				animate={{ opacity: 1, x: 0, y: 0 }}
 				exit={{ opacity: 0, transition: { duration: 0.11 } }}
 				transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
 			>
