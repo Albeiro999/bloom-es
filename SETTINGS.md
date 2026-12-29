@@ -45,7 +45,7 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-icon-only`             | `"true"` / `"false"`             | `"false"`     | Minimal icon-only style (no background/padding around icons).                                                                                                                    |
 | `bloom-dock-badges`                | `"true"` / `"false"`             | `"false"`     | Red badge with the unread count on dock apps whose window title starts with `(N)` or has `(N)` after a known inbox or messaging name (WhatsApp, Discord, Gmail...). Reads titles every 3 s while on. |
 | `bloom-dock-icon-style`            | `"system"` / `"mono"` / `"bloom"` | `"system"`  | Dock icon look: `system` keeps each app's own colors; `mono` shows apps and extras in minimal black and white and restores the color on hover; `bloom` draws every program as a flower of its own, with its brand color, petals and symbol (programs outside the catalog take the colors of their real icon and keep it in the middle). The Start icon keeps its look, and so does the one of Settings in the other two styles. |
-| `bloom-dock-icon-tone`             | `"color"` / `"porcelain"` / `"night"` / `"silver"` | `"color"` | Material of the `bloom` icon style: petals in each program's colors, white or black petals with the symbol in color, or silver petals with a dark symbol. |
+| `bloom-dock-icon-tone`             | `"color"` / `"porcelain"` / `"night"` / `"silver"` | `"color"` | Material of the `bloom` icon style: petals in each program's colors, white or black petals with the symbol in color, or silver petals with a dark symbol. The other six finishes are kept in `bloom-look-recipe`, and here the tone closest to them. |
 | `bloom-dock-active-style`          | `"line"` / `"dot"` / `"pill"` / `"glow"` / `"none"` | `"line"` | How the dock marks the program in front: a long line under it, a larger dot, a pill behind its icon, a glow around it, or nothing. |
 | `bloom-dock-flowers`               | JSON object                      | `"{}"`        | Flowers changed by hand (right click in the Dock → Change flower): `{"<program name>": {"symbol": "<id in src/bloomIcons, or real>", "color": "<key of PETAL_COLORS>"}}`. Either part may be missing and stays automatic. |
 | `bloom-dock-lens`                  | `"true"` / `"false"`             | `"false"`     | Magnifier: dock icons grow as the pointer passes over them.                                                                                                                      |
@@ -72,6 +72,30 @@ Edit `settings.json` with any text editor while Bloom is running. Changes are ap
 | `bloom-dock-live-preview` | `"true"` / `"false"` | `"true"` | Window previews move; a still picture when that is not possible or the window is minimized. |
 | `bloom-dock-live-peek` | `"true"` / `"false"` | `"false"` | Resting on a preview shows the window at its real size. |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-dock-shape` | `"docked"` / `"floating"` / `"full-width"` | `"docked"` | Attached to the edge, floating a little away from it, or from side to side. |
+| `bloom-dock-radius` | px string `"0"`–`"32"` | `"18"` | How round the corners of the Dock are. |
+| `bloom-dock-side` | `"bottom"` / `"left"` / `"right"` | `"bottom"` | Side of the screen. At the left or the right the Dock is upright. |
+| `bloom-dock-scale` | float string `"0.5"`–`"2"` | `"1"` | Size of the Dock, on top of `bloom-scale`. |
+| `bloom-dock-lens-mode` | `"wave"` / `"pop-lift"` / `"flat-glow"` | `"wave"` | What the magnifier (`bloom-dock-lens`) does: a wave of icons that grow, the icon under the pointer rises, or only a light. |
+| `bloom-dock-lens-peak` | float string `"1.1"`–`"1.8"` | `"1.35"` | How much the icon under the pointer grows with the magnifier. |
+| `bloom-dock-labels` | `"icons"` / `"names"` / `"ungrouped"` | `"icons"` | Icons only, with the name beside each open app, or a button per window. The magnifier rests unless it is `icons`. |
+| `bloom-dock-separators` | JSON `string[]` | `"[]"` | Icons with a line of their own after them, by id. Added and removed from the right-click menu of the Dock. |
+| `bloom-dock-aura` | `"true"` / `"false"` | `"false"` | A soft light with the colors of the icon behind each open app. |
+| `bloom-dock-launch-anim` | `"spring-hop"` / `"bloom-unfold"` / `"ripple-ring"` / `"levitate"` / `"specular-flash"` | `"spring-hop"` | How an icon moves while its app starts. |
+| `bloom-dock-badge-style` | `"classic"` / `"accent"` / `"calm-dot"` | `"classic"` | The unread badge (`bloom-dock-badges`): red, in the accent color, or a dot without the number. |
+| `bloom-dock-progress` | `"true"` / `"false"` | `"true"` | Draw the progress of downloads and copies over the icon of their app. |
+| `bloom-dock-audio-badge` | `"true"` / `"false"` | `"false"` | Mark the app that is playing sound. A click on the mark mutes it. |
+| `bloom-dock-swipe-preview` | `"true"` / `"false"` | `"false"` | Two fingers sideways over an icon go from one of its windows to the next. |
+| `bloom-dock-minimize-fly` | `"true"` / `"false"` | `"false"` | A window minimized from the Dock flies down to its icon. |
+| `bloom-alt-tab-enabled` | `"true"` / `"false"` | `"false"` | Bloom's own Alt+Tab, with a card per window. In full screen games and in elevated windows, the one of Windows stays. |
+| `bloom-dock-desktops` | `"true"` / `"false"` | `"false"` | A button per virtual desktop. The wheel over them changes desktop. |
+| `bloom-dock-workspaces` | `"true"` / `"false"` | `"false"` | Save the open windows with their places, and bring them back. |
+| `bloom-dock-clock-corner` | `"auto"` / `"always"` / `"off"` | `"auto"` | Clock, battery and weather in a corner of the Dock. **auto** = only while the Island is off (`bloom-notch-mode` `"off"`). |
+| `bloom-dock-icon-mask` | `"off"` / `"circle"` / `"squircle"` / `"flower"` / `"natural"` | `"off"` | One silhouette for the real icons. **natural** = one of its own for each app. |
+| `bloom-flower-living` | `"true"` / `"false"` | `"false"` | The Bloom flower under the pointer leans toward it. |
+
 ### Profiles
 
 Off by default. Turn it on in Settings → General → Automatic profiles. A profile is a named set of settings plus the pinned apps; Bloom applies one by itself when its time rule or app rule matches. Rules: `{"kind":"time","from":"22:00","to":"06:00"}` (`from` after `to` crosses midnight) and `{"kind":"app","exe":"steam.exe"}` (the program of the foreground window, any case: its executable or, for a Store or web app, its AppUserModelID, such as `microsoft.windowscalculator_8wekyb3d8bbwe!app`). An app rule beats a time rule; between equals the first profile in the list wins. Bloom checks every 15 s and whenever the foreground window changes; an app profile is released 10 s after its app stops matching. The first time another profile takes over, Bloom saves your current setup as the **Normal** profile (`"normal"`) and returns to it when no rule matches; Normal is refreshed each time Bloom leaves it. Switching writes the settings the same way as Settings does, so every window updates; settings that another profile sets but the new one lacks take their value from Normal (a setting Normal never had goes back to its default), and only values that differ are written. Turning the feature off while a profile is in effect, or deleting that profile, returns to Normal once. While one of your profiles is in effect, Settings asks where to keep what you change: in that profile (default) or in Normal. "Try now" puts a profile in effect as a temporary copy (id `"trial"`) that goes back to Normal by itself some seconds later; "Update with the current settings" captures Bloom as it is into the profile, and its name and rules stay. Never part of a profile: `bloom-settings-*`, `bloom-profiles*`, `bloom-profile-active`, `bloom-notes-text`, `bloom-first-run`, `bloom-app-version`, `bloom-language`, `bloom-auto-update`, `bloom-focus-mode`, `bloom-weather-city`/`-lat`/`-lon`/`-cached-*`, `bloom-device-looks`, `bloom-shelf-items`, `bloom-notch-last-panel`, `bloom-timer-last-duration`, `bloom-announcement-*` and every `bloom-*-history`.
@@ -86,7 +110,7 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 
 | Key                      | Type                             | Default   | Description                                                                                                                    |
 | ------------------------ | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `bloom-notch-mode`       | `"fixed"` / `"smart"` / `"peek"` | `"fixed"` | Notch (top bar) visibility behavior. Same modes as dock. **peek** shows the notch briefly on media events and notifications.   |
+| `bloom-notch-mode`       | `"fixed"` / `"smart"` / `"peek"` / `"off"` | `"fixed"` | Notch (top bar) visibility behavior. Same modes as dock. **peek** shows the notch briefly on media events and notifications. **off** never shows it, and leaves its room to the windows; the Search, the reminders and the timer still come out. |
 | `bloom-notch-edge-delay` | milliseconds `"0"`–`"2000"`      | `"200"`   | In smart/peek mode, how long the cursor must rest against the top screen edge before the notch peeks. `"0"` reveals instantly. |
 | `bloom-privacy-indicator` | `"true"` / `"false"`            | `"false"` | Show a small microphone (orange) or camera (green) in the notch while an app uses it.                                       |
 | `bloom-captures-enabled` | `"true"` / `"false"`             | `"false"` | Show each new screenshot in the notch, to open it, copy its text, keep it on the shelf or drag it out.                         |
@@ -103,6 +127,19 @@ Off by default. Turn it on in Settings → General → Automatic profiles. A pro
 | `bloom-notch-hidden-until` | string (number) | `"0"` | Unix time in ms until which the Island stays hidden; written by its right-click menu. |
 | `bloom-hide-from-capture` | `"true"` / `"false"` | `"false"` | Keep Bloom out of screen sharing, recordings and your own screenshots. Not total protection. |
 | `bloom-battery-saver-auto` | `"true"` / `"false"` | `"true"` | Do less while Windows' battery saver is on. |
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-notch-position` | `"left"` / `"center"` / `"right"` | `"center"` | Where on the top edge the Island is. |
+| `bloom-notch-offset-x` | px string `"-400"`–`"400"` | `"0"` | Moves it sideways from there. Negative is to the left. |
+| `bloom-notch-shape` | `"notch"` / `"pill"` | `"notch"` | Attached to the edge, or a pill that floats just below it. |
+| `bloom-notch-reserve-space` | `"true"` / `"false"` | `"true"` | In `fixed` mode, maximized windows start below the Island. Off, it stays over them. |
+| `bloom-clock-face` | `"classic"` / `"bold"` / `"thin"` / `"flip"` / `"analog"` / `"pixel"` / `"words"` | `"classic"` | How the time is written in the Island. |
+| `bloom-oled-shift` | `"true"` / `"false"` | `"false"` | The Island shifts a pixel every so often, so that nothing is left marked on an OLED screen. |
+| `bloom-oled-dim-idle` | `"true"` / `"false"` | `"false"` | The Island loses brightness when the PC has not been used for a while. |
+| `bloom-notch-notifications-enabled` | `"true"` / `"false"` | `"false"` | Show the notices of other programs in the Island for a moment. Windows has to allow it: when it does not, Settings leaves this off. Their text is not kept. |
+| `bloom-call-indicator` | `"true"` / `"false"` | `"false"` | Show how long the call in progress has lasted, with a button to mute the microphone. |
+| `bloom-privacy-ignored` | JSON `string[]` of `.exe` names | `"[]"` | Programs whose use of the microphone or the camera is not shown, e.g. `["obs64.exe"]`. |
 
 ### Search
 
@@ -121,6 +158,7 @@ Opens with a global shortcut, or from the magnifier in the notch. Finds apps, op
 | `bloom-search-currency-online` | `"true"` / `"false"`                                                                     | `"false"`     | Allow Search to refresh currency exchange rates from `api.frankfurter.dev` on demand. Off: uses the bundled offline table.               |
 | `bloom-search-extra-roots` | JSON array of folder paths                                                                   | `"[]"`        | Additional local folders or drives indexed by Search alongside Windows user folders.                                                     |
 | `bloom-search-bookmarks` | `"true"` / `"false"`                                                                           | `"false"`     | Include local browser bookmarks (Chrome, Edge, Brave) in Search results. Nothing leaves the PC.                                          |
+| `bloom-search-win-key` | `"true"` / `"false"` | `"false"` | The Windows key, pressed alone, opens the Search instead of the Start menu. Its shortcuts (Win+E, Win+D…) stay the same. |
 | `bloom-look-recipe` | JSON (`BloomLookRecipe` v1)                                                                         | (default)     | Six-axis Bloom Look Engine recipe (material, geometry, palette, font, flower finish, motion). Individual axis keys take precedence.      |
 | `bloom-font` | `"bloom"` / `"system"` / `"condensed"` / `"custom:<family>"`                                               | `"bloom"`     | Global typeface applied across Island, Dock, Overlay and Settings (`--bloom-font`).                                                      |
 | `bloom-motion-profile` | `"normal"` / `"crisp-apple"` / `"playful-spring"` / `"snappy-pro"` / `"silk-slow"` / `"zero-motion"` / `"off"` | `"normal"` | Spring physics and motion intensity profile applied across Framer Motion and CSS transitions.                                            |
@@ -159,6 +197,7 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `bloom-weather-wind-unit` | `"auto"` / `"kmh"` / `"mph"` / `"ms"` | `"auto"` | Wind speed in the Weather panel; `auto` follows Windows. When Open-Meteo does not answer, the weather comes from MET Norway. |
+| `bloom-weather-landscape` | `"andes"` / `"coast"` / `"city"` / `"desert"` / `"forest"` / `"plains"` | `"andes"` | What is seen behind the forecast. |
 
 ### Modules
 
@@ -187,11 +226,32 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | `bloom-notch-click-to-open` | `"true"` / `"false"` | (legacy) | Old setting read only when `bloom-notch-remember-panel` is absent; `"false"` now selects fixed-panel behavior. |
 | `bloom-device-looks` | JSON object, device name → `"headphones"` / `"round-buds"` / `"stem-buds"` / `"neckband"` / `"speaker"` for Bluetooth audio; `"headphones-wired"` / `"earbuds-usbc"` / `"earbuds-jack"` / `"speaker"` / `"microphone"` for wired and USB audio | (unset) | The drawing an audio device's connection popup uses, picked under "Looks like" in the notch's Connected devices panel (or, for Bluetooth, its Bluetooth view). Devices without a pick are guessed from their name and class. |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-notch-next-meeting` | `"true"` / `"false"` | `"true"` | Say when the next meeting starts, with a button to join. It needs a calendar (see below). |
+| `bloom-calendar-clocks-enabled` | `"true"` / `"false"` | `"false"` | World clocks and a second calendar under the calendar. |
+| `bloom-calendar-clocks` | JSON `string[]` of time zones | `"[]"` | The cities of the world clocks, at most 3, e.g. `["Asia/Tokyo"]`. Chosen in the calendar itself. |
+| `bloom-calendar-second` | `""` / `"chinese"` / `"islamic-civil"` / `"hebrew"` / `"persian"` / `"indian"` / `"buddhist"` | `""` | The date of another calendar beside each day. Empty = none. |
+| `bloom-notch-garden-enabled` | `"true"` / `"false"` | `"false"` | Each finished focus round of the timer grows a flower. It needs `bloom-notch-timer-enabled`. |
+| `bloom-control-picker` | `"true"` / `"false"` | `"false"` | A button in the Control Center to copy any color of the screen. |
+| `bloom-notch-mirror-enabled` | `"true"` / `"false"` | `"false"` | Mirror panel. The camera is on only while the panel is seen. |
+| `bloom-notch-ambient-enabled` | `"true"` / `"false"` | `"false"` | Background sounds panel: rain, wind, a café. |
+| `bloom-notch-prompter-enabled` | `"true"` / `"false"` | `"false"` | Teleprompter panel, right below the camera. |
+| `bloom-notch-voice-enabled` | `"true"` / `"false"` | `"false"` | Voice notes panel. The audio goes to the Shelf and stays on this PC. |
+| `bloom-clipboard-images` | `"true"` / `"false"` | `"false"` | Keep copied pictures in the clipboard history too. It needs `bloom-notch-clipboard-enabled`; Settings turns both on. |
+
+The private `.ics` addresses of the calendars are **not** in `settings.json`: whoever has one can read that calendar. Bloom keeps them encrypted for the Windows user, out of the profiles, the backups and the support report. Add them in **Island → Calendar → Your calendars**, where only the site of each one is shown.
+
 ### Shelf
 
 | Key                   | Type                 | Default   | Description                                                                                                    |
 | --------------------- | -------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
 | `bloom-shelf-persist` | `"true"` / `"false"` | `"false"` | Keep notch shelf items across restarts. Off = items are cleared when Bloom closes. Max 10 items, newest first. |
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-shelf-actions` | `"true"` / `"false"` | `"false"` | Compress, convert, share or see a file from the Shelf. |
+| `bloom-shelf-shake` | `"true"` / `"false"` | `"false"` | Shaking a file while it is dragged brings out the Shelf. |
 
 ### Music Appearance
 
@@ -208,6 +268,12 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | `bloom-media-visualizer-enabled`   | `"true"` / `"false"`      | `"true"`    | Audio visualizer bars in music mode. Also accepts `bloom-visualizer-enabled` (legacy alias).    |
 | `bloom-media-album-art-enabled`    | `"true"` / `"false"`      | `"true"`    | Show album artwork in the notch music display.                                                  |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-notch-closed-media` | `"cover"` / `"title"` / `"lyrics"` | `"cover"` | What the closed Island shows of the song. **lyrics** needs `bloom-lyrics-enabled`. |
+| `bloom-visualizer-style` | `""` / `"equalizer-pro"` / `"liquid-wave"` / `"halo-spectrum"` / `"spinning-vinyl"` / `"ambient-pulse"` / `"dot-matrix-vu"` | `""` | What moves with the sound in the closed Island. Empty = the five bars. It needs `bloom-media-visualizer-enabled`. |
+| `bloom-notch-swipe-media` | `"true"` / `"false"` | `"false"` | Two fingers sideways, or the tilt of the wheel, over the music change the song. |
+
 ### Overlays
 
 | Key                                 | Type                 | Default   | Description                                                                       |
@@ -220,7 +286,13 @@ A fixed notch reserves a 40px top AppBar strip on each display showing it; a fix
 | `bloom-brightness-edge-enabled`     | `"true"` / `"false"` | `"true"`  | Trigger brightness HUD by hovering the screen edge it sits on.                    |
 | `bloom-overlay-edge-delay`          | milliseconds `"0"`–`"2000"` | `"300"` | How long the pointer must rest against a side edge (at card height, with no mouse button held and not parked at `x = 0`) before a volume or brightness HUD opens. `"0"` opens immediately. |
 
-Both HUDs stay vertical; the position only chooses the screen edge, and both can share one. Change them with **Volume and brightness → Side of the screen**; they apply immediately. A HUD held by the pointer on its edge lets go when the pointer has not moved for 6 seconds. A HUD can be opened from its edge only while both its overlay and its edge hover are on, and an opened HUD stays while the pointer is on its card. When both HUDs sit on the same edge, they stack as a centred pair, volume above brightness, and hovering that edge opens every HUD that can be opened from it. If the pair doesn't fit the screen's height at the current scale, both stay centred and only one shows at a time: hovering the edge opens the volume HUD, or the brightness HUD while the volume HUD can't be opened from it, and either HUD's keys replace the other. The other edge then opens neither. Edge hover is evaluated per display: an edge counts only on a display whose overlay is on, and each display uses its own DPI and scale.
+With the `side-reflective` shape both HUDs are vertical; the position only chooses the screen edge, and both can share one. Change them with **Volume and brightness → Side of the screen**; they apply immediately. A HUD held by the pointer on its edge lets go when the pointer has not moved for 6 seconds. A HUD can be opened from its edge only while both its overlay and its edge hover are on, and an opened HUD stays while the pointer is on its card. When both HUDs sit on the same edge, they stack as a centred pair, volume above brightness, and hovering that edge opens every HUD that can be opened from it. If the pair doesn't fit the screen's height at the current scale, both stay centred and only one shows at a time: hovering the edge opens the volume HUD, or the brightness HUD while the volume HUD can't be opened from it, and either HUD's keys replace the other. The other edge then opens neither. Edge hover is evaluated per display: an edge counts only on a display whose overlay is on, and each display uses its own DPI and scale.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-hud-layout` | `"side-reflective"` / `"horizontal-pill"` / `"radial-dial"` / `"hairline"` / `"island-unified"` | `"side-reflective"` | Shape of both HUDs: a bar at the side, a capsule, a dial, a thin line, or inside the Island (at the side when the Island is not there). |
+| `bloom-hud-meter` | `"fluid"` / `"steps-16"` / `"dot-matrix"` / `"thermal"` | `"fluid"` | How the level fills up: continuous, in 16 steps, in dots, or from cool to hot colors. |
+| `bloom-hud-edge` | `"top"` / `"bottom"` | `"bottom"` | Where the capsule (`horizontal-pill`) comes out. |
 
 ### Appearance
 
@@ -228,7 +300,7 @@ Both HUDs stay vertical; the position only chooses the screen edge, and both can
 
 | Key                      | Type                                             | Default     | Description                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bloom-theme-mode`       | `"dark"` / `"light"` / `"system"` / `"custom"` / `"adaptive"` | `"dark"`    | Theme mode. **dark** = dark translucent. **light** = light translucent (at the default opacity it is drawn at 94 %, so it does not look gray). **system** = light or dark, as Windows is for its apps. **custom** = user-picked color. **adaptive** = follows Windows system accent color. |
+| `bloom-theme-mode`       | `"dark"` / `"light"` / `"system"` / `"custom"` / `"adaptive"` / `"wallpaper"` | `"dark"`    | Theme mode. **dark** = dark translucent. **light** = light translucent (at the default opacity it is drawn at 94 %, so it does not look gray). **system** = light or dark, as Windows is for its apps. **custom** = user-picked color. **adaptive** = follows Windows system accent color. **wallpaper** = follows the color of the desktop wallpaper. |
 | `bloom-theme-color`      | hex string                                       | `"#007aff"` | Custom theme color (used in `custom` and `adaptive` modes).                                                                                                 |
 | `bloom-theme-opacity`    | float string                                     | `"0.80"`    | Background opacity (0.1 to 1.0).                                                                                                                            |
 | `bloom-theme-blur`       | px string                                        | `"20"`      | Glass blur of the dock and island popups (`"0"` to `"40"` px).                                                                                              |
@@ -236,6 +308,12 @@ Both HUDs stay vertical; the position only chooses the screen edge, and both can
 | `bloom-theme-saturation` | float string                                     | `"0.50"`    | Color saturation for custom/adaptive themes (0.0 to 1.0).                                                                                                   |
 | `bloom-theme-brightness` | float string                                     | `"0.15"`    | Background brightness for custom/adaptive themes (0.0 to 1.0).                                                                                              |
 | `bloom-corners-enabled`  | `"true"` / `"false"`                             | `"false"`   | Render rounded screen corner overlays on top edges.                                                                                                         |
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `bloom-backdrop-mode` | `"none"` / `"acrylic"` / `"mica"` / `"mica-alt"` | `"none"` | The glass of Windows 11 behind the Island and the Dock. It needs its transparency effects on, and rests in battery saver. On Windows 10 Bloom keeps its own glass. |
+| `bloom-circadian-enabled` | `"true"` / `"false"` | `"false"` | Bloom's colors turn warmer as the sun goes down. |
+| `bloom-weather-tint-enabled` | `"true"` / `"false"` | `"false"` | A touch of color from the sky of the city of the weather. |
 
 ### Status Widgets
 
@@ -261,6 +339,7 @@ Example:
 | `bloom-focus-mode`             | `"true"` / `"false"` | `"false"` | Focus mode: hides the Dock (no AppBar reserved, edge doesn't reveal it) and silences Bloom's notices (peeks, agent alerts, low battery). Timer end still alerts. Toggled by the moon button in the Control Center. |
 | `bloom-auto-update`            | `"true"` / `"false"` | `"false"` | Check for and download updates automatically on startup.                                             |
 | `bloom-show-update-indicator`  | `"true"` / `"false"` | `"true"`  | Show a green dot on the notch when an update is available.                                           |
+| `bloom-audio-hidden-outputs` | JSON `string[]` | `"[]"` | Sound outputs left out of the ones to choose from, by the id Windows gives them. **Tools → Sound outputs** brings them back. |
 | `bloom-time-format-24h`        | `"true"` / `"false"` | `"false"` | Use 24-hour clock format in the notch. When `"false"`, displays 12-hour format with AM/PM.           |
 
 ### Internal (Do Not Edit Manually)
@@ -332,6 +411,7 @@ with open(path, 'w') as f: json.dump(settings, f)
 | Key                       | Type                 | Default  | Description |
 | ------------------------- | -------------------- | -------- | ----------- |
 | `bloom-settings-advanced` | `"true"` / `"false"` | `"true"` | `"false"`: Essential, each tab shows only its most used settings and a button for the rest. The search always looks through all of them. The welcome of a new installation sets `"false"`; whoever updates keeps seeing everything. |
+| `bloom-settings-looks` | JSON array | `"[]"` | The styles the user kept, at most 24, newest first: recipes like `bloom-look-recipe`, with a name. Not part of the profiles. |
 
 Whether the preview is open and what it is seen over are kept only by the Settings window (`settings-preview`, `settings-preview-backdrop` in its `localStorage`), not in `settings.json`. Ctrl+Z in Settings takes back up to the last 20 changes made there; the arrow on a row, and "Restore this tab", go back to the defaults of this file.
 
