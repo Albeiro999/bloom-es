@@ -2098,5 +2098,26 @@
 			"version": "This look was made with a newer version of Bloom",
 			"value": "This look has something that is not allowed: {{field}}"
 		}
+	},
+	"styles16": {
+		"places": {
+			"title": "Around the world",
+			"fujiMood": "Snow at first light",
+			"serengetiMood": "Gold before the rain",
+			"santoriniMood": "Lime and deep blue",
+			"uluruMood": "Red rock at dusk",
+			"moraineMood": "Glacier water",
+			"antarcticaMood": "Ice and silence"
+		},
+		"landscape": {
+			"title": "Weather landscape",
+			"desc": "What is behind the forecast, in the Island",
+			"andes": "Andes",
+			"coast": "Coast",
+			"city": "City",
+			"desert": "Desert",
+			"forest": "Forest",
+			"plains": "Plains"
+		}
 	}
 }

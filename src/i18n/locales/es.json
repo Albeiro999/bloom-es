@@ -2099,5 +2099,26 @@
 			"version": "Este estilo se hizo con una versión más nueva de Bloom",
 			"value": "Este estilo tiene algo que no está permitido: {{field}}"
 		}
+	},
+	"styles16": {
+		"places": {
+			"title": "Del resto del mundo",
+			"fujiMood": "Nieve con la primera luz",
+			"serengetiMood": "Oro antes de la lluvia",
+			"santoriniMood": "Cal y azul profundo",
+			"uluruMood": "Roca roja al atardecer",
+			"moraineMood": "Agua de glaciar",
+			"antarcticaMood": "Hielo y silencio"
+		},
+		"landscape": {
+			"title": "Paisaje del clima",
+			"desc": "Lo que se ve detrás del pronóstico, en la Isla",
+			"andes": "Andes",
+			"coast": "Costa",
+			"city": "Ciudad",
+			"desert": "Desierto",
+			"forest": "Bosque",
+			"plains": "Llanura"
+		}
 	}
 }

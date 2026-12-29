@@ -17,6 +17,8 @@ export interface Theme {
 	/** The name of a place, the same in every language. */
 	name: string;
 	look: Partial<Look>;
+	/** Not one of Bolivia: the gallery shows it apart. */
+	world?: true;
 }
 
 // The color gives the glass its hue, and stands out on it: it is also the accent.
@@ -35,7 +37,7 @@ const place = (
 	look: { mode: "custom", color, saturation, brightness, opacity, blur, animated }
 });
 
-/** Bloom as it comes, and six places of Bolivia. */
+/** Bloom as it comes, six places of Bolivia, and one of each other continent. */
 export const THEMES: readonly Theme[] = [
 	{ id: "bloom", name: "Bloom", look: { mode: "dark", opacity: 0.8, blur: 20, animated: "off" } },
 	place("uyuni", "Salar de Uyuni", "#3A80AE", 0.26, 0.9, 0.9, 26),
@@ -43,7 +45,13 @@ export const THEMES: readonly Theme[] = [
 	place("titicaca", "Titicaca", "#38A3DE", 0.7, 0.2, 0.8, 20, "aurora"),
 	place("yungas", "Yungas", "#4FB06B", 0.55, 0.2, 0.8, 18),
 	place("colorada", "Laguna Colorada", "#EC4C8A", 0.75, 0.22, 0.8, 18, "pulse"),
-	place("tiwanaku", "Tiwanaku", "#D9974F", 0.5, 0.26, 0.85, 16)
+	place("tiwanaku", "Tiwanaku", "#D9974F", 0.5, 0.26, 0.85, 16),
+	{ ...place("fuji", "Fuji", "#C4527E", 0.5, 0.92, 0.88, 24), world: true },
+	{ ...place("serengeti", "Serengeti", "#DDB43A", 0.42, 0.15, 0.85, 16), world: true },
+	{ ...place("santorini", "Santorini", "#1F5FC4", 0.6, 0.97, 0.92, 20), world: true },
+	{ ...place("uluru", "Uluru", "#F0683C", 0.62, 0.17, 0.82, 18), world: true },
+	{ ...place("moraine", "Moraine Lake", "#35CFC8", 0.7, 0.16, 0.8, 22, "aurora"), world: true },
+	{ ...place("antarctica", "Antarctica", "#0E8AA3", 0.38, 0.87, 0.82, 30), world: true }
 ];
 
 /** Whether everything a theme sets is as it leaves it. */

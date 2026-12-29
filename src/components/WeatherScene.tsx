@@ -1,11 +1,16 @@
-import type { CSSProperties } from "react";
-import Altiplano from "../weatherArt/altiplano.svg?react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { useSettingsSync } from "../hooks/useSettingsSync";
 import Belt from "../weatherArt/belt.svg?react";
-import Cordillera from "../weatherArt/cordillera.svg?react";
 import Cumulus from "../weatherArt/cumulus.svg?react";
 import Deck from "../weatherArt/deck.svg?react";
-import Illimani from "../weatherArt/illimani.svg?react";
 import Stars from "../weatherArt/stars.svg?react";
+import {
+	LANDSCAPE_KEY,
+	loadLandscape,
+	parseLandscape,
+	readyLandscape,
+	type Landscape
+} from "./scenes";
 import "./WeatherScene.css";
 
 type Phase = "night" | "dawn" | "day" | "dusk";
@@ -114,6 +119,33 @@ function Moon({ south }: { south: boolean }) {
 	);
 }
 
+const chosenLandscape = () => parseLandscape(localStorage.getItem(LANDSCAPE_KEY));
+const failed = (error: unknown) => console.error("Could not load the landscape:", error);
+
+// Before the first render, so the land is there when the sky is.
+loadLandscape(chosenLandscape()).catch(failed);
+
+/** The drawing of a landscape. While another one comes, the last one stays. */
+function useLandscape(forced?: Landscape) {
+	const [chosen, setChosen] = useState(chosenLandscape);
+	useSettingsSync({
+		[LANDSCAPE_KEY]: {
+			set: (value: unknown) => setChosen(parseLandscape(value)),
+			defaultValue: "andes"
+		}
+	});
+	const id = forced ?? chosen;
+	const [art, setArt] = useState(() => readyLandscape(id));
+	useEffect(() => {
+		let wanted = true;
+		loadLandscape(id).then((next) => wanted && setArt(next), failed);
+		return () => {
+			wanted = false;
+		};
+	}, [id]);
+	return readyLandscape(id) ?? art;
+}
+
 export interface WeatherSceneProps {
 	/** WMO weather code. */
 	code: number;
@@ -123,10 +155,13 @@ export interface WeatherSceneProps {
 	sunset: number;
 	/** The southern hemisphere sees the moon the other way round. */
 	south: boolean;
+	/** The one of the settings, unless it is said here. */
+	landscape?: Landscape;
 }
 
-/** The sky over the Andes, for a time of day and a kind of weather. */
-export function WeatherScene({ code, hour, sunrise, sunset, south }: WeatherSceneProps) {
+/** The sky over a landscape, for a time of day and a kind of weather. */
+export function WeatherScene({ code, hour, sunrise, sunset, south, landscape }: WeatherSceneProps) {
+	const land = useLandscape(landscape);
 	const { rain, snow, fog, storm, cover } = skyOf(code);
 	const { isDay, way } = wayAcross(hour, sunrise, sunset);
 	const [from, to, share] = lightAt(hour, sunrise, sunset);
@@ -193,9 +228,11 @@ export function WeatherScene({ code, hour, sunrise, sunset, south }: WeatherScen
 					<Deck />
 				</div>
 			)}
-			<div className="wx-layer wx-far">
-				<Illimani />
-			</div>
+			{land && (
+				<div className="wx-layer wx-far">
+					<land.Far />
+				</div>
+			)}
 			{rain + snow > 0 && (
 				<div className="wx-layer wx-cumulus is-low">
 					<Cumulus />
@@ -207,9 +244,11 @@ export function WeatherScene({ code, hour, sunrise, sunset, south }: WeatherScen
 				</div>
 			)}
 			<div className="wx-haze" />
-			<div className="wx-layer wx-mid">
-				<Cordillera />
-			</div>
+			{land && (
+				<div className="wx-layer wx-mid">
+					<land.Mid />
+				</div>
+			)}
 			{fog && (
 				<div className="wx-fog">
 					<i />
@@ -217,9 +256,11 @@ export function WeatherScene({ code, hour, sunrise, sunset, south }: WeatherScen
 				</div>
 			)}
 			<div className="wx-scrim" />
-			<div className="wx-layer wx-near">
-				<Altiplano />
-			</div>
+			{land && (
+				<div className="wx-layer wx-near">
+					<land.Near />
+				</div>
+			)}
 			<div className="wx-gloom" />
 			{storm && (
 				<svg className="wx-flash" viewBox="0 0 364 216">
